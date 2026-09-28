@@ -51,8 +51,16 @@ sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated-resources'
 // which it uses the public `dev.lamp` API only (The_Shape_Of_The_Code_Spec checks that). The
 // engine never compiles against it: the session loads its one public class by name, so the
 // engine's classpath only needs its jar at run time.
+//
+// Genies, a desktop chat app that hosts agents in lamps (package dev.gui). It is a separate source
+// set so that its user-interface libraries stay out of the oillamp single file, and it sees
+// oillamp only as any other application would: through dev.lamp.
 sourceSets {
     agui {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    gui {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
@@ -60,6 +68,9 @@ sourceSets {
 configurations {
     aguiImplementation.extendsFrom(implementation)
     aguiRuntimeOnly.extendsFrom(runtimeOnly)
+    guiImplementation.extendsFrom(implementation)
+    guiRuntimeOnly.extendsFrom(runtimeOnly)
+    testImplementation.extendsFrom(guiImplementation)
 }
 def aguiJar = tasks.register('aguiJar', Jar) {
     group = 'build'
@@ -89,6 +100,11 @@ dependencies {
     // TOML for oillamp.toml, JSON for lamp.json and podman's output.
     implementation group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: '2.20.0'
     implementation group: 'com.fasterxml.jackson.dataformat', name: 'jackson-dataformat-toml', version: '2.20.0'
+
+    // Genies: declarative Swing, and a look-and-feel that looks at home on a modern desktop.
+    guiImplementation group: 'io.github.globaltcad', name: 'swing-tree', version: '1.0.0'
+    guiImplementation group: 'com.formdev', name: 'flatlaf', version: '3.6.1'
+    testImplementation sourceSets.gui.output
 
     // Test dependencies! : Groovy & Spock
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'  // needed since gradle 9
@@ -126,13 +142,20 @@ tasks.withType(Jar).configureEach {
 tasks.withType(JavaCompile) {
     options.errorprone { // list of bug patterns https://errorprone.info/bugpatterns
         check("NullAway", name.toLowerCase(Locale.ROOT).contains("test") ? net.ltgt.gradle.errorprone.CheckSeverity.WARN : net.ltgt.gradle.errorprone.CheckSeverity.ERROR)  // remove the if condition if you want to run NullAway on test code
-        option("NullAway:AnnotatedPackages", "dev.oillamp,dev.lamp,dev.agui")
+        option("NullAway:AnnotatedPackages", "dev.oillamp,dev.lamp,dev.agui,dev.gui")
         // Ids have types of their own (dev.lamp.LampId), and an id compared with the text of
         // one is never equal: an error, not a warning.
         check("EqualsIncompatibleType", net.ltgt.gradle.errorprone.CheckSeverity.ERROR)
     }
     options.compilerArgs += ['--should-stop=ifError=FLOW', '-Xlint:all,-serial,-processing']
     options.errorprone.disable("StringConcatToTextBlock") // Workaround for: https://github.com/google/error-prone/issues/4918#issuecomment-2952215463
+}
+
+tasks.register('genies', JavaExec) {
+    group = 'application'
+    description = 'Starts Genies, the chat app whose agents each live in a lamp.'
+    classpath = sourceSets.gui.runtimeClasspath
+    mainClass = 'dev.gui.Genies'
 }
 
 // The default `test` task must stay fast, offline and deterministic: it runs entirely against
