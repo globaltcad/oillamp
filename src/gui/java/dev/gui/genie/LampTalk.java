@@ -1,14 +1,29 @@
 package dev.gui.genie;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 import dev.gui.model.Conversation;
+import dev.gui.model.Recurrence;
+import dev.gui.model.Schedule;
 import dev.gui.pi.PiEvent;
+import dev.lamp.LampEvent;
 import dev.lamp.LampAgentProgress;
 import dev.lamp.LampConversation;
 import dev.lamp.LampId;
 import dev.lamp.LampMessage;
+import dev.lamp.LampJob;
+import dev.lamp.LampJobAuthor;
+import dev.lamp.LampRunOutcome;
+import dev.lamp.LampSave;
+import dev.lamp.LampSaveKind;
 
 import sprouts.Tuple;
 
@@ -74,6 +89,56 @@ final class LampTalk {
                  LampAgentProgress.MessageFromAgentStarted _, LampAgentProgress.ToolCallStarted _,
                  LampAgentProgress.ToolCallArguments _, LampAgentProgress.ClientToolWaiting _,
                  LampAgentProgress.StateChanged _ -> Optional.empty();
+        };
+    }
+
+    // ─── the schedule ──────────────────────────────────────────────────────────────────────
+
+    /// How oillamp writes the time of a job that runs once, after `once at `, on the clock of
+    /// the schedule's zone.
+    private static final DateTimeFormatter ONCE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
+
+    static Schedule.Job job(LampJob job, ZoneId zone) {
+        boolean once = job.when().startsWith("once at ");
+        Optional<Instant> at = Optional.empty();
+        if (once) {
+            try {
+                at = Optional.of(LocalDateTime.parse(job.when().substring("once at ".length()), ONCE).atZone(zone).toInstant());
+            } catch (DateTimeParseException unreadable) {
+                at = job.next();
+            }
+        }
+        return new Schedule.Job(job.id().value(), once ? Optional.empty() : Optional.of(Recurrence.of(job.when())), at,
+                job.next(), job.upcoming(), job.prompt(), job.author() == LampJobAuthor.AGENT,
+                job.expires(), job.enabled());
+    }
+
+    static Tuple<Schedule.Job> jobs(LampEvent.Schedule schedule) {
+        ZoneId zone = ZoneId.of(schedule.zone());
+        return schedule.jobs().mapTo(Schedule.Job.class, job -> job(job, zone));
+    }
+
+    /// The runs jobs had, from the lamp's snapshots, the most recent last. A run's last snapshot
+    /// says which job it was, how it ended, and holds what the genie said last below its first line.
+    static Tuple<Schedule.Run> runs(List<LampSave> snapshots) {
+        Tuple<Schedule.Run> runs = Tuple.of(Schedule.Run.class);
+        for (LampSave snapshot : snapshots.reversed()) {
+            if (snapshot.kind() != LampSaveKind.RUN || snapshot.job().isEmpty() || snapshot.run().isEmpty()) continue;
+            int body = snapshot.message().indexOf("\n\n");
+            String said = body < 0 ? "" : snapshot.message().substring(body + 2).strip();
+            runs = runs.add(new Schedule.Run(snapshot.run().get().value(), snapshot.job().get().value(), snapshot.at(),
+                    snapshot.outcome().map(LampTalk::outcome).orElse(Schedule.Outcome.FAILED), said,
+                    snapshot.conversation().map(LampId.Conversation::value)));
+        }
+        return runs;
+    }
+
+    static Schedule.Outcome outcome(LampRunOutcome outcome) {
+        return switch (outcome) {
+            case FINISHED -> Schedule.Outcome.FINISHED;
+            case FAILED, CONFLICT -> Schedule.Outcome.FAILED;
+            case TIMED_OUT -> Schedule.Outcome.TIMED_OUT;
+            case INTERRUPTED, CANCELLED -> Schedule.Outcome.STOPPED;
         };
     }
 }
