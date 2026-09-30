@@ -41,7 +41,7 @@ final class LampTalk {
                     asked ? entry.message().text() : ""));
         }
         return new Conversation(conversation.id().value(), conversation.file(), conversation.name(),
-                conversation.modified().toString(), steps);
+                conversation.modified().toString(), steps, conversation.job().map(LampId.Job::value).orElse(""));
     }
 
     /// The questions and answers from the start of `conversation` to `leaf`, as the chat shows them.
