@@ -241,7 +241,7 @@ class KeepingAGeniesScheduleSpec extends Specification {
                         builder.directory(home.toFile())
                         builder.start()
                     }
-                    Path desktop() { lit.desktop() }
+                    dev.gui.desktop.Desktop desktop() { lit.desktop() }
                     LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) { lit.prompt(question, observer) }
                     void cancel(LampId.Run run) { lit.cancel(run) }
                     void close() { lit.close() }
