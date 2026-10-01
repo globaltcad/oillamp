@@ -68,7 +68,7 @@ final class LampTalk {
     /// The chat's event for a step of a run; empty for [LampAgentProgress.ConversationOpened], which the
     /// runner handles itself, and for the progress the chat does not show. `said` holds the text of each
     /// message of the agent's until it ends, which its [LampAgentProgress.MessageFromAgentEnded] reports as a whole.
-    static Optional<PiEvent> heard(LampAgentProgress progress, Map<LampId.Message, StringBuilder> said) {
+    static Optional<PiEvent> chatEventFor(LampAgentProgress progress, Map<LampId.Message, StringBuilder> said) {
         return switch (progress) {
             case LampAgentProgress.MessageFromAgentText text -> {
                 said.computeIfAbsent(text.messageId(), _ -> new StringBuilder()).append(text.delta());

@@ -402,7 +402,7 @@ public final class GenieRunner {
             }
             return;
         }
-        schedule.heard(event, Instant.now());
+        schedule.onLampEvent(event, Instant.now());
         switch (event) {
             // A run this chat found answering when it joined the lamp; the runs it sends itself it
             // hears through their observers instead.
@@ -435,7 +435,7 @@ public final class GenieRunner {
     /// What the agent did in a run of this chat, as the chat shows it.
     private void chatRunProgress(LampEvent.RunProgress progress) {
         if (progress.progress() instanceof LampAgentProgress.MessageFromAgentEnded) runsThatAnswered.add(progress.run());
-        LampTalk.heard(progress.progress(), saidSoFar).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
+        LampTalk.chatEventFor(progress.progress(), saidSoFar).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
     }
 
     /// A run of this chat ended: the chat learns where the conversation now stands, and pi's ids
