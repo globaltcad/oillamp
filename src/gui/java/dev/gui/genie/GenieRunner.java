@@ -198,7 +198,7 @@ public final class GenieRunner {
             showProblem("The conversation of that question is not there any more.");
             return;
         }
-        Optional<LampConversationHead> head = LampTalk.entryNamed(conversation.get(), id)
+        Optional<LampConversationHead> head = LampApiConversionUtil.entryNamed(conversation.get(), id)
                 .flatMap(question -> Lamp.conversationHead(directory, conversation.get().id(), question.id()));
         if (head.isEmpty()) {
             showProblem("The conversation of that question is not there any more.");
@@ -228,7 +228,7 @@ public final class GenieRunner {
     public void reloadConversations() {
         conversationReader.execute(() -> {
             Tuple<Conversation> all = Tuple.of(Conversation.class);
-            for (LampConversation conversation : Lamp.conversations(directory)) all = all.add(LampTalk.conversation(conversation));
+            for (LampConversation conversation : Lamp.conversations(directory)) all = all.add(LampApiConversionUtil.conversation(conversation));
             Tuple<Conversation> read = all;
             changes.accept(genie -> genie.withConversations(genie.conversations().withAll(read)));
         });
@@ -243,10 +243,10 @@ public final class GenieRunner {
             changes.accept(genie -> genie.shows("", new PiEvent.History(Tuple.of(PiEvent.History.Line.class), "")));
             return;
         }
-        String at = LampTalk.entryNamed(conversation.get(), leaf).isPresent() ? leaf
+        String at = LampApiConversionUtil.entryNamed(conversation.get(), leaf).isPresent() ? leaf
                 : conversation.get().leaf().map(LampId.Message::value).orElse("");
         where = new Conversations.Here(file, at);
-        PiEvent.History history = LampTalk.history(conversation.get(), at);
+        PiEvent.History history = LampApiConversionUtil.history(conversation.get(), at);
         changes.accept(genie -> genie.shows(file, history));
     }
 
@@ -264,7 +264,7 @@ public final class GenieRunner {
         LampId.Conversation id = conversation.get().id();
         if (here.leaf().isEmpty() || conversation.get().leaf().map(LampId.Message::value).filter(here.leaf()::equals).isPresent())
             return LampPrompt.in(id, text);
-        Optional<LampConversation.Entry> entry = LampTalk.entryNamed(conversation.get(), here.leaf());
+        Optional<LampConversation.Entry> entry = LampApiConversionUtil.entryNamed(conversation.get(), here.leaf());
         Optional<LampConversationHead> head = entry.flatMap(it -> Lamp.conversationHead(directory, id, it.id()));
         // An entry that is gone meanwhile: the conversation goes on where it stands.
         if (head.isEmpty()) return LampPrompt.in(id, text);
@@ -336,7 +336,7 @@ public final class GenieRunner {
         String before = conversation.map(it -> entryBefore(it, run.prompt())).orElse("");
         where = conversation.isPresent() ? new Conversations.Here(file, before) : Conversations.Here.UNKNOWN;
         conversationOfRuns = where.file();
-        PiEvent.History history = conversation.map(it -> LampTalk.history(it, before))
+        PiEvent.History history = conversation.map(it -> LampApiConversionUtil.history(it, before))
                 .orElseGet(() -> new PiEvent.History(Tuple.of(PiEvent.History.Line.class), ""));
         changes.accept(genie -> genie.answering(file, history, run.prompt()));
     }
@@ -435,7 +435,7 @@ public final class GenieRunner {
     /// What the agent did in a run of this chat, as the chat shows it.
     private void chatRunProgress(LampEvent.RunProgress progress) {
         if (progress.progress() instanceof LampAgentProgress.MessageFromAgentEnded) runsThatAnswered.add(progress.run());
-        LampTalk.chatEventFor(progress.progress(), saidSoFar).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
+        LampApiConversionUtil.chatEventFor(progress.progress(), saidSoFar).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
     }
 
     /// A run of this chat ended: the chat learns where the conversation now stands, and pi's ids
@@ -454,7 +454,7 @@ public final class GenieRunner {
             String leaf = conversation.get().leaf().map(LampId.Message::value).orElse("");
             // The user may be reading another conversation; they stay there.
             if (where.file().equals(conversationOfRuns)) where = new Conversations.Here(file, leaf);
-            PiEvent.History history = LampTalk.history(conversation.get(), leaf);
+            PiEvent.History history = LampApiConversionUtil.history(conversation.get(), leaf);
             changes.accept(genie -> genie.finishedIn(file, history));
         } else {
             changes.accept(genie -> genie.withConversations(genie.conversations().withAside(Optional.empty())));
