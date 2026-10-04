@@ -125,7 +125,8 @@ public final class ScheduleKeeper {
     void onLampEvent(LampEvent event, Instant now) {
         switch (event) {
             case LampEvent.RunStarted started when started.run().job().isPresent() ->
-                    change(it -> it.withRunning(Optional.of(new Schedule.Running(started.run().id().value(), started.run().job().get().value(), now))));
+                    change(it -> it.withRunning(Optional.of(new Schedule.Running(started.run().id().value(), started.run().job().get().value(),
+                                                                           started.run().prompt(), now))));
             case LampEvent.RunFinished finished when finished.run().job().isPresent() -> {
                 change(it -> it.withRunning(Optional.empty()));
                 if (watched) read();
