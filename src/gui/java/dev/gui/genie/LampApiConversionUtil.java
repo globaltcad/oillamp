@@ -19,9 +19,9 @@ import dev.lamp.LampEvent;
 import dev.lamp.LampAgentProgress;
 import dev.lamp.LampConversation;
 import dev.lamp.LampId;
-import dev.lamp.LampMessage;
 import dev.lamp.LampJob;
 import dev.lamp.LampJobAuthor;
+import dev.lamp.LampMessage;
 import dev.lamp.LampRunOutcome;
 import dev.lamp.LampSave;
 import dev.lamp.LampSaveKind;
@@ -46,14 +46,26 @@ final class LampApiConversionUtil {
     }
 
     /// The questions and answers from the start of `conversation` to `leaf`, as the chat shows them.
+    /// A failed answer becomes two lines: what the genie said before it failed, if anything, and
+    /// the error.
     static PiEvent.History history(LampConversation conversation, String leaf) {
         Tuple<PiEvent.History.Line> lines = Tuple.of(PiEvent.History.Line.class);
         Tuple<LampConversation.Entry> line = entryNamed(conversation, leaf).map(entry -> conversation.lineTo(entry.id()))
                 .orElse(Tuple.of(LampConversation.Entry.class));
         for (LampConversation.Entry entry : line) {
-            boolean asked = entry.message() instanceof LampMessage.ToAgent;
-            if ((asked || entry.message() instanceof LampMessage.FromAgent) && !entry.message().text().isBlank())
-                lines = lines.add(new PiEvent.History.Line(asked, entry.message().text(), entry.id().value()));
+            String id = entry.id().value();
+            switch (entry.message()) {
+                case LampMessage.ToAgent toAgent ->
+                    lines = lines.add(new PiEvent.History.Line(true, toAgent.text(), id, false, false));
+                case LampMessage.FromAgent fromAgent -> {
+                    if (!fromAgent.text().isBlank())
+                        lines = lines.add(new PiEvent.History.Line(false, fromAgent.text(), id, !fromAgent.toolCalls().isEmpty(), false));
+                    String error = fromAgent.failure().orElse("");
+                    if (!error.isBlank())
+                        lines = lines.add(new PiEvent.History.Line(false, error, id, false, true));
+                }
+                case LampMessage.ToolResult _ -> { }
+            }
         }
         return new PiEvent.History(lines, leaf);
     }
@@ -66,9 +78,9 @@ final class LampApiConversionUtil {
     /// How much of a tool's output the chat is given, as oillamp cut it before it reported it whole.
     private static final int TOOL_OUTPUT_SHOWN = 4_000;
 
-    /// The chat's event for a step of a run; empty for [LampAgentProgress.ConversationOpened], which the
-    /// runner handles itself, and for the progress the chat does not show. `said` holds the text of each
-    /// message of the agent's until it ends, which its [LampAgentProgress.MessageFromAgentEnded] reports as a whole.
+    /// Empty for [LampAgentProgress.ConversationOpened], which the runner handles itself, and for
+    /// the progress the chat does not show. `said` holds the text of each message of the agent's
+    /// until it ends, which its [LampAgentProgress.MessageFromAgentEnded] reports as a whole.
     static Optional<PiEvent> chatEventFor(LampAgentProgress progress, Map<LampId.Message, StringBuilder> said) {
         return switch (progress) {
             case LampAgentProgress.MessageFromAgentText text -> {
