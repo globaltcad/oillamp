@@ -614,6 +614,7 @@ final class CliCommandParserUtil {
                 .put("follow",     ValueSet.of("--embedded", "--window"))
                 .put("acp",        ValueSet.of("--model"))
                 .put("list",       ValueSet.of("--embedded"))
+                .put("genies",     ValueSet.of(String.class))
                 .put("completion", ValueSet.of(String.class))
                 .put("version",    ValueSet.of(String.class))
                 .put("help",       ValueSet.of(String.class))
@@ -660,7 +661,7 @@ final class CliCommandParserUtil {
                 // The lamp, `branch`, the branch's name and the snapshot it starts at, and one more,
                 // so that `branch` itself says what it was given too many of.
                 .put("history", 5)
-                .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
+                .put("list", 0).put("genies", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
 
     /// `agent <dir> prompt`, or with `--no-wait` when `waitForAnswer` is false.
     private static CliCommand.Agent prompted(Path lamp, CliCommand.Agent.Prompt.Source source, boolean waitForAnswer) {
@@ -829,6 +830,9 @@ final class CliCommandParserUtil {
                     `agent <dir> model` does. It stays the session's model for everything else.
               list
                     Every oillamp sandbox running on this host.
+              genies
+                    Open Genies, the desktop app for chatting with agents that each live in a
+                    lamp of their own. It stays in the foreground until its window is closed.
               remove <dir>... --yes
                     Delete one or more lamps: the agent's home, the state, the config. Without
                     --yes it only says what would go. Every lamp is checked first; if any cannot
