@@ -2354,6 +2354,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-TERM-002` | The terminal window never connected. |
 | `OIL-TERM-003` | The terminal emulator would not start. |
 | `OIL-VIEW-001` | Warning: the viewer closed immediately. |
+| `OIL-GENIES-001` | Genies, opened by `oillamp genies`, would not start. |
 | `OIL-NET-001` | Socket path longer than 107 bytes. |
 | `OIL-NET-002` | Cannot listen on a socket. |
 | `OIL-NET-010` | Warning: a forward's target is unreachable. |
