@@ -79,6 +79,7 @@ sealed interface Command {
     /// @param window in a new terminal window, which the session opens, instead of this terminal
     record Follow(Path lamp, boolean window, CliOptions options) implements Command {}
     record List(CliOptions options) implements Command {}
+    record Genies(CliOptions options) implements Command {}
     /// `confirmed` is `--yes`: the answer to the one question `remove` asks before it deletes
     /// the agent's home, not a general "assume yes".
     record Remove(Tuple<Path> lamps, boolean confirmed, CliOptions options) implements Command {}
@@ -447,6 +448,7 @@ sealed interface Command {
             case "status" -> Result.ok(new Status(Path.of(rest.first()), options));
             case "follow" -> Result.ok(new Follow(Path.of(rest.first()), window, options));
             case "list"   -> Result.ok(new List(options));
+            case "genies" -> Result.ok(new Genies(options));
             // The one command that takes several lamps, since a pattern like `test*` is the
             // natural way to clean up after experiments.
             case "remove" -> Result.ok(new Remove(rest.mapTo(Path.class, Path::of), confirmed, options));
@@ -667,6 +669,7 @@ sealed interface Command {
                 .put("status",     ValueSet.of("--embedded"))
                 .put("follow",     ValueSet.of("--embedded", "--window"))
                 .put("list",       ValueSet.of("--embedded"))
+                .put("genies",     ValueSet.of(String.class))
                 .put("completion", ValueSet.of(String.class))
                 .put("version",    ValueSet.of(String.class))
                 .put("help",       ValueSet.of(String.class))
@@ -713,7 +716,7 @@ sealed interface Command {
                 // The lamp, `branch`, the branch's name and the snapshot it starts at, and one more,
                 // so that `branch` itself says what it was given too many of.
                 .put("history", 5)
-                .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
+                .put("list", 0).put("genies", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
 
     /// The lines of [#usage] that describe `command`, such as `oillamp stop <dir>`, or the four
     /// of `oillamp history`. Only the lines indented by two spaces name a command; the lines
@@ -821,6 +824,9 @@ sealed interface Command {
                     --window follows in a new terminal window instead of this one.
               list
                     Every oillamp sandbox running on this host.
+              genies
+                    Open Genies, the desktop app for chatting with agents that each live in a
+                    lamp of their own. It stays in the foreground until its window is closed.
               remove <dir>... --yes
                     Delete one or more lamps: the agent's home, the state, the config. Without
                     --yes it only says what would go. Every lamp is checked first; if any cannot

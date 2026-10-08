@@ -318,6 +318,7 @@ oillamp shell <dir>              # open another shell, in this terminal
 oillamp status <dir>             # what a running session is doing
 oillamp stop <dir>               # end a session from anywhere
 oillamp list                     # every oillamp sandbox running on this machine
+oillamp genies                   # open Genies, the desktop app for chatting with agents
 oillamp remove <dir>... [--yes]  # delete one or more lamps
 oillamp history <dir> [--all]    # list the snapshots of the branch you are on, or of every branch
 oillamp history <dir> save [-m <text>]    # take a snapshot of the lamp, even while it runs
@@ -629,7 +630,7 @@ from talking to the internet.
 | know why it was built this way | [docs/DECISIONS.md](docs/DECISIONS.md) |
 | know what is verified, and what is still missing | [docs/STATUS.md](docs/STATUS.md) |
 | build, test and change oillamp | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| chat with agents that each live in a lamp, in a desktop app (`./gradlew genies`) | [docs/GENIES.md](docs/GENIES.md) |
+| chat with agents that each live in a lamp, in a desktop app (`oillamp genies`) | [docs/GENIES.md](docs/GENIES.md) |
 | let the agent reach the host, read and edit files and run commands there, every call held to folders you list and judged by a model against your own instructions | [docs/HOST-ACCESS.md](docs/HOST-ACCESS.md) |
 | know how the agent searches and reads the web with `lamp search` and `lamp fetch`, through SearXNG and a headless Firefox inside the sandbox | [docs/WEB-SEARCH.md](docs/WEB-SEARCH.md) |
 
@@ -639,6 +640,6 @@ oillamp and Genies are MIT licensed: see [LICENSE](LICENSE).
 
 ---
 
-*Version 0.4.0. Everything planned for the first version works on Ubuntu 24.04, apart from a
-proxy setting for Firefox and configuring the agent harnesses for a company LLM. See
-[docs/STATUS.md](docs/STATUS.md) for details.*
+*Version 0.4.0, oillamp and Genies alike. Everything planned for the first version works on
+Ubuntu 24.04, apart from a proxy setting for Firefox and configuring the agent harnesses for a
+company LLM. See [docs/STATUS.md](docs/STATUS.md) for details.*
