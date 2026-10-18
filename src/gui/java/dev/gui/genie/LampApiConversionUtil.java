@@ -56,13 +56,14 @@ final class LampApiConversionUtil {
             String id = entry.id().value();
             switch (entry.message()) {
                 case LampMessage.ToAgent toAgent ->
-                    lines = lines.add(new PiEvent.History.Line(true, toAgent.text(), id, false, false));
+                    lines = lines.add(new PiEvent.History.Line(true, toAgent.text(), id, false, false, ""));
                 case LampMessage.FromAgent fromAgent -> {
+                    String model = fromAgent.model().orElse("");
                     if (!fromAgent.text().isBlank())
-                        lines = lines.add(new PiEvent.History.Line(false, fromAgent.text(), id, !fromAgent.toolCalls().isEmpty(), false));
+                        lines = lines.add(new PiEvent.History.Line(false, fromAgent.text(), id, !fromAgent.toolCalls().isEmpty(), false, model));
                     String error = fromAgent.failure().orElse("");
                     if (!error.isBlank())
-                        lines = lines.add(new PiEvent.History.Line(false, error, id, false, true));
+                        lines = lines.add(new PiEvent.History.Line(false, error, id, false, true, model));
                 }
                 case LampMessage.ToolResult _ -> { }
             }
@@ -91,7 +92,7 @@ final class LampApiConversionUtil {
             case LampAgentProgress.MessageFromAgentEnded ended -> {
                 StringBuilder text = said.remove(ended.messageId());
                 yield Optional.of(new PiEvent.Answered(ended.failure().isPresent() || text == null ? "" : text.toString(),
-                        ended.failure().orElse(""), 0));
+                        ended.failure().orElse(""), 0, ended.model().orElse("")));
             }
             case LampAgentProgress.ToolCallEnded ended -> Optional.of(new PiEvent.ToolStarted(ended.call().id().value(),
                     ended.call().name(), ended.call().summary()));
