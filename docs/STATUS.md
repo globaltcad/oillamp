@@ -677,10 +677,12 @@ limits are listed in `docs/AGUI.md`.
 - A session started without `--model` leaves the model to pi: its default for a new
   conversation, and the conversation's own model for an old one. A lamp whose pi has no default
   model, or one the model service refuses, fails every run, and says so. With `--model`, every run
-  is answered by that model; that is tested against a stand-in pi, and pi's side of it against
-  real pi, but not yet in a real session. Genies does not give its lamps a model this way yet; it
-  still writes the model into pi's settings only, so its old conversations stay on their first
-  model.
+  is answered by that model; that is tested against a stand-in pi, against real pi, and once in a
+  real sandbox with Eden AI (see "Runs and the schedule"). `oillamp model` and `Lamp.useModel` on a
+  running session are tested against a stand-in pi only.
+- Genies gives its lamps the settings' model, changes it on awake genies with `Lamp.useModel`, and
+  shows which model wrote an answer on hover. That is tested against the engine on a simulated
+  machine, with a stand-in pi, not yet in the real app with a real lamp.
 
 - Ubuntu 26.04, and any distribution other than Ubuntu 24.04.
 - A Java Swing modal dialog on the sandbox desktop. (A Swing window works; see the lessons table.)
