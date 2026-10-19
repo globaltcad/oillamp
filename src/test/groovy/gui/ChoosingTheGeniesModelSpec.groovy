@@ -383,6 +383,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) { lit.prompt(question, observer) }
             void cancel(LampId.Run run) { lit.cancel(run) }
             void useModel(String model) { lit.useModel(model) }
+            void decidePermission(String request, boolean allowed) { lit.decidePermission(request, allowed) }
             void close() { closed << 'closed'; lit.close() }
             void leaveRunning() { lit.leaveRunning() }
         }
