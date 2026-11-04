@@ -21,8 +21,9 @@ import dev.lamp.LampEvent;
 import dev.lamp.LampAgentProgress;
 import dev.lamp.LampBranch;
 import dev.lamp.LampConversation;
-import dev.lamp.LampHostAccess;
 import dev.lamp.LampId;
+import dev.lamp.LampHostAccess;
+import dev.lamp.LampHostAccessGuards;
 import dev.lamp.LampJob;
 import dev.lamp.LampJobAuthor;
 import dev.lamp.LampMessage;
@@ -208,9 +209,21 @@ final class LampApiConversionUtil {
         return new History.Plan.Prune(planned.removed().size(), branches.makeDistinct().sort(String::compareTo), planned.bytesFreed());
     }
 
-    /// A lamp's host access as its page shows it: the switch, and the rules Genies wrote as
-    /// JSON, or anything else in the user's own words.
+    /// A lamp's host access as its page shows it: the switch, the rules Genies wrote as JSON, or
+    /// anything else in the user's own words, and when the user is asked.
     static HostAccess.PermissionRules permissionRules(Lamp.HostAccess access) {
-        return HostAccess.PermissionRules.of(access.may() != LampHostAccess.NOTHING, access.checkerInstructions());
+        HostAccess.Commands commands = access.may() != LampHostAccess.MAY_READ_CHANGE_RUN ? HostAccess.Commands.NEVER
+                : access.guards().asksTheUser() ? HostAccess.Commands.YOU_EACH_TIME : HostAccess.Commands.THE_MODEL_ALONE;
+        return HostAccess.PermissionRules.of(access.may() != LampHostAccess.NOTHING, access.checkerInstructions(), commands,
+                access.guards().asksTheUser());
+    }
+
+    /// The rules the page shows, as the lamp's file keeps them.
+    static Lamp.HostAccess hostAccess(HostAccess.PermissionRules rules) {
+        LampHostAccess may = !rules.on() ? LampHostAccess.NOTHING
+                : rules.commands() == HostAccess.Commands.NEVER ? LampHostAccess.MAY_READ_CHANGE : LampHostAccess.MAY_READ_CHANGE_RUN;
+        LampHostAccessGuards guards = rules.commands() == HostAccess.Commands.YOU_EACH_TIME || rules.askOutsideHome()
+                ? LampHostAccessGuards.ALLOWLISTS_CHECKER_USER : LampHostAccessGuards.ALLOWLISTS_CHECKER;
+        return new Lamp.HostAccess(may, guards, Tuple.of(String.class), Tuple.of(String.class), rules.requirements());
     }
 }
