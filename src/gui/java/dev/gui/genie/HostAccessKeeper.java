@@ -50,8 +50,8 @@ public final class HostAccessKeeper {
                 return;
             }
             try {
-                Lamp.HostAccess read = lamp.hostAccess();
-                change(it -> it.readAs(true, HostAccess.PermissionRules.of(read.may() != LampHostAccess.NOTHING, read.checkerInstructions())));
+                HostAccess.PermissionRules read = LampApiConversionUtil.permissionRules(lamp.hostAccess());
+                change(it -> it.readAs(true, read));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withProblem(new HostAccess.Problem.CouldNotRead(reason(failed))));
             } catch (InterruptedException interrupted) {
@@ -66,9 +66,9 @@ public final class HostAccessKeeper {
         change(it -> it.withBusy(true).noProblem());
         work.execute(() -> {
             try {
-                Lamp.HostAccess written = lamp.hostAccess(new Lamp.HostAccess(rules.on() ? LampHostAccess.MAY_READ_CHANGE_RUN : LampHostAccess.NOTHING,
-                        LampHostAccessGuards.ALLOWLISTS_CHECKER_USER, Tuple.of(String.class), Tuple.of(String.class), rules.requirements()));
-                change(it -> it.readAs(true, HostAccess.PermissionRules.of(written.may() != LampHostAccess.NOTHING, written.checkerInstructions())));
+                HostAccess.PermissionRules written = LampApiConversionUtil.permissionRules(lamp.hostAccess(new Lamp.HostAccess(rules.on() ? LampHostAccess.MAY_READ_CHANGE_RUN : LampHostAccess.NOTHING,
+                        LampHostAccessGuards.ALLOWLISTS_CHECKER_USER, Tuple.of(String.class), Tuple.of(String.class), rules.requirements())));
+                change(it -> it.readAs(true, written));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
             } catch (InterruptedException interrupted) {
