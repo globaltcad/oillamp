@@ -101,7 +101,7 @@ final class LampApiConversionUtil {
                         ended.failure().orElse(""), 0, ended.model().orElse("")));
             }
             case LampAgentProgress.ToolCallEnded ended -> Optional.of(new PiEvent.ToolStarted(ended.call().id().value(),
-                    ended.call().name(), ended.call().summary()));
+                    ended.call().name(), ended.call().summary(), ended.call().input()));
             case LampAgentProgress.ToolResult result -> Optional.of(new PiEvent.ToolFinished(result.toolCallId().value(), result.failed(),
                     result.text().length() <= TOOL_OUTPUT_SHOWN ? result.text() : result.text().substring(0, TOOL_OUTPUT_SHOWN) + "\n[…]"));
             case LampAgentProgress.Retrying retrying -> Optional.of(new PiEvent.Retrying(retrying.attempt(), retrying.most(), retrying.why()));
