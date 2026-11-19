@@ -445,6 +445,8 @@ client.run(new CliCommand.Config.Apply(dir, new CliCommand.ConfigText.StandardIn
   as it started.
 - The checker instructions stay free text, the person's own words. What the lamp allows, its
   guards and its allowlists the checker is told by oillamp, so the text need not repeat them.
+  Genies writes what the user typed into its page there, as they typed it; a lamp an older
+  Genies wrote has the JSON that Genies once built, which the checker reads like any other words.
 - The same from a terminal: `oillamp config <dir> apply-toml '[host_access] …'` with the keys, or
   `apply <file>` with a file that holds them.
 
