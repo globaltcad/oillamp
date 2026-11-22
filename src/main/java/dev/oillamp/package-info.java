@@ -33,7 +33,7 @@
 /// Most classes only decide: they take values and return values, with no file access,
 /// processes, clock or randomness. Only the classes on the allowlist in
 /// `The_Shape_Of_The_Code_Spec` actually do things. The phases gather facts, pass them to a pure
-/// planner, and hand the resulting plan to [dev.oillamp.StepRunner]. A dry run builds the same
+/// planner, and hand the resulting plan to [StepRunnerUtil]. A dry run builds the same
 /// plan and only prints it, so what `--dry-run` shows is what a real run would do.
 ///
 /// ## Values and places
@@ -46,7 +46,7 @@
 ///   persistent collections, where adding returns a new collection. There is no `null`.
 /// - Starting up, places are read once into fact records ([dev.oillamp.HostFacts],
 ///   [dev.oillamp.LampState], [LampTomlConfig]), a pure planner turns them into a
-///   [dev.oillamp.Plan], and only [dev.oillamp.StepRunner] writes to places.
+///   [dev.oillamp.Plan], and only [StepRunnerUtil] writes to places.
 /// - During a session, everything that happens becomes a [dev.oillamp.SessionEvent] on one queue.
 ///   [dev.oillamp.SessionMachine] turns state and event into a new state and a list of
 ///   [dev.oillamp.SessionAction]s, all values. The one field that changes,

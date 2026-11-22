@@ -1067,7 +1067,7 @@ Enforced by `The_Shape_Of_The_Code_Spec`:
   returning a package-private type would be unusable anyway, but one returning `Plan` or `Result`
   would drag the internals into the contract.
 - **Effects are confined to an allowlist.** Only `RealMachine`, `SimulatedMachine`, `Filesystem`,
-  `LampLock`, `HostProbe`, `StepRunner`, `LampPhase`, `HostPhase`, `Commands`, `ConsoleRenderer`,
+  `LampLock`, `HostProbe`, `StepRunnerUtil`, `LampPhase`, `HostPhase`, `Commands`, `ConsoleRenderer`,
   `OilLamp`, `Invocation` and `Machine` may touch `ProcessBuilder`, `Files`, sockets, threads,
   `System.getenv`, `Instant.now()` or `SecureRandom`. This is the original `oillamp-core` purity
   rule (it was the point of the module split) applied per class instead of per module, and it is
@@ -1212,7 +1212,7 @@ public sealed interface Step {
 }
 ```
 
-Every `Step` has a pure `describe()` (one line, used for console and `--dry-run`) and a pure `detail()` (multi-line, used in the log). The `StepRunner` in `oillamp-app` interprets steps with an exhaustive switch.
+Every `Step` has a pure `describe()` (one line, used for console and `--dry-run`) and a pure `detail()` (multi-line, used in the log). The `StepRunnerUtil` in `oillamp-app` interprets steps with an exhaustive switch.
 
 ### 24.5 Session
 

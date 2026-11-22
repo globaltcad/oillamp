@@ -95,7 +95,7 @@ final class LampDirSetupUtil {
             return Result.err(problems);
         context.sink().acceptProblems(skeleton.warnings());
 
-        Result<Plan> executed = new StepRunner(machine, context).run(((Result.Ok<Plan>) skeleton).value());
+        Result<Plan> executed = StepRunnerUtil.run(machine, context, ((Result.Ok<Plan>) skeleton).value());
         if (executed instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
             return Result.err(problems);
 
@@ -104,7 +104,7 @@ final class LampDirSetupUtil {
         if (sessionFiles instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
             return Result.err(problems);
 
-        Result<Plan> written = new StepRunner(machine, context).run(((Result.Ok<Plan>) sessionFiles).value());
+        Result<Plan> written = StepRunnerUtil.run(machine, context, ((Result.Ok<Plan>) sessionFiles).value());
         if (written instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
             return Result.err(problems);
 

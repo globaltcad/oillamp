@@ -15,7 +15,7 @@ import sprouts.ValueSet;
 /// One change oillamp intends to make, such as creating a directory or starting the container.
 ///
 /// Every change oillamp makes during setup is first described as one of these and only then
-/// carried out by [StepRunner]. A dry run builds the same steps and only prints them, so what
+/// carried out by [StepRunnerUtil]. A dry run builds the same steps and only prints them, so what
 /// `--dry-run` shows is exactly what a real run would do.
 ///
 /// [#describe()] is one line, printed for every step. [#detail()] is the full

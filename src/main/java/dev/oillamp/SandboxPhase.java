@@ -59,12 +59,10 @@ final class SandboxPhase {
                     host.podman().filter(PodmanFacts::supportsSlirp4netns).isPresent()));
         }
 
-        StepRunner runner = new StepRunner(machine, context);
-
         // Two plans, reported as separate phases, because "the image could not be built" and
         // "the sandbox would not start" are different problems.
         if (!steps.isEmpty()) {
-            Result<Plan> image_ = runner.run(Plan.of(LampStartupPhase.IMAGE, steps));
+            Result<Plan> image_ = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.IMAGE, steps));
             if (image_ instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
             if (!imagePresent && !context.cliOptions().dryRun())
                 context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
@@ -86,7 +84,7 @@ final class SandboxPhase {
                         new Step.Endpoint("the desktop (VNC)", layout.vncSocket()),
                         new Step.Endpoint("the shell (SSH)", layout.agentSshSocket()))));
 
-        Result<Plan> started = runner.run(Plan.of(LampStartupPhase.SESSION, session));
+        Result<Plan> started = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.SESSION, session));
         if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
         if (context.cliOptions().dryRun())
             return Result.ok(new Running(container, image, "{}"), started.warnings());

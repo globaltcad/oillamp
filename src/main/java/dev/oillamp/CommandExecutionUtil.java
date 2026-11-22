@@ -521,7 +521,7 @@ final class CommandExecutionUtil {
 
     private static Tuple<LampProblem> saveWorkspace(Machine machine, Context context, LampLayout layout, WorkspaceMount workspace) {
         if (!(workspace instanceof WorkspaceMount.SaveExternal(Path source))) return Tuple.of(LampProblem.class);
-        return new StepRunner(machine, context).run(Plan.of(LampStartupPhase.LAMP,
+        return StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.LAMP,
                 Tuple.of(Step.class, new Step.WriteFile(layout.workspaceSourceFile(), source.toString(),
                         PosixMode.PRIVATE_FILE, Step.WritePolicy.ALWAYS)))).problems();
     }
@@ -616,7 +616,7 @@ final class CommandExecutionUtil {
                             + " inside the sandbox; update does not change that copy"));
             }
             boolean supportsSlirp4netns = host.facts().podman().filter(PodmanFacts::supportsSlirp4netns).isPresent();
-            Result<Plan> built = new StepRunner(machine, context).run(Plan.of(LampStartupPhase.IMAGE,
+            Result<Plan> built = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.IMAGE,
                     Tuple.of(Step.class, new Step.ExtractImageContext(layout.imageContext()),
                             new Step.BuildImage(image, layout.imageContext(),
                                     SandboxPhase.asAssociation(arguments), system, supportsSlirp4netns))));
@@ -693,7 +693,7 @@ final class CommandExecutionUtil {
                 .withTimeout(Duration.ofSeconds(20)).labelled("podman container exists")
                 .shieldedFromSignals()).succeeded();
         if (!exists) return;
-        Result<Plan> removed = new StepRunner(machine, context).run(Plan.of(LampStartupPhase.SESSION,
+        Result<Plan> removed = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.SESSION,
                 Tuple.of(Step.class, new Step.RemoveContainer(container, why))));
         if (removed instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) context.sink().acceptProblems(problems);
         else context.sink().accept(new LampEvent.Info("session",
@@ -823,7 +823,7 @@ final class CommandExecutionUtil {
         Tuple<LampProblem> failures = Tuple.of(LampProblem.class);
         int removed = 0;
         for (LampPlanUtil.Removal found : removals) {
-            Result<Plan> done = new StepRunner(machine, context).run(LampPlanUtil.planRemoval(found));
+            Result<Plan> done = StepRunnerUtil.run(machine, context, LampPlanUtil.planRemoval(found));
             if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
                 context.sink().acceptProblems(problems);
                 failures = failures.addAll(problems);
@@ -2013,8 +2013,7 @@ final class CommandExecutionUtil {
             );
             return LampExitStatus.SUCCESS;
         }
-        Result<Plan> done = new StepRunner(machine, context)
-                .run(LampPlanUtil.planPrune(doomed, policy));
+        Result<Plan> done = StepRunnerUtil.run(machine, context, LampPlanUtil.planPrune(doomed, policy));
         if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
@@ -2377,7 +2376,7 @@ final class CommandExecutionUtil {
         if (plan.isEmpty())
             return new HostCheckupOutcome(facts, planned);
 
-        Result<Plan> executed = new StepRunner(machine, context).run(plan);
+        Result<Plan> executed = StepRunnerUtil.run(machine, context, plan);
         if (executed instanceof Result.Err<Plan> failure)
             return new HostCheckupOutcome(facts, failure);
         Plan done = ((Result.Ok<Plan>) executed).value();

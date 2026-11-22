@@ -534,7 +534,7 @@ There are exactly two ways oillamp changes a place, and both keep deciding apart
 ### While starting: probe, plan, run
 
 Each startup phase reads places into a record of **facts**, turns the facts into a **plan** with a
-pure function, and hands the plan to `StepRunner`, the only class that carries out steps.
+pure function, and hands the plan to `StepRunnerUtil`, the only class that carries out steps.
 
 ```mermaid
 flowchart LR
@@ -545,7 +545,7 @@ flowchart LR
 ```
 
 Because a plan is data, `--dry-run` prints the real plan, not a separate preview that could drift
-from what really happens. `StepRunner` skips a step that is already done (a file written "only if
+from what really happens. `StepRunnerUtil` skips a step that is already done (a file written "only if
 absent" that exists, a key that exists) and reports it as skipped, and it stops at the first
 failed step.
 
@@ -664,7 +664,7 @@ The same, step by step:
    - Loads the configuration (`ConfigLoadingUtil`), decides on the GPU (`DesktopRendererUtil.decide`) and prints a
      summary.
    - `LampPlanUtil.planSkeleton` plans the directory tree, identity file, SSH keys, ownership
-     changes, recording retention and the runtime directory. `StepRunner` runs it.
+     changes, recording retention and the runtime directory. `StepRunnerUtil` runs it.
    - `LampPlanUtil.planSession` then plans the per-session files: `runtime.env`, the agent guide,
      the agent's git identity (`AgentGitConfigUtil`), `authorized_keys`, `ssh_config`, `known_hosts`. It is a second plan because it needs the
      public keys the first one generated.
@@ -688,7 +688,7 @@ replaces it once the session is up.
 
 The other commands reuse these parts. `doctor` runs the host phase as a dry run with installing
 forbidden. `view`, `shell`, `stop`, `status` and `follow` send one request to the control socket. `remove`
-and `recordings --prune` build a plan and run it with `StepRunner`. `list` asks podman for
+and `recordings --prune` build a plan and run it with `StepRunnerUtil`. `list` asks podman for
 containers labelled `oillamp.agent-id`. `save`, `history` and `restore` use `History` directly
 and talk to no session; `save` and `restore` try the lamp's lock only to find out whether a
 session is running.
@@ -1850,7 +1850,7 @@ clock or randomness. A few classes **do**. `The_Shape_Of_The_Code_Spec` fails th
 outside this list uses `java.nio.file.Files`, `ProcessBuilder`, `Process`, `SecureRandom`, `Thread`
 or `System`:
 
-`RealMachine`, `SimulatedMachine`, `Machine`, `FilesystemUtil`, `LampLock`, `HostProbeUtil`, `StepRunner`,
+`RealMachine`, `SimulatedMachine`, `Machine`, `FilesystemUtil`, `LampLock`, `HostProbeUtil`, `StepRunnerUtil`,
 `HostPhase`, `LampPhase`, `CommandExecutionUtil`, `ConsoleRenderer`, `OilLamp`, `Supervisor`,
 `Relay`, `Control`, `Egress`, and `Lamp` in `dev.lamp`.
 
@@ -1924,7 +1924,7 @@ instead, explaining that it may take a while.
 | History | `History` (reads the agent directory, writes and reads the repository), `GitObjectUtil` (git's object format and the commit messages, pure) |
 | Schedule and runs | `AgentRunner` (the queue, the schedule watcher, the agent's requests), `Harness` (pi over ssh, and the session's model and instructions in pi's files), `PiSetupUtil` (what goes into those files, pure), `Schedule` and `ScheduledJob` (the jobs and their rules, pure), `ScheduleBook` (the file), `CronExpression`, `TimeNotationUtil` (times as people write them), `WakePromptUtil` (a run's prompt, pure); in `dev.lamp`, `InternalPiSessionFileUtil` (pi's session files as `LampConversation`, pure) |
 | Configuration | `ConfigLoadingUtil`, `ConfigTree`, `ConfigSection`, `ConfigSource`, `ConfigDefaultsUtil`, `LampConfig`, `GeneratedFileTextUtil`, and value types `GpuMode`, `ClipboardMode`, `TerminalProfileId`, `WindowLayout` |
-| Plans | `Plan`, `Step`, `StepRunner`, `PosixMode` |
+| Plans | `Plan`, `Step`, `StepRunnerUtil`, `PosixMode` |
 | Errors and events | `LampProblem`, `ProblemCatalogUtil`, `Result`, `LampEvent`, `LampExitStatus` |
 | Shared | `JsonUtil` (every JSON file, message and answer goes through it) |
 | Image and container | `SandboxPhase`, `SandboxImageFilesUtil`, `ImageTag`, `ContainerName`, `RuntimeEnvFileUtil`, `ReadyInfo`, `AgentGuideUtil`, `DesktopRendererUtil` |

@@ -25,7 +25,7 @@ import sprouts.Tuple;
 ///
 /// The `switch` in [#perform] has no `default` branch, so a new kind of
 /// [Step] does not compile until this class knows how to carry it out.
-final class StepRunner {
+final class StepRunnerUtil {
 
     private static final Pattern BUILD_STEP_PATTERN = Pattern.compile("^STEP \\d+/\\d+: ");
 
@@ -42,17 +42,10 @@ final class StepRunner {
             Pattern.MULTILINE
     );
 
-
-    private final Machine machine;
-    private final Context context;
-
-    public StepRunner(Machine machine, Context context) {
-        this.machine = machine;
-        this.context = context;
-    }
+    private StepRunnerUtil() {}
 
     /// Runs every step, stopping at the first failure. Returns the problems it collected.
-    public Result<Plan> run(Plan plan) {
+    public static Result<Plan> run(Machine machine, Context context, Plan plan) {
         context.sink().accept(new LampEvent.PhaseStarted(plan.phase()));
         Instant phaseStarted = machine.now();
         Tuple<LampProblem> warnings = Tuple.of(LampProblem.class);
@@ -69,7 +62,7 @@ final class StepRunner {
             }
             context.sink().accept(new LampEvent.StepStarted(step.info()));
             Instant started = machine.now();
-            Result<Step> outcome = perform(step);
+            Result<Step> outcome = perform(context, machine, step);
             switch (outcome) {
                 case Result.Ok<Step> ok -> {
                     warnings = warnings.addAll(ok.warnings());
@@ -88,7 +81,7 @@ final class StepRunner {
 
     /// Whether this step is already done, and why. Skipped steps are reported, so it is clear why a
     /// run on an existing lamp changes almost nothing.
-    private Optional<String> reasonToSkip(Step step) {
+    private static Optional<String> reasonToSkip(Step step) {
         return switch (step) {
             case Step.WriteFile write when write.policy() == Step.WritePolicy.IF_ABSENT
                                             && FilesystemUtil.exists(write.path()) ->
@@ -121,7 +114,7 @@ final class StepRunner {
         }
     }
 
-    private Result<Step> perform(Step step) {
+    private static Result<Step> perform(Context context, Machine machine, Step step) {
         try {
             return switch (step) {
                 case Step.CreateDirectory s -> {
@@ -165,19 +158,19 @@ final class StepRunner {
                     FilesystemUtil.deleteIfPresent(s.path());
                     yield Result.ok(step);
                 }
-                case Step.RemoveTree s -> removeTree(s);
-                case Step.GenerateSshKey s -> generateKey(s);
-                case Step.InstallPackages s -> installPackages(s);
-                case Step.AddSubIds s -> addSubIds(s);
-                case Step.PodmanMigrate ignored -> podman(step, "system", "migrate");
-                case Step.ChownForContainer s -> chownForContainer(s);
-                case Step.RemoveContainer s -> removeContainer(s);
-                case Step.DeleteContainerOwnedFiles s -> deleteContainerOwnedFiles(s);
+                case Step.RemoveTree s -> removeTree(context, machine, s);
+                case Step.GenerateSshKey s -> generateKey(context, machine, s);
+                case Step.InstallPackages s -> installPackages(context, machine, s);
+                case Step.AddSubIds s -> addSubIds(context, machine, s);
+                case Step.PodmanMigrate ignored -> podman(context, machine, step, "system", "migrate");
+                case Step.ChownForContainer s -> chownForContainer(context, machine, s);
+                case Step.RemoveContainer s -> removeContainer(context, machine, s);
+                case Step.DeleteContainerOwnedFiles s -> deleteContainerOwnedFiles(context, machine, s);
                 case Step.ExtractImageContext s -> extractImageContext(s);
-                case Step.BuildImage s -> buildImage(s);
-                case Step.RunContainer s -> runContainer(s);
-                case Step.AwaitReady s -> awaitReady(s);
-                case Step.CheckEndpoints s -> checkEndpoints(s);
+                case Step.BuildImage s -> buildImage(context, machine, s);
+                case Step.RunContainer s -> runContainer(context, machine, s);
+                case Step.AwaitReady s -> awaitReady(context, machine, s);
+                case Step.CheckEndpoints s -> checkEndpoints(context, machine, s);
             };
         } catch (IOException e) {
             return Result.err(ProblemCatalogUtil.internal("StepRunner." + step.kind(),
@@ -189,7 +182,7 @@ final class StepRunner {
 
     /// Copies the image's files out of the jar onto disk, where `podman build` can read them,
     /// with the modes from the manifest. Without its executable bit the entrypoint could not start.
-    private Result<Step> extractImageContext(Step.ExtractImageContext step) throws IOException {
+    private static Result<Step> extractImageContext(Step.ExtractImageContext step) throws IOException {
         FilesystemUtil.createDirectories(step.targetDir(), PosixMode.PUBLIC_DIR);
         for (SandboxImageFilesUtil.Entry entry : SandboxImageFilesUtil.entries()) {
             Path target = step.targetDir().resolve(entry.path());
@@ -200,7 +193,7 @@ final class StepRunner {
         return Result.ok(step);
     }
 
-    private Result<Step> buildImage(Step.BuildImage step) {
+    private static Result<Step> buildImage(Context context, Machine machine, Step.BuildImage step) {
         List<String> argv = new ArrayList<>(
                 List.of("podman", "build", "--tag", step.tag().value()));
         if (step.fromScratch()) {
@@ -216,7 +209,7 @@ final class StepRunner {
         // passed on line by line as it arrives, so the console can show what the build is doing
         // during the minutes it takes.
         List<String> lines = new ArrayList<>();
-        Machine.Outcome outcome = runStreaming("podman build", Duration.ofMinutes(45),
+        Machine.Outcome outcome = runStreaming(context, machine, "podman build", Duration.ofMinutes(45),
                 Tuple.of(String.class, argv.toArray(String[]::new)), lines::add);
         Result<Step> first = outcomeToResult(step, outcome, "podman build");
         // Podman 5's pasta can fail on some hosts' networks where slirp4netns still works.
@@ -234,7 +227,7 @@ final class StepRunner {
                 )
             );
             argv.add(2, "--network=slirp4netns");
-            Machine.Outcome retry = runStreaming(
+            Machine.Outcome retry = runStreaming(context, machine,
                                             "podman build", Duration.ofMinutes(45),
                                             Tuple.of(String.class, argv.toArray(String[]::new))
                                     );
@@ -266,10 +259,10 @@ final class StepRunner {
         return String.join("\n", lines.subList(from, lines.size()));
     }
 
-    private Result<Step> runContainer(Step.RunContainer step) {
+    private static Result<Step> runContainer(Context context, Machine machine, Step.RunContainer step) {
         List<String> argv = new ArrayList<>(List.of("podman", "run"));
         for (String argument : step.argv()) argv.add(argument);
-        Machine.Outcome outcome = run("podman run", Duration.ofMinutes(2),
+        Machine.Outcome outcome = run(context, machine, "podman run", Duration.ofMinutes(2),
                                       argv.toArray(String[]::new));
         return outcomeToResult(step, outcome, "podman run");
     }
@@ -281,13 +274,13 @@ final class StepRunner {
     /// the container to the host. Each pass also checks that the container is still running, so a
     /// container that dies while starting is reported at once, with its log, instead of after the
     /// full timeout.
-    private Result<Step> awaitReady(Step.AwaitReady step) {
+    private static Result<Step> awaitReady(Context context, Machine machine, Step.AwaitReady step) {
         Instant deadline = machine.now().plus(step.timeout());
         while (machine.now().isBefore(deadline)) {
             if (readyForThisSession(step)) return Result.ok(step);
-            if (!containerIsRunning(step.name())) {
+            if (!containerIsRunning(context, machine, step.name())) {
                 return Result.err(ProblemCatalogUtil.sandboxDied(step.name().value(),
-                        lastLinesOfContainerLog(step.name())));
+                        lastLinesOfContainerLog(context, machine, step.name())));
             }
             try {
                 Thread.sleep(250);
@@ -297,7 +290,7 @@ final class StepRunner {
             }
         }
         return Result.err(ProblemCatalogUtil.sandboxNotReady(step.name().value(), step.timeout(),
-                lastLinesOfContainerLog(step.name())));
+                lastLinesOfContainerLog(context, machine, step.name())));
     }
 
     /// True once `ready.json` exists and carries this session's id.
@@ -305,7 +298,7 @@ final class StepRunner {
     /// The socket directory outlives the container, so the previous session's file may still be
     /// there. Checking only that the file exists would report a new session ready before its
     /// container had started.
-    private boolean readyForThisSession(Step.AwaitReady step) {
+    private static boolean readyForThisSession(Step.AwaitReady step) {
         return FilesystemUtil.readString(step.readyFile())
                 .flatMap(json -> ReadyInfo.parse(json).session())
                 .filter(step.session()::equals)
@@ -316,37 +309,37 @@ final class StepRunner {
     ///
     /// Connecting is the only test that tells a listening server apart from a leftover file with
     /// the right name. A refusal becomes a problem with the container's log attached.
-    private Result<Step> checkEndpoints(Step.CheckEndpoints step) {
+    private static Result<Step> checkEndpoints(Context context, Machine machine, Step.CheckEndpoints step) {
         for (Step.Endpoint endpoint : step.endpoints()) {
             // Uses socat through Machine rather than a Java socket, so the simulated machine can
             // model a socket that refuses connections.
-            Machine.Outcome outcome = run("socat", Duration.ofSeconds(10),
+            Machine.Outcome outcome = run(context, machine, "socat", Duration.ofSeconds(10),
                     Tuple.of(String.class, "socat", "-u", "/dev/null",
                              "UNIX-CONNECT:" + endpoint.socket()));
             if (!outcome.succeeded())
                 return Result.err(ProblemCatalogUtil.sandboxEndpointDead(endpoint.what(), endpoint.socket(),
-                        step.name().value(), lastLinesOfContainerLog(step.name())));
+                        step.name().value(), lastLinesOfContainerLog(context, machine, step.name())));
         }
         return Result.ok(step);
     }
 
-    private boolean containerIsRunning(ContainerName name) {
-        Machine.Outcome outcome = run("podman inspect", Duration.ofSeconds(15),
+    private static boolean containerIsRunning(Context context, Machine machine, ContainerName name) {
+        Machine.Outcome outcome = run(context, machine, "podman inspect", Duration.ofSeconds(15),
                 "podman", "container", "inspect", "--format", "{{.State.Running}}", name.value());
         return outcome instanceof Machine.Outcome.Finished finished
                 && finished.exitCode() == 0
                 && finished.standardOutput().strip().equals("true");
     }
 
-    private String lastLinesOfContainerLog(ContainerName name) {
-        Machine.Outcome outcome = run("podman logs", Duration.ofSeconds(20),
+    private static String lastLinesOfContainerLog(Context context, Machine machine, ContainerName name) {
+        Machine.Outcome outcome = run(context, machine, "podman logs", Duration.ofSeconds(20),
                 "podman", "logs", "--tail", "20", name.value());
         if (!(outcome instanceof Machine.Outcome.Finished finished)) return "(no log available)";
         String text = (finished.standardOutput() + finished.standardError()).strip();
         return text.isEmpty() ? "(the container logged nothing)" : text;
     }
 
-    private Result<Step> outcomeToResult(Step step, Machine.Outcome outcome, String what) {
+    private static Result<Step> outcomeToResult(Step step, Machine.Outcome outcome, String what) {
         return switch (outcome) {
             case Machine.Outcome.Finished finished when finished.exitCode() == 0 -> Result.ok(step);
             case Machine.Outcome.Finished finished -> Result.err(ProblemCatalogUtil.podmanFailed(
@@ -364,8 +357,8 @@ final class StepRunner {
 
     // ─── the steps that shell out ──────────────────────────────────────────────────────────
 
-    private Result<Step> generateKey(Step.GenerateSshKey step) {
-        Machine.Outcome outcome = run("ssh-keygen", Duration.ofSeconds(30),
+    private static Result<Step> generateKey(Context context, Machine machine, Step.GenerateSshKey step) {
+        Machine.Outcome outcome = run(context, machine, "ssh-keygen", Duration.ofSeconds(30),
                 "ssh-keygen", "-t", "ed25519", "-N", "", "-C", step.comment(),
                 "-f", step.privateKey().toString());
         if (outcome.succeeded()) return Result.ok(step);
@@ -374,16 +367,16 @@ final class StepRunner {
                 "-f", step.privateKey().toString())));
     }
 
-    private Result<Step> installPackages(Step.InstallPackages step) {
-        Machine.Outcome outcome = run(step.manager().executable(), Duration.ofMinutes(10), step.command());
+    private static Result<Step> installPackages(Context context, Machine machine, Step.InstallPackages step) {
+        Machine.Outcome outcome = run(context, machine, step.manager().executable(), Duration.ofMinutes(10), step.command());
         if (outcome.succeeded()) return Result.ok(step);
         if (pkexecRefused(step.command(), outcome))
             return Result.err(ProblemCatalogUtil.pkexecRefused(evidenceOf(outcome, step.command())));
         return Result.err(ProblemCatalogUtil.installFailed(step.manager(), evidenceOf(outcome, step.command())));
     }
 
-    private Result<Step> addSubIds(Step.AddSubIds step) {
-        Machine.Outcome outcome = run("usermod", Duration.ofSeconds(60), step.command());
+    private static Result<Step> addSubIds(Context context, Machine machine, Step.AddSubIds step) {
+        Machine.Outcome outcome = run(context, machine, "usermod", Duration.ofSeconds(60), step.command());
         if (outcome.succeeded()) return Result.ok(step);
         if (pkexecRefused(step.command(), outcome))
             return Result.err(ProblemCatalogUtil.pkexecRefused(evidenceOf(outcome, step.command())));
@@ -401,11 +394,11 @@ final class StepRunner {
     /// Gives a directory to a container user. `podman unshare` runs the command inside
     /// podman's user namespace, where uid 1001 means the container's infra user, and podman
     /// translates it to the right subordinate id on the host.
-    private Result<Step> chownForContainer(Step.ChownForContainer step) {
+    private static Result<Step> chownForContainer(Context context, Machine machine, Step.ChownForContainer step) {
         // -h: if the path is a link, change the link, never what it points to.
         Tuple<String> argv = Tuple.of(String.class, "podman", "unshare", "chown", "-h",
                 step.containerUid() + ":" + step.containerGid(), step.path().toString());
-        Machine.Outcome outcome = run("podman", Duration.ofSeconds(30), argv);
+        Machine.Outcome outcome = run(context, machine, "podman", Duration.ofSeconds(30), argv);
         if (!outcome.succeeded())
             return Result.err(ProblemCatalogUtil.lampNotWritable(step.path(),
                     "could not hand " + step.path() + " to the sandbox's infra user")
@@ -413,10 +406,10 @@ final class StepRunner {
         return Result.ok(step);
     }
 
-    private Result<Step> deleteContainerOwnedFiles(Step.DeleteContainerOwnedFiles step) {
+    private static Result<Step> deleteContainerOwnedFiles(Context context, Machine machine, Step.DeleteContainerOwnedFiles step) {
         Tuple<String> argv = Tuple.of(String.class, "podman", "unshare", "rm", "-f");
         for (Path file : step.files()) argv = argv.add(file.toString());
-        Machine.Outcome outcome = run("podman", Duration.ofSeconds(60), argv);
+        Machine.Outcome outcome = run(context, machine, "podman", Duration.ofSeconds(60), argv);
         if (outcome.succeeded()) return Result.ok(step);
         // Not fatal: the entrypoint deletes these files too, and checking that the sandbox's
         // sockets answer catches the case where neither worked.
@@ -433,9 +426,9 @@ final class StepRunner {
     ///
     /// Then with a plain delete for whatever is left. That covers a machine without podman, where
     /// a lamp that never ran contains only this user's files.
-    private Result<Step> removeTree(Step.RemoveTree step) {
+    private static Result<Step> removeTree(Context context, Machine machine, Step.RemoveTree step) {
         if (!FilesystemUtil.exists(step.path())) return Result.ok(step);
-        Machine.Outcome outcome = run("podman", Duration.ofMinutes(2), Tuple.of(String.class,
+        Machine.Outcome outcome = run(context, machine, "podman", Duration.ofMinutes(2), Tuple.of(String.class,
                 "podman", "unshare", "rm", "-rf", step.path().toString()));
         if (outcome.succeeded() && !FilesystemUtil.exists(step.path())) return Result.ok(step);
 
@@ -450,7 +443,7 @@ final class StepRunner {
 
     /// Shielded from Ctrl-C, because it is the cleanup a Ctrl-C asks for: a second press must
     /// not be what leaves the container behind.
-    private Result<Step> removeContainer(Step.RemoveContainer step) {
+    private static Result<Step> removeContainer(Context context, Machine machine, Step.RemoveContainer step) {
         Tuple<String> argv = Tuple.of(String.class, "podman", "rm", "-f", step.name().value());
         context.sink().accept(new LampEvent.Output("podman", "$ " + String.join(" ", argv)));
         Machine.Outcome outcome = machine.run(Machine.Command.of(argv).withTimeout(Duration.ofMinutes(2))
@@ -460,9 +453,9 @@ final class StepRunner {
                 outcome.errorOutput().trim()).withEvidence(evidenceOf(outcome, argv)));
     }
 
-    private Result<Step> podman(Step step, String... arguments) {
+    private static Result<Step> podman(Context context, Machine machine, Step step, String... arguments) {
         Tuple<String> argv = Tuple.of(String.class, "podman").addAll(arguments);
-        Machine.Outcome outcome = run("podman", Duration.ofMinutes(2), argv);
+        Machine.Outcome outcome = run(context, machine, "podman", Duration.ofMinutes(2), argv);
         if (outcome.succeeded()) return Result.ok(step);
         return Result.err(ProblemCatalogUtil.internal("podman " + String.join(" ", arguments),
                 outcome.errorOutput().trim()).withEvidence(evidenceOf(outcome, argv)));
@@ -470,17 +463,17 @@ final class StepRunner {
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
-    private Machine.Outcome run(String tag, Duration timeout, String... argv) {
-        return run(tag, timeout, Tuple.of(String.class, argv));
+    private static Machine.Outcome run(Context context, Machine machine, String tag, Duration timeout, String... argv) {
+        return run(context, machine, tag, timeout, Tuple.of(String.class, argv));
     }
 
-    /// Like [#run(String,Duration,Tuple)], but reports each output line as it is printed.
-    private Machine.Outcome runStreaming(String tag, Duration timeout, Tuple<String> argv) {
-        return runStreaming(tag, timeout, argv, line -> {});
+    /// Like [#run(Context,Machine,String,Duration,Tuple)], but reports each output line as it is printed.
+    private static Machine.Outcome runStreaming(Context context, Machine machine, String tag, Duration timeout, Tuple<String> argv) {
+        return runStreaming(context, machine, tag, timeout, argv, line -> {});
     }
 
-    /// Like [#runStreaming(String,Duration,Tuple)], and also passes each line to `alsoEachLine`.
-    private Machine.Outcome runStreaming(String tag, Duration timeout, Tuple<String> argv,
+    /// Like [#runStreaming(Context,Machine,String,Duration,Tuple)], and also passes each line to `alsoEachLine`.
+    private static Machine.Outcome runStreaming(Context context, Machine machine, String tag, Duration timeout, Tuple<String> argv,
                                          Consumer<String> alsoEachLine) {
         Machine.Command command = new Machine.Command(argv,
                 Association.between(String.class, String.class),
@@ -496,7 +489,7 @@ final class StepRunner {
         });
     }
 
-    private Machine.Outcome run(String tag, Duration timeout, Tuple<String> argv) {
+    private static Machine.Outcome run(Context context, Machine machine, String tag, Duration timeout, Tuple<String> argv) {
         Machine.Command command = new Machine.Command(argv,
                 Association.between(String.class, String.class),
                 Optional.empty(), timeout, tag, false);
