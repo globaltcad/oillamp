@@ -145,11 +145,17 @@ tasks.withType(JavaCompile) {
     options.errorprone.disable("StringConcatToTextBlock") // Workaround for: https://github.com/google/error-prone/issues/4918#issuecomment-2952215463
 }
 
+// Genies holds a small live heap, about 35 MB. Since JDK 27, G1 keeps about twice as much heap
+// committed after its collections as before, so Genies took some 200 MB more of the computer's
+// memory. Keeping less free heap brings it back to what it was, at little cost in GC time.
+def geniesJvmOptions = ['-XX:MaxHeapFreeRatio=30', '-XX:MinHeapFreeRatio=10']
+
 tasks.register('genies', JavaExec) {
     group = 'application'
     description = 'Starts Genies, the chat app whose agents each live in a lamp.'
     classpath = sourceSets.gui.runtimeClasspath
     mainClass = 'dev.gui.Main'
+    jvmArgs(geniesJvmOptions)
 }
 
 // The default `test` task must stay fast, offline and deterministic: it runs entirely against
@@ -395,6 +401,7 @@ def geniesApp = tasks.register('geniesApp') {
     inputs.files(icons)
     inputs.property('modules', modules)
     inputs.property('jdk', home)
+    inputs.property('javaOptions', geniesJvmOptions)
     outputs.dir(output)
     doLast {
         // The packages say x86_64, and the AppImage's runtime is x86_64's, but jpackage makes
@@ -410,6 +417,7 @@ def geniesApp = tasks.register('geniesApp') {
                     '--name', 'genies', '--app-version', theVersion,
                     '--input', jars.absolutePath, '--main-jar', mainJar.get().asFile.name,
                     '--main-class', 'dev.gui.Main',
+                    '--java-options', geniesJvmOptions.join(' '),
                     '--icon', new File(icons.get(), "256x256/apps/${id}.png").absolutePath,
                     '--add-modules', modules,
                     // Not --strip-native-commands: a lamp's engine runs in a process of its own,
