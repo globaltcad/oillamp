@@ -78,7 +78,7 @@ table lists every part that runs, what it is written in, where it runs and as wh
 | Part | Kind | Runs where, as whom | Job |
 |---|---|---|---|
 | `oillamp` launcher (`src/packaging/launcher.sh`) | POSIX shell | host, you | Unpacks the bundled Java runtime once, then `exec`s it. |
-| oillamp (`dev.oillamp`) | Java 25 | host, you | Checks the host, prepares the lamp, builds the image, starts the container, supervises the session, **is** the network proxy. |
+| oillamp (`dev.oillamp`) | Java 27 | host, you | Checks the host, prepares the lamp, builds the image, starts the container, supervises the session, **is** the network proxy. |
 | `podman`, `crun` | third-party | host, you | Build the image, run the container, `podman unshare` for infra-owned files. |
 | `apt-get`, `dnf`, `zypper` or `pacman`, and `usermod`, via `sudo` (or `pkexec` without a terminal) | third-party | host, root | Install missing host packages and add subordinate ids. Only with your consent. |
 | `ssh-keygen` | third-party | host, you | Makes the lamp's client and host keys. |
@@ -2024,7 +2024,7 @@ sed -n '1,/^__OILLAMP_PAYLOAD_BELOW__$/p' build/dist/oillamp
 ```
 
 `./gradlew installDist` produces a conventional `bin/` and `lib/` layout in `build/install/`, for
-development. It needs a JDK 25 on the machine.
+development. It needs a JDK 27 on the machine.
 
 ---
 

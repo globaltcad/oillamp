@@ -17,7 +17,7 @@ repositories {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+        languageVersion = JavaLanguageVersion.of(27)
     }
 }
 
@@ -48,10 +48,10 @@ sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated-resources'
 tasks.named('processResources') { dependsOn(imageManifest) }
 
 dependencies {
-    errorprone "com.uber.nullaway:nullaway:0.12.15"
+    errorprone "com.uber.nullaway:nullaway:0.14.4"
     compileOnly "com.google.code.findbugs:jsr305:3.0.2"
-    errorprone "com.google.errorprone:error_prone_core:2.45.0"
-    implementation group: 'com.google.errorprone', name: 'error_prone_annotations', version: '2.45.0'
+    errorprone "com.google.errorprone:error_prone_core:2.53.0"
+    implementation group: 'com.google.errorprone', name: 'error_prone_annotations', version: '2.53.0'
     implementation group: 'org.jspecify', name: 'jspecify', version: '1.0.0'
 
     // Persistent collections: the only collection types allowed in domain records.
@@ -90,7 +90,7 @@ dependencies {
     testImplementation 'org.apache.groovy:groovy-templates:5.0.6'
 
     // Used by The_Shape_Of_The_Code_Spec to check the public types and which classes may do I/O.
-    testImplementation group: 'com.tngtech.archunit', name: 'archunit', version: '1.4.1'
+    testImplementation group: 'com.tngtech.archunit', name: 'archunit', version: '1.5.1'
 }
 
 // The license goes inside every jar, so it goes along wherever the jar does.

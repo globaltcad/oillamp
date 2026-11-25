@@ -19,7 +19,7 @@ between what the code does and what anything says it does, update STATUS.md.
 
 ## Build and test
 
-You need a JDK 25. Gradle downloads itself through the wrapper.
+You need a JDK 27. Gradle downloads itself through the wrapper.
 
 ```sh
 ./gradlew build          # compile, run the scenarios, check the architecture rules
@@ -83,7 +83,7 @@ clear them now and then with `podman images localhost/oillamp/sandbox` and `podm
   statements without `default`, so adding a case forces every `switch` to be updated.
 - No `null`. Absence is `Optional`. NullAway checks this during compilation.
 - Time comes from `Machine.now()`, never `Instant.now()`.
-- Only final Java 25 features; no preview features.
+- Only final Java 27 features; no preview features.
 
 ## Architecture rules the build enforces
 

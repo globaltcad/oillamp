@@ -18,7 +18,7 @@ it**. How the pieces work together at run time is in [ARCHITECTURE.md](ARCHITECT
 flowchart TB
     subgraph host["Your machine"]
         direction TB
-        oil["oillamp (Java 25, with its own Java runtime)"]
+        oil["oillamp (Java 27, with its own Java runtime)"]
         tools["ssh · socat · TigerVNC viewer · your terminal emulator"]
         podman["rootless podman + crun"]
         kernel["Linux kernel: namespaces, uid maps, Unix sockets"]
@@ -47,7 +47,7 @@ flowchart TB
 | Desktop helpers | grim, wtype, wf-recorder | Screenshots, keyboard input, screen recording. |
 | Network | an HTTP proxy (written in oillamp) | The sandbox's only way to the internet. |
 | Agent tools | SDKMAN, npm, pi, opencode, Eden AI | The toolchains and AI harnesses in the sandbox. |
-| oillamp itself | Java 25, Gradle, Jackson, Sprouts, Error Prone, NullAway, jlink | The program you run. |
+| oillamp itself | Java 27, Gradle, Jackson, Sprouts, Error Prone, NullAway, jlink | The program you run. |
 | oillamp's tests | Groovy, Spock, ArchUnit | Checks of what users experience, and of the code's shape. |
 
 ---
@@ -492,9 +492,9 @@ merged. Unknown keys are errors, with a suggestion for the nearest known key.
 oillamp is about 12,500 lines of Java in one package. These are the tools used to build and test
 it.
 
-### Java 25
+### Java 27
 
-oillamp uses only final Java 25 features. The ones you see everywhere:
+oillamp uses only final Java 27 features. The ones you see everywhere:
 
 - **Records** for data. They are immutable, and they check their values in the constructor, so an
   invalid value cannot exist.
@@ -505,7 +505,7 @@ oillamp uses only final Java 25 features. The ones you see everywhere:
 
 ### Gradle
 
-The build tool. `./gradlew` downloads the right Gradle version itself; you only need a JDK 25. One
+The build tool. `./gradlew` downloads the right Gradle version itself; you only need a JDK 27. One
 Gradle module holds everything.
 
 ### Error Prone and NullAway

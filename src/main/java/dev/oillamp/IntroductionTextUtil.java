@@ -46,7 +46,7 @@ final class IntroductionTextUtil {
                             inside oillamp that checks every connection against the rules in
                             the lamp's oillamp.toml. By default your home network and this
                             machine are refused, and Eden AI is reached only in the EU.
-              oillamp       Java 25, packed with its own Java runtime into one file. Nothing
+              oillamp       Java 27, packed with its own Java runtime into one file. Nothing
                             to install; copy the file anywhere.
 
             READ MORE

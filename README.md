@@ -48,7 +48,7 @@ flowchart LR
 ### 1. Get the program
 
 oillamp is a single file of about 40 MB, with its own Java runtime inside. Build it once (this step
-does need a JDK 25):
+does need a JDK 27):
 
 ```sh
 ./gradlew singleFile
