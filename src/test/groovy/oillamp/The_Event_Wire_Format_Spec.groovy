@@ -97,6 +97,9 @@ class The_Event_Wire_Format_Spec extends Specification {
     static final LampWebPort AGENTS_WEB_PORT = new LampWebPort('port-8000', 8000, 41238,
             URI.create('http://k3v7x2ab.localhost:41238/'), 'python3 -m http.server 8000')
 
+    static final LampWebPort LEGACY_WEB_PORT = new LampWebPort('opencode', 4096, 46457,
+            URI.create('http://5vjhpyiq.localhost:46457/'), '')
+
     static final LampRun RUN = new LampRun('run-12', Optional.of('job-3'), 'Check the build', Optional.empty())
 
     /** One of every kind of event, with every optional part both present and absent somewhere. */
@@ -275,6 +278,26 @@ class The_Event_Wire_Format_Spec extends Specification {
             LampEvent.fromJson('{"type":"SessionStateChanged","status":{"state":"running","detail":"up","uptime":"PT2M","extraShells":1}}') ==
                     Optional.of(new LampEvent.SessionStateChanged(
                             new LampSessionStatus('running', 'up', Duration.ofMinutes(2), 1, Tuple.of(LampWebPort))))
+    }
+
+    def 'A web port from a session that did not yet report the listening program still reaches the follower'() {
+        reportInfo """
+            A newer oillamp can follow a session that was already running when it was updated.
+            The older supervisor's state and publishing events still carry the browser link, and
+            its publishing questions can still be answered. Only the listening program is unknown.
+        """
+        expect: 'the older event reads with an empty program'
+            LampEvent.fromJson(line) == Optional.of(event)
+
+        where:
+            line | event
+            '{"type":"SessionStateChanged","status":{"state":"running","detail":"your shell is connected","uptime":"PT0.223431727S","extraShells":0,"webPorts":[{"name":"opencode","sandboxPort":4096,"hostPort":46457,"link":"http://5vjhpyiq.localhost:46457/"}]}}' |
+                    new LampEvent.SessionStateChanged(new LampSessionStatus('running', 'your shell is connected',
+                            Duration.parse('PT0.223431727S'), 0, Tuple.of(LampWebPort, LEGACY_WEB_PORT)))
+            '{"type":"WebPublished","port":{"name":"opencode","sandboxPort":4096,"hostPort":46457,"link":"http://5vjhpyiq.localhost:46457/"},"openedByTheAgent":false}' |
+                    new LampEvent.WebPublished(LEGACY_WEB_PORT, false)
+            '{"type":"WebPortAsked","sandboxPort":5173,"what":"Publish port 5173?"}' |
+                    new LampEvent.WebPortAsked(5173, 'Publish port 5173?', '')
     }
 
     def 'An answer from an engine that did not yet say which model wrote it reads with no model'() {

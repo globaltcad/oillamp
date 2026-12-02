@@ -25,8 +25,8 @@ import sprouts.Tuple;
 /// How a [LampEvent] travels between processes: one JSON object per event, on one line.
 ///
 /// The engine writes events this way to its standard output when an application started it; the
-/// application reads them back into the same values. Both ends use this class, so they cannot
-/// disagree about the format.
+/// application reads them back into the same values. Both ends use this class, but a follower
+/// can be newer than the supervisor of an already-running session.
 ///
 /// The format follows the records themselves, so a new kind of event needs no code here:
 ///
@@ -43,10 +43,17 @@ final class InternalEventJsonUtil {
 
     private static final Logger LOG = LoggerFactory.getLogger(InternalEventJsonUtil.class);
 
-    private InternalEventJsonUtil() {}
-
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
+
+    private record MayBeMissing(Class<?> type, String property){}
+    private static final Tuple<MayBeMissing> ALLOWED_TO_BE_MISSING = Tuple.of(
+            new MayBeMissing(LampWebPort.class, "program"),
+            new MayBeMissing(LampEvent.WebPortAsked.class, "program")
+    );
+
+
+    private InternalEventJsonUtil() {}
 
     static String write(LampEvent event) {
         return encode(event).toString();
@@ -163,8 +170,17 @@ final class InternalEventJsonUtil {
         Class<?>[] types = new Class<?>[components.length];
         Object[] values = new Object[components.length];
         for (int i = 0; i < components.length; i++) {
-            types[i] = components[i].getType();
-            values[i] = decode(node.path(components[i].getName()), components[i].getGenericType());
+            RecordComponent component = components[i];
+            types[i] = component.getType();
+            JsonNode value = node.path(component.getName());
+            // Older supervisors did not include the listening program in web-port events.
+            if (
+                value.isMissingNode() &&
+                ALLOWED_TO_BE_MISSING.any(it -> it.type == type && component.getName().equals(it.property) )
+            ) {
+                value = NODES.textNode("");
+            }
+            values[i] = decode(value, component.getGenericType());
         }
         try {
             Constructor<?> constructor = type.getDeclaredConstructor(types);
