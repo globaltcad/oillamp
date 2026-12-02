@@ -117,6 +117,8 @@ test {
     // in the scenarios' own JVM too, a command run on the host in Working_On_The_Host_Spec would
     // print the key if oillamp did not take it out of the command's environment.
     environment 'OILLAMP_MODEL_KEY', 'sk-0123456789'
+    // Likewise the token of an MCP server that a lamp lists with `bearer_token_env = "TICKETS_TOKEN"`.
+    environment 'TICKETS_TOKEN', 'tok-tickets-0123'
     testLogging {
         events "failed"
         exceptionFormat "full"

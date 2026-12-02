@@ -1415,6 +1415,61 @@ The supervisor listens on `sockets/host/fwd-llm.sock`; socat in the container li
 skip the policy on purpose: you chose the target. They are listed in the agent guide and logged. A
 forward cannot use port 3128 or 3129, and names and ports must be unique.
 
+### MCP servers
+
+An MCP server is a tool server that the harnesses use over HTTP (the Model Context Protocol, one
+JSON-RPC message per `POST`). A lamp lists the servers its agent gets under `[[network.mcp]]`:
+
+```toml
+[[network.mcp]]
+name             = "my-knowledge-mcp"                 # what the harnesses call it
+url              = "https://mcp.corp.example.com/mcp"
+bearer_token_env = ""                              # a host variable with a token; "" for none
+description      = "GTS manuals, templates and API documentation"
+```
+
+`~/.config/oillamp/config.toml` can list servers too. The two files' entries are **merged by
+name** (`ConfigTree.BY_NAME_ARRAYS`): a lamp gets the user's servers and its own, and its own
+entry replaces the user's of the same name as a whole. The name `oillamp` is reserved for the host
+tools' server. `McpServer` says what makes an entry wrong, for the loader and for `oillamp mcp`.
+
+The sandbox reaches every server at `http://127.0.0.1:3130/<name>`. When the lamp lists any, the
+entrypoint starts socat on that port, connected to `sockets/host/mcp.sock` (`OILLAMP_MCP_PORT` in
+`runtime.env`). On the host, `Egress.handleMcp` reads the first segment of the path as the
+server's name, adds the rest of the path and the query to the server's own path, and sends the
+request to the server's `url`: over TLS, with the certificate checked against the host name, for
+`https`, however its scheme is capitalised. It sets the server's own `Host`, drops the sandbox's `Authorization`, and adds
+`Authorization: Bearer <token>` when `bearer_token_env` names a variable, read from the
+supervisor's environment as each request arrives. The answer streams back, so a server that
+answers with server-sent events works; once the harness ends its side of the connection, the
+server has a second to finish before the relay closes its connection too, so a stream the harness
+gave up does not hold a connection while the server stays quiet. A name the lamp does not list is answered 404; a token
+variable that is not set, 401, with the variable's name; an unreachable server, 502. Like a
+forward, this skips the network rules, since the user named each server; every request is logged
+as `mcp:<name>`.
+
+Each session writes two files into the agent's home with `Step.WriteIntoAgentHome`, from
+`src/main/resources/agent/`, and removes both when the lamp lists no server:
+
+| File | Harness | What it does |
+|---|---|---|
+| `~/.pi/agent/extensions/oillamp-mcp.js` | pi | `pi.registerMcpServer(name, {type: "http", url, description})` for each server. pi lets a server of its own `mcp.json` win over a registration of the same name. |
+| `~/.config/opencode/plugins/oillamp-mcp.js` | opencode | a plugin whose `ctx.mcp.transform` sets each server, `{type: "remote", url, oauth: false}`, only where `editor.get(name)` finds none, so a server in an `opencode.json` of the same name wins. A lamp that pins opencode 1 gets `oillamp-mcp-opencode1.js` instead, whose `server()` returns a `config` hook that adds each server to `config.mcp` under a name it does not have yet: opencode 1 refuses a plugin without `server()`. |
+
+oillamp writes no configuration file of either harness. `~/AGENTS.md` lists each server with its
+address in the sandbox and its description, never its `url` or token variable.
+
+`oillamp mcp <dir>` reports the merged servers as `LampEvent.McpSettings`; `add <name> <url>
+[--bearer-token-env <name>] [--description <text>]` writes a `[[network.mcp]]` table into the
+lamp's file, in place of the table of the same name or at the end, and `remove <name>` takes one
+out (`ConfigFileEditUtil.withMcpServer`, `withoutMcpServer`). Both find a table also when its
+header or its `name` key is quoted, as `[["network"."mcp"]]`, and leave a comment above the next
+table where it is. They change nothing else in the
+file, only while the lamp sleeps, and the changed file is read back before it is written, as
+`oillamp web` does. `remove` refuses a server that only the user's file lists; after removing a lamp's own server
+whose name the user's file lists too, the lamp has the user's server again. Applications use
+`LampDirectory.mcp()`, `mcp(Lamp.McpServer)` and `removeMcp(name)`.
+
 ### Published web servers
 
 A published web server is a forward the other way round: the host's browser opens a web server
@@ -1936,8 +1991,9 @@ returns an `Answer`: `Done`, `Refused` or `Failed`. `HostMcp` writes each as a t
    directory at a time through handles that refuse links, as oillamp writes its own files
    there; a link at the file itself is replaced, not written through. A command runs
    as `env -u <secret> … bash -c <command>` in its directory, with oillamp's environment minus
-   the variables `HostAccess.secretVariables` names (the model key, and the variables an
-   application named for its checker instructions and the agent's instructions).
+   the variables `HostAccess.secretVariables` names (the model key, the `bearer_token_env` of
+   each MCP server, and the variables an application named for its checker instructions and the
+   agent's instructions).
 
 A call is withdrawn when pi sends `notifications/cancelled` for it, or its connection closes:
 `HostMcp` completes the call's `withdrawn` future. The gate looks at it after the checker, after
@@ -2074,6 +2130,7 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `network.console_denied` | true | print denials in your terminal | yes |
 | `[[network.rules]]` | two deny rules | see "The policy" above | yes |
 | `[[network.forwards]]` | none | see "Forwards" above | yes |
+| `[[network.mcp]]` | none | MCP servers for pi and opencode: `name`, `url`, `bearer_token_env` (`""`), `description` (`""`); merged by name with the user's file. See "MCP servers" above | yes |
 | `web.publish` | `"listed"` | `off`: none; `listed`: the ports in `web.ports`; `ask`: those, and each port the agent opens once you allow it; `any`: those, and every port the agent opens. See "Published web servers" above | yes |
 | `web.ports` | `{ opencode = 4096 }` | name = port inside the sandbox, published to the host's browser; a later file replaces it as a whole, like an array | yes |
 | `model.service` | `"https://api.eu.edenai.run"` | where oillamp sends the sandbox's model requests, with the key; `https://`, or `http://` only on this machine's loopback; a path, such as `/v1`, replaces the sandbox's `/v3`; harnesses keep only EU models when it is Eden AI | yes |

@@ -166,6 +166,17 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
         return piDir().resolve("extensions").resolve("oillamp-host-access.js");
     }
 
+    /// The pi extension that registers the lamp's MCP servers. Written while the lamp lists
+    /// `[[network.mcp]]` servers, removed while it lists none.
+    public Path piMcpServers() {
+        return piDir().resolve("extensions").resolve("oillamp-mcp.js");
+    }
+    /// The opencode plugin that adds the lamp's MCP servers. Written and removed as
+    /// [#piMcpServers()] is. opencode loads every plugin in its global plugin directory.
+    public Path opencodeMcpServers() {
+        return agentDir().resolve(".config").resolve("opencode").resolve("plugins").resolve("oillamp-mcp.js");
+    }
+
     /// The agent's own `~/.bashrc`, written once and then left alone.
     ///
     /// It exists because `/etc/profile` is read by _login_ shells only. An agent
@@ -184,6 +195,9 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     public Path proxySocket()       { return shortSockets().resolve("host").resolve("proxy.sock"); }
     /// Where the sandbox's model requests arrive on the host, to be sent on with the key.
     public Path modelSocket()       { return shortSockets().resolve("host").resolve("model.sock"); }
+    /// Where the harnesses' requests to the lamp's MCP servers arrive on the host, to be sent on
+    /// to the server each names. Served only while the lamp has `[[network.mcp]]` servers.
+    public Path mcpSocket()         { return shortSockets().resolve("host").resolve("mcp.sock"); }
     /// Where the agent reads and changes the lamp's schedule, through the session.
     public Path scheduleSocket()    { return shortSockets().resolve("host").resolve("schedule.sock"); }
     /// The agent's way to ask the host for something, served only while `host_access.may` is not `nothing`.

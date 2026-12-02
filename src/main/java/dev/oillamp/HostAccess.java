@@ -129,13 +129,15 @@ final class HostAccess implements AutoCloseable {
     }
 
     /// The variables of oillamp's own environment that hold its secrets: the model key, the
-    /// application's checker instructions and its instructions for the agent. A command the
-    /// agent runs on the host gets oillamp's environment without them. The checker instructions
-    /// are the checker's and the agent's instructions the application's; neither is the agent's
-    /// to read.
+    /// tokens of the lamp's MCP servers, the application's checker instructions and its
+    /// instructions for the agent. A command the agent runs on the host gets oillamp's
+    /// environment without them. The MCP relay adds the tokens on the host so that the agent
+    /// never holds them; the checker instructions are the checker's and the agent's
+    /// instructions the application's; none of them is the agent's to read.
     static Tuple<String> secretVariables(LampConfig config, LampConfig.Model service, Context.Options options) {
         Tuple<String> all = Tuple.of(String.class, service.keyEnv())
                 .addAll(config.llm().map(LampConfig.Llm::apiKeyEnv).stream().toList())
+                .addAll(config.mcpServers().mapTo(String.class, McpServer::bearerTokenEnv).toList())
                 .addAll(options.hostAccess().map(Context.Options.HostAccessGrant::checkerInstructionsEnv).stream().toList())
                 .addAll(options.instructionsEnv().stream().toList());
         Tuple<String> names = Tuple.of(String.class);

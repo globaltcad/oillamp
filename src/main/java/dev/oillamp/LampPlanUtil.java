@@ -227,6 +227,10 @@ final class LampPlanUtil {
         return Plan.of(LampStartupPhase.LAMP, steps);
     }
 
+    /// What gives the harnesses the lamp's MCP servers: the text of the pi extension and of the
+    /// opencode plugin.
+    record McpFiles(String pi, String opencode) {}
+
     /// Plans the per-session files under `.oillamp/session/`, which are mounted read-only
     /// into the container at `/oillamp/session`.
     ///
@@ -239,6 +243,8 @@ final class LampPlanUtil {
     ///                        the schedule is off and the agent should have none
     /// @param hostAccessTools the pi extension with the agent's host tools, or empty when host
     ///                        access is off and the agent should have none
+    /// @param mcpServers      the pi extension and the opencode plugin that give the harnesses the
+    ///                        lamp's MCP servers, or empty when the lamp lists none
     public static Result<Plan> planSession(LampLayout layout,
                                            String clientPublicKey,
                                            String hostPublicKey,
@@ -246,7 +252,8 @@ final class LampPlanUtil {
                                            String agentGuide,
                                            String gitConfig,
                                            Optional<String> scheduleTools,
-                                           Optional<String> hostAccessTools) {
+                                           Optional<String> hostAccessTools,
+                                           Optional<McpFiles> mcpServers) {
         Tuple<Step> steps = Tuple.of(Step.class);
         steps = steps.add(new Step.WriteFile(layout.runtimeEnvFile(), runtimeEnv,
                 PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));
@@ -281,6 +288,21 @@ final class LampPlanUtil {
                         layout.hostAccessTools(), tools, "the agent has no tools for reaching the host in this session"))
                 .orElseGet(() -> new Step.RemoveFromAgentHome(layout.agentDir(), layout.hostAccessTools(),
                         "host access is off, so the agent has no tools for reaching the host")));
+
+        // The lamp's MCP servers, for each harness in its own way: a pi extension and an opencode
+        // plugin, both rewritten every session from oillamp.toml and removed when it lists none,
+        // so a server taken out of the file is gone from both harnesses at the next start. Neither
+        // file overrides a server of the same name that the user or the agent configured
+        // themselves, and oillamp writes no other configuration file of either harness.
+        steps = steps.add(mcpServers.<Step>map(files -> new Step.WriteIntoAgentHome(layout.agentDir(),
+                        layout.piMcpServers(), files.pi(), "pi has no MCP servers from oillamp.toml in this session"))
+                .orElseGet(() -> new Step.RemoveFromAgentHome(layout.agentDir(), layout.piMcpServers(),
+                        "oillamp.toml lists no MCP servers, so pi gets none from oillamp")));
+        steps = steps.add(mcpServers.<Step>map(files -> new Step.WriteIntoAgentHome(layout.agentDir(),
+                        layout.opencodeMcpServers(), files.opencode(),
+                        "opencode has no MCP servers from oillamp.toml in this session"))
+                .orElseGet(() -> new Step.RemoveFromAgentHome(layout.agentDir(), layout.opencodeMcpServers(),
+                        "oillamp.toml lists no MCP servers, so opencode gets none from oillamp")));
 
         steps = steps.add(new Step.WriteFile(layout.sshConfig(), SandboxSshUtil.renderClientConfig(layout),
                 PosixMode.PRIVATE_FILE, Step.WritePolicy.ALWAYS));

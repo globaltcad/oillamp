@@ -143,6 +143,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Reaching_The_Host_Spec` | host access: every request judged by a stand-in checker before it happens; `may`, the read and change allowlists, the guards, the person, the log |
 | `Working_On_The_Host_Spec` | `host_edit_file` and `host_bash` on the host, with `host_access.may` and `guards`, timeouts and cancellation |
 | `Serving_The_Host_Tools_Over_Mcp_Spec` | the host tools as an MCP server: initialize, tools/list, JSON-RPC errors, connections |
+| `Giving_The_Harnesses_Mcp_Servers_Spec` | `[[network.mcp]]`: the files that give pi and opencode the servers, the MCP relay with its tokens, the merge by name, `oillamp mcp` and `LampDirectory.mcp`, against a stand-in MCP server |
 | `Showing_The_User_The_Desktop_Spec` | `lamp show` telling the host there is something to look at |
 | `Keeping_Windows_On_The_Desktop_Spec` | floating windows kept in reach when the desktop changes size |
 | `Giving_The_Agent_A_Git_Identity_Spec` | the name and email on the agent's commits |

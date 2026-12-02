@@ -5,8 +5,10 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import sprouts.Association;
+import sprouts.Pair;
 import sprouts.Tuple;
 
 /// The configuration files merged into one tree, remembering which file each value came from.
@@ -20,12 +22,20 @@ import sprouts.Tuple;
 /// arrays: [#WHOLE_TABLES]. A lamp that lists `web.ports` publishes exactly those ports, and can
 /// list fewer than the global file, rather than only add to them.
 ///
+/// A few arrays of tables are lists of things by name, and are **merged by name**:
+/// [#BY_NAME_ARRAYS]. The global file can name a company's MCP servers for every lamp, and a lamp
+/// adds its own beside them; an entry of the later file with the same `name` replaces the earlier
+/// entry as a whole, so that no key of one server, such as its token variable, sticks to another.
+///
 /// The file of origin is kept for every key path, so a problem can name the file the bad value
 /// came from.
 record ConfigTree(JsonNode root, Association<String, Path> origins) {
 
     /// Tables that a later file replaces as a whole, by key path.
     static final Tuple<String> WHOLE_TABLES = Tuple.of(String.class, "web.ports");
+
+    /// Arrays of tables that a later file merges into by each table's `name`, by key path.
+    static final Tuple<String> BY_NAME_ARRAYS = Tuple.of(String.class, "network.mcp");
 
     public static ConfigTree of(JsonNode root, Path origin) {
         return new ConfigTree(root, recordOrigins(Association.between(String.class, Path.class), "", root, origin));
@@ -34,7 +44,68 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
     /// Merges `later` on top of this tree.
     public ConfigTree mergedWith(JsonNode later, Path origin) {
         JsonNode merged = merge(root, later, "");
-        return new ConfigTree(merged, recordOrigins(origins, "", later, origin));
+        Association<String, Path> recorded = recordOrigins(origins, "", later, origin);
+        for (String keyPath : BY_NAME_ARRAYS)
+            recorded = originsByName(recorded, keyPath, at(root, keyPath), at(later, keyPath), origin);
+        return new ConfigTree(merged, recorded);
+    }
+
+    /// The origins of an array merged by name, element by element in the merged order: an
+    /// element of the earlier array keeps the file it came from, unless the later array replaced
+    /// it, and every element of the later array comes from `origin`. Without this, the indexes
+    /// recorded for the later file would point at the wrong elements of the merged array.
+    private Association<String, Path> originsByName(Association<String, Path> recorded, String keyPath,
+                                                    Optional<JsonNode> earlier, Optional<JsonNode> later, Path origin) {
+        if (earlier.isEmpty() || later.isEmpty() || !earlier.get().isArray() || !later.get().isArray()) return recorded;
+        Association<String, Path> kept = Association.between(String.class, Path.class);
+        for (Pair<String, Path> entry : recorded)
+            if (!entry.first().startsWith(keyPath + "[")) kept = kept.put(entry.first(), entry.second());
+        int index = 0;
+        for (int i = 0; i < earlier.get().size(); i++) {
+            JsonNode element = earlier.get().get(i);
+            if (replacedBy(later.get(), element)) continue;
+            Path from = originOf(keyPath + "[" + i + "]").orElse(origin);
+            kept = recordOrigins(kept, keyPath + "[" + index++ + "]", element, from);
+        }
+        for (JsonNode element : later.get())
+            kept = recordOrigins(kept, keyPath + "[" + index++ + "]", element, origin);
+        return kept;
+    }
+
+    /// The node at a dotted key path, if every table on the way is there.
+    private static Optional<JsonNode> at(JsonNode node, String keyPath) {
+        JsonNode current = node;
+        for (String key : Tuple.of(String.class, keyPath.split("\\.", -1))) {
+            if (!(current instanceof ObjectNode object) || object.get(key) == null) return Optional.empty();
+            current = object.get(key);
+        }
+        return Optional.of(current);
+    }
+
+    /// The `name` of a table in an array merged by name; empty for anything else, which is
+    /// never replaced and is reported by the reader.
+    private static Optional<String> nameOf(JsonNode element) {
+        JsonNode name = element instanceof ObjectNode object ? object.get("name") : null;
+        return name != null && name.isTextual() ? Optional.of(name.asText()) : Optional.empty();
+    }
+
+    /// Whether the later array has a table with the same `name` as `element`.
+    private static boolean replacedBy(JsonNode later, JsonNode element) {
+        Optional<String> name = nameOf(element);
+        if (name.isEmpty()) return false;
+        for (JsonNode other : later)
+            if (nameOf(other).equals(name)) return true;
+        return false;
+    }
+
+    /// The earlier array, without the tables the later one names again, followed by the later one.
+    private static JsonNode mergedByName(JsonNode earlier, JsonNode later) {
+        if (!earlier.isArray() || !later.isArray()) return later;
+        ArrayNode result = ((ArrayNode) earlier).arrayNode();
+        for (JsonNode element : earlier)
+            if (!replacedBy(later, element)) result.add(element);
+        for (JsonNode element : later) result.add(element);
+        return result;
     }
 
     /// Which file last set this key path, if any.
@@ -53,6 +124,7 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
     }
 
     private static JsonNode merge(JsonNode base, JsonNode later, String keyPath) {
+        if (BY_NAME_ARRAYS.contains(keyPath)) return mergedByName(base, later);
         if (!(base instanceof ObjectNode baseObject) || !(later instanceof ObjectNode laterObject)
                 || WHOLE_TABLES.contains(keyPath))
             return later;                                  // scalars, arrays and whole tables replace

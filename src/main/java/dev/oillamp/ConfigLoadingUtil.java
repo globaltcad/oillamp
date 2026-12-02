@@ -101,9 +101,10 @@ final class ConfigLoadingUtil {
         LampConfig.Limits limits     = readLimits(root.table("limits"), defaults.limits());
 
         ConfigSection networkSection = root.table("network");
-        networkSection.allowOnly("default", "log_allowed", "console_denied", "rules", "forwards");
+        networkSection.allowOnly("default", "log_allowed", "console_denied", "rules", "forwards", "mcp");
         NetworkPolicy network        = readNetwork(networkSection, defaults.network());
         Tuple<Forward> forwards      = readForwards(networkSection);
+        Tuple<McpServer> mcpServers  = readMcpServers(networkSection);
 
         Optional<LampConfig.Llm> llm = readLlm(root.table("llm"), forwards);
         LampConfig.Model model       = readModel(root.table("model"), defaults.model());
@@ -126,7 +127,7 @@ final class ConfigLoadingUtil {
         LampConfig.Web web = readWeb(root.table("web"), defaults.web(), forwards);
 
         return new LampConfig(display, viewer, terminal, recording, limits,
-                              network, forwards, llm, model, git, tools, image, host, timeouts, schedule,
+                              network, forwards, mcpServers, llm, model, git, tools, image, host, timeouts, schedule,
                                hostAccess, autosave, new LampConfig.History(historyGb), web);
     }
 
@@ -294,6 +295,12 @@ final class ConfigLoadingUtil {
                         + "through oillamp — pick another");
                 continue;
             }
+            if (port == Forward.MCP_PORT) {
+                s.invalid("port", Integer.toString(port),
+                          "port " + Forward.MCP_PORT + " is where the sandbox reaches the lamp's MCP servers "
+                        + "through oillamp — pick another");
+                continue;
+            }
             String target = s.string("target", "");
             HostAndPort endpoint;
             try {
@@ -311,6 +318,52 @@ final class ConfigLoadingUtil {
             forwards = forwards.add(forward);
         }
         return forwards;
+    }
+
+    /// `[[network.mcp]]`: the MCP servers the harnesses use through oillamp. The user-wide
+    /// file's entries and the lamp's are merged by name before this reads them; see
+    /// [ConfigTree#BY_NAME_ARRAYS]. What makes an entry wrong is [McpServer]'s to say.
+    private static Tuple<McpServer> readMcpServers(ConfigSection network) {
+        Tuple<McpServer> servers = Tuple.of(McpServer.class);
+        for (ConfigSection s : network.tableArray("mcp")) {
+            s.allowOnly("name", "url", "bearer_token_env", "description");
+            if (!s.has("name")) {
+                s.invalid("name", "(missing)", "every MCP server needs a name, such as \"my-knowledge-mcp \"");
+                continue;
+            }
+            String name = s.string("name", "");
+            Optional<String> badName = McpServer.nameProblem(name);
+            if (badName.isPresent()) {
+                s.invalid("name", "\"" + name + "\"", badName.get());
+                continue;
+            }
+            String url = s.string("url", "");
+            Optional<String> badUrl = McpServer.urlProblem(url);
+            if (badUrl.isPresent()) {
+                s.invalid("url", url.isEmpty() ? "(missing)" : "\"" + url + "\"", badUrl.get());
+                continue;
+            }
+            String tokenEnv = s.string("bearer_token_env", "");
+            Optional<String> badToken = McpServer.tokenEnvProblem(tokenEnv);
+            if (badToken.isPresent()) {
+                s.invalid("bearer_token_env", "\"" + tokenEnv + "\"", badToken.get());
+                continue;
+            }
+            String description = s.string("description", "");
+            Optional<String> badDescription = McpServer.descriptionProblem(description);
+            if (badDescription.isPresent()) {
+                s.invalid("description", "\"" + description + "\"", badDescription.get());
+                continue;
+            }
+            McpServer server = new McpServer(name, URI.create(url), tokenEnv, description);
+            Optional<String> clash = McpServer.clash(server, servers);
+            if (clash.isPresent()) {
+                s.invalid("name", "\"" + name + "\"", clash.get());
+                continue;
+            }
+            servers = servers.add(server);
+        }
+        return servers;
     }
 
     /// Two forwards sharing a name or a port would make the sandbox's port map ambiguous.

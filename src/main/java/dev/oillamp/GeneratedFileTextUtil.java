@@ -123,6 +123,17 @@ final class GeneratedFileTextUtil {
             # port   = 8000
             # target = "llm.corp.example.com:8000"
 
+            # MCP servers that pi and opencode in the sandbox get, with their tools, at every start
+            # (not subject to rules). oillamp sends each request on to `url` from this machine,
+            # and adds the token from `bearer_token_env` (a variable of the environment oillamp is
+            # started from) when one is named; the token never enters the sandbox. Entries in
+            # ~/.config/oillamp/config.toml are added to these; one here with the same name replaces it.
+            # [[network.mcp]]
+            # name             = "my-knowledge-mcp"
+            # url              = "https://mc.example.com/mcp"
+            # bearer_token_env = ""       # "" = the server needs no token
+            # description      = "My agent manuals"
+
             # Web servers inside the sandbox that you can open in your browser. Each listed port gets a
             # link such as http://<lamp id>.localhost:41237/ when the session starts; the port on
             # this machine is picked anew each time. A page you open there runs in your browser, so

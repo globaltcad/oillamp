@@ -334,6 +334,7 @@ oillamp model <dir> <id>         # answer with this model from the next run on, 
 oillamp instructions <dir> --instructions-env <name> # follow new instructions from the next run on
 oillamp conversations <dir> [<id>] # list the agent's conversations, or show one
 oillamp web <dir> [--publish <level>] [--ports <name>=<port>,...]  # which web servers your browser may open
+oillamp mcp <dir> [add <name> <url> | remove <name>]  # MCP servers that pi and opencode get
 oillamp recordings <dir>         # list screen recordings (if recording is on)
 oillamp config <dir> check       # validate the lamp's oillamp.toml
 oillamp guide                    # a first session, step by step, in your terminal
@@ -512,6 +513,27 @@ rule, and you see the refusal in your terminal.
 
 Edit, check with `oillamp config <dir> check`, and restart the session to apply. An optional
 `~/.config/oillamp/config.toml` sets defaults for all your lamps.
+
+### MCP servers for the agent 🧰
+
+MCP servers give an agent tools it does not have built in, such as a search in your company's
+documentation. List one in the lamp's `oillamp.toml`, and pi and opencode in the sandbox have it
+at the next start, with nothing to set up inside:
+
+```toml
+[[network.mcp]]
+name             = "my-knowledge-mcp"
+url              = "https://mcp.example.com/mcp"
+bearer_token_env = ""          # or the name of a variable that holds a token
+description      = "My agent manuals"
+```
+
+or, from a terminal, `oillamp mcp ~/lamps/first add my-knowledge-mcp https://mcp.corp.example.com/mcp`.
+oillamp sends the harnesses' requests on to the server from your machine, so your VPN applies,
+and adds the token from `bearer_token_env`, a variable of the environment you start oillamp from:
+the token never enters the sandbox. Servers in `~/.config/oillamp/config.toml` are added to every
+lamp's; a lamp's own server replaces one of the same name. A server the agent sets up itself in
+pi or opencode under the same name is the one that harness uses.
 
 ### Answers cut off ✂️
 

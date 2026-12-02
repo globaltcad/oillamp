@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -55,6 +56,10 @@ import sprouts.Tuple;
 /// to a socat relay on `127.0.0.1:3129`, which forwards them to [LampLayout#modelSocket()]. Here
 /// each request gets the real key in place of the placeholder the sandbox holds, and goes on over
 /// HTTPS to [Machine#modelService()], Eden AI's EU endpoint. The key never enters the sandbox.
+///
+/// The fourth is the MCP relay, for the lamp's `[[network.mcp]]` servers: a socat relay on
+/// `127.0.0.1:3130` forwards the harnesses' requests to [LampLayout#mcpSocket()], and each goes on
+/// to the server its path names, with that server's token, if it has one, added here.
 ///
 /// How requests are handled and logged is described in `docs/ARCHITECTURE.md`,
 /// "The network".
@@ -142,11 +147,14 @@ final class Egress implements AutoCloseable {
     /// runs as the infra user, a different uid. They are still private to this user on the host,
     /// because the enclosing `.oillamp` directory is 0700.
     ///
+    /// @param mcpTokens      the host's environment, from which each MCP server's token is read
+    ///                       when a request to it arrives
     /// @param localAddresses this machine's addresses with the prefix lengths of their networks, read
     ///                       again at most every [#NETWORKS_READ_AGAIN], because a machine changes
     ///                       networks while a session runs
     static Result<Egress> open(LampLayout layout, LampConfig config, SessionId session,
-                               Model model, Supplier<Tuple<String>> localAddresses, Listener listener) {
+                               Model model, Function<String, Optional<String>> mcpTokens,
+                               Supplier<Tuple<String>> localAddresses, Listener listener) {
         Journal journal = new Journal(layout.networkLog(session), listener);
         Egress egress = new Egress(config.network(), localAddresses, config.network().logAllowed(),
                                    listener, journal);
@@ -165,6 +173,16 @@ final class Egress implements AutoCloseable {
             }
             egress.acceptConnections(((Result.Ok<ServerSocketChannel>) bound).value(),
                     client -> egress.handleForward(client, forward), "fwd-" + forward.name());
+        }
+
+        if (!config.mcpServers().isEmpty()) {
+            Result<ServerSocketChannel> mcp = bindShared(layout.mcpSocket());
+            if (mcp instanceof Result.Err<ServerSocketChannel> failure) {
+                egress.close();
+                return Result.err(failure.problems());
+            }
+            egress.acceptConnections(((Result.Ok<ServerSocketChannel>) mcp).value(),
+                    client -> egress.handleMcp(client, config.mcpServers(), mcpTokens), "mcp");
         }
 
         Result<ServerSocketChannel> relay = bindShared(layout.modelSocket());
@@ -461,7 +479,7 @@ final class Egress implements AutoCloseable {
         Socket plain = new Socket();
         try {
             plain.connect(new InetSocketAddress(host, port), (int) CONNECT_TIMEOUT.toMillis());
-            if (!"https".equals(service.getScheme())) return plain;
+            if (!isHttps(service)) return plain;
             var tls = (SSLSocket) ((SSLSocketFactory)
                     SSLSocketFactory.getDefault()).createSocket(plain, host, port, true);
             var parameters = tls.getSSLParameters();
@@ -492,7 +510,13 @@ final class Egress implements AutoCloseable {
 
     private static int servicePort(URI service) {
         if (service.getPort() > 0) return service.getPort();
-        return "https".equals(service.getScheme()) ? 443 : 80;
+        return isHttps(service) ? 443 : 80;
+    }
+
+    /// Whether `service` is an `https` address. A scheme is case-insensitive, and the MCP relay
+    /// takes `HTTPS://` as written in `oillamp.toml`.
+    private static boolean isHttps(URI service) {
+        return "https".equalsIgnoreCase(service.getScheme());
     }
 
     /// A model request head. Only its method, path and headers are kept.
@@ -513,6 +537,23 @@ final class Egress implements AutoCloseable {
             return out.append("Host: ").append(host).append("\r\n")
                       .append("Authorization: Bearer ").append(key).append("\r\n")
                       .append("Connection: close\r\n\r\n").toString();
+        }
+
+        /// The request as an MCP server receives it: as [#forService], but with the server's own
+        /// `Host` and path, and with an `Authorization` header only when oillamp holds a token
+        /// for the server.
+        String forMcpServer(String host, String path, Optional<String> token) {
+            StringBuilder out = new StringBuilder(method).append(' ').append(path)
+                    .append(" HTTP/1.1\r\n");
+            for (String header : headers) {
+                String name = header.substring(0, header.indexOf(':')).trim().toLowerCase(Locale.ROOT);
+                if (HOP_BY_HOP.contains(name) || name.startsWith("proxy-")
+                        || name.equals("host") || name.equals("authorization")) continue;
+                out.append(header).append("\r\n");
+            }
+            out.append("Host: ").append(host).append("\r\n");
+            token.ifPresent(value -> out.append("Authorization: Bearer ").append(value).append("\r\n"));
+            return out.append("Connection: close\r\n\r\n").toString();
         }
     }
 
@@ -540,6 +581,144 @@ final class Egress implements AutoCloseable {
 
     /// A path on the model service: starts with `/`, printable ASCII, no spaces.
     private static final Pattern ORIGIN_PATH = Pattern.compile("/[!-~]{0,8191}");
+
+    // ─── the MCP relay ─────────────────────────────────────────────────────────────────────
+
+    /// One request of a harness to one of the lamp's MCP servers.
+    ///
+    /// The harnesses inside the sandbox reach every server at `http://127.0.0.1:3130/<name>`.
+    /// The first segment of the path names the server; the rest of the path, and the query, are
+    /// added to the server's own path. The request goes on to the server's host, over TLS for an
+    /// `https` server, with the server's own `Host`, and with the bearer token from the host's
+    /// environment when the server has one. Whatever `Authorization` the sandbox sent is dropped,
+    /// so that the sandbox never decides what credential a server gets. The answer streams back
+    /// as it comes, since an MCP server may answer with a stream of events.
+    ///
+    /// Like a forward, this skips the network rules: the user named each server.
+    private void handleMcp(SocketChannel client, Tuple<McpServer> servers,
+                           Function<String, Optional<String>> tokens) {
+        Instant started = Instant.now();
+        InputStream in = Channels.newInputStream(client);
+        OutputStream out = Channels.newOutputStream(client);
+        try {
+            Optional<ModelRequest> parsed = readHead(in, Egress::parseMcpRequest, Egress::badModelRequest);
+            if (parsed.isEmpty()) return;      // the client went away mid-request
+            ModelRequest request = parsed.get();
+            if (request.badRequest().isPresent()) {
+                respond(out, 400, request.badRequest().get());
+                finishQuietly(client, in);
+                return;
+            }
+            Optional<McpServer> found = Optional.empty();
+            String named = mcpServerNamed(request.target());
+            for (McpServer server : servers)
+                if (server.name().equals(named)) found = Optional.of(server);
+            if (found.isEmpty()) {
+                respond(out, 404, "oillamp: this lamp has no MCP server called \"" + named + "\". "
+                        + (servers.isEmpty() ? "It has none; they are listed under [[network.mcp]] in oillamp.toml."
+                           : "Its MCP servers are: " + String.join(", ", servers.mapTo(String.class, McpServer::name))
+                             + ", each at http://127.0.0.1:" + Forward.MCP_PORT + "/<name>."));
+                finishQuietly(client, in);
+                return;
+            }
+            McpServer server = found.get();
+            URI url = server.url();
+            String host = url.getHost();
+            int port = servicePort(url);
+            String channel = "mcp:" + server.name();
+            Optional<String> token = server.hasToken()
+                    ? tokens.apply(server.bearerTokenEnv()).filter(value -> !value.isBlank()) : Optional.empty();
+            if (server.hasToken() && token.isEmpty()) {
+                respond(out, 401, "oillamp: there is no token for the MCP server \"" + server.name() + "\". oillamp "
+                        + "holds it, not the sandbox: set " + server.bearerTokenEnv() + " in the environment oillamp "
+                        + "is started from, then start the session again.");
+                record(new Journey(Instant.now(), channel, request.method(), host, port, Optional.empty(),
+                        Decision.DENY, "no MCP token", 0, 0, Duration.between(started, Instant.now())));
+                finishQuietly(client, in);
+                return;
+            }
+            Socket upstream;
+            try {
+                upstream = connectToService(url);
+            } catch (IOException e) {
+                respond(out, 502, "oillamp: cannot reach the MCP server \"" + server.name() + "\" at " + host
+                        + " — " + ProblemCatalogUtil.reason(e));
+                record(new Journey(Instant.now(), channel, request.method(), host, port, Optional.empty(),
+                        Decision.ALLOW, "mcp", 0, 0, Duration.between(started, Instant.now())));
+                finishQuietly(client, in);
+                return;
+            }
+            live.add(upstream);
+            AtomicLong up = new AtomicLong();
+            AtomicLong down = new AtomicLong();
+            try {
+                byte[] head = request.forMcpServer(hostHeader(url), mcpTarget(url, request.target()), token)
+                        .getBytes(StandardCharsets.ISO_8859_1);
+                upstream.getOutputStream().write(head);
+                upstream.getOutputStream().flush();
+                pipeBothWays(client, in, out, upstream, up, down, Optional.of(MCP_CLIENT_GONE));
+            } finally {
+                live.remove(upstream);
+                closeQuietly(upstream);
+                record(new Journey(Instant.now(), channel, request.method(), host, port,
+                        IpAddress.parse(upstream.getInetAddress().getHostAddress()),
+                        Decision.ALLOW, "mcp", up.get(), down.get(),
+                        Duration.between(started, Instant.now())));
+            }
+        } catch (IOException e) {
+            noteTrouble(e);
+        }
+    }
+
+    /// How long an MCP server may go on answering once the harness has ended its side of the
+    /// connection. socat in the sandbox ends the whole connection half a second after either side
+    /// ends its own, so the harness would not read more than that anyway.
+    private static final Duration MCP_CLIENT_GONE = Duration.ofSeconds(1);
+
+    /// The server a request in the sandbox names: the first segment of its path, such as
+    /// `my-knowledge-mcp` in `/my-knowledge-mcp ?x=1`.
+    static String mcpServerNamed(String target) {
+        String path = target.substring(1);
+        int end = path.length();
+        for (char stop : new char[] {'/', '?'}) {
+            int at = path.indexOf(stop);
+            if (at >= 0 && at < end) end = at;
+        }
+        return path.substring(0, end);
+    }
+
+    /// The path an MCP server is asked for: its own path, followed by what the request in the
+    /// sandbox has after the server's name. `/my-knowledge-mcp` asks
+    /// `https://mcp.corp.example.com/mcp` for `/mcp`; `/my-knowledge-mcp /x?y=1` for `/mcp/x?y=1`.
+    static String mcpTarget(URI url, String requested) {
+        String rest = requested.substring(1 + mcpServerNamed(requested).length());
+        int question = rest.indexOf('?');
+        String restPath = question < 0 ? rest : rest.substring(0, question);
+        String restQuery = question < 0 ? "" : rest.substring(question + 1);
+        String base = Optional.ofNullable(url.getRawPath()).filter(p -> !p.isEmpty()).orElse("/");
+        String path = restPath.isEmpty() ? base
+                : (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + restPath;
+        String baseQuery = Optional.ofNullable(url.getRawQuery()).orElse("");
+        String query = baseQuery.isEmpty() ? restQuery : restQuery.isEmpty() ? baseQuery : baseQuery + "&" + restQuery;
+        return query.isEmpty() ? path : path + "?" + query;
+    }
+
+    /// The `Host` header for a server: its name, with the port when it is not the scheme's own.
+    private static String hostHeader(URI url) {
+        return url.getPort() > 0 ? url.getHost() + ":" + url.getPort() : url.getHost();
+    }
+
+    /// An MCP request head: an ordinary request for a path under a server's name, read by the
+    /// same rules as a model request, with the refusals worded for the MCP relay.
+    private static ModelRequest parseMcpRequest(String text) {
+        ModelRequest request = parseModelRequest(text);
+        String where = "this is oillamp's relay to the lamp's MCP servers, which takes requests for "
+                + "http://127.0.0.1:" + Forward.MCP_PORT + "/<name>, with the name of one of them";
+        if (request.badRequest().isPresent())
+            return request.badRequest().get().contains("relay to the model service") ? badModelRequest(where) : request;
+        if (mcpServerNamed(request.target()).isEmpty()) return badModelRequest(where);
+        return request;
+    }
 
     // ─── forwards ──────────────────────────────────────────────────────────────────────────
 
@@ -648,17 +827,39 @@ final class Egress implements AutoCloseable {
     private static void pipeBothWays(SocketChannel client, InputStream clientIn, OutputStream clientOut,
                                      Socket upstream, AtomicLong up, AtomicLong down)
             throws IOException {
+        pipeBothWays(client, clientIn, clientOut, upstream, up, down, Optional.empty());
+    }
+
+    /// As [#pipeBothWays(SocketChannel, InputStream, OutputStream, Socket, AtomicLong, AtomicLong)],
+    /// and when `afterClientEnds` is given, the far side has that long to finish once the client
+    /// has ended its side; then its connection is closed. Without this, a server that keeps a
+    /// stream open and sends nothing would hold the connection for as long as it stays quiet,
+    /// after the client is gone.
+    private static void pipeBothWays(SocketChannel client, InputStream clientIn, OutputStream clientOut,
+                                     Socket upstream, AtomicLong up, AtomicLong down,
+                                     Optional<Duration> afterClientEnds)
+            throws IOException {
+        CountDownLatch farSideDone = new CountDownLatch(1);
         Thread outbound = Thread.ofVirtual().start(() -> {
             copy(clientIn, quietly(upstream), up);
             // TLS has no half-close; the far side ends the exchange instead.
-            if (upstream instanceof SSLSocket) return;
+            if (!(upstream instanceof SSLSocket)) {
+                try {
+                    upstream.shutdownOutput();
+                } catch (IOException ignored) {
+                    // Already closed by the far side; nothing left to half-close.
+                }
+            }
+            if (afterClientEnds.isEmpty()) return;
             try {
-                upstream.shutdownOutput();
-            } catch (IOException ignored) {
-                // Already closed by the far side; nothing left to half-close.
+                if (!farSideDone.await(afterClientEnds.get().toMillis(), TimeUnit.MILLISECONDS))
+                    closeQuietly(upstream);
+            } catch (InterruptedException e) {
+                closeQuietly(upstream);
             }
         });
         copy(inputOf(upstream), clientOut, down);
+        farSideDone.countDown();
         try {
             client.shutdownOutput();
         } catch (IOException ignored) {
@@ -712,7 +913,9 @@ final class Egress implements AutoCloseable {
     private static void respond(OutputStream out, int status, String body) throws IOException {
         String reason = switch (status) {
             case 400 -> "Bad Request";
+            case 401 -> "Unauthorized";
             case 403 -> "Forbidden";
+            case 404 -> "Not Found";
             case 502 -> "Bad Gateway";
             case 504 -> "Gateway Timeout";
             default  -> "Error";

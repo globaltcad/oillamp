@@ -193,6 +193,7 @@ final class CommandExecutionUtil {
             case Command.Instructions instructions -> instructions(machine, context, instructions.lamp());
             case Command.HostAccess access -> hostAccess(machine, context, access);
             case Command.Web web       -> web(machine, context, web);
+            case Command.Mcp mcp       -> mcp(machine, context, mcp);
             case Command.Answer answer -> answer(machine, context, answer.lamp(), answer.yes(), answer.question());
         };
     }
@@ -1475,6 +1476,86 @@ final class CommandExecutionUtil {
                 port -> new Lamp.Web.ListedPort(port.name(), port.port())));
     }
 
+    /// `oillamp mcp <dir> [add <name> <url> ... | remove <name>]`: the MCP servers the lamp's
+    /// harnesses get, from both configuration files, after adding a server to the lamp's file or
+    /// removing one from it. Only that one `[[network.mcp]]` table changes; see [#changeConfig].
+    ///
+    /// A server only the user's `~/.config/oillamp/config.toml` lists is the user's, for every
+    /// lamp, so `remove` refuses it: the lamp's file has nothing to remove, and the next session
+    /// would still have the server.
+    private static LampExitStatus mcp(Machine machine, Context context, Command.Mcp asked) {
+        Result<LampLayout> found = layoutOf(machine, asked.lamp());
+        if (found instanceof Result.Err<LampLayout> failure) {
+            context.sinkAcceptProblems(failure.problems());
+            return exitStatusFor(failure.problems());
+        }
+        LampLayout layout = ((Result.Ok<LampLayout>) found).value();
+        Result<LampConfig> before = loadConfig(machine, context, layout.root());
+        if (before instanceof Result.Err<LampConfig> failure) {
+            context.sinkAcceptProblems(failure.problems());
+            return exitStatusFor(failure.problems());
+        }
+        LampConfig config = ((Result.Ok<LampConfig>) before).value();
+        if (asked.action().isEmpty()) {
+            context.sink().accept(mcpSettings(config.mcpServers()));
+            return LampExitStatus.SUCCESS;
+        }
+
+        String lampFile = FilesystemUtil.readString(layout.config()).orElse("");
+        return switch (asked.action().get()) {
+            case Command.Mcp.Action.Add(McpServer server) -> {
+                // As the files merge: the user's servers first, then the lamp's, each name once,
+                // and a lamp's server in place of the user's of the same name.
+                boolean lampHasIt = ConfigFileEditUtil.withoutMcpServer(lampFile, server.name()).isPresent();
+                Tuple<McpServer> wanted = config.mcpServers().retainIf(listed -> !listed.name().equals(server.name()));
+                if (lampHasIt) wanted = config.mcpServers().map(listed -> listed.name().equals(server.name()) ? server : listed);
+                else wanted = wanted.add(server);
+                Tuple<McpServer> result = wanted;
+                yield changeConfig(machine, context, layout, "[[network.mcp]] \"" + server.name() + "\"",
+                        file -> ConfigFileEditUtil.withMcpServer(file, server),
+                        config.withMcpServers(result), () -> context.sink().accept(mcpSettings(result)));
+            }
+            case Command.Mcp.Action.Remove(String name) -> {
+                if (ConfigFileEditUtil.withoutMcpServer(lampFile, name).isEmpty()) {
+                    boolean users = config.mcpServers().any(listed -> listed.name().equals(name));
+                    Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(users
+                            ? "the MCP server \"" + name + "\" is listed in ~/.config/oillamp/config.toml, for "
+                              + "every lamp, not in this lamp's oillamp.toml; remove it there"
+                            : "this lamp has no MCP server called \"" + name + "\"; `oillamp mcp <dir>` lists the "
+                              + "ones it has", Command.usageOf("mcp")));
+                    context.sinkAcceptProblems(refused);
+                    yield LampExitStatus.USAGE;
+                }
+                // As the files merge: the user's servers that the lamp's file does not replace, then
+                // the lamp's own. Once the lamp's server is gone, the user's of that name, if any,
+                // is the one the lamp has.
+                Tuple<McpServer> lampsAfter = config.mcpServers().retainIf(listed -> !listed.name().equals(name)
+                        && ConfigFileEditUtil.withoutMcpServer(lampFile, listed.name()).isPresent());
+                Tuple<McpServer> result = userMcpServers(machine, layout)
+                        .retainIf(users -> !lampsAfter.any(own -> own.name().equals(users.name())))
+                        .addAll(lampsAfter);
+                yield changeConfig(machine, context, layout, "[[network.mcp]] \"" + name + "\"",
+                        file -> ConfigFileEditUtil.withoutMcpServer(file, name).orElse(file),
+                        config.withMcpServers(result), () -> context.sink().accept(mcpSettings(result)));
+            }
+        };
+    }
+
+    /// The MCP servers that `~/.config/oillamp/config.toml` lists, for every lamp; none when there
+    /// is no such file, or when it does not load on its own.
+    private static Tuple<McpServer> userMcpServers(Machine machine, LampLayout layout) {
+        Tuple<ConfigSource> users = LampPhase.configurationFiles(home(machine), layout.config())
+                .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
+        if (users.isEmpty()) return Tuple.of(McpServer.class);
+        return ConfigLoadingUtil.load(users) instanceof Result.Ok<LampConfig> loaded
+                ? loaded.value().mcpServers() : Tuple.of(McpServer.class);
+    }
+
+    private static LampEvent.McpSettings mcpSettings(Tuple<McpServer> servers) {
+        return new LampEvent.McpSettings(servers.mapTo(Lamp.McpServer.class, server ->
+                new Lamp.McpServer(server.name(), server.url(), server.bearerTokenEnv(), server.description())));
+    }
+
     /// `oillamp history <dir> autosave [<moment> on|off]...`: when the lamp's file says oillamp
     /// saves the lamp by itself, after writing what was given into it. Only those keys under
     /// `[autosave]` change, as with [#hostAccess].
@@ -1907,10 +1988,19 @@ final class CommandExecutionUtil {
              + "network      default " + config.network().defaultDecision().configName()
                 + ", " + config.network().rules().size() + " rule(s), "
                 + config.forwards().size() + " forward(s)\n"
+             + "mcp          " + describeMcp(config.mcpServers()) + "\n"
              + "web          " + describeWeb(config.web()) + "\n"
              + "image        " + config.image().base() + ", " + config.image().jdkPackage()
                 + ", node " + config.image().nodeVersion()
              + "\nhost access  " + describeHostAccess(config.hostAccess());
+    }
+
+    /// The MCP servers the harnesses get: each name, the address oillamp sends its requests to,
+    /// and the variable its token is read from. Never the token itself.
+    private static String describeMcp(Tuple<McpServer> servers) {
+        if (servers.isEmpty()) return "none";
+        return String.join(", ", servers.mapTo(String.class, server -> server.name() + " " + server.url()
+                + (server.hasToken() ? " (token from " + server.bearerTokenEnv() + ")" : "")));
     }
 
     /// Which web servers in the sandbox the browser may open: `off`, or the level and the listed

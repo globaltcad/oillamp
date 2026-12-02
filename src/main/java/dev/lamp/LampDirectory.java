@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import sprouts.Tuple;
 
 /// A lamp's directory, whether or not a session runs it: what can be done to the lamp at rest,
 /// and how to start or join its session. [Lamp#at(Path)] returns one.
@@ -604,6 +605,61 @@ public final class LampDirectory {
                 "--publish", wanted.publish().configName(),
                 "--ports", String.join(",", wanted.ports().mapTo(String.class,
                         port -> port.name() + "=" + port.sandboxPort()))));
+    }
+
+    /// Reads the MCP servers that this lamp's harnesses get: `[[network.mcp]]` in its
+    /// `oillamp.toml`, merged by name over `~/.config/oillamp/config.toml` as a session reads
+    /// them. A server the lamp's file names replaces one of the same name in the user's file.
+    ///
+    /// Runs `oillamp mcp <dir>` as a short-lived engine process. It only reads the files, so it
+    /// works whether or not a session is running.
+    ///
+    /// @return the servers, those of the user's file first, then those of the lamp's file
+    /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
+    ///                     valid; the problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Tuple<Lamp.McpServer> mcp() throws IOException, InterruptedException, LampFailedException {
+        return Lamp.mcpOf(Lamp.runToEnd(launcher, listeners, "mcp", directory.toString()));
+    }
+
+    /// Adds an MCP server to this lamp's `oillamp.toml`, in place of a server of the same name
+    /// there. Returns the servers the harnesses get afterwards, as [#mcp()] reads them.
+    ///
+    /// Runs `oillamp mcp <dir> add <name> <url> --bearer-token-env <name> --description <text>`
+    /// as a short-lived engine process. The engine writes the server as a `[[network.mcp]]`
+    /// table and keeps every other line of the file, comments included. It writes the file only
+    /// when the result is a valid configuration. The harnesses get the server as the next session
+    /// starts.
+    ///
+    /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
+    /// reads the file only when it starts.
+    ///
+    /// @param server the server to add; see [Lamp.McpServer] for what the engine refuses
+    /// @throws LampFailedException when the sandbox is running, or the server is refused; the
+    ///                     problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Tuple<Lamp.McpServer> mcp(Lamp.McpServer server) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.mcpOf(Lamp.runToEnd(launcher, listeners, "mcp", directory.toString(), "add",
+                server.name(), server.url().toString(),
+                "--bearer-token-env", server.bearerTokenEnv(), "--description", server.description()));
+    }
+
+    /// Removes the MCP server of this name from this lamp's `oillamp.toml`. Returns the servers
+    /// the harnesses get afterwards, as [#mcp()] reads them. A server that only
+    /// `~/.config/oillamp/config.toml` lists is not in the lamp's file, and is refused: it is
+    /// the user's, for every lamp.
+    ///
+    /// Runs `oillamp mcp <dir> remove <name>` as a short-lived engine process, which removes the
+    /// server's `[[network.mcp]]` table and keeps every other line of the file. The harnesses
+    /// lose the server as the next session starts.
+    ///
+    /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp.
+    ///
+    /// @throws LampFailedException when the sandbox is running, or the lamp's file lists no server
+    ///                     of this name; the problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Tuple<Lamp.McpServer> removeMcp(String name) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.mcpOf(Lamp.runToEnd(launcher, listeners, "mcp", directory.toString(), "remove", name));
     }
 
     /// Reads when oillamp saves this lamp by itself: the values in the `[autosave]` table of

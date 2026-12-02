@@ -558,13 +558,46 @@ class Working_On_The_Host_Spec extends Specification {
             text.contains("home: ${System.getenv('HOME')}")
     }
 
+    def 'A command on the host does not get the token of an MCP server that the lamp lists'() {
+        reportInfo """
+            A lamp's `[[network.mcp]]` entry can name, in `bearer_token_env`, the variable of
+            oillamp's environment that holds the server's token. oillamp's MCP relay adds that
+            token to each request for the server, so the token stays on the host and never
+            reaches the agent. A command the agent runs with `host_bash` must not get the token
+            either: the agent reads what the command prints, and could print the variable. So
+            oillamp removes the token's variable with `env -u` before bash starts, as it removes
+            the variable that holds the model key.
+
+            The JVM these scenarios run in has `TICKETS_TOKEN` set by the build, so a command that
+            inherited the variable would print the token.
+        """
+        given: 'oillamp\'s environment holds the token in `TICKETS_TOKEN`, and a lamp lists the MCP server "tickets" with `bearer_token_env = "TICKETS_TOKEN"` and lets the checker alone allow commands'
+            assert System.getenv('TICKETS_TOKEN') == 'tok-tickets-0123'
+            givenHostAccess(may: 'read_change_run', mcp: '''
+                [[network.mcp]]
+                name             = "tickets"
+                url              = "https://tickets.corp.example.com/mcp"
+                bearer_token_env = "TICKETS_TOKEN"
+            ''')
+            checker.verdict = ALLOW_EXECUTING
+            start()
+
+        when: 'the agent runs `printenv TICKETS_TOKEN` on the host'
+            var ran = useTool('host_bash', [command: 'printenv TICKETS_TOKEN; echo "printenv: $?"', cwd: '~/project'])
+
+        then: '`printenv` finds no such variable, and the output does not hold the token'
+            var text = McpClient.text(ran)
+            text.contains('printenv: 1')
+            !text.contains('tok-tickets-0123')
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
-    /** Host access as the lamp's file sets it, with the project as the one folder of both allowlists. */
+    /** Host access as the lamp's file sets it, with the project as the one folder of both allowlists, and the `[[network.mcp]]` tables in `options.mcp` when given. */
     private void givenHostAccess(Map options) {
         host.givenConfig(host.lampPath(), """
             schema_version = 1
-
+            ${options.mcp ?: ''}
             [host_access]
             may = "${options.may}"
             guards = "${options.guards ?: 'allowlists_checker'}"

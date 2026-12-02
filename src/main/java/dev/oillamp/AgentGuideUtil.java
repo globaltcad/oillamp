@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 
 import dev.lamp.LampWebPublishing;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
+
 import sprouts.Tuple;
 
 /// Writes `~/AGENTS.md`, the guide that tells the agent what kind of machine it is on.
@@ -334,6 +336,29 @@ final class AgentGuideUtil {
                 .append("`OILLAMP_LLM_BASE_URL` already points at it, and `OILLAMP_LLM_MODELS` lists\n")
                 .append("the model names to use. No API key is configured for you.\n\n"));
 
+        if (!config.mcpServers().isEmpty()) {
+            out.append("## MCP servers\n\n")
+               .append("The human set up these MCP servers for this lamp, and `pi` and `opencode` already\n")
+               .append("have them: their tools are there without any setup. oillamp sends each request on\n")
+               .append("to the server from outside the sandbox, with its credentials where it needs any;\n")
+               .append("you do not have them, and do not need them. Other programs reach a server at\n")
+               .append("its address here, which speaks MCP over HTTP:\n\n");
+            for (McpServer server : config.mcpServers()) {
+                out.append("- `").append(server.name()).append("` at `").append(server.inSandboxUrl()).append('`');
+                if (!server.description().isEmpty()) out.append(": ").append(server.description());
+                out.append('\n');
+            }
+            out.append("""
+
+                In `pi` their tools are named `mcp__<server>__<tool>`, with each dash in the server's
+                name written as an underscore; in `opencode`, `<server>_<tool>`. A server you set up
+                yourself under the same name, in `~/.pi/agent/mcp.json` or an `opencode.json`, is
+                used instead of the human's. Only the human changes this list; if a server you need
+                is missing or does not answer, tell them.
+
+                """);
+        }
+
         if (!config.forwards().isEmpty()) {
             out.append("## Direct forwards\n\nThese endpoints bypass the proxy policy entirely:\n\n");
             for (Forward forward : config.forwards())
@@ -532,6 +557,31 @@ final class AgentGuideUtil {
         long seconds = HostAccessChecker.PATIENCE.plus(Question.PATIENCE).plus(HostTool.LONGEST_COMMAND)
                 .plusMinutes(1).toSeconds();
         return resource("oillamp-host-access.js").replace("/* timeout */0", String.valueOf(seconds));
+    }
+
+    /// The pi extension that registers the lamp's MCP servers; see
+    /// `src/main/resources/agent/oillamp-mcp-pi.js`.
+    static String mcpServersForPi(Tuple<McpServer> servers) {
+        return resource("oillamp-mcp-pi.js").replace("/* servers */[]", serversAsJson(servers));
+    }
+
+    /// The opencode plugin that adds the lamp's MCP servers where opencode's own configuration
+    /// has none of the same name; see `src/main/resources/agent/oillamp-mcp-opencode.js`. opencode
+    /// 1 has another plugin API, so a lamp that pins it gets `oillamp-mcp-opencode1.js`.
+    static String mcpServersForOpencode(LampConfig config) {
+        String plugin = opencodeOne(config) ? "oillamp-mcp-opencode1.js" : "oillamp-mcp-opencode.js";
+        return resource(plugin).replace("/* servers */[]", serversAsJson(config.mcpServers()));
+    }
+
+    /// The servers as the two files hold them: each with its name, its address inside the
+    /// sandbox and its description. JSON is also valid JavaScript, and Jackson escapes whatever a
+    /// description holds. Neither the server's real address nor its token variable is in it.
+    private static String serversAsJson(Tuple<McpServer> servers) {
+        ArrayNode list = JsonUtil.object().arrayNode();
+        for (McpServer server : servers)
+            list.add(JsonUtil.object().put("name", server.name()).put("url", server.inSandboxUrl())
+                    .put("description", server.description()));
+        return JsonUtil.readable(list).strip();
     }
 
     /// The pi extension through which the session moves within a conversation, to ask a question

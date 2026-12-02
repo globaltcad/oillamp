@@ -31,6 +31,7 @@ final class ConfigDefaultsUtil {
             new LampConfig.Limits("16g", 0, 8192),
             NetworkPolicy.shippedDefault(),
             Tuple.of(Forward.class),
+            Tuple.of(McpServer.class),
             Optional.empty(),
             new LampConfig.Model(URI.create("https://api.eu.edenai.run"), "EDENAI_API_KEY"),
             new LampConfig.Git(GitIdentity.GENIE, "", ""),

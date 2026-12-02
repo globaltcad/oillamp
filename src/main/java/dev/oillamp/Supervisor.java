@@ -681,7 +681,7 @@ final class Supervisor {
             Egress.Model model = new Egress.Model(configured.service(), configured.keyEnv(),
                     machine.environmentVariable(configured.keyEnv()));
             Result<Egress> proxy = Egress.open(layout, prepared.config(), prepared.session(),
-                    model, machine::localAddresses, new EgressListener());
+                    model, machine::environmentVariable, machine::localAddresses, new EgressListener());
             if (proxy instanceof Result.Err<Egress>(Tuple<LampProblem> problems)) return abandon(problems, opened);
             Egress egress = ((Result.Ok<Egress>) proxy).value();
             opened = opened.add(egress::close);
@@ -1005,7 +1005,7 @@ final class Supervisor {
     /// oillamp's own ports in the sandbox (with `lamp fetch`'s Marionette port), the forwards',
     /// and every port already published or decided about.
     private Tuple<Integer> notToOffer() {
-        return Tuple.of(Integer.class, Forward.PROXY_PORT, Forward.MODEL_PORT, Forward.MARIONETTE_PORT)
+        return Tuple.of(Integer.class, Forward.PROXY_PORT, Forward.MODEL_PORT, Forward.MCP_PORT, Forward.MARIONETTE_PORT)
                 .addAll(prepared.config().forwards().mapTo(Integer.class, Forward::port))
                 .addAll(served.map(Served::webPorts).orElse(Tuple.of(LampWebPort.class))
                         .mapTo(Integer.class, LampWebPort::sandboxPort))

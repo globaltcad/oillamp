@@ -181,12 +181,18 @@ class Configuring_A_Lamp_Spec extends Specification {
     def '`oillamp config check` refuses a forward on port #port, which the sandbox already uses'() {
         reportInfo """
             A forward is a fixed tunnel from a port on 127.0.0.1 inside the sandbox to one address
-            on the network. Two of those ports are taken by oillamp itself: 3128 is the egress
+            on the network. Three of those ports are taken by oillamp itself: 3128 is the egress
             proxy, through which all other outbound traffic goes and which checks it against the
-            lamp's network rules, and 3129 is where the agent's tools reach the model service
-            through oillamp. A forward on either port would fail to start or, worse, receive that
-            port's connections in its place. Traffic the user believes is checked against their
-            rules would then not be, or model requests would go somewhere else.
+            lamp's network rules; 3129 is where the agent's tools reach the model service
+            through oillamp; and 3130 is oillamp's MCP relay, where the harnesses reach the lamp's
+            `[[network.mcp]]` servers. A forward on one of these ports would fail to start or,
+            worse, receive that port's connections in its place. Traffic the user believes is
+            checked against their rules would then not be, or model requests would go somewhere
+            else.
+
+            Port 3130 is refused also in a lamp that lists no MCP server. A server can come from
+            `~/.config/oillamp/config.toml`, for every lamp, so a lamp's forward on 3130 would
+            otherwise stop being valid when the user adds a server there.
 
             So oillamp refuses such a forward with `OIL-CONFIG-004`, and says what the port is
             used for, so that the user knows which forward to move.
@@ -213,6 +219,7 @@ class Configuring_A_Lamp_Spec extends Specification {
             port | explanation
             3128 | 'egress proxy'
             3129 | 'model service through oillamp'
+            3130 | 'the lamp\'s MCP servers through oillamp'
     }
 
     def '`oillamp config check` refuses an `llm.forward` that names a forward that does not exist'() {
@@ -1820,7 +1827,8 @@ class Configuring_A_Lamp_Spec extends Specification {
             session accepts, so it is checked by the same rules as the file itself: a name is up to
             32 lowercase letters, digits and dashes; a port is from 1024 to 65535 and none of
             oillamp's own in the sandbox: 3128, the egress proxy; 3129, the way to the model
-            service; and 2828, where `lamp fetch` drives its headless Firefox; each name and each port is listed
+            service; 3130, the MCP relay, even in a lamp without MCP servers; and 2828, where
+            `lamp fetch` drives its headless Firefox; each name and each port is listed
             once; and no listed port is the port of one of the lamp's `[[network.forwards]]`.
 
             A listed port that breaks a rule is refused with a `LampFailedException` with the
@@ -1854,6 +1862,7 @@ class Configuring_A_Lamp_Spec extends Specification {
             what                                              | ports              || says
             'port 2828, where `lamp fetch` drives Firefox'    | [fetch: 2828]      || '`lamp fetch` drives its headless Firefox'
             'port 3128, the sandbox\'s egress proxy'          | [proxy: 3128]      || 'egress proxy'
+            'port 3130, the MCP relay'                        | [relay: 3130]      || 'the lamp\'s MCP servers through oillamp'
             'port 80, below 1024'                             | [site: 80]         || 'between 1024 and 65535'
             'a name with a capital letter and a space'        | ['My Site': 8080]  || 'lowercase letters, digits and dashes'
             'port 8080 under two names'                       | [a: 8080, b: 8080] || 'port 8080 is already listed as "a"'

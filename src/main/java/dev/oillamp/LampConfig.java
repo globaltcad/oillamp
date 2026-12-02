@@ -29,6 +29,7 @@ record LampConfig(
     Limits limits,
     NetworkPolicy network,
     Tuple<Forward> forwards,
+    Tuple<McpServer> mcpServers,
     Optional<Llm> llm,
     Model model,
     Git git,
@@ -54,45 +55,51 @@ record LampConfig(
     /// The same configuration with other `[display]` settings, such as the wallpaper a new lamp
     /// was given on the command line.
     public LampConfig withDisplay(Display changed) {
-        return new LampConfig(changed, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(changed, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with other `[model]` settings, such as those an application gave
     /// on the command line for one session.
     public LampConfig withModel(Model changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               changed, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with other `[schedule]` settings.
     public LampConfig withSchedule(Schedule changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, changed, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
     public LampConfig withHostAccess(HostAccess changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, changed, autosave, history, web);
     }
 
     /// The same configuration with other `[autosave]` settings.
     public LampConfig withAutosave(Autosave changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, changed, history, web);
     }
 
     /// The same configuration with other `[web]` settings.
     public LampConfig withWeb(Web changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, changed);
+    }
+
+    /// The same configuration with other `[[network.mcp]]` servers.
+    public LampConfig withMcpServers(Tuple<McpServer> changed) {
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, changed, llm,
+                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with another `[history]` setting.
     public LampConfig withHistory(History changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, llm,
+        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, changed, web);
     }
 
@@ -157,6 +164,9 @@ record LampConfig(
                     return Optional.of("port " + port + " is the sandbox's egress proxy — it cannot be published");
                 if (port == Forward.MODEL_PORT)
                     return Optional.of("port " + port + " is where the sandbox reaches the model service "
+                            + "through oillamp — it cannot be published");
+                if (port == Forward.MCP_PORT)
+                    return Optional.of("port " + port + " is where the sandbox reaches the lamp's MCP servers "
                             + "through oillamp — it cannot be published");
                 if (port == Forward.MARIONETTE_PORT)
                     return Optional.of("port " + port + " is where `lamp fetch` drives its headless Firefox "

@@ -33,6 +33,7 @@ set -a; . /oillamp/session/runtime.env; set +a
 : "${OILLAMP_RECORDING_CRF:=30}"
 : "${OILLAMP_RECORDING_MAX_FPS:=10}"
 : "${OILLAMP_FORWARDS:=}"
+: "${OILLAMP_MCP_PORT:=}"
 : "${OILLAMP_WEB:=}"
 
 # ── drop privileges ──────────────────────────────────────────────────────────────────────────
@@ -325,6 +326,14 @@ BRIDGE_PIDS+=("$LAST_PID")
 drop lamp 077 model socat "TCP-LISTEN:${OILLAMP_MODEL_PORT},bind=127.0.0.1,reuseaddr,fork" \
      UNIX-CONNECT:/oillamp/sockets/host/model.sock
 BRIDGE_PIDS+=("$LAST_PID")
+# The MCP relay, only for a lamp with [[network.mcp]] servers: the harnesses reach every server
+# at 127.0.0.1:${OILLAMP_MCP_PORT}/<name>, and oillamp on the host sends each request on to the
+# server, with its token if it has one. The token itself never enters the sandbox.
+if [ -n "${OILLAMP_MCP_PORT}" ]; then
+    drop lamp 077 mcp socat "TCP-LISTEN:${OILLAMP_MCP_PORT},bind=127.0.0.1,reuseaddr,fork" \
+         UNIX-CONNECT:/oillamp/sockets/host/mcp.sock
+    BRIDGE_PIDS+=("$LAST_PID")
+fi
 for forward in $OILLAMP_FORWARDS; do
     name=${forward%%:*}; port=${forward##*:}
     drop lamp 077 "fwd-$name" socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr,fork" \

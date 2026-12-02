@@ -65,6 +65,44 @@ company LLM service, without going through the proxy policy.
 blocks internal addresses would need an exception anyway. Forwards are named in the config, listed
 in the agent guide and logged. *(D-13)*
 
+### MCP servers are reached through a relay on the host, which holds their tokens
+
+A lamp lists MCP servers under `[[network.mcp]]` by their real address, and the harnesses reach
+each one at `http://127.0.0.1:3130/<name>`, through oillamp on the host. The host sends the
+request on, with TLS and the server's own host name for `https`, and with the token from the
+variable `bearer_token_env` names, when there is one.
+
+*Why:* a company's MCP servers are usually behind HTTPS and a host name, which a plain forward
+cannot carry: the harness would speak plain HTTP to `127.0.0.1` and fail on the certificate. A
+token in the sandbox could be read by the agent, and sent anywhere; so the token stays on the
+host, as the model key does. One relay port for every server, with the name in the path, needs no
+port per server to choose, collide or be refused. *Given up:* a server that is not HTTP, or that
+needs a harness to sign in with OAuth, cannot be listed; the harnesses are told `oauth: false`.
+
+### The harnesses get MCP servers from files oillamp owns, never from their own configuration
+
+Each session writes a pi extension and an opencode plugin with the lamp's servers, and removes
+both when there are none. It changes no `mcp.json` or `opencode.json`. pi lets a server of its own
+`mcp.json` win over a registration of the same name, and oillamp's opencode plugin adds a server
+only where opencode's configuration has none of that name.
+
+*Why:* the agent, or the person in the sandbox, may set up MCP servers of their own, and oillamp
+must not overwrite them, nor leave entries behind that nobody can tell from theirs. Files that
+are wholly oillamp's can be rewritten and deleted every session, so a server taken out of
+`oillamp.toml` is gone at the next start. `OPENCODE_CONFIG_CONTENT` was tried and rejected: it is
+opencode's highest-precedence source, so oillamp's server would win over the person's.
+
+### `[[network.mcp]]` merges by name across the configuration files
+
+Unlike every other array, a lamp's `[[network.mcp]]` entries are added to the user-wide file's,
+and an entry with the same `name` replaces the user's as a whole.
+
+*Why:* a company lists its servers for every lamp in `~/.config/oillamp/config.toml`, and a lamp
+adds a server of its own; replacing the array would make each lamp repeat the company's list.
+Each entry has a name, so the merge is one anyone can reason about. Replacing an entry whole,
+rather than key by key, keeps one server's token variable from sticking to another. *Given up:* a
+lamp cannot take away a server that only the user's file lists.
+
 ### Web servers in the sandbox are published to the browser at a level you choose
 
 `[web]` decides which web servers inside the sandbox your browser may open. `publish` is a level,
@@ -783,12 +821,13 @@ whole command, and a command longer than 16 KiB is refused rather than shown in 
 ### A command on the host gets oillamp's environment, without oillamp's secrets
 
 A command runs with the environment oillamp was started with, as one typed into the user's
-terminal would, minus the variables that hold the model key and the text an application handed
-over for the checker's instructions and the agent's instructions. `env -u` removes them before
-bash starts.
+terminal would, minus the variables that hold the model key, the tokens of the lamp's MCP
+servers, and the text an application handed over for the checker's instructions and the agent's
+instructions. `env -u` removes them before bash starts.
 
 *Why:* a command without `PATH`, `HOME` and the user's toolchain settings could not build
-anything. The key is the checker's, and the checker instructions are what the checker judges by;
+anything. An MCP server's token is added by the relay on the host so that the agent never holds
+it. The key is the checker's, and the checker instructions are what the checker judges by;
 the agent is not the checker and must not read either.
 
 *Given up:* anything else the user keeps in their environment, a command gets, as it would in
@@ -922,6 +961,8 @@ events. *(D-19, D-20)*
 *Why:* TOML supports comments and has no YAML indentation traps. When a lamp lists network rules,
 it gets exactly those rules, never a merge with the global file's rules, which nobody could reason
 about. Unknown keys are errors, because a misspelled rule key would silently not apply. *(D-20)*
+The one exception is `[[network.mcp]]`, whose entries merge by name; see "`[[network.mcp]]` merges
+by name across the configuration files".
 
 ### The configuration file is read by walking the parsed tree, not by binding it to classes
 

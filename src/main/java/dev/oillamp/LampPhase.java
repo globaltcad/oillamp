@@ -191,7 +191,8 @@ final class LampPhase {
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
                     "(rendered per session)", "(rendered per session)", "(rendered per session)",
                     config.schedule().enabled() ? Optional.of("(the scheduling tools)") : Optional.empty(),
-                    config.hostAccess().enabled() ? Optional.of("(the host tools)") : Optional.empty());
+                    config.hostAccess().enabled() ? Optional.of("(the host tools)") : Optional.empty(),
+                    mcpFiles(config, true));
 
         Optional<String> clientKey = FilesystemUtil.readString(layout.clientKeyPub());
         Optional<String> hostKey = FilesystemUtil.readString(layout.hostKeyPub());
@@ -210,7 +211,17 @@ final class LampPhase {
                 AgentGitConfigUtil.render(gitAuthor(config.git(), layout)),
                 config.schedule().enabled() ? Optional.of(AgentGuideUtil.scheduleTools()) : Optional.empty(),
                 config.hostAccess().enabled() ? Optional.of(AgentGuideUtil.hostAccessTools())
-                                              : Optional.empty());
+                                              : Optional.empty(),
+                mcpFiles(config, false));
+    }
+
+    /// The pi extension and the opencode plugin for the lamp's MCP servers, or empty when it lists
+    /// none; placeholders for a dry run.
+    private static Optional<LampPlanUtil.McpFiles> mcpFiles(LampConfig config, boolean dryRun) {
+        if (config.mcpServers().isEmpty()) return Optional.empty();
+        if (dryRun) return Optional.of(new LampPlanUtil.McpFiles("(the MCP servers for pi)", "(the MCP servers for opencode)"));
+        return Optional.of(new LampPlanUtil.McpFiles(AgentGuideUtil.mcpServersForPi(config.mcpServers()),
+                AgentGuideUtil.mcpServersForOpencode(config)));
     }
 
     /// The name and email the agent's commits carry, as `[git]` chooses, said on the console

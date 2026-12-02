@@ -77,6 +77,7 @@ final class RuntimeEnvFileUtil {
             .put("OILLAMP_MODEL_PORT",      Integer.toString(Forward.MODEL_PORT))
             .put("OILLAMP_MODEL_EU_ONLY",   config.model().euOnly() ? "1" : "0")
             .put("OILLAMP_FORWARDS",        forwardList(config))
+            .put("OILLAMP_MCP_PORT",        config.mcpServers().isEmpty() ? "" : Integer.toString(Forward.MCP_PORT))
             .put("OILLAMP_WEB",             webList(config));
 
         for (Pair<String, String> inherited : fromHost)

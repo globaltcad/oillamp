@@ -65,6 +65,113 @@ final class ConfigFileEditUtil {
         return withValues(file, "web", values);
     }
 
+    /// `file` with the `[[network.mcp]]` table whose `name` is `server.name()` written as `server`.
+    /// A table of that name is replaced where it is, up to the next table's header, with the blank
+    /// lines before that header kept; otherwise the new table goes after the file's last
+    /// `[[network.mcp]]` table, or at the end of the file. Every other line stays as it was.
+    static String withMcpServer(String file, McpServer server) {
+        List<String> table = new ArrayList<>(List.of("[[network.mcp]]",
+                "name             = " + basic(server.name()),
+                "url              = " + basic(server.url().toString())));
+        if (server.hasToken()) table.add("bearer_token_env = " + basic(server.bearerTokenEnv()));
+        if (!server.description().isEmpty()) table.add("description      = " + basic(server.description()));
+
+        List<String> lines = new ArrayList<>(file.lines().toList());
+        List<int[]> tables = mcpTables(lines);
+        Optional<int[]> named = named(lines, tables, server.name());
+        List<String> out = new ArrayList<>();
+        if (named.isPresent()) {
+            int start = named.get()[0];
+            int end = withoutBlankEnd(lines, start, named.get()[1]);
+            out.addAll(lines.subList(0, start));
+            out.addAll(table);
+            out.addAll(lines.subList(end, lines.size()));
+        } else if (!tables.isEmpty()) {
+            int end = withoutBlankEnd(lines, tables.getLast()[0], tables.getLast()[1]);
+            out.addAll(lines.subList(0, end));
+            out.add("");
+            out.addAll(table);
+            if (end < lines.size() && !lines.get(end).isBlank()) out.add("");
+            out.addAll(lines.subList(end, lines.size()));
+        } else {
+            out.addAll(lines);
+            while (!out.isEmpty() && out.getLast().isBlank()) out.removeLast();
+            if (!out.isEmpty()) out.add("");
+            out.addAll(table);
+        }
+        return String.join("\n", out) + "\n";
+    }
+
+    /// `file` without the `[[network.mcp]]` table whose `name` is `name`, up to the next table's
+    /// header, and with one blank line fewer where it was; empty when the file has no such table.
+    static Optional<String> withoutMcpServer(String file, String name) {
+        List<String> lines = new ArrayList<>(file.lines().toList());
+        Optional<int[]> named = named(lines, mcpTables(lines), name);
+        if (named.isEmpty()) return Optional.empty();
+        int start = named.get()[0];
+        // The table's keys end where the blank lines and comments before the next header begin. A
+        // comment there belongs to the next table and stays; the blank lines go with this table,
+        // and the ones before it now separate what came before from what follows.
+        int end = withoutBlankEnd(lines, start, named.get()[1]);
+        while (end < lines.size() && lines.get(end).isBlank()) end++;
+        List<String> out = new ArrayList<>(lines.subList(0, start));
+        out.addAll(lines.subList(end, lines.size()));
+        while (!out.isEmpty() && out.getLast().isBlank()) out.removeLast();
+        return Optional.of(out.isEmpty() ? "" : String.join("\n", out) + "\n");
+    }
+
+    /// The header of a `[[network.mcp]]` table, with an optional comment. TOML lets either key be
+    /// quoted, so `[["network"."mcp"]]` and `[['network'.mcp]]` are that header too.
+    private static final Pattern MCP_TABLE = Pattern.compile("\\s*\\[\\[\\s*" + key("network") + "\\s*\\.\\s*"
+            + key("mcp") + "\\s*\\]\\]\\s*(#.*)?");
+    /// A `name` key, bare or quoted, set to a basic string without escapes, or to a literal string.
+    private static final Pattern NAME = Pattern.compile("\\s*" + key("name")
+            + "\\s*=\\s*(?:\"([^\"\\\\]*)\"|'([^']*)')\\s*(#.*)?");
+
+    /// A pattern for the key `bare` as TOML may write it: bare, in a basic string or in a literal
+    /// string. Only keys without characters that would need an escape are meant.
+    private static String key(String bare) {
+        return "(?:" + bare + "|\"" + bare + "\"|'" + bare + "')";
+    }
+
+    /// Of `tables`, the one whose `name` is `name`.
+    private static Optional<int[]> named(List<String> lines, List<int[]> tables, String name) {
+        for (int[] span : tables)
+            for (int i = span[0] + 1; i < span[1]; i++) {
+                Matcher key = NAME.matcher(lines.get(i));
+                if (key.matches() && name.equals(key.group(1) != null ? key.group(1) : key.group(2)))
+                    return Optional.of(span);
+            }
+        return Optional.empty();
+    }
+
+    /// Every `[[network.mcp]]` table: the index of its header, and of the first line after it
+    /// that is the next header, or the end. A line inside a multi-line string is text, whatever
+    /// it looks like.
+    private static List<int[]> mcpTables(List<String> lines) {
+        List<int[]> spans = new ArrayList<>();
+        int start = -1;
+        String open = "";
+        for (int i = 0; i < lines.size(); i++) {
+            if (open.isEmpty() && TABLE.matcher(lines.get(i)).matches()) {
+                if (start >= 0) spans.add(new int[] {start, i});
+                start = MCP_TABLE.matcher(lines.get(i)).matches() ? i : -1;
+            }
+            open = stillOpen(lines.get(i), open);
+        }
+        if (start >= 0) spans.add(new int[] {start, lines.size()});
+        return spans;
+    }
+
+    /// Where a table that runs from `start` to `end` ends once the blank lines and comment lines
+    /// at its end are left out: those come before the next table, not after this one's keys.
+    private static int withoutBlankEnd(List<String> lines, int start, int end) {
+        int last = end;
+        while (last > start + 1 && (lines.get(last - 1).isBlank() || lines.get(last - 1).strip().startsWith("#")))
+            last--;
+        return last;
+    }
+
     /// `file` with each key of `values` under `[table]` set to its value, which is already
     /// written as TOML, such as `true` or a quoted string. A key that is there is replaced where
     /// it is, the lines of a multi-line value with it, and a bare value keeps its comment; one that is not goes right under the
