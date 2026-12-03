@@ -56,13 +56,6 @@ record LampTomlConfig(
         }
     }
 
-    /// The same configuration with other `[display]` settings, such as the wallpaper a new lamp
-    /// was given on the command line.
-    public LampTomlConfig withDisplay(Display changed) {
-        return new LampTomlConfig(changed, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
-    }
-
     /// The same configuration with other `[model]` settings, such as those an application gave
     /// on the command line for one session.
     public LampTomlConfig withModel(Model changed) {
@@ -235,12 +228,6 @@ record LampTomlConfig(
         /// The colour the desktop's wallpaper is drawn on: [#background] or, where that is empty,
         /// the wallpaper's own.
         public String backgroundShown() { return background.isEmpty() ? wallpaper.background() : background; }
-        public Display withWallpaper(LampWallpaper changed) {
-            return new Display(width, height, scale, gpu, windows, changed, background);
-        }
-        public Display withBackground(String changed) {
-            return new Display(width, height, scale, gpu, windows, wallpaper, changed);
-        }
     }
 
     public record Viewer(boolean openOnStart, ClipboardMode clipboard, boolean viewOnly, int maxFps) {

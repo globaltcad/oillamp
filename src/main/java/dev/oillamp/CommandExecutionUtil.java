@@ -263,12 +263,12 @@ final class CommandExecutionUtil {
             context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
-        Result<Optional<ConfigSource>> input = readConfigInput(machine, configInput);
-        if (input instanceof Result.Err<Optional<ConfigSource>>(Tuple<LampProblem> problems)) {
+        Result<Optional<StartupOverlay>> input = readConfigInput(machine, context, configInput);
+        if (input instanceof Result.Err<Optional<StartupOverlay>>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
         }
-        Optional<ConfigSource> overlay = ((Result.Ok<Optional<ConfigSource>>) input).value();
+        Optional<StartupOverlay> overlay = ((Result.Ok<Optional<StartupOverlay>>) input).value();
         Optional<String> agentInstructions = ((Result.Ok<Optional<String>>) instructions).value();
         // The application that started an embedded session is watched from now on: if it goes
         // away while the sandbox starts, the start ends, as for a Ctrl-C.
@@ -303,9 +303,9 @@ final class CommandExecutionUtil {
                     context.sinkAcceptProblems(problems);
                     return exitStatusFor(problems);
                 }
-                if (overlay.isPresent() && !Files.exists(lockFile)) {
+                if (overlay.isPresent() && !overlay.get().ifAbsent() && !Files.exists(lockFile)) {
                     var candidate = LampDirSetupUtil.startupConfiguration(context, facts.user().home(),
-                            LampLayout.configOf(root), overlay);
+                            LampLayout.configOf(root), overlay.map(StartupOverlay::source));
                     if (candidate instanceof Result.Err<LampDirSetupUtil.AppliedConfiguration>(Tuple<LampProblem> problems)) {
                         context.sinkAcceptProblems(problems);
                         return exitStatusFor(problems);
@@ -338,15 +338,24 @@ final class CommandExecutionUtil {
     }
 
     private static LampExitStatus startLamp(Machine machine, Context context, Path lampPath, HostFacts facts,
-                                            boolean opensWindows, Optional<ConfigSource> overlay, Optional<String> instructions,
+                                            boolean opensWindows, Optional<StartupOverlay> overlay, Optional<String> instructions,
                                             Optional<ApplicationWatch> application) {
         Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
         }
+        Path lampConfig = LampLayout.configOf(lampPath);
+        // Embedded display preferences are defaults for a new file. Decide under the startup lock
+        // so an earlier start can finish creating a file before this start checks it.
+        if (overlay.isPresent() && overlay.get().ifAbsent()
+                && !Files.notExists(lampConfig, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            context.sink().accept(new LampEvent.Info("lamp", "keeping the display settings in " + lampConfig
+                    + "; the application's choices apply only when creating oillamp.toml"));
+            overlay = Optional.empty();
+        }
         Result<LampDirSetupUtil.AppliedConfiguration> config = LampDirSetupUtil.startupConfiguration(context,
-                facts.user().home(), LampLayout.configOf(lampPath), overlay);
+                facts.user().home(), lampConfig, overlay.map(StartupOverlay::source));
         if (config instanceof Result.Err<LampDirSetupUtil.AppliedConfiguration>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
@@ -464,15 +473,23 @@ final class CommandExecutionUtil {
         }
     }
 
-    private static Result<Optional<ConfigSource>> readConfigInput(Machine machine, Optional<Command.ConfigInput> input) {
+    private record StartupOverlay(ConfigSource source, boolean ifAbsent) {}
+
+    private static Result<Optional<StartupOverlay>> readConfigInput(Machine machine, Context context,
+                                                                   Optional<Command.ConfigInput> input) {
         if (input.isEmpty()) return Result.ok(Optional.empty());
-        if (input.get() instanceof Command.ConfigInput.Inline(String text))
-            return Result.ok(Optional.of(ConfigSource.overlay(Path.of("<--apply-config-toml>"), text)));
+        if (input.get() instanceof Command.ConfigInput.Inline(String text)) {
+            // Private launch protocol with LampDirectory; ordinary CLI overlays still edit existing files.
+            boolean ifAbsent = context.cliOptions().embedded()
+                    && machine.environmentVariable("OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT").filter("1"::equals).isPresent();
+            return Result.ok(Optional.of(new StartupOverlay(
+                    ConfigSource.overlay(Path.of("<--apply-config-toml>"), text), ifAbsent)));
+        }
         Path requested = ((Command.ConfigInput.File) input.get()).path();
         Path path = machine.environmentVariable("PWD").map(Path::of).orElse(Path.of(""))
                 .resolve(requested).toAbsolutePath().normalize();
         try {
-            return Result.ok(Optional.of(ConfigSource.overlay(path, Files.readString(path))));
+            return Result.ok(Optional.of(new StartupOverlay(ConfigSource.overlay(path, Files.readString(path)), false)));
         } catch (IOException e) {
             return Result.err(ProblemCatalogUtil.configUnparseable(path, ProblemCatalogUtil.reason(e)));
         }

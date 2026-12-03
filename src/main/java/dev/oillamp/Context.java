@@ -6,7 +6,6 @@ import java.util.function.Consumer;
 
 import dev.lamp.LampEvent;
 import dev.lamp.LampProblem;
-import dev.lamp.LampWallpaper;
 
 import sprouts.Tuple;
 
@@ -43,10 +42,6 @@ record Context(Consumer<LampEvent> sink, CliOptions cliOptions, String version) 
     ///                    whatever oillamp.toml says
     /// @param instructionsEnv `--instructions-env`: the environment variable that holds what the
     ///                    agent is told in addition to pi's own instructions, for this session
-    /// @param wallpaper   `--wallpaper`: the wallpaper written into a new lamp's oillamp.toml. A
-    ///                    lamp that has its file already keeps the wallpaper the file names
-    /// @param background  `--background`: the colour the wallpaper is drawn on, written into a new
-    ///                    lamp's oillamp.toml the same way
     public record CliOptions(
             boolean verbose,
             boolean debug,
@@ -59,9 +54,7 @@ record Context(Consumer<LampEvent> sink, CliOptions cliOptions, String version) 
             ModelOverride model,
             boolean enableScheduling,
             Optional<String> instructionsEnv,
-            Optional<HostAccessGrant> hostAccess,
-            Optional<LampWallpaper> wallpaper,
-            Optional<String> background
+            Optional<HostAccessGrant> hostAccess
     ) {
 
         /// What an application asked for through the `Lamp` API, in front of the lamp's file: the
@@ -72,63 +65,55 @@ record Context(Consumer<LampEvent> sink, CliOptions cliOptions, String version) 
 
         public static CliOptions defaults() {
             return new CliOptions(false, false, false, true, false, true, true, false, ModelOverride.NONE, false,
-                               Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                               Optional.empty(), Optional.empty());
         }
 
         public CliOptions withInstructionsEnv(Optional<String> instructionsEnv) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withModel(ModelOverride model) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withDryRun(boolean dryRun) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withAutoInstall(boolean autoInstall) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withInit(boolean init) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withVerbose(boolean verbose) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withDebug(boolean debug) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withViewer(boolean openViewer) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withWindows(boolean openWindows) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withEmbedded(boolean embedded) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withHostAccess(Optional<HostAccessGrant> hostAccess) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
-        }
-
-        public CliOptions withWallpaper(Optional<LampWallpaper> wallpaper) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
-        }
-
-        public CliOptions withBackground(Optional<String> background) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
 
         public CliOptions withScheduling(boolean enableScheduling) {
-            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, wallpaper, background);
+            return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
         }
     }
 

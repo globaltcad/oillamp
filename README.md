@@ -305,8 +305,8 @@ oillamp at <dir>                 # start (or resume) a sandbox in <dir>
 oillamp update <dir>             # newer opencode and pi, and a fresh model list
 oillamp update <dir> --system    # the whole image again, with Debian's updates
 oillamp at <dir> --dry-run       # print every step it would take, and do nothing
-oillamp at <dir> --wallpaper waves-dark  # a new lamp with this wallpaper: lamp, waves, waves-light, waves-dark
-oillamp at <dir> --wallpaper waves --background "#1b2a44"  # the waves, on a colour of your own
+oillamp at <dir> --apply-config-toml 'display.wallpaper = "waves-dark"'  # save the wallpaper and start
+oillamp at <dir> --apply-config-toml 'display = { wallpaper = "waves", background = "#1b2a44" }'
 oillamp at <dir> --model <id>    # answer every run with this model, old conversations too
 oillamp at <dir> --instructions-env <name>  # tell the agent what this variable holds
 oillamp doctor [<dir>]           # check this machine (and a lamp's config), change nothing
@@ -460,8 +460,9 @@ sandbox.
 
 ## ⚙️ Configuring a lamp
 
-Every lamp has an `oillamp.toml`, created with every setting present and explained in comments.
-The agent cannot see or change this file. A few highlights:
+Every lamp has an `oillamp.toml` that the agent cannot see or change. A normal first start
+writes a commented example of the settings. To save specific settings on the first start or
+update them later, use `oillamp at <dir> --apply-config-toml <text>`. A few settings you can change:
 
 ```toml
 [display]

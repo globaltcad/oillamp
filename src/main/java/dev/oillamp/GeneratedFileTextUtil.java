@@ -2,7 +2,6 @@ package dev.oillamp;
 
 import dev.lamp.LampHostAccess;
 import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampWallpaper;
 
 import sprouts.Association;
 import sprouts.Tuple;
@@ -22,12 +21,6 @@ final class GeneratedFileTextUtil {
     /// `Configuring_A_Lamp_Spec` checks this, because many users read this file as the
     /// documentation of the settings.
     public static String defaultConfig() {
-        return defaultConfig(LampWallpaper.LAMP, "");
-    }
-
-    /// The same, with the wallpaper `oillamp at <dir> --wallpaper` chose for the new lamp, and the
-    /// background colour `--background` chose, or empty for the wallpaper's own.
-    public static String defaultConfig(LampWallpaper wallpaper, String background) {
         LampTomlConfig.HostAccess defaults = ConfigDefaultsUtil.lampConfig().hostAccess();
         return """
             # oillamp lamp configuration. Edited by you, never visible to the agent.
@@ -42,13 +35,13 @@ final class GeneratedFileTextUtil {
             gpu    = "auto"           # "auto" | "on" | "off"
             windows = "floating"      # "floating": move by the title bar, resize by the edges
                                       # "tiling": windows share the screen and never overlap
-            wallpaper = "%s"%s# "lamp": the lamp on a panel
+            wallpaper = "lamp"        # "lamp": the lamp on a panel
                                       # "waves": inside the lamp, its name carved into the wall
                                       # above three rows of waves, in light and shadow only, so
                                       # it takes on the background colour
                                       # "waves-light", "waves-dark": the same on a light colour
                                       # and on a dark one
-            background = "%s"%s# the colour the wallpaper is drawn on, such as "#15121c";
+            background = ""           # the colour the wallpaper is drawn on, such as "#15121c";
                                       # "": the wallpaper's own
 
             [viewer]
@@ -241,12 +234,7 @@ final class GeneratedFileTextUtil {
                                                                # the agent answers with
             max_read_bytes       = 65536                       # how much of one file the agent may be
                                                                # handed
-            """.formatted(wallpaper.configName(),
-                          // the comments line up with those of the other [display] settings
-                          " ".repeat(Math.max(1, 12 - wallpaper.configName().length())),
-                          background,
-                          " ".repeat(Math.max(1, 11 - background.length())),
-                          hostAccessSwitches(defaults.may(), defaults.guards(),
+            """.formatted(hostAccessSwitches(defaults.may(), defaults.guards(),
                                              defaults.readAllowlist(), defaults.changeAllowlist()));
     }
 
@@ -329,11 +317,6 @@ final class GeneratedFileTextUtil {
                 local before=""
                 [ "$COMP_CWORD" -ge 2 ] && before="${COMP_WORDS[COMP_CWORD-2]}"
 
-                # `oillamp at <dir> --wallpaper waves-dark`: the option's value.
-                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --wallpaper ]; then
-                    COMPREPLY=($(compgen -W 'lamp waves waves-light waves-dark' -- "$current"))
-                    return
-                fi
                 if [ "${COMP_WORDS[COMP_CWORD-1]}" = --apply-config ]; then
                     COMPREPLY=($(compgen -f -- "$current"))
                     return
@@ -354,11 +337,6 @@ final class GeneratedFileTextUtil {
                 # `oillamp web <dir> --publish ask`: the option's value.
                 if [ "${COMP_WORDS[COMP_CWORD-1]}" = --publish ]; then
                     COMPREPLY=($(compgen -W 'off listed ask any' -- "$current"))
-                    return
-                fi
-                # `--background "#15121c"`: a colour, which nothing here can guess.
-                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --background ]; then
-                    COMPREPLY=()
                     return
                 fi
 
@@ -390,7 +368,7 @@ final class GeneratedFileTextUtil {
                     -*)
                         local options='--verbose --debug --no-color'
                         case "$command" in
-                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --wallpaper --background --apply-config --apply-config-toml" ;;
+                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml" ;;
                             view)          options="$options --view-only" ;;
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;

@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import dev.lamp.LampHostAccess;
 import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampWallpaper;
 import dev.lamp.LampWebPublishing;
 
 import sprouts.Association;
@@ -264,10 +263,6 @@ sealed interface Command {
             case "--checker-instructions-env" -> ProblemCatalogUtil.usage(
                     "--checker-instructions-env needs a value, for example --checker-instructions-env MY_RULES",
                     usageOf(positional.isEmpty() ? "at" : positional.first()));
-            case "--wallpaper" -> ProblemCatalogUtil.usage(
-                    "--wallpaper needs a value: " + LampWallpaper.names(), usageOf("at"));
-            case "--background" -> ProblemCatalogUtil.usage(
-                    "--background needs a value, for example --background \"#15121c\"", usageOf("at"));
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--may" -> ProblemCatalogUtil.usage(
@@ -324,17 +319,6 @@ sealed interface Command {
                   + "environment variable, such as OILLAMP_CHECKER_INSTRUCTIONS", usageOf(positional.isEmpty() ? "at" : positional.first())));
         if (instructionsForTheChecker.isPresent())
             options = options.withHostAccess(Optional.of(new Context.CliOptions.HostAccessGrant(instructionsForTheChecker.get())));
-
-        Optional<String> wallpaper = values.get("--wallpaper");
-        if (wallpaper.isPresent() && LampWallpaper.named(wallpaper.get()).isEmpty())
-            return Result.err(ProblemCatalogUtil.usage(
-                    "--wallpaper \"" + wallpaper.get() + "\": expected " + LampWallpaper.names(), usageOf("at")));
-        options = options.withWallpaper(wallpaper.flatMap(LampWallpaper::named));
-        Optional<String> background = values.get("--background");
-        if (background.isPresent() && !LampWallpaper.isColour(background.get()))
-            return Result.err(ProblemCatalogUtil.usage(
-                    "--background \"" + background.get() + "\": expected a colour such as \"#15121c\"", usageOf("at")));
-        options = options.withBackground(background);
 
         if (positional.isEmpty()) return Result.ok(new NoCommand(options));
 
@@ -712,8 +696,7 @@ sealed interface Command {
                 .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
-                                                "--checker-instructions-env", "--wallpaper", "--background",
-                                                "--apply-config", "--apply-config-toml"))
+                                                "--checker-instructions-env", "--apply-config", "--apply-config-toml"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
@@ -746,7 +729,7 @@ sealed interface Command {
     /// The cliOptions that take a value.
     ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
-            "--checker-instructions-env", "--may", "--guards", "--read-allowlist", "--change-allowlist", "--wallpaper", "--background",
+            "--checker-instructions-env", "--may", "--guards", "--read-allowlist", "--change-allowlist",
             "--in", "--after", "--instead-of", "--publish", "--ports", "--bearer-token-env", "--description",
             "--apply-config", "--apply-config-toml");
 
@@ -846,8 +829,7 @@ sealed interface Command {
               at <dir> [--init] [--dry-run] [--no-install] [--no-viewer] [--no-windows]
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
-                       [--checker-instructions-env <name>] [--wallpaper <name>]
-                       [--background <colour>] [--apply-config <file> | --apply-config-toml <text>]
+                       [--checker-instructions-env <name>] [--apply-config <file> | --apply-config-toml <text>]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
                     ends: Ctrl-C here, closing this terminal, or `oillamp stop <dir>`.
@@ -882,15 +864,6 @@ sealed interface Command {
                                       holds, in place of checker_instructions under [host_access].
                                       The feature must be on in the lamp's file; the model that
                                       judges is the file's checker_model, or else the agent's
-                      --wallpaper <name>
-                                      the desktop's wallpaper, for a new lamp: "lamp" (the
-                                      default), "waves", "waves-light" or "waves-dark". It is
-                                      written into the new oillamp.toml as display.wallpaper,
-                                      where it can be changed later
-                      --background <colour>
-                                      the colour the wallpaper is drawn on, for a new lamp,
-                                      such as "#15121c": "waves" takes it on, light or dark.
-                                      Written into the new oillamp.toml as display.background
                       --apply-config <file>, --apply-config-toml <text>
                                       merge a TOML file or inline TOML into the lamp's
                                       oillamp.toml, then start with the result. Uses the usual

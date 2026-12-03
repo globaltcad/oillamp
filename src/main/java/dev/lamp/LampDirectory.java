@@ -31,7 +31,7 @@ import sprouts.Tuple;
 /// - [#onEvent] and [#launchedBy] apply to everything this directory does: the session that
 ///   [#start] or [#join] opens, and every command below.
 /// - [#modelService], [#modelKey], [#model], [#instructions], [#checkerInstructions],
-///   [#enableScheduling] and [#wallpaper] only say how [#start] starts a session. Nothing is
+///   [#enableScheduling], [#wallpaper] and [#background] only say how [#start] starts a session. Nothing is
 ///   written to the lamp before then, and [#join] ignores them: the session it joins keeps the
 ///   settings it was started with.
 ///
@@ -42,6 +42,8 @@ import sprouts.Tuple;
 public final class LampDirectory {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    // The engine checks for the file under its startup lock, not in the calling application.
+    private static final String CONFIG_IF_ABSENT_VARIABLE = "OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT";
 
     private final Path directory;
     private final List<Consumer<LampEvent>> listeners;
@@ -253,9 +255,14 @@ public final class LampDirectory {
         checkerInstructions.ifPresent(_ -> arguments.addAll(List.of("--checker-instructions-env",
                 Lamp.CHECKER_INSTRUCTIONS_VARIABLE)));
         if (scheduling) arguments.add("--enable-scheduling");
-        wallpaper.ifPresent(chosen -> arguments.addAll(List.of("--wallpaper", chosen.configName())));
-        background.ifPresent(colour -> arguments.addAll(List.of("--background", colour)));
         Map<String, String> environment = new HashMap<>();
+        if (wallpaper.isPresent() || background.isPresent()) {
+            String display = "[display]\n"
+                    + wallpaper.map(chosen -> "wallpaper = \"" + chosen.configName() + "\"\n").orElse("")
+                    + background.map(colour -> "background = \"" + colour + "\"\n").orElse("");
+            arguments.addAll(List.of("--apply-config-toml", display));
+            environment.put(CONFIG_IF_ABSENT_VARIABLE, "1");
+        }
         modelKey.ifPresent(key -> environment.put(Lamp.MODEL_KEY_VARIABLE, key));
         instructions.ifPresent(text -> environment.put(Lamp.INSTRUCTIONS_VARIABLE, text));
         checkerInstructions.ifPresent(given -> environment.put(Lamp.CHECKER_INSTRUCTIONS_VARIABLE, given.text()));

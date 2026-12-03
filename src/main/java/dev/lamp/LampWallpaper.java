@@ -21,14 +21,14 @@ public enum LampWallpaper {
 
     LampWallpaper(String background) { this.background = background; }
 
-    /// How `oillamp.toml` and `oillamp at --wallpaper` spell it, such as `waves-dark`.
+    /// The name accepted by `display.wallpaper` in `oillamp.toml`, such as `waves-dark`.
     public String configName() { return name().toLowerCase(Locale.ROOT).replace('_', '-'); }
 
     /// The background colour the wallpaper is drawn on where `display.background` names none, as
     /// `#rrggbb`.
     public String background() { return background; }
 
-    /// The wallpaper with this name, as `oillamp.toml` and `--wallpaper` spell it.
+    /// The wallpaper with this name, as `oillamp.toml` spells it.
     public static Optional<LampWallpaper> named(String text) {
         for (LampWallpaper wallpaper : values())
             if (wallpaper.configName().equals(text.toLowerCase(Locale.ROOT))) return Optional.of(wallpaper);
@@ -38,7 +38,7 @@ public enum LampWallpaper {
     /// The names, as a configuration problem or a usage text lists them.
     public static String names() { return "\"lamp\", \"waves\", \"waves-light\" or \"waves-dark\""; }
 
-    /// Whether `text` is a background colour as `display.background` and `--background` take it:
+    /// Whether `text` is a colour accepted by `display.background`:
     /// `#` and six hexadecimal digits, such as `#15121c`. Nothing else is accepted, for the colour
     /// ends up in the sandbox's compositor configuration.
     public static boolean isColour(String text) { return COLOUR.matcher(text).matches(); }

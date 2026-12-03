@@ -759,70 +759,62 @@ class Configuring_A_Lamp_Spec extends Specification {
             PosixFilePermissions.toString(Files.getPosixFilePermissions(state)) == 'rwx------'
     }
 
-    def '`oillamp at --wallpaper` chooses a new lamp\'s wallpaper, and the lamp keeps it in its `oillamp.toml`'() {
+    def '`oillamp at --apply-config-toml` saves and updates the lamp\'s wallpaper'() {
         reportInfo """
-            Let's consider a user who wants a quieter desktop than the default wallpaper, `lamp`,
-            which shows the lamp on a panel. There are four wallpapers: `lamp`; `waves`, the
-            inside of the lamp with its name carved into the wall, which has no colour of its
-            own; and `waves-light` and `waves-dark`, the same picture on a light and on a dark
-            colour.
-
-            `oillamp at <dir> --wallpaper <name>` chooses one when it creates a lamp. oillamp
-            writes the choice into the new `oillamp.toml` as `display.wallpaper`, so the lamp
-            keeps it, and passes it to the sandbox in `runtime.env`. Once the file exists, the
-            file decides: `--wallpaper` does not change the wallpaper of an existing lamp, and
-            oillamp says so.
-
-            The sandbox turns the name into configuration of its compositor, so only these four
-            names are accepted, on the command line and in the file.
+            A user can set `display.wallpaper` with `--apply-config-toml` on the first start or a
+            later start. oillamp saves the choice in `oillamp.toml` and passes it to the sandbox in
+            `runtime.env`, so a restart can use the saved wallpaper without another overlay.
+            Both the startup overlay and `oillamp config check` accept only `lamp`, `waves`,
+            `waves-light` and `waves-dark`.
         """
         given: 'a lamp path where no lamp exists yet'
             var lamp = host.lampPath()
 
-        when: '`oillamp at <dir> --wallpaper waves-dark` creates the lamp'
-            var made = host.oillamp.run('at', lamp.toString(), '--wallpaper', 'waves-dark')
-            var settings = Files.readString(lamp.resolve('oillamp.toml'))
-            var runtimeEnv = Files.readString(lamp.resolve('.oillamp/session/runtime.env'))
+        when: 'the user starts the new lamp with `display.wallpaper = "waves-dark"` in the overlay'
+            var made = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "waves-dark"')
 
-        then: 'the first session already shows `waves-dark`'
+        then: 'oillamp saves `waves-dark` in `oillamp.toml` and passes it to the sandbox in `runtime.env`'
             made.status() == LampExitStatus.SUCCESS
-            runtimeEnv.contains("OILLAMP_WALLPAPER='waves-dark'")
-
-        and: 'the new `oillamp.toml` sets `wallpaper = "waves-dark"`, and its comment names the other wallpapers'
-            settings.contains('wallpaper = "waves-dark"')
-            settings.contains('"waves-light"')
-            settings.contains('"waves"')
-
-        when: '`oillamp at <dir>` starts the lamp again, without `--wallpaper`'
-            host.oillamp.run('at', lamp.toString())
-
-        then: 'the lamp still shows `waves-dark`'
+            Files.readString(lamp.resolve('oillamp.toml')).contains('wallpaper = "waves-dark"')
             Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='waves-dark'")
 
-        when: '`oillamp at <dir> --wallpaper waves-light` runs on the existing lamp'
-            var again = host.oillamp.run('at', lamp.toString(), '--wallpaper', 'waves-light')
+        when: 'the user restarts the lamp without an overlay'
+            var restarted = host.oillamp.run('at', lamp.toString())
 
-        then: '`oillamp.toml` is unchanged and still decides, and oillamp says that `--wallpaper` only chooses the wallpaper of a new lamp'
-            Files.readString(lamp.resolve('oillamp.toml')) == settings
+        then: 'the restarted session still receives `waves-dark` in `runtime.env`'
+            restarted.succeeded()
             Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='waves-dark'")
-            again.console().contains('--wallpaper only chooses the wallpaper of a new lamp')
 
-        when: 'another lamp is created without `--wallpaper`'
+        when: 'the user starts the existing lamp with `display.wallpaper = "waves-light"` in a new overlay'
+            var updated = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "waves-light"')
+            var updatedSettings = Files.readString(lamp.resolve('oillamp.toml'))
+
+        then: '`oillamp.toml` and `runtime.env` both contain the new wallpaper, `waves-light`'
+            updated.succeeded()
+            updatedSettings.contains('wallpaper = "waves-light"')
+            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='waves-light'")
+
+        when: 'the user creates a second lamp without an overlay'
             var plain = host.lampPath('plain')
             host.oillamp.run('at', plain.toString())
 
-        then: 'it shows the default wallpaper, `lamp`'
-            Files.readString(plain.resolve('oillamp.toml')).contains('wallpaper = "lamp"')
+        then: 'the second lamp receives the default wallpaper, `lamp`, and its generated configuration lists the alternatives'
+            var defaults = Files.readString(plain.resolve('oillamp.toml'))
+            defaults.contains('wallpaper = "lamp"')
+            defaults.contains('"waves"')
+            defaults.contains('"waves-light", "waves-dark"')
             Files.readString(plain.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='lamp'")
 
-        when: '`oillamp at --wallpaper beach` is asked to create a lamp'
-            var wrong = host.oillamp.run('at', host.lampPath('beach').toString(), '--wallpaper', 'beach')
+        when: 'the user tries to update the existing lamp with `display.wallpaper = "beach"`'
+            var wrong = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "beach"')
 
-        then: 'it refuses with a usage error that names the four wallpapers'
+        then: 'oillamp names the four accepted wallpapers and leaves `oillamp.toml` unchanged'
             wrong.status() == LampExitStatus.USAGE
+            wrong.reported('OIL-CONFIG-004')
             wrong.console().contains('"lamp", "waves", "waves-light" or "waves-dark"')
+            Files.readString(lamp.resolve('oillamp.toml')) == updatedSettings
 
-        when: '`oillamp.toml` sets `wallpaper = "beach"`, and `oillamp config <dir> check` runs'
+        when: 'the user instead writes `display.wallpaper = "beach"` in `oillamp.toml` and runs `oillamp config <dir> check`'
             host.givenConfig(lamp, '''
                 schema_version = 1
 
@@ -831,62 +823,60 @@ class Configuring_A_Lamp_Spec extends Specification {
             '''.stripIndent())
             var checked = host.oillamp.run('config', lamp.toString(), 'check')
 
-        then: 'it refuses the value with `OIL-CONFIG-004`, and names the four wallpapers'
+        then: '`oillamp config check` also reports `OIL-CONFIG-004` and names the four accepted wallpapers'
             checked.status() == LampExitStatus.USAGE
             checked.reported('OIL-CONFIG-004')
             checked.console().contains('"lamp", "waves", "waves-light" or "waves-dark"')
     }
 
-    def '`oillamp at --background` chooses the colour that a new lamp\'s wallpaper is drawn on'() {
+    def '`oillamp at --apply-config-toml` saves and updates the wallpaper\'s background colour'() {
         reportInfo """
-            Let's consider a user whose own desktop is deep blue. The `waves` wallpaper has no
-            colour of its own, only light and shadow that fade out towards the edges, so it takes
-            on the colour it is drawn on. `oillamp at <dir> --background <colour>` chooses that
-            colour when it creates a lamp, and writes it into the new `oillamp.toml` as
-            `display.background`, as `--wallpaper` does with the wallpaper. Without it,
-            `display.background` stays empty, and each wallpaper is drawn on a colour of its own,
-            such as `#15121c` for `waves-dark`.
-
-            The colour ends up in the configuration of the sandbox's compositor, so oillamp accepts
-            only `#` followed by six hexadecimal digits, on the command line and in the file.
-            Anything more could add configuration of its own, such as a command to run.
+            The `waves` wallpaper has no colour of its own. A user can set `display.background`
+            with `--apply-config-toml` and change it later without changing `display.wallpaper`.
+            With no background setting, oillamp passes the selected wallpaper's default colour to
+            the sandbox. A custom colour must start with `#` and contain exactly six hexadecimal digits.
         """
         given: 'a lamp path where no lamp exists yet'
             var lamp = host.lampPath()
 
-        when: '`oillamp at <dir> --wallpaper waves --background #1b2a44` creates the lamp'
-            var made = host.oillamp.run('at', lamp.toString(), '--wallpaper', 'waves', '--background', '#1b2a44')
-            var settings = Files.readString(lamp.resolve('oillamp.toml'))
+        when: 'the user starts the new lamp with `waves` and `#1b2a44` in the overlay'
+            var made = host.oillamp.run('at', lamp.toString(), '--apply-config-toml',
+                    'display = { wallpaper = "waves", background = "#1b2a44" }')
 
-        then: 'the first session draws the wallpaper on `#1b2a44`, and the new `oillamp.toml` keeps that colour'
+        then: 'oillamp saves `#1b2a44` in `oillamp.toml` and passes it to the sandbox in `runtime.env`'
             made.status() == LampExitStatus.SUCCESS
+            Files.readString(lamp.resolve('oillamp.toml')).contains('background = "#1b2a44"')
             Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_BACKGROUND='#1b2a44'")
-            settings.contains('background = "#1b2a44"')
 
-        when: '`oillamp at <dir> --background #ffffff` runs on the existing lamp'
-            var again = host.oillamp.run('at', lamp.toString(), '--background', '#ffffff')
+        when: 'the user starts the existing lamp with only `display.background = "#ffffff"` in a new overlay'
+            var updated = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.background = "#ffffff"')
+            var updatedSettings = Files.readString(lamp.resolve('oillamp.toml'))
 
-        then: '`oillamp.toml` is unchanged and still decides, and oillamp says that `--background` only chooses the colour of a new lamp'
-            Files.readString(lamp.resolve('oillamp.toml')) == settings
-            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_BACKGROUND='#1b2a44'")
-            again.console().contains('--background only chooses the background colour of a new lamp')
+        then: 'oillamp saves the new colour and passes `waves` and `#ffffff` to the sandbox'
+            updated.succeeded()
+            updatedSettings.contains('background = "#ffffff"')
+            var updatedEnv = Files.readString(lamp.resolve('.oillamp/session/runtime.env'))
+            updatedEnv.contains("OILLAMP_WALLPAPER='waves'")
+            updatedEnv.contains("OILLAMP_BACKGROUND='#ffffff'")
 
-        when: 'another lamp is created with `--wallpaper waves-dark` and no colour'
+        when: 'the user creates another lamp with `display.wallpaper = "waves-dark"` and no background setting'
             var dark = host.lampPath('dark')
-            host.oillamp.run('at', dark.toString(), '--wallpaper', 'waves-dark')
+            host.oillamp.run('at', dark.toString(), '--apply-config-toml', 'display.wallpaper = "waves-dark"')
 
-        then: 'its `oillamp.toml` leaves `background` empty, and the wallpaper is drawn on its own dark colour, `#15121c`'
-            Files.readString(dark.resolve('oillamp.toml')).contains('background = ""')
+        then: 'the overlay saves no background setting and the sandbox receives `#15121c`, the colour of `waves-dark`'
+            !Files.readString(dark.resolve('oillamp.toml')).contains('background')
             Files.readString(dark.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_BACKGROUND='#15121c'")
 
-        when: '`oillamp at --background navy` is asked to create a lamp'
-            var wrong = host.oillamp.run('at', host.lampPath('named').toString(), '--background', 'navy')
+        when: 'the user tries to start the existing lamp with `display.background = "navy"`'
+            var wrong = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.background = "navy"')
 
-        then: 'it refuses with a usage error that shows what a colour looks like'
+        then: 'oillamp gives `#15121c` as an example and leaves `oillamp.toml` unchanged'
             wrong.status() == LampExitStatus.USAGE
-            wrong.console().contains('--background "navy": expected a colour such as "#15121c"')
+            wrong.reported('OIL-CONFIG-004')
+            wrong.console().contains('a colour such as "#15121c"')
+            Files.readString(lamp.resolve('oillamp.toml')) == updatedSettings
 
-        when: '`oillamp.toml` sets a `background` with a command appended to the colour, and `oillamp config <dir> check` runs'
+        when: 'the user runs `oillamp config <dir> check` on a file with `display.background = "#123; exec foot"`'
             host.givenConfig(lamp, '''
                 schema_version = 1
 
@@ -895,49 +885,69 @@ class Configuring_A_Lamp_Spec extends Specification {
             '''.stripIndent())
             var checked = host.oillamp.run('config', lamp.toString(), 'check')
 
-        then: 'it refuses the value, and shows what a colour looks like'
+        then: '`oillamp config check` rejects the value and gives the same example colour'
             checked.status() == LampExitStatus.USAGE
             checked.console().contains('a colour such as "#15121c"')
     }
 
-    def 'An application gives the lamp it creates a wallpaper and a background colour, as `--wallpaper` and `--background` would'() {
+    def 'The Java API sets wallpaper and background on the first start without replacing saved preferences'() {
         reportInfo """
-            Let's consider an application built on oillamp's Java API, `dev.lamp`, that lets its
-            user choose the look of the sandbox's desktop when they create a lamp. The application
-            calls `LampDirectory.wallpaper` and `LampDirectory.background`, and the lamp passes the
-            choices on as `--wallpaper` and `--background` to the engine, the oillamp process that
-            the application starts for the lamp. The new lamp gets them exactly as a lamp created
-            in a terminal would: in its `oillamp.toml`, and from its first session on.
+            An application calls `LampDirectory.wallpaper` and `LampDirectory.background` to
+            choose the appearance of a new lamp. `LampDirectory.start` passes the choices to the
+            engine as `--apply-config-toml`, with a private launch setting that tells the engine to
+            apply them only if `oillamp.toml` is absent. A later start keeps the saved preferences.
 
-            `LampDirectory.background` checks the colour at once, and throws an
-            `IllegalArgumentException` for anything that is not `#` and six hexadecimal digits.
+            `LampDirectory.background` rejects an invalid colour before the application starts the engine.
         """
         given: 'a lamp path where no lamp exists yet'
             var lamp = host.lampPath()
 
-        when: 'the application creates the lamp with `LampWallpaper.WAVES_LIGHT` and starts it'
+        when: 'the application starts a new lamp configured with `LampWallpaper.WAVES_LIGHT`'
             var running = Lamp.at(lamp).wallpaper(LampWallpaper.WAVES_LIGHT).launchedBy(host.launcher).start()
             var up = running.awaitRunning(Duration.ofSeconds(30))
             var runtimeEnv = Files.readString(lamp.resolve('.oillamp/session/runtime.env'))
             running.close()
 
-        then: 'the engine was started with `--wallpaper waves-light`'
+        then: 'the application passes a TOML overlay containing only `display.wallpaper`'
             up
-            host.engines.first().arguments == ['at', lamp.toString(), '--embedded', '--wallpaper', 'waves-light']
+            host.engines.first().arguments == ['at', lamp.toString(), '--embedded', '--apply-config-toml',
+                                               '[display]\nwallpaper = "waves-light"\n']
 
-        and: 'the first session shows `waves-light`, and the new `oillamp.toml` keeps it'
+        and: 'the engine saves `waves-light` and passes it to the first session in `runtime.env`'
             runtimeEnv.contains("OILLAMP_WALLPAPER='waves-light'")
             Files.readString(lamp.resolve('oillamp.toml')).contains('wallpaper = "waves-light"')
 
-        when: 'the application creates another lamp with `LampWallpaper.WAVES` on its own surface colour, `#202833`'
+        when: 'the application starts another new lamp with `LampWallpaper.WAVES` and a `#202833` background'
             var other = host.lampPath('other')
             var second = Lamp.at(other).wallpaper(LampWallpaper.WAVES).background('#202833').launchedBy(host.launcher).start()
-            second.awaitRunning(Duration.ofSeconds(30))
+            var secondUp = second.awaitRunning(Duration.ofSeconds(30))
             second.close()
+            var originalSettings = Files.readString(other.resolve('oillamp.toml'))
 
-        then: 'the engine was started with `--background #202833` as well, and the new `oillamp.toml` keeps the colour'
-            host.engines.last().arguments == ['at', other.toString(), '--embedded', '--wallpaper', 'waves', '--background', '#202833']
-            Files.readString(other.resolve('oillamp.toml')).contains('background = "#202833"')
+        then: 'the application passes both choices in one TOML overlay and the engine saves the background colour'
+            secondUp
+            host.engines.last().arguments == ['at', other.toString(), '--embedded', '--apply-config-toml',
+                                              '[display]\nwallpaper = "waves"\nbackground = "#202833"\n']
+            originalSettings.contains('background = "#202833"')
+
+        when: 'the application restarts the second lamp with `LampWallpaper.WAVES_DARK` and a `#ffffff` background'
+            var events = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+            var restarted = Lamp.at(other).wallpaper(LampWallpaper.WAVES_DARK).background('#ffffff')
+                    .onEvent { events.add(it) }.launchedBy(host.launcher).start()
+            var restartedUp = restarted.awaitRunning(Duration.ofSeconds(30))
+            var restartedEnv = Files.readString(other.resolve('.oillamp/session/runtime.env'))
+            restarted.close()
+
+        then: 'the application still passes its choices to the engine as an overlay'
+            restartedUp
+            host.engines.last().arguments == ['at', other.toString(), '--embedded', '--apply-config-toml',
+                                              '[display]\nwallpaper = "waves-dark"\nbackground = "#ffffff"\n']
+
+        and: 'the engine keeps `oillamp.toml` intact, uses its saved wallpaper and colour, and tells the application why'
+            Files.readString(other.resolve('oillamp.toml')) == originalSettings
+            restartedEnv.contains("OILLAMP_WALLPAPER='waves'")
+            restartedEnv.contains("OILLAMP_BACKGROUND='#202833'")
+            events.find { it instanceof LampEvent.Info && it.text().contains('the application\'s choices apply only') }
 
         when: 'the application gives `LampDirectory.background` the word "navy"'
             Lamp.at(other).background('navy')

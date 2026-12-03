@@ -8,7 +8,6 @@ import java.util.Optional;
 
 import dev.lamp.LampEvent;
 import dev.lamp.LampProblem;
-import dev.lamp.LampWallpaper;
 
 import sprouts.Association;
 import sprouts.Tuple;
@@ -47,9 +46,6 @@ final class LampDirSetupUtil {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
 
-        Optional<LampWallpaper> wallpaper = context.cliOptions().wallpaper();
-        Optional<String> background = context.cliOptions().background();
-        boolean newFile = !FilesystemUtil.exists(layout.config());
         // Model settings given on the command line replace the lamp's own, for this session, and
         // so does --enable-scheduling.
         LampTomlConfig tomlConfFromDisk = applied.config();
@@ -68,22 +64,6 @@ final class LampDirSetupUtil {
                         : tomlConfFromDisk.schedule()
                 )
                 .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value());
-        // --wallpaper and --background choose the wallpaper of a lamp that has no oillamp.toml
-        // yet, and the colour it is drawn on: they are written into the new file, and this first
-        // session has them too. A lamp with a file keeps what the file names, so the cliOptions
-        // cannot quietly undo an edit.
-        if (wallpaper.isPresent() && newFile)
-            config = config.withDisplay(config.display().withWallpaper(wallpaper.get()));
-        else if (wallpaper.isPresent())
-            context.sink().accept(new LampEvent.Info("lamp", "--wallpaper only chooses the wallpaper of a new "
-                    + "lamp; this one keeps \"" + config.display().wallpaper().configName()
-                    + "\", as display.wallpaper in " + layout.config() + " says"));
-        if (background.isPresent() && newFile)
-            config = config.withDisplay(config.display().withBackground(background.get()));
-        else if (background.isPresent())
-            context.sink().accept(new LampEvent.Info("lamp", "--background only chooses the background colour of a "
-                    + "new lamp; this one keeps \"" + config.display().background()
-                    + "\", as display.background in " + layout.config() + " says"));
         describeConfiguration(context, config);
 
         DesktopRendererUtil.Decision gpu = DesktopRendererUtil.decide(config.display().gpu(), host.gpu(), host.user(), host.podman());
@@ -100,11 +80,12 @@ final class LampDirSetupUtil {
 
         SessionId session = SessionId.at(machine.now());
 
-        String initialToml = GeneratedFileTextUtil.defaultConfig(wallpaper.orElse(LampWallpaper.LAMP), background.orElse(""));
+        Optional<String> initialToml = applied.updatedToml().isPresent()
+                ? Optional.empty() : Optional.of(GeneratedFileTextUtil.defaultConfig());
         Result<Plan> skeleton = LampPlanUtil.planSkeleton(new LampPlanUtil.Inputs(
                 state, layout, config, session, agentId, machine.now(), context.version(),
                 existingRecordings(layout), Optional.empty(), FilesystemUtil.exists(layout.sessionMeta()),
-                context.cliOptions().init(), applied.updatedToml().isPresent() ? Optional.empty() : Optional.of(initialToml)
+                context.cliOptions().init(), initialToml
             ));
         if (skeleton instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
@@ -170,14 +151,6 @@ final class LampDirSetupUtil {
             boolean missing = Files.notExists(lampConfig);
             String base = missing ? "schema_version = " + LampTomlConfig.SCHEMA_VERSION + "\n" : Files.readString(lampConfig);
             Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(lampConfig, base), overlay.get());
-            Optional<LampWallpaper> wallpaper = context.cliOptions().wallpaper();
-            Optional<String> background = context.cliOptions().background();
-            if (missing && (wallpaper.isPresent() || background.isPresent())) {
-                String display = "[display]\n" + wallpaper.map(value -> "wallpaper = \"" + value.configName() + "\"\n").orElse("")
-                        + background.map(value -> "background = \"" + value + "\"\n").orElse("");
-                merged = merged.flatMap(text -> ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(lampConfig, text),
-                        ConfigSource.overlay(Path.of("<wallpaper and background options>"), display)));
-            }
             Tuple<ConfigSource> sources = configurationFiles(home, lampConfig)
                     .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
             return merged.flatMap(text -> ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(

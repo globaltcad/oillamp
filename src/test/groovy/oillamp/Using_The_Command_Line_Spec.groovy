@@ -135,6 +135,8 @@ class Using_The_Command_Line_Spec extends Specification {
             'status LAMP --apply-config setup.toml' | "`oillamp status` does not take --apply-config" | 'oillamp status <dir>'
             'at LAMP --apply-config'           | '--apply-config needs a file path'         | 'oillamp at <dir>'
             'at LAMP --apply-config-toml'      | '--apply-config-toml needs TOML text'      | 'oillamp at <dir>'
+            'at LAMP --wallpaper waves'        | "'--wallpaper' is not an option oillamp knows" | 'oillamp [--verbose]'
+            'at LAMP --background #1b2a44'     | "'--background' is not an option oillamp knows" | 'oillamp [--verbose]'
             'at LAMP --apply-config setup.toml --apply-config-toml x=1' | 'choose either --apply-config or --apply-config-toml' | 'oillamp at <dir>'
             'view LAMP --model-service https://api.eu.edenai.run' | "`oillamp view` does not take --model-service" | 'oillamp view <dir>'
             'view LAMP --model-key-env EDENAI_API_KEY' | "`oillamp view` does not take --model-key-env" | 'oillamp view <dir>'
@@ -422,6 +424,9 @@ class Using_The_Command_Line_Spec extends Specification {
             complete(script, 'oillamp', 'sta').containsAll(['status'])
             complete(script, 'oillamp', 'at', '/x', '--dry').containsAll(['--dry-run'])
             complete(script, 'oillamp', 'at', '/x', '--model').containsAll(['--model', '--model-service', '--model-key-env'])
+            complete(script, 'oillamp', 'at', '/x', '--apply') == ['--apply-config', '--apply-config-toml']
+            complete(script, 'oillamp', 'at', '/x', '--wall').isEmpty()
+            complete(script, 'oillamp', 'at', '/x', '--back').isEmpty()
             !complete(script, 'oillamp', 'config', '').contains('check')
             complete(script, 'oillamp', 'config', '/x', '').containsAll(['check', 'show-effective', 'path'])
 

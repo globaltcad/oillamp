@@ -1627,11 +1627,12 @@ it. `"waves-light"` and `"waves-dark"` are the same picture on a colour of their
 Genies' light and dark palettes. An empty `display.background`, the default, leaves each wallpaper
 on its own colour (`LampWallpaper.background()`); anything else must be `#` and six hexadecimal
 digits, which `runtime.env` carries as `OILLAMP_BACKGROUND` and the entrypoint checks again,
-because it is compositor configuration too. `oillamp at <dir> --wallpaper <name> --background
-<colour>` writes both into a new lamp's `oillamp.toml`; for a lamp that has its file already, each
-option only says that the file decides. An application does the same with
-`Lamp.at(dir).wallpaper(LampWallpaper.WAVES).background("#202833").start()`, which passes
-`--wallpaper` and `--background` to the engine.
+because it is compositor configuration too. For example, `oillamp at <dir> --apply-config-toml
+'display = { wallpaper = "waves", background = "#202833" }'` saves both settings in `oillamp.toml`
+and uses them for the session. This also updates an existing lamp's settings. An application can
+set the appearance of a new lamp with `Lamp.at(dir).wallpaper(LampWallpaper.WAVES).background("#202833").start()`.
+The API passes those choices as `--apply-config-toml` with a private launch setting. The engine
+checks under the startup lock and applies the choices only if `oillamp.toml` does not exist.
 
 No key binding exits sway or runs a command, because the agent can type into the desktop and sway
 runs as the infra user. `The_Sandbox_Image_Spec` checks the sway config for this.
@@ -2117,8 +2118,8 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `display.scale` | 1.0 | output scale (0.5–4.0) | yes |
 | `display.gpu` | `"auto"` | `auto`, `on`, `off` | yes |
 | `display.windows` | `"floating"` | `floating` or `tiling` | yes |
-| `display.wallpaper` | `"lamp"` | `lamp`, `waves`, `waves-light` or `waves-dark`; `oillamp at <dir> --wallpaper` sets it in a new lamp | yes |
-| `display.background` | `""` | the colour the wallpaper is drawn on, `#rrggbb`; empty for the wallpaper's own; `oillamp at <dir> --background` sets it in a new lamp | yes |
+| `display.wallpaper` | `"lamp"` | `lamp`, `waves`, `waves-light` or `waves-dark` | yes |
+| `display.background` | `""` | the colour the wallpaper is drawn on, `#rrggbb`; empty for the wallpaper's own | yes |
 | `viewer.open_on_start` | true | open the viewer when the session starts | yes |
 | `viewer.clipboard` | `"to-agent"` | `to-agent`, `both`, `none` | yes |
 | `viewer.view_only` | false | the viewer shows but sends no input | yes |
