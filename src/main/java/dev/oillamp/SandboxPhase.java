@@ -65,7 +65,7 @@ final class SandboxPhase {
         if (!steps.isEmpty()) {
             Result<Plan> image_ = runner.run(Plan.of(LampStartupPhase.IMAGE, steps));
             if (image_ instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
-            if (!imagePresent && !context.options().dryRun())
+            if (!imagePresent && !context.cliOptions().dryRun())
                 context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
         }
         if (imagePresent) {
@@ -87,7 +87,7 @@ final class SandboxPhase {
 
         Result<Plan> started = runner.run(Plan.of(LampStartupPhase.SESSION, session));
         if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
-        if (context.options().dryRun())
+        if (context.cliOptions().dryRun())
             return Result.ok(new Running(container, image, "{}"), started.warnings());
 
         String ready = FilesystemUtil.readString(layout.readyFile()).orElse("{}");

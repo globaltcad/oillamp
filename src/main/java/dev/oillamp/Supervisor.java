@@ -186,10 +186,10 @@ final class Supervisor {
         this.sandbox = sandbox;
         this.rules = new SessionMachine(new SessionMachine.Settings(
                 lampStartupSnapshot.config().timeouts().terminalConnect(),
-                lampStartupSnapshot.config().viewer().openOnStart() && context.options().openViewer(),
+                lampStartupSnapshot.config().viewer().openOnStart() && context.cliOptions().openViewer(),
                 lampStartupSnapshot.config().viewer().viewOnly(),
                 lampStartupSnapshot.layout().root().toString(),
-                !context.options().embedded() && context.options().openWindows()));
+                !context.cliOptions().embedded() && context.cliOptions().openWindows()));
         this.sessionStarted = machine.now();
         this.state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
         // What each run does is kept only for the host-access gate, so a lamp without it keeps
@@ -374,9 +374,9 @@ final class Supervisor {
             case SessionState.AwaitingTerminal ignored -> "waiting for your terminal window";
             case SessionState.Running running -> leftRunning
                     ? "running on its own; the application that started it left it running"
-                    : context.options().embedded()
+                    : context.cliOptions().embedded()
                     ? "running, for the application that started it"
-                    : !context.options().openWindows()
+                    : !context.cliOptions().openWindows()
                     ? "running, with no windows opened"
                     : running.shellWindowOpen()
                     ? "your shell is connected"
@@ -710,7 +710,7 @@ final class Supervisor {
                         HostAccessChecker.forSession(lampStartupSnapshot.config(), service, key, runs::model),
                         context.sink(), this::awaitAnswered, runs::currentRun,
                         run -> HostAccess.logOf(handledSoFar().runs(), run),
-                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, context.options()));
+                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, context.cliOptions()));
                 Result<HostMcp.Server> door = HostMcp.Server.open(layout.hostAccessSocket(), granted, lampStartupSnapshot.config().hostAccess());
                 if (door instanceof Result.Err<HostMcp.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
                 HostMcp.Server hostAccess = ((Result.Ok<HostMcp.Server>) door).value();
@@ -1174,7 +1174,7 @@ final class Supervisor {
         // The sandbox is up, so the agent can be woken from now on. Only now, so that an
         // application hears of a job's run only after it has heard that the session is open.
         runs.begin();
-        if (context.options().embedded()) {
+        if (context.cliOptions().embedded()) {
             context.sink().accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "started by      an application, which ends it when it is done",
                     "the agent sees  " + layout.agentDir() + " and nothing else of this lamp",
@@ -1184,7 +1184,7 @@ final class Supervisor {
                     "to finish early `oillamp stop " + layout.root() + "`")));
             return;
         }
-        if (!context.options().openWindows()) {
+        if (!context.cliOptions().openWindows()) {
             // Nothing opened, so these lines are the only way the user learns how to get in.
             context.sink().accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "windows        none opened (--no-windows); attach from any terminal:",

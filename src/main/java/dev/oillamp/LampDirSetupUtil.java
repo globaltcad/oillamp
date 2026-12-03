@@ -71,19 +71,19 @@ final class LampDirSetupUtil {
         )) return Result.err(problems);
 
         LampTomlConfig config = tomlConfFromDisk
-                .withModel(context.options().model().applyTo(tomlConfFromDisk.model()))
+                .withModel(context.cliOptions().model().applyTo(tomlConfFromDisk.model()))
                 .withSchedule(
-                    context.options().enableScheduling()
+                    context.cliOptions().enableScheduling()
                         ? tomlConfFromDisk.schedule().switchedOn()
                         : tomlConfFromDisk.schedule()
                 )
                 .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value());
         // --wallpaper and --background choose the wallpaper of a lamp that has no oillamp.toml
         // yet, and the colour it is drawn on: they are written into the new file, and this first
-        // session has them too. A lamp with a file keeps what the file names, so the options
+        // session has them too. A lamp with a file keeps what the file names, so the cliOptions
         // cannot quietly undo an edit.
-        Optional<LampWallpaper> wallpaper = context.options().wallpaper();
-        Optional<String> background = context.options().background();
+        Optional<LampWallpaper> wallpaper = context.cliOptions().wallpaper();
+        Optional<String> background = context.cliOptions().background();
         boolean newFile = !FilesystemUtil.exists(layout.config());
         if (wallpaper.isPresent() && newFile)
             config = config.withDisplay(config.display().withWallpaper(wallpaper.get()));
@@ -117,7 +117,7 @@ final class LampDirSetupUtil {
         Result<Plan> skeleton = LampPlanUtil.planSkeleton(new LampPlanUtil.Inputs(
                 state, layout, config, session, agentId, machine.now(), context.version(),
                 existingRecordings(layout), Optional.empty(), FilesystemUtil.exists(layout.sessionMeta()),
-                context.options().init(), newFile ? wallpaper : Optional.empty(),
+                context.cliOptions().init(), newFile ? wallpaper : Optional.empty(),
                 newFile ? background : Optional.empty()
             ));
         if (skeleton instanceof Result.Err<Plan> failure)
@@ -173,10 +173,10 @@ final class LampDirSetupUtil {
             Machine machine, Context context,
             LampTomlConfig.HostAccess configured
     ) {
-        if (configured.checks() && configured.checkerModel().isBlank() && context.options().model().id().isEmpty())
+        if (configured.checks() && configured.checkerModel().isBlank() && context.cliOptions().model().id().isEmpty())
             return Result.err(HostAccessProblems.noModelToJudgeWith());
 
-        Optional<Context.Options.HostAccessGrant> given = context.options().hostAccess();
+        Optional<Context.CliOptions.HostAccessGrant> given = context.cliOptions().hostAccess();
         if (given.isEmpty()) return Result.ok(configured);
         if (!configured.enabled()) {
             // Said, so that an application that gave instructions knows they guard nothing.
@@ -207,7 +207,7 @@ final class LampDirSetupUtil {
             SessionId session,
             DesktopRendererUtil.Decision gpu
     ) {
-        if (context.options().dryRun())
+        if (context.cliOptions().dryRun())
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
                     "(rendered per session)", "(rendered per session)", "(rendered per session)",
                     config.schedule().enabled() ? Optional.of("(the scheduling tools)") : Optional.empty(),
@@ -302,7 +302,7 @@ final class LampDirSetupUtil {
     private static Result<LampTomlConfig> loadConfiguration(
             Context context,LampLayout layout, HostFacts host
     ) {
-        if (!context.options().dryRun()) upgradeLampFile(layout.config());
+        if (!context.cliOptions().dryRun()) upgradeLampFile(layout.config());
         return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(host.user().home(), layout.config()));
     }
 

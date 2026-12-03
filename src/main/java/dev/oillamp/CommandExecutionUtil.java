@@ -55,7 +55,7 @@ final class CommandExecutionUtil {
         }
         Command command = ((Result.Ok<Command>) parsed).value();
 
-        // The renderer was created before the options were known, so tell it now.
+        // The renderer was created before the cliOptions were known, so tell it now.
         console.verbose(command.options().verbose());
         Context context = new Context(sink, command.options(), version);
 
@@ -208,7 +208,7 @@ final class CommandExecutionUtil {
         final Context context,
         final Optional<Path> lampPath
     ) {
-        Context.Options original = context.options();
+        Context.CliOptions original = context.cliOptions();
         HostCheckupOutcome outcome = performHostCompatibilityCheckup(
                 machine, new Context(context.sink(), original.withDryRun(true).withAutoInstall(false), context.version()),
                 lampPath.orElse(Path.of(".")), false, Installing.NEVER
@@ -233,7 +233,7 @@ final class CommandExecutionUtil {
     /// @return an error when the variable is not set, is empty, or holds more than
     ///         [PiSetupUtil#LONGEST_INSTRUCTIONS]
     private static Result<Optional<String>> instructions(Machine machine, Context context, String command) {
-        Optional<String> variable = context.options().instructionsEnv();
+        Optional<String> variable = context.cliOptions().instructionsEnv();
         if (variable.isEmpty()) return Result.ok(Optional.empty());
         Optional<String> text = machine.environmentVariable(variable.get());
         Optional<String> wrong = text.isEmpty() ? Optional.of("the variable is not set, or empty")
@@ -263,12 +263,12 @@ final class CommandExecutionUtil {
         }
         // The application that started an embedded session is watched from now on: if it goes
         // away while the sandbox starts, the start ends, as for a Ctrl-C.
-        Optional<ApplicationWatch> application = context.options().embedded()
+        Optional<ApplicationWatch> application = context.cliOptions().embedded()
                                                         ? Optional.of(ApplicationWatch.start(machine))
                                                         : Optional.empty();
 
         // Only a session that opens windows needs the host's display.
-        boolean opensWindows = !context.options().embedded() && context.options().openWindows();
+        boolean opensWindows = !context.cliOptions().embedded() && context.cliOptions().openWindows();
         HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, lampPath, opensWindows, installing(machine, context, lampPath));
 
         if (!host.succeeded()) {
@@ -287,7 +287,7 @@ final class CommandExecutionUtil {
 
         // A dry run also plans the image and container steps, so the full podman command is
         // shown. It takes no lock, so it cannot block a session that is really running.
-        if (context.options().dryRun()) {
+        if (context.cliOptions().dryRun()) {
             Result<SandboxPhase.Running> planned =
                     new SandboxPhase(machine, context).start(prepared, host.facts());
             if (planned instanceof Result.Err<SandboxPhase.Running>(Tuple<LampProblem> problems)) {
@@ -429,7 +429,7 @@ final class CommandExecutionUtil {
         }
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
         context.sinkAcceptProblems(loaded.warnings());
-        Installing installing = !context.options().autoInstall() ? Installing.DECLINED
+        Installing installing = !context.cliOptions().autoInstall() ? Installing.DECLINED
                 : config.host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
         HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, layout.root(), false, installing);
         if (!host.succeeded()) {
@@ -442,7 +442,7 @@ final class CommandExecutionUtil {
         // A dry run takes no lock, as with `at`.
         Optional<LampLock> lock = Optional.empty();
         try {
-            if (!context.options().dryRun()) {
+            if (!context.cliOptions().dryRun()) {
                 lock = LampLock.tryAcquire(layout.lockFile());
                 if (lock.isEmpty()) {
                     context.sinkAcceptProblems(Tuple.of(LampProblem.class, busyProblem(layout)));
@@ -481,7 +481,7 @@ final class CommandExecutionUtil {
                         "update failed — the lamp keeps the image it had"));
                 return LampExitStatus.ERROR;
             }
-            if (context.options().dryRun()) {
+            if (context.cliOptions().dryRun()) {
                 context.sink().accept(new LampEvent.Info("tools", "dry run — no image built, the lamp is unchanged"));
                 return LampExitStatus.SUCCESS;
             }
@@ -573,7 +573,7 @@ final class CommandExecutionUtil {
         final Context context,
         final Path lampPath
     ) {
-        if (!context.options().autoInstall()) return Installing.DECLINED;
+        if (!context.cliOptions().autoInstall()) return Installing.DECLINED;
         Result<LampTomlConfig> config = ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(LampDirSetupUtil.configurationFiles(home(machine),
                 lampPath.toAbsolutePath().resolve("oillamp.toml")));
         return config instanceof Result.Ok<LampTomlConfig> ok && !ok.value().host().autoInstall()
@@ -682,7 +682,7 @@ final class CommandExecutionUtil {
         for (LampPlanUtil.Removal found : removals)
             context.sink().accept(new LampEvent.Answer((several ? "── " + found.root() + "\n\n" : "")
                     + describeWhatWouldGo(found)));
-        if (!confirmed && !context.options().dryRun()) {
+        if (!confirmed && !context.cliOptions().dryRun()) {
             StringBuilder command = new StringBuilder("oillamp remove");
             for (LampPlanUtil.Removal found : removals) command.append(' ').append(found.root());
             context.sink().accept(new LampEvent.Answer("Nothing has been removed. To go ahead"
@@ -703,12 +703,12 @@ final class CommandExecutionUtil {
                 continue;
             }
             context.sinkAcceptProblems(done.warnings());
-            if (context.options().dryRun()) continue;
+            if (context.cliOptions().dryRun()) continue;
             removed++;
             // The rest of the sentence names the directory, so it needs no prefix for several.
             context.sink().accept(new LampEvent.Ok("remove", "the lamp is gone" + removeTheRootIfEmpty(found.root())));
         }
-        if (several && !context.options().dryRun())
+        if (several && !context.cliOptions().dryRun())
             context.sink().accept(new LampEvent.Answer(removed == removals.size()
                     ? "All " + removed + " lamps were removed."
                     : removed + " of " + removals.size() + " lamps were removed; the others are "
@@ -1493,7 +1493,7 @@ final class CommandExecutionUtil {
     /// sandbox the lamp's file lets the host's browser open, after writing what was given into
     /// it. Only `publish` and `ports` under `[web]` change, as with [#hostAccess]. A listed port
     /// that is one of the lamp's forwards is refused before anything is written, in the words
-    /// `oillamp config check` would use; the options themselves were checked as they were read.
+    /// `oillamp config check` would use; the cliOptions themselves were checked as they were read.
     private static LampExitStatus web(Machine machine, Context context, Command.Web asked) {
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
@@ -1815,7 +1815,7 @@ final class CommandExecutionUtil {
         Result<Control.Reply> followed = Control.follow(layout.controlSocket(), layout.root(),
                 Control.Request.of("follow"), "follow",
                 line -> LampEvent.fromJson(line).ifPresent(context.sink()),
-                context.options().embedded() ? Optional.of(machine.standardInput()) : Optional.empty());
+                context.cliOptions().embedded() ? Optional.of(machine.standardInput()) : Optional.empty());
         if (followed instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
@@ -1893,7 +1893,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         context.sinkAcceptProblems(done.warnings());
-        if (context.options().dryRun()) return LampExitStatus.SUCCESS;
+        if (context.cliOptions().dryRun()) return LampExitStatus.SUCCESS;
         context.sink().accept(new LampEvent.Ok("recordings", doomed.size() + " recording(s) deleted"));
         return LampExitStatus.SUCCESS;
     }
@@ -2046,7 +2046,7 @@ final class CommandExecutionUtil {
         HostCheckupOutcome host = performHostCompatibilityCheckup(
                     machine,
                     new Context(
-                        context.sink(), context.options().withDryRun(true).withAutoInstall(false), context.version()
+                        context.sink(), context.cliOptions().withDryRun(true).withAutoInstall(false), context.version()
                     ),
                     lampPath, false, Installing.NEVER
                 );
@@ -2089,7 +2089,7 @@ final class CommandExecutionUtil {
         if (!FilesystemUtil.exists(lampConfig))
             return Result.err(ProblemCatalogUtil.lampNotWritable(lampPath,
                     "there is no oillamp.toml here — run `oillamp at " + lampPath + "` to create one"));
-        if (!context.options().dryRun()) LampDirSetupUtil.upgradeLampFile(lampConfig);
+        if (!context.cliOptions().dryRun()) LampDirSetupUtil.upgradeLampFile(lampConfig);
         return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(LampDirSetupUtil.configurationFiles(home(machine), lampConfig));
     }
 
@@ -2227,7 +2227,7 @@ final class CommandExecutionUtil {
         // A dry run is allowed to plan things it could not currently carry out: the user asked
         // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
         HostPlanUtil.Options options = new HostPlanUtil.Options(
-                installing, requiresDisplay, false, !context.options().dryRun());
+                installing, requiresDisplay, false, !context.cliOptions().dryRun());
 
         Result<Plan> planned = HostPlanUtil.plan(facts, options);
         if (planned instanceof Result.Err<Plan> failure)
@@ -2243,7 +2243,7 @@ final class CommandExecutionUtil {
         if (executed instanceof Result.Err<Plan> failure)
             return new HostCheckupOutcome(facts, failure);
         Plan done = ((Result.Ok<Plan>) executed).value();
-        if (context.options().dryRun())
+        if (context.cliOptions().dryRun())
             return new HostCheckupOutcome(facts, Result.ok(done, planned.warnings().addAll(executed.warnings())));
 
         // Re-probe: the machine is not the one we planned against any more.

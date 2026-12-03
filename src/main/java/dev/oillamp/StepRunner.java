@@ -40,7 +40,7 @@ final class StepRunner {
         Tuple<LampProblem> warnings = Tuple.of(LampProblem.class);
 
         for (Step step : plan.steps()) {
-            if (context.options().dryRun()) {
+            if (context.cliOptions().dryRun()) {
                 context.sink().accept(new LampEvent.StepPlanned(step.info()));
                 continue;
             }
