@@ -956,6 +956,92 @@ class Configuring_A_Lamp_Spec extends Specification {
             thrown(IllegalArgumentException)
     }
 
+    def '`LampDirectory` applies file and inline TOML overlays through `start()`'() {
+        reportInfo '''
+            An application can supply a TOML file to `applyConfig` before the file exists. When
+            the application calls `start()`, the engine reads the file and applies its settings
+            in place of the application's first-start appearance choices. The application can
+            later use `applyConfigToml` to change the saved wallpaper while keeping the saved
+            background colour. Joining a running session or reading its web configuration
+            does not apply the pending inline overlay.
+        '''
+        given: 'a new lamp, a relative overlay path, and an engine environment with the first-start-only setting enabled'
+            host.machine { it.environmentVariable('PWD', tmp.toString())
+                             .environmentVariable('OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT', '1') }
+            var lamp = host.lampPath()
+            var config = lamp.resolve('oillamp.toml')
+            var file = Path.of('desktop settings.toml')
+            var firstStart = Lamp.at(lamp).wallpaper(LampWallpaper.WAVES_DARK)
+                    .applyConfig(Path.of('unused.toml')).applyConfig(file).background('#ffffff')
+                    .launchedBy(host.launcher)
+            assert host.engines.isEmpty() && Files.notExists(lamp) && Files.notExists(tmp.resolve(file))
+
+        when: 'the application writes the overlay file and starts the lamp'
+            Files.writeString(tmp.resolve(file), 'display = { wallpaper = "waves", background = "#202833" }')
+            var running = firstStart.start()
+            var up = running.awaitRunning(Duration.ofSeconds(30))
+            var saved = Files.readString(config)
+
+        then: '`start()` uses `--apply-config` and the engine saves `waves` and `#202833` in `oillamp.toml`'
+            up
+            host.engines.first().arguments == ['at', lamp.toString(), '--embedded', '--apply-config', file.toString()]
+            saved.contains('wallpaper = "waves"')
+            saved.contains('background = "#202833"')
+
+        when: 'the application supplies inline TOML for the next start, joins the current session, and reads the web configuration'
+            var toml = '# Keep the saved background\ndisplay.wallpaper = "waves-light"\n'
+            var nextStart = Lamp.at(lamp).applyConfigToml('unused').background('#ffffff')
+                    .applyConfigToml(toml).wallpaper(LampWallpaper.WAVES_DARK).launchedBy(host.launcher)
+            var joined = nextStart.join().withCloseable { it.awaitRunning(Duration.ofSeconds(30)) }
+            nextStart.web()
+
+        then: '`follow` and `web` receive no overlay and `oillamp.toml` still has the original appearance'
+            joined
+            host.engines[1].arguments == ['follow', lamp.toString(), '--embedded']
+            host.engines[2].arguments == ['web', lamp.toString(), '--embedded']
+            Files.readString(config) == saved
+
+        when: 'the application closes the first session and restarts the lamp with the inline overlay'
+            running.close()
+            var restarted = nextStart.start()
+            var restartedUp = restarted.awaitRunning(Duration.ofSeconds(30))
+            var updated = Files.readString(config)
+            var runtime = Files.readString(lamp.resolve('.oillamp/session/runtime.env'))
+
+        then: '`start()` passes the inline TOML as one argument and the engine saves and uses `waves-light` with `#202833`'
+            restartedUp
+            host.engines.last().arguments == ['at', lamp.toString(), '--embedded', '--apply-config-toml', toml]
+            updated.contains('wallpaper = "waves-light"')
+            updated.contains('background = "#202833"')
+            runtime.contains("OILLAMP_WALLPAPER='waves-light'")
+            runtime.contains("OILLAMP_BACKGROUND='#202833'")
+
+        cleanup:
+            restarted?.close()
+            running?.close()
+    }
+
+    def '`LampDirectory` rejects combining an overlay file with inline TOML'() {
+        given: 'an application configuring a lamp for a future start'
+            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher)
+            var file = Path.of('desk.toml')
+            var toml = 'display.wallpaper = "waves"'
+
+        when: 'the application calls `applyConfigToml` on a `LampDirectory` configured with `applyConfig`'
+            lamp.applyConfig(file).applyConfigToml(toml)
+
+        then: 'the method throws `IllegalArgumentException` before launching an engine'
+            thrown(IllegalArgumentException)
+            host.engines.isEmpty()
+
+        when: 'the application calls `applyConfig` on a `LampDirectory` configured with `applyConfigToml`'
+            lamp.applyConfigToml(toml).applyConfig(file)
+
+        then: 'the method also throws `IllegalArgumentException` before launching an engine'
+            thrown(IllegalArgumentException)
+            host.engines.isEmpty()
+    }
+
     def 'oillamp keeps the sandbox on Eden AI\'s EU endpoint, whatever the host\'s environment says'() {
         reportInfo """
             Let's consider a team whose requests to language models must stay in the EU. Inside

@@ -31,9 +31,9 @@ import sprouts.Tuple;
 /// - [#onEvent] and [#launchedBy] apply to everything this directory does: the session that
 ///   [#start] or [#join] opens, and every command below.
 /// - [#modelService], [#modelKey], [#model], [#instructions], [#checkerInstructions],
-///   [#enableScheduling], [#wallpaper] and [#background] only say how [#start] starts a session. Nothing is
-///   written to the lamp before then, and [#join] ignores them: the session it joins keeps the
-///   settings it was started with.
+///   [#enableScheduling], [#wallpaper], [#background], [#applyConfig] and [#applyConfigToml]
+///   only say how [#start] starts a session. Nothing is written to the lamp before then, and
+///   [#join] ignores them: the session it joins keeps the settings it was started with.
 ///
 /// The other methods act on the lamp itself, such as [#save], [#history], [#restore],
 /// [#branches], [#switchTo], [#schedule] and [#remove]. Each one runs a short-lived engine process, waits for it, and
@@ -42,7 +42,7 @@ import sprouts.Tuple;
 public final class LampDirectory {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    // The engine checks for the file under its startup lock, not in the calling application.
+    // The engine checks for the file under its startup lock.
     private static final String CONFIG_IF_ABSENT_VARIABLE = "OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT";
 
     private final Path directory;
@@ -56,6 +56,8 @@ public final class LampDirectory {
     private final Optional<CheckerInstructions> checkerInstructions;
     private final Optional<LampWallpaper> wallpaper;
     private final Optional<String> background;
+    private final Optional<Path> configFile;
+    private final Optional<String> configToml;
 
     /// What the checker judges the agent's host requests against.
     ///
@@ -82,7 +84,9 @@ public final class LampDirectory {
             final boolean scheduling,
             final Optional<CheckerInstructions> checkerInstructions,
             final Optional<LampWallpaper> wallpaper,
-            final Optional<String> background
+            final Optional<String> background,
+            final Optional<Path> configFile,
+            final Optional<String> configToml
     ) {
         this.directory = directory;
         this.listeners = listeners;
@@ -95,6 +99,8 @@ public final class LampDirectory {
         this.checkerInstructions = checkerInstructions;
         this.wallpaper = wallpaper;
         this.background = background;
+        this.configFile = configFile;
+        this.configToml = configToml;
     }
 
     /// Receives every event the engine reports, in order, from the moment it starts.
@@ -108,14 +114,16 @@ public final class LampDirectory {
     public LampDirectory onEvent(Consumer<LampEvent> listener) {
         List<Consumer<LampEvent>> more = new ArrayList<>(listeners);
         more.add(listener);
-        return new LampDirectory(directory, List.copyOf(more), launcher, modelService, modelKey, model, instructions, scheduling, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, List.copyOf(more), launcher, modelService, modelKey, model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Starts the engine with `launcher` instead of the default, which runs `java` from this
     /// JVM with this application's classpath, and runs [Lamp#exec]'s commands with it. For
     /// tests, or for an application that runs the engine some other way.
     public LampDirectory launchedBy(LampLauncher launcher) {
-        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model, instructions, scheduling, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Sends the sandbox's model requests to `service`, in place of the lamp's `model.service`:
@@ -126,7 +134,8 @@ public final class LampDirectory {
     /// Only Eden AI's models are filtered to those served in the EU. Any other service's
     /// models are all offered, since its model list names no regions.
     public LampDirectory modelService(URI service) {
-        return new LampDirectory(directory, listeners, launcher, Optional.of(service), modelKey, model, instructions, scheduling, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, listeners, launcher, Optional.of(service), modelKey, model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Uses `key` for the sandbox's model requests, in place of the one in the variable the
@@ -135,14 +144,16 @@ public final class LampDirectory {
     /// @throws IllegalArgumentException when `key` is blank, which would only fail later
     public LampDirectory modelKey(String key) {
         if (key.isBlank()) throw new IllegalArgumentException("a model key cannot be blank");
-        return new LampDirectory(directory, listeners, launcher, modelService, Optional.of(key.strip()), model, instructions, scheduling, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, listeners, launcher, modelService, Optional.of(key.strip()), model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Lets jobs on the schedule wake the agent in the session [#start] starts, as
     /// `enabled = true` under `[schedule]` in the lamp's oillamp.toml would. The file is not
     /// changed.
     public LampDirectory enableScheduling() {
-        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model, instructions, true, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
+                instructions, true, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Has the agent answer every question with `id`, a model as the service names it, such
@@ -164,7 +175,8 @@ public final class LampDirectory {
     public LampDirectory model(String id) {
         if (!id.matches(Lamp.MODEL_ID))
             throw new IllegalArgumentException("not a model as a service names it: \"" + id + "\"");
-        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, Optional.of(id), instructions, scheduling, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, Optional.of(id),
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Tells the agent `text` in addition to pi's own instructions, for the whole session:
@@ -183,7 +195,8 @@ public final class LampDirectory {
     ///                                  than any useful instructions
     public LampDirectory instructions(String text) {
         Lamp.checkInstructions(text);
-        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model, Optional.of(text), scheduling, checkerInstructions, wallpaper, background);
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
+                Optional.of(text), scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
     }
 
     /// Says, for the session [#start] starts, what the checker judges the agent's requests to the
@@ -210,7 +223,8 @@ public final class LampDirectory {
     /// @throws IllegalArgumentException when the instructions are blank or longer than 64 KiB
     public LampDirectory checkerInstructions(String text) {
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, Optional.of(new CheckerInstructions(text)), wallpaper, background);
+                instructions, scheduling, Optional.of(new CheckerInstructions(text)), wallpaper, background,
+                configFile, configToml);
     }
 
     /// Gives a new lamp `wallpaper`, the picture behind the sandbox desktop's windows, in place
@@ -219,10 +233,11 @@ public final class LampDirectory {
     /// It is for a lamp that [#start] makes: the engine writes it into the new `oillamp.toml`
     /// as `display.wallpaper`, and the first session already has it. A lamp that has its file
     /// already keeps the wallpaper the file names, so this cannot quietly undo the user's
-    /// edit; a [LampEvent.Info] then says so.
+    /// edit; a [LampEvent.Info] then says so. If the application supplies an explicit TOML
+    /// overlay with [#applyConfig] or [#applyConfigToml], only that overlay is used.
     public LampDirectory wallpaper(LampWallpaper wallpaper) {
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, Optional.of(wallpaper), background);
+                instructions, scheduling, checkerInstructions, Optional.of(wallpaper), background, configFile, configToml);
     }
 
     /// Gives a new lamp `colour`, such as `#15121c`, as the background colour its wallpaper is
@@ -232,14 +247,42 @@ public final class LampDirectory {
     ///
     /// Like [#wallpaper], it is for a lamp that [#start] makes: the engine writes it into the new
     /// `oillamp.toml` as `display.background`, and a lamp that has its file keeps the colour the
-    /// file names.
+    /// file names. An explicit TOML overlay takes precedence over this first-start choice.
     ///
     /// @throws IllegalArgumentException when `colour` is not `#` and six hexadecimal digits
     public LampDirectory background(String colour) {
         if (!LampWallpaper.isColour(colour))
             throw new IllegalArgumentException("not a colour such as \"#15121c\": " + colour);
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, Optional.of(colour));
+                instructions, scheduling, checkerInstructions, wallpaper, Optional.of(colour), configFile, configToml);
+    }
+
+    /// When [#start] launches the engine, it reads `file` as a TOML overlay, as with
+    /// `oillamp at <dir> --apply-config <file>`. The engine validates the merged configuration
+    /// and saves the overlay's settings in the lamp's `oillamp.toml`, even if it already exists.
+    /// Relative paths are resolved by the engine as on the command line. This method does not
+    /// read the file. It replaces any earlier file choice and takes precedence over [#wallpaper]
+    /// and [#background].
+    ///
+    /// @throws IllegalArgumentException when this directory already has an overlay from [#applyConfigToml]
+    public LampDirectory applyConfig(Path file) {
+        if (configToml.isPresent())
+            throw new IllegalArgumentException("choose either applyConfig or applyConfigToml");
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, Optional.of(file), configToml);
+    }
+
+    /// Gives [#start] `toml` to merge into the lamp's `oillamp.toml`, as with
+    /// `oillamp at <dir> --apply-config-toml <text>`. The engine validates and saves the settings
+    /// as for [#applyConfig]. This method does not parse the text or write any files. It replaces
+    /// any earlier inline text and takes precedence over [#wallpaper] and [#background].
+    ///
+    /// @throws IllegalArgumentException when this directory already has an overlay from [#applyConfig]
+    public LampDirectory applyConfigToml(String toml) {
+        if (configFile.isPresent())
+            throw new IllegalArgumentException("choose either applyConfig or applyConfigToml");
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, Optional.of(toml));
     }
 
     /// Starts the engine, and returns at once. The sandbox is running when
@@ -256,7 +299,13 @@ public final class LampDirectory {
                 Lamp.CHECKER_INSTRUCTIONS_VARIABLE)));
         if (scheduling) arguments.add("--enable-scheduling");
         Map<String, String> environment = new HashMap<>();
-        if (wallpaper.isPresent() || background.isPresent()) {
+        if (configFile.isPresent()) {
+            arguments.addAll(List.of("--apply-config", configFile.get().toString()));
+        } else if (configToml.isPresent()) {
+            arguments.addAll(List.of("--apply-config-toml", configToml.get()));
+            // Override an inherited first-start setting: explicit TOML also updates existing files.
+            environment.put(CONFIG_IF_ABSENT_VARIABLE, "0");
+        } else if (wallpaper.isPresent() || background.isPresent()) {
             String display = "[display]\n"
                     + wallpaper.map(chosen -> "wallpaper = \"" + chosen.configName() + "\"\n").orElse("")
                     + background.map(colour -> "background = \"" + colour + "\"\n").orElse("");
