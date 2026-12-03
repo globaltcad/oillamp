@@ -641,7 +641,7 @@ The same, step by step:
    library) into a `Command`, a sealed interface with one record per command, and calls the
    method for that command.
    Every usage mistake exits with code 2.
-3. **Host phase (`HostPhase`).**
+3. **Host phase (`CommandExecutionUtil`).**
    - `HostProbeUtil.probe` collects `HostFacts`: the distribution, your user and groups, the graphical
      session, which required packages are installed, your subordinate id ranges, podman's version
      and runtime, whether `podman unshare true` works, terminal emulators on `PATH`, GPU render
@@ -1896,8 +1896,7 @@ Expected failures are values, not exceptions.
 
 oillamp never prints directly. Everything it says is a `LampEvent` (`Ok`, `Info`, `StepPlanned`,
 `Warning`, `Failure`, `Summary`, `Answer`, …). `OilLamp.run` sends each event to `ConsoleRenderer`,
-to any listener registered with `observedBy`, and into the `Outcome` that `run` returns. `Context`
-carries the event sink and the options through one run.
+to any listener registered with `observedBy`. `Context` carries the event sink and the options through one run.
 
 **The activity line.** While a step runs, `ConsoleRenderer` shows a spinner, the elapsed time, the
 step and the latest line of its output on the terminal's last row, redrawn every 120 ms by a daemon

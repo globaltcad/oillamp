@@ -18,7 +18,7 @@ import sprouts.ValueSet;
 /// - **Every problem is collected**, not just the first. A user missing three packages and a
 ///   subordinate id range learns all of it in one run.
 /// - **Podman is not checked while it is still to be installed.** After the fixes,
-///   [HostPhase] probes again and plans with [Options#afterFixes()], which plans
+///   [CommandExecutionUtil.HostPhase] probes again and plans with [Options#afterFixes()], which plans
 ///   nothing and reports anything still wrong.
 final class HostPlanUtil {
 
