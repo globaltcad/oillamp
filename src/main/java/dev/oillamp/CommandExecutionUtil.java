@@ -209,14 +209,14 @@ final class CommandExecutionUtil {
         final Optional<Path> lampPath
     ) {
         Context.Options original = context.options();
-        HostCheckupOutcome outcome = HostPhase.prepare(
+        HostCheckupOutcome outcome = performHostCompatibilityCheckup(
                 machine, new Context(context.sink(), original.withDryRun(true).withAutoInstall(false), context.version()),
                 lampPath.orElse(Path.of(".")), false, Installing.NEVER
         );
 
         if (!outcome.succeeded()) {
             context.sinkAcceptProblems(outcome.result().problems());
-            return HostPhase.exitStatusFor(outcome.result().problems());
+            return hostNotReadyExitStatusFor(outcome.result().problems());
         }
         context.sinkAcceptProblems(outcome.result().warnings());
 
@@ -269,11 +269,11 @@ final class CommandExecutionUtil {
 
         // Only a session that opens windows needs the host's display.
         boolean opensWindows = !context.options().embedded() && context.options().openWindows();
-        HostCheckupOutcome host = HostPhase.prepare(machine, context, lampPath, opensWindows, installing(machine, context, lampPath));
+        HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, lampPath, opensWindows, installing(machine, context, lampPath));
 
         if (!host.succeeded()) {
             context.sinkAcceptProblems(host.result().problems());
-            return HostPhase.exitStatusFor(host.result().problems());
+            return hostNotReadyExitStatusFor(host.result().problems());
         }
         context.sinkAcceptProblems(host.result().warnings());
 
@@ -431,10 +431,10 @@ final class CommandExecutionUtil {
         context.sinkAcceptProblems(loaded.warnings());
         Installing installing = !context.options().autoInstall() ? Installing.DECLINED
                 : config.host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
-        HostCheckupOutcome host = HostPhase.prepare(machine, context, layout.root(), false, installing);
+        HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, layout.root(), false, installing);
         if (!host.succeeded()) {
             context.sinkAcceptProblems(host.result().problems());
-            return HostPhase.exitStatusFor(host.result().problems());
+            return hostNotReadyExitStatusFor(host.result().problems());
         }
         context.sinkAcceptProblems(host.result().warnings());
 
@@ -1833,8 +1833,10 @@ final class CommandExecutionUtil {
 
     // ─── reaching the supervisor ───────────────────────────────────────────────────────────
 
-    private static LampExitStatus askTheSession(Machine machine, Context context, Path lampPath, String command,
-                                            Control.Request request, Consumer<Control.Reply> onSuccess) {
+    private static LampExitStatus askTheSession(
+            Machine machine, Context context, Path lampPath, String command,
+            Control.Request request, Consumer<Control.Reply> onSuccess
+    ) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, command, request);
         if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
@@ -1896,8 +1898,9 @@ final class CommandExecutionUtil {
         return LampExitStatus.SUCCESS;
     }
 
-    private static LampExitStatus openRecording(Machine machine, Context context, Tuple<RecordingFile> existing,
-                                            String session, LampLayout layout) {
+    private static LampExitStatus openRecording(
+            Machine machine, Context context, Tuple<RecordingFile> existing, String session, LampLayout layout
+    ) {
         for (RecordingFile file : existing)
             if (file.session().map(id -> id.value().equals(session)).orElse(false)) {
                 // Not waited for: with some players xdg-open only returns when the video is closed.
@@ -1957,10 +1960,13 @@ final class CommandExecutionUtil {
         return "%d kB".formatted(bytes / 1024);
     }
 
-    private static Result<Control.Reply> askTheSession(Machine machine, Path lampPath, String command,
-                                                       Control.Request request) {
+    private static Result<Control.Reply> askTheSession(
+            Machine machine, Path lampPath, String command, Control.Request request
+    ) {
         Result<LampLayout> layout = layoutOf(machine, lampPath);
-        if (layout instanceof Result.Err<LampLayout> failure) return Result.err(failure.problems());
+        if (layout instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems))
+            return Result.err(problems);
+
         LampLayout found = ((Result.Ok<LampLayout>) layout).value();
         return Control.ask(found.controlSocket(), found.root(), request, command);
     }
@@ -1972,8 +1978,11 @@ final class CommandExecutionUtil {
         LampState state = LampDirectoryUtil.classify(root, FilesystemUtil.list(root),
                 FilesystemUtil.readString(root.resolve(".oillamp").resolve("lamp.json")));
         if (!(state instanceof LampState.Existing existing))
-            return Result.err(ProblemCatalogUtil.lampNotWritable(root,
-                    "this is not an oillamp lamp — run `oillamp at " + lampPath + "` to make one"));
+            return Result.err(
+                    ProblemCatalogUtil.lampNotWritable(
+                        root, "this is not an oillamp lamp — run `oillamp at " + lampPath + "` to make one"
+                    )
+                );
         return Result.ok(new LampLayout(root, existing.meta().agentId(), HostProbeUtil.runtimeDirectory(machine)));
     }
 
@@ -1986,9 +1995,9 @@ final class CommandExecutionUtil {
     private static LampExitStatus cleanUpAfterACrashedSession(Machine machine, Context context, Path lampPath,
                                                           Tuple<LampProblem> why) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         if (Relay.answers(layout.controlSocket())) {
@@ -2034,7 +2043,7 @@ final class CommandExecutionUtil {
 
     /// `oillamp config <dir> check`: validate the lamp's configuration without changing anything.
     private static LampExitStatus checkConfig(Machine machine, Context context, Path lampPath) {
-        HostCheckupOutcome host = HostPhase.prepare(
+        HostCheckupOutcome host = performHostCompatibilityCheckup(
                     machine,
                     new Context(
                         context.sink(), context.options().withDryRun(true).withAutoInstall(false), context.version()
@@ -2049,8 +2058,8 @@ final class CommandExecutionUtil {
     /// the global file and the lamp's merged, as `at` would use it.
     private static LampExitStatus showEffectiveConfig(Machine machine, Context context, Path lampPath) {
         Result<LampConfig> loaded = loadConfig(machine, context, lampPath);
-        if (loaded instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
+        if (loaded instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         LampConfig config = ((Result.Ok<LampConfig>) loaded).value();
@@ -2062,8 +2071,8 @@ final class CommandExecutionUtil {
 
     private static LampExitStatus checkConfiguration(Machine machine, Context context, Path lampPath, boolean quiet) {
         Result<LampConfig> loaded = loadConfig(machine, context, lampPath);
-        if (loaded instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
+        if (loaded instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         context.sinkAcceptProblems(loaded.warnings());
@@ -2196,77 +2205,73 @@ final class CommandExecutionUtil {
         public boolean succeeded() { return result.isOk(); }
     }
 
-    /// The host phase: makes sure this machine can run a sandbox. Used by `oillamp at` and, without
+    /// Probes the host, fixes what it is allowed to fix, then probes again and verifies.
+    /// It is the "host phase": makes sure this machine can run a sandbox. Used by `oillamp at` and, without
     /// changing anything, by `doctor` and `config check`.
     ///
     /// It probes the host, plans the fixes, runs them, and then **probes and plans again**. The
     /// second round is necessary: the first probe may have run before podman was installed, so its
     /// answers about podman meant nothing.
-    static final class HostPhase {
-        private HostPhase() {}
+    ///
+    /// @param installing whether this run may install what is missing. `doctor` and
+    ///                   `config check` pass [Installing#NEVER], which is not the same
+    ///                   as a user declining with `--no-install`: it changes what the user is
+    ///                   told to do about missing packages.
+    public static HostCheckupOutcome performHostCompatibilityCheckup(
+            Machine machine, Context context,
+            Path lampPathHint,
+            boolean requiresDisplay,
+            Installing installing
+    ) {
+        HostFacts facts = HostProbeUtil.probe(machine, lampPathHint);
+        // A dry run is allowed to plan things it could not currently carry out: the user asked
+        // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
+        HostPlanUtil.Options options = new HostPlanUtil.Options(
+                installing, requiresDisplay, false, !context.options().dryRun());
 
-        /// Probes the host, fixes what it is allowed to fix, then probes again and verifies.
-        ///
-        /// @param installing whether this run may install what is missing. `doctor` and
-        ///                   `config check` pass [Installing#NEVER], which is not the same
-        ///                   as a user declining with `--no-install`: it changes what the user is
-        ///                   told to do about missing packages.
-        public static HostCheckupOutcome prepare(
-                Machine machine, Context context,
-                Path lampPathHint,
-                boolean requiresDisplay,
-                Installing installing
-        ) {
-            HostFacts facts = HostProbeUtil.probe(machine, lampPathHint);
-            // A dry run is allowed to plan things it could not currently carry out: the user asked
-            // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
-            HostPlanUtil.Options options = new HostPlanUtil.Options(
-                    installing, requiresDisplay, false, !context.options().dryRun());
+        Result<Plan> planned = HostPlanUtil.plan(facts, options);
+        if (planned instanceof Result.Err<Plan> failure)
+            return new HostCheckupOutcome(facts, failure);
 
-            Result<Plan> planned = HostPlanUtil.plan(facts, options);
-            if (planned instanceof Result.Err<Plan> failure)
-                return new HostCheckupOutcome(facts, failure);
+        Plan plan = ((Result.Ok<Plan>) planned).value();
+        describe(context, facts);
 
-            Plan plan = ((Result.Ok<Plan>) planned).value();
-            describe(context, facts);
+        if (plan.isEmpty())
+            return new HostCheckupOutcome(facts, planned);
 
-            if (plan.isEmpty())
-                return new HostCheckupOutcome(facts, planned);
+        Result<Plan> executed = new StepRunner(machine, context).run(plan);
+        if (executed instanceof Result.Err<Plan> failure)
+            return new HostCheckupOutcome(facts, failure);
+        Plan done = ((Result.Ok<Plan>) executed).value();
+        if (context.options().dryRun())
+            return new HostCheckupOutcome(facts, Result.ok(done, planned.warnings().addAll(executed.warnings())));
 
-            Result<Plan> executed = new StepRunner(machine, context).run(plan);
-            if (executed instanceof Result.Err<Plan> failure)
-                return new HostCheckupOutcome(facts, failure);
-            Plan done = ((Result.Ok<Plan>) executed).value();
-            if (context.options().dryRun())
-                return new HostCheckupOutcome(facts, Result.ok(done, planned.warnings().addAll(executed.warnings())));
+        // Re-probe: the machine is not the one we planned against any more.
+        HostFacts after = HostProbeUtil.probe(machine, lampPathHint);
+        Result<Plan> verified = HostPlanUtil.plan(after, options.verifying());
+        if (verified instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
+            return new HostCheckupOutcome(after, Result.err(problems));
+        describe(context, after);
+        return new HostCheckupOutcome(after, Result.ok(((Result.Ok<Plan>) verified).value(),
+                verified.warnings().addAll(executed.warnings())));
+    }
 
-            // Re-probe: the machine is not the one we planned against any more.
-            HostFacts after = HostProbeUtil.probe(machine, lampPathHint);
-            Result<Plan> verified = HostPlanUtil.plan(after, options.verifying());
-            if (verified instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
-                return new HostCheckupOutcome(after, Result.err(problems));
-            describe(context, after);
-            return new HostCheckupOutcome(after, Result.ok(((Result.Ok<Plan>) verified).value(),
-                                                verified.warnings().addAll(executed.warnings())));
+    private static void describe(Context context, HostFacts facts) {
+        context.sink().accept(new LampEvent.Ok("host", facts.os().prettyName() + ", " + facts.session().describe()));
+        facts.podman().ifPresent(podman -> context.sink().accept(new LampEvent.Ok("host",
+                "podman " + podman.version()
+                        + (podman.rootless() ? ", rootless" : ", NOT rootless")
+                        + ", " + podman.ociRuntime())));
+    }
+
+    /// Exit code 3 when the host is not ready (missing packages, podman or subordinate ids), otherwise 1.
+    public static LampExitStatus hostNotReadyExitStatusFor(Tuple<LampProblem> problems) {
+        for (LampProblem problem : problems) {
+            String code = problem.code().value();
+            if (code.startsWith("OIL-PKG-") || code.startsWith("OIL-PODMAN-")
+                    || code.equals("OIL-HOST-010"))
+                return LampExitStatus.PREREQUISITES_MISSING;
         }
-
-        private static void describe(Context context, HostFacts facts) {
-            context.sink().accept(new LampEvent.Ok("host", facts.os().prettyName() + ", " + facts.session().describe()));
-            facts.podman().ifPresent(podman -> context.sink().accept(new LampEvent.Ok("host",
-                    "podman " + podman.version()
-                            + (podman.rootless() ? ", rootless" : ", NOT rootless")
-                            + ", " + podman.ociRuntime())));
-        }
-
-        /// Exit code 3 when the host is not ready (missing packages, podman or subordinate ids), otherwise 1.
-        public static LampExitStatus exitStatusFor(Tuple<LampProblem> problems) {
-            for (LampProblem problem : problems) {
-                String code = problem.code().value();
-                if (code.startsWith("OIL-PKG-") || code.startsWith("OIL-PODMAN-")
-                        || code.equals("OIL-HOST-010"))
-                    return LampExitStatus.PREREQUISITES_MISSING;
-            }
-            return LampExitStatus.ERROR;
-        }
+        return LampExitStatus.ERROR;
     }
 }
