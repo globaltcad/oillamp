@@ -15,6 +15,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 import dev.lamp.LampEvent;
@@ -167,6 +168,8 @@ final class Supervisor {
     }
 
     private final List<Machine.Window> viewers = new CopyOnWriteArrayList<>();
+    private final Optional<Consumer<String>> openCodeLink;
+    private volatile Optional<Thread> openCodeStartup = Optional.empty();
 
     /// An event and when it happened. [SessionMachine] gets the time from here rather than asking the clock.
     private record Timed(SessionEvent event, Instant at) {}
@@ -177,9 +180,10 @@ final class Supervisor {
     ///                     input tells; empty for a session started from a terminal
     Supervisor(Machine machine, Context context, HostFacts host,
                LampDirStartupSnapshot lampStartupSnapshot, SandboxPhase.Running sandbox, Optional<String> instructions,
-               Optional<ApplicationWatch> application) {
+               Optional<ApplicationWatch> application, Optional<Consumer<String>> openCodeLink) {
         this.machine = machine;
         this.application = application;
+        this.openCodeLink = openCodeLink;
         this.context = context.alsoTelling(followers);
         this.host = host;
         this.lampStartupSnapshot = lampStartupSnapshot;
@@ -801,6 +805,7 @@ final class Supervisor {
     /// `session.json` behind as well.
     private Tuple<LampProblem> shutDown(SessionState.ShutdownReason reason) {
         Tuple<LampProblem> problems = Tuple.of(LampProblem.class);
+        openCodeStartup.ifPresent(Thread::interrupt);
         context.sink().accept(new LampEvent.Info("session", "shutting down — " + reason.describe()));
 
         // 0. Stop the agent's run, if one is going, and save it, while the sandbox still runs.
@@ -1175,6 +1180,7 @@ final class Supervisor {
         context.sink().accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
                 layout.vncSocket(), config.display().width(), config.display().height()));
         for (LampWebPort port : webPorts()) context.sink().accept(new LampEvent.WebPublished(port, false));
+        openCodeLink.ifPresent(this::startOpenCodeWeb);
         // The sandbox is up, so the agent can be woken from now on. Only now, so that an
         // application hears of a job's run only after it has heard that the session is open.
         runs.begin();
@@ -1237,6 +1243,49 @@ final class Supervisor {
                         + "or run `oillamp stop " + layout.root() + "`");
         lines = lines.add("               closing the shell or viewer windows leaves the session running");
         context.sink().accept(new LampEvent.Summary("your session is up", lines));
+    }
+
+    private void startOpenCodeWeb(Consumer<String> printLink) {
+        Optional<LampWebPort> port = webPorts().stream().filter(web -> web.name().equals("opencode")).findFirst();
+        if (port.isEmpty()) {
+            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.openCodeWebNotStarted(
+                    "the session could not open the host relay for the published 'opencode' port")));
+            return;
+        }
+        Thread startup = Thread.ofVirtual().name("oillamp-opencode-web").unstarted(() -> {
+            try {
+                Result<URI> result = OpenCodeWebUtil.startServerAndCreateSignInLink(machine, sandbox.container(), port.get());
+                if (!state.isLive() || Thread.currentThread().isInterrupted()) return;
+                if (result instanceof Result.Err<URI>(Tuple<LampProblem> problems)) {
+                    context.sinkAcceptProblems(problems);
+                    return;
+                }
+                URI link = ((Result.Ok<URI>) result).value();
+                printLink.accept("OpenCode sign-in link (one use, expires in five minutes): " + link);
+                context.sink().accept(new LampEvent.Ok("web", "OpenCode is ready — the sign-in link is in the starting terminal"));
+                if (context.cliOptions().openWindows() && state.isLive() && !Thread.currentThread().isInterrupted())
+                    openOpenCodeBrowser(link);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        openCodeStartup = Optional.of(startup);
+        startup.start();
+    }
+
+    private void openOpenCodeBrowser(URI link) {
+        // Don't put the pairing link into a WindowOpened event or quote the opener's output.
+        Tuple<String> argv = Tuple.of(String.class, "xdg-open", link.toString());
+        Machine.Window browser = machine.launch(Machine.Command.of(argv).labelled("OpenCode browser"),
+                Machine.Window.Stdio.DETACHED);
+        boolean failed = browser.failure().isPresent();
+        Instant deadline = Instant.now().plus(VIEWER_GRACE);
+        while (!failed && browser.isRunning() && Instant.now().isBefore(deadline)) {
+            sleep(Duration.ofMillis(100));
+            if (Thread.currentThread().isInterrupted()) return;
+        }
+        if (failed || browser.exitCode().orElse(0) != 0)
+            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.openCodeBrowserNotOpened()));
     }
 
     /// What the briefing says about the schedule: whether jobs wake the agent in this session.

@@ -202,6 +202,8 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                            // and start the windows. They decide nothing: every decision a
                            // session makes is SessionMachine's.
                            'Supervisor', 'Relay', 'Control',
+                           // Starts OpenCode in the sandbox and waits for its pairing endpoint.
+                           'OpenCodeWebUtil',
                            // The application that started an embedded session: reads the engine's
                            // standard input on a thread of its own, and interrupts the thread that
                            // starts the sandbox. What the end of the input means, before the

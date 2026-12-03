@@ -112,7 +112,7 @@ final class CommandExecutionUtil {
             };
             case Command.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
-                yield at(machine, context, at.lamp(), at.configInput(), at.workspaceSource());
+                yield at(machine, context, at, console);
             }
             case Command.Update update -> {
                 console.printBrandedBanner(version, update.lamp().toString());
@@ -253,10 +253,14 @@ final class CommandExecutionUtil {
     private static LampExitStatus at(
         final Machine machine,
         final Context context,
-        final Path lampPath,
-        final Optional<Command.ConfigInput> configInput,
-        final Optional<Path> workspaceSource
+        final Command.At start,
+        final ConsoleRenderer console
     ) {
+        Path lampPath = start.lamp();
+        Optional<Path> workspaceSource = start.workspaceSource();
+        // A pairing link grants access. Print it in the starting terminal only, not to followers.
+        Optional<Consumer<String>> openCodeLink = start.spawnOpenCodeWeb()
+                ? Optional.of(console::printPlain) : Optional.empty();
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
         Result<Optional<String>> instructions = instructions(machine, context, "at");
@@ -264,7 +268,7 @@ final class CommandExecutionUtil {
             context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
-        Result<Optional<StartupOverlay>> input = readConfigInput(machine, context, configInput);
+        Result<Optional<StartupOverlay>> input = readConfigInput(machine, context, start.configInput());
         if (input instanceof Result.Err<Optional<StartupOverlay>>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
@@ -287,7 +291,7 @@ final class CommandExecutionUtil {
         }
         Path root = ((Result.Ok<Path>) location).value();
         if (context.cliOptions().dryRun()) return startLamp(machine, context, root, facts, opensWindows, overlay,
-                workspaceSource, agentInstructions, application);
+                workspaceSource, agentInstructions, application, openCodeLink);
 
         // The lock also serializes preparation, including the read, merge and write of the TOML.
         Path stateDir = LampLayout.stateDirOf(root);
@@ -333,7 +337,7 @@ final class CommandExecutionUtil {
             try (LampLock _ = lock.get()) {
                 FilesystemUtil.setMode(stateDir, PosixMode.PRIVATE_DIR);
                 return startLamp(machine, context, root, facts, opensWindows, overlay, workspaceSource,
-                        agentInstructions, application);
+                        agentInstructions, application, openCodeLink);
             }
         } catch (IOException e) {
             context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.lampNotWritable(root, ProblemCatalogUtil.reason(e))));
@@ -351,7 +355,8 @@ final class CommandExecutionUtil {
 
     private static LampExitStatus startLamp(Machine machine, Context context, Path lampPath, HostFacts facts,
                                             boolean opensWindows, Optional<StartupOverlay> overlay, Optional<Path> workspaceSource,
-                                            Optional<String> instructions, Optional<ApplicationWatch> application) {
+                                            Optional<String> instructions, Optional<ApplicationWatch> application,
+                                            Optional<Consumer<String>> openCodeLink) {
         Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
@@ -382,6 +387,10 @@ final class CommandExecutionUtil {
         }
         var loaded = ((Result.Ok<LampDirSetupUtil.AppliedConfiguration>) config).value();
         context.sinkAcceptProblems(config.warnings());
+        if (openCodeLink.isPresent() && !loaded.config().web().published().any(port -> port.name().equals("opencode"))) {
+            context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.openCodeWebNotPublished()));
+            return LampExitStatus.ERROR;
+        }
         Installing install = !context.cliOptions().autoInstall() ? Installing.DECLINED
                 : loaded.config().host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
         HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath, opensWindows, install, facts);
@@ -408,6 +417,9 @@ final class CommandExecutionUtil {
             }
             context.sinkAcceptProblems(planned.warnings());
             context.sinkAcceptProblems(saveWorkspace(machine, context, layout, workspace));
+            if (openCodeLink.isPresent())
+                context.sink().accept(new LampEvent.Info("web", "would start OpenCode 2, print a one-time sign-in link"
+                        + (opensWindows ? ", and open it in the default browser" : "")));
             context.sink().accept(new LampEvent.Info("lamp", "dry run — nothing above was actually done"));
             return LampExitStatus.SUCCESS;
         }
@@ -492,7 +504,7 @@ final class CommandExecutionUtil {
             stopWatching(abandon);
             // A sandbox that started although the application went away is handed to the
             // supervisor all the same, which hears that it is gone and shuts the session down.
-            return new Supervisor(machine, context, host, prepared, running, instructions, application).run();
+            return new Supervisor(machine, context, host, prepared, running, instructions, application, openCodeLink).run();
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
             // started must not outlive it.

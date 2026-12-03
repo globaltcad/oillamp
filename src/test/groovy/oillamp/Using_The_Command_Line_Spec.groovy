@@ -407,8 +407,9 @@ class Using_The_Command_Line_Spec extends Specification {
             snapshots in the lamp's history, and the script offers the names of the branches that
             the history has.
 
-            The scenario loads the script into bash, and asks bash what it would offer for the
-            last word of several command lines.
+            The scenario loads the script into bash and asks what it would offer for the last
+            word of several command lines. For `oillamp at <dir> --spawn`, bash offers only
+            `--spawn-opencode-web`.
         """
         when: '`oillamp completion bash` runs'
             var outcome = host.oillamp.run('completion', 'bash')
@@ -425,6 +426,7 @@ class Using_The_Command_Line_Spec extends Specification {
             complete(script, 'oillamp', 'at', '/x', '--dry').containsAll(['--dry-run'])
             complete(script, 'oillamp', 'at', '/x', '--model').containsAll(['--model', '--model-service', '--model-key-env'])
             complete(script, 'oillamp', 'at', '/x', '--apply') == ['--apply-config', '--apply-config-toml']
+            complete(script, 'oillamp', 'at', '/x', '--spawn') == ['--spawn-opencode-web']
             complete(script, 'oillamp', 'at', '/x', '--wall').isEmpty()
             complete(script, 'oillamp', 'at', '/x', '--back').isEmpty()
             !complete(script, 'oillamp', 'config', '').contains('check')

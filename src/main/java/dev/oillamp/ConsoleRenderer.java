@@ -148,8 +148,8 @@ final class ConsoleRenderer {
     /// `--no-color`: no colour codes, even on a terminal.
     void turnOffColour() { colour = false; }
 
-    /// Writes text with no banner, tag or colour. Used only for the completion script, which a
-    /// shell evaluates, so any decoration would be evaluated too.
+    /// Writes text directly to the starting terminal, without going through the event stream.
+    /// The completion script must be plain text for the shell; pairing links are private to this output.
     public void printPlain(String text) {
         if (printAsJson) return;
         printLine(text.stripTrailing());

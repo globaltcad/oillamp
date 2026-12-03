@@ -306,6 +306,7 @@ oillamp update <dir>             # newer opencode and pi, and a fresh model list
 oillamp update <dir> --system    # the whole image again, with Debian's updates
 oillamp at <dir> --dry-run       # print every step it would take, and do nothing
 oillamp at <dir> --mount-workspace-to <host-dir>  # share a host directory as ~/workspace on every start
+oillamp at <dir> --spawn-opencode-web  # start OpenCode 2 and open it in your default browser
 oillamp at <dir> --apply-config-toml 'display.wallpaper = "waves-dark"'  # save the wallpaper and start
 oillamp at <dir> --apply-config-toml 'display = { wallpaper = "waves", background = "#1b2a44" }'
 oillamp at <dir> --model <id>    # answer every run with this model, old conversations too
@@ -341,6 +342,11 @@ oillamp config <dir> check       # validate the lamp's oillamp.toml
 oillamp guide                    # a first session, step by step, in your terminal
 oillamp about                    # why oillamp exists and what it is built from
 ```
+
+`--spawn-opencode-web` starts OpenCode 2 in `~/workspace` on the published `opencode` port
+(`web.ports.opencode`, 4096 by default). It prints a one-time sign-in link in the starting
+terminal and opens it in your default browser. The link expires after five minutes. Use
+`--no-windows` to print the link without opening a browser, shell or viewer window.
 
 `--mount-workspace-to` shares an existing directory with the agent as `~/workspace`, using its
 existing permissions. A plain `oillamp at <dir>` reuses the saved directory. To switch away from a

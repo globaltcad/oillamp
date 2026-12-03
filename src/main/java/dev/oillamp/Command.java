@@ -38,7 +38,7 @@ sealed interface Command {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource,
-              Context.CliOptions options) implements Command {}
+              boolean spawnOpenCodeWeb, Context.CliOptions options) implements Command {}
 
     sealed interface ConfigInput {
         record File(Path path) implements ConfigInput {}
@@ -218,6 +218,7 @@ sealed interface Command {
                 case "--init"          -> options = options.withInit(true);
                 case "--no-viewer"     -> options = options.withViewer(false);
                 case "--no-windows"    -> options = options.withWindows(false);
+                case "--spawn-opencode-web" -> { } // read from commandOptions for `at`
                 case "--embedded"      -> options = options.withEmbedded(true);
                 case "--enable-scheduling" -> options = options.withScheduling(true);
                 case "--view-only"     -> viewOnly = true;
@@ -385,6 +386,11 @@ sealed interface Command {
                 };
             }
             case "at" -> {
+                boolean spawnOpenCodeWeb = commandOptions.contains("--spawn-opencode-web");
+                if (spawnOpenCodeWeb && options.embedded())
+                    yield Result.err(ProblemCatalogUtil.usage(
+                            "--spawn-opencode-web needs a terminal start, without --embedded", usageOf("at")
+                        ));
                 Optional<String> file = values.get("--apply-config");
                 Optional<String> inline = values.get("--apply-config-toml");
                 if (file.isPresent() && inline.isPresent())
@@ -396,7 +402,7 @@ sealed interface Command {
                     Optional<Path> workspace = values.get("--mount-workspace-to").map(Path::of);
                     if (workspace.filter(path -> path.toString().isEmpty()).isPresent())
                         yield Result.err(ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at")));
-                    yield Result.ok(new At(Path.of(rest.first()), input, workspace, options));
+                    yield Result.ok(new At(Path.of(rest.first()), input, workspace, spawnOpenCodeWeb, options));
                 } catch (java.nio.file.InvalidPathException invalid) {
                     yield Result.err(ProblemCatalogUtil.usage("invalid path: " + invalid.getReason(), usageOf("at")));
                 }
@@ -704,7 +710,7 @@ sealed interface Command {
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
                                                 "--checker-instructions-env", "--apply-config", "--apply-config-toml",
-                                                "--mount-workspace-to"))
+                                                "--mount-workspace-to", "--spawn-opencode-web"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
@@ -838,7 +844,7 @@ sealed interface Command {
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
                        [--checker-instructions-env <name>] [--apply-config <file> | --apply-config-toml <text>]
-                       [--mount-workspace-to <host-dir>]
+                       [--mount-workspace-to <host-dir>] [--spawn-opencode-web]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
                     ends: Ctrl-C here, closing this terminal, or `oillamp stop <dir>`.
@@ -849,6 +855,11 @@ sealed interface Command {
                       --no-viewer     open the shell window, but no viewer
                       --no-windows    open no windows at all, so no display is needed (under
                                       tmux, or over ssh); get in with `shell` and `view`
+                      --spawn-opencode-web
+                                      start OpenCode 2 at the published `opencode` port, print
+                                      a one-time sign-in link, and open it in the default browser.
+                                      With --no-windows, print the link without opening it.
+                                      Cannot be combined with --embedded.
                       --embedded      for applications that start oillamp themselves: no
                                       windows, events as JSON lines, ends when stdin closes
                       --model-service <url>, --model-key-env <name>

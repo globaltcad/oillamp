@@ -506,6 +506,99 @@ class Supervising_A_Session_Spec extends Specification {
             session?.join(20_000)
     }
 
+    def '`--spawn-opencode-web` prints the OpenCode sign-in link in the starting terminal'() {
+        reportInfo '''
+            Oillamp starts OpenCode 2 inside the lamp and asks the server for a one-time sign-in
+            code. Oillamp combines the code with the address on the host that forwards browser
+            requests to the published `opencode` port. Only the starting terminal prints the
+            link; session events omit the code so it stays out of `oillamp follow` output.
+
+            If the browser opener fails, Oillamp warns and the user can copy the printed link.
+            With `--no-windows`, Oillamp still prints the link and skips opening the browser.
+        '''
+        given: 'a lamp that publishes sandbox port `5174` as `opencode`, with a simulated OpenCode server that issues a sign-in code and a browser opener that fails'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n[web]\npublish = "listed"\nports = { opencode = 5174 }\n')
+            var shell = "--user agent --workdir /home/agent/workspace --env HOME=/home/agent --env OPENCODE_PASSWORD oillamp-${AGENT_ID} " +
+                    'bash -c . /etc/profile.d/oillamp.sh; exec opencode "$@" opencode '
+            host.machine {
+                it.generatedAgentId(AGENT_ID).windowsStayOpenFor(Duration.ofSeconds(60))
+                  .commandSucceeding("podman exec ${shell}--version", 'opencode v2.4.3')
+                  .commandSucceeding("podman exec --detach ${shell}serve --hostname 127.0.0.1 --port 5174", '')
+                  .commandFailing('podman exec --detach', 125, 'unexpected command')
+                  .commandSucceeding("podman exec ${shell}api --server http://127.0.0.1:5174 POST /api/pair", '{"code":"sample-code"}')
+                  .windowRefusing('xdg-open')
+            }
+            var reported = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+            var result = new java.util.concurrent.CompletableFuture<OilLamp.Outcome>()
+            var oillamp = host.oillamp.observedBy { reported.add(it) }
+
+        when: 'the user runs `oillamp at <dir> --spawn-opencode-web` with or without `--no-windows`, then stops the lamp after startup'
+            var args = ['at', lamp.toString(), '--spawn-opencode-web'] + extraOptions
+            var session = Thread.start { result.complete(oillamp.run(args as String[])) }
+            waitUntil { reported.any { it instanceof LampEvent.Ok && it.text().startsWith('OpenCode is ready') } }
+            if (!extraOptions) waitUntil { reported.any { it instanceof LampEvent.Warning && it.problem().code().value() == 'OIL-WEB-003' } }
+            host.oillamp.run('stop', lamp.toString())
+            var outcome = result.get(20, TimeUnit.SECONDS)
+
+        then: 'Oillamp prints a sign-in link that uses the published host address and keeps the code out of session events'
+            var port = (reported.find { it instanceof LampEvent.WebPublished } as LampEvent.WebPublished).port()
+            port.sandboxPort() == 5174
+            outcome.console().contains(port.link().resolve('/auth/connect/sample-code').toString())
+            !reported.any { it.toJson().contains('sample-code') }
+
+        and: 'the run succeeds, with a browser warning only if the user omitted `--no-windows`'
+            outcome.reported('OIL-WEB-003') == extraOptions.isEmpty()
+            outcome.succeeded()
+
+        cleanup:
+            if (session?.alive) {
+                host.oillamp.run('stop', lamp.toString())
+                session.join(20_000)
+            }
+
+        where:
+            extraOptions << [[], ['--no-windows']]
+    }
+
+    def '`oillamp at <dir> --spawn-opencode-web` fails when web publishing is off'() {
+        reportInfo '''
+            The browser reaches OpenCode inside the lamp through a published port. When the
+            lamp sets `web.publish = "off"`, Oillamp rejects `--spawn-opencode-web` and points
+            the user to `web.ports` before starting a container.
+        '''
+        given: 'a lamp whose `oillamp.toml` sets `web.publish` to `"off"`'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n[web]\npublish = "off"\n')
+
+        when: 'the user runs `oillamp at <dir> --spawn-opencode-web --no-windows`'
+            var outcome = host.oillamp.run('at', lamp.toString(), '--spawn-opencode-web', '--no-windows')
+
+        then: 'Oillamp fails with `OIL-WEB-001`, mentions `web.ports`, and reports no container start step'
+            !outcome.succeeded()
+            outcome.reported('OIL-WEB-001')
+            outcome.console().contains('web.ports')
+            !outcome.stepKinds().contains('RunContainer')
+    }
+
+    def '`--dry-run` previews OpenCode web startup without opening a session'() {
+        reportInfo '''
+            When the user previews a new lamp with `--spawn-opencode-web`, Oillamp describes
+            starting OpenCode 2, printing a one-time sign-in link, and opening the link in
+            the default browser. Oillamp prints no sign-in URL and creates no lamp directory.
+        '''
+        when: 'the user runs `oillamp at <dir> --spawn-opencode-web --dry-run` for a new lamp'
+            var lamp = host.lampPath()
+            var outcome = host.oillamp.run('at', lamp.toString(), '--spawn-opencode-web', '--dry-run')
+
+        then: 'Oillamp prints the OpenCode startup plan, with no sign-in URL, session opened event, window opened event, or lamp directory'
+            outcome.succeeded()
+            outcome.console().contains('would start OpenCode 2, print a one-time sign-in link, and open it in the default browser')
+            !outcome.console().contains('/auth/connect/')
+            !outcome.events().any { it instanceof LampEvent.SessionOpened || it instanceof LampEvent.WindowOpened }
+            java.nio.file.Files.notExists(lamp)
+    }
+
     def 'When nothing in the sandbox takes a connection to a published web server, oillamp says once how to start it'() {
         reportInfo """
             Let's consider a lamp that publishes opencode's port 4096, and a person who opens its

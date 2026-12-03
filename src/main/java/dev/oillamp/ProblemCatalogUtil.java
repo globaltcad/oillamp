@@ -97,6 +97,9 @@ final class ProblemCatalogUtil {
     public static final Code NET_WEB_NOT_PUBLISHED = new Code("OIL-NET-012");
     public static final Code NET_WEB_NOT_ANSWERING = new Code("OIL-NET-013");
     public static final Code NET_WEB_TOO_MANY      = new Code("OIL-NET-014");
+    public static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
+    public static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
+    public static final Code OPENCODE_BROWSER_NOT_OPENED = new Code("OIL-WEB-003");
     public static final Code SESSION_NOT_RUNNING   = new Code("OIL-SESSION-001");
     public static final Code SESSION_UNREACHABLE   = new Code("OIL-SESSION-002");
     public static final Code SESSION_REFUSED       = new Code("OIL-SESSION-003");
@@ -115,6 +118,25 @@ final class ProblemCatalogUtil {
     public static final Code ENGINE_ENDED          = new Code("OIL-ENGINE-001");
 
     // ─── network ───────────────────────────────────────────────────────────────────────────
+
+    static LampProblem openCodeWebNotPublished() {
+        return error(OPENCODE_WEB_NOT_PUBLISHED, "OpenCode's web port is not published",
+                "--spawn-opencode-web requires an 'opencode' entry in web.ports with web.publish enabled",
+                "the browser needs a published port to reach OpenCode inside the lamp")
+                .withFix(Fix.of("list the 'opencode' port, for example [web] with ports = { opencode = 4096 }, "
+                        + "and set web.publish to 'listed', 'ask' or 'any'"));
+    }
+
+    static LampProblem openCodeWebNotStarted(String reason) {
+        return warning(OPENCODE_WEB_NOT_STARTED, "Could not open OpenCode's web interface", reason,
+                "the lamp is still running");
+    }
+
+    static LampProblem openCodeBrowserNotOpened() {
+        return warning(OPENCODE_BROWSER_NOT_OPENED, "Could not open OpenCode in the default browser",
+                "this host could not open the sign-in link automatically", "the lamp is still running")
+                .withFix(Fix.of("open the printed sign-in link in a browser on this host within five minutes"));
+    }
 
     /// A forward's target could not be reached. A warning, not an error: the service being down is
     /// no reason to stop the session, but inside the sandbox it only looks like a closed connection,
