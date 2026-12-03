@@ -17,7 +17,7 @@ import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import sprouts.Pair;
 import sprouts.Tuple;
 
-/// Turns configuration files into a validated [LampConfig].
+/// Turns configuration files into a validated [LampTomlConfig].
 ///
 /// Each file is parsed into a tree, the trees are merged ([ConfigTree]), and the merged
 /// tree is read setting by setting ([ConfigSection]). Reading collects problems instead of
@@ -35,7 +35,7 @@ final class ConfigLoadingUtil {
     /// Reads, merges and validates configuration.
     ///
     /// @param sources the files, global first and the lamp's last; built-in defaults apply beneath both
-    public static Result<LampConfig> loadAndParseTomlFromDisk(Tuple<ConfigSource> sources) {
+    public static Result<LampTomlConfig> loadAndParseTomlFromDisk(Tuple<ConfigSource> sources) {
         Tuple<LampProblem> parseProblems = Tuple.of(LampProblem.class);
         Optional<ConfigTree> merged = Optional.empty();
 
@@ -65,7 +65,7 @@ final class ConfigLoadingUtil {
                 ? ConfigSection.root(ConfigTree.of(TOML.createObjectNode(), ConfigSource.BUILT_IN))
                 : ConfigSection.root(merged.get());
 
-        LampConfig config = read(root);
+        LampTomlConfig config = read(root);
         Tuple<LampProblem> problems = parseProblems.addAll(root.problems());
         Tuple<LampProblem> errors = problems.retainIf(LampProblem::isError);
         return errors.isEmpty() ? Result.ok(config, problems) : Result.err(problems);
@@ -75,30 +75,30 @@ final class ConfigLoadingUtil {
         JsonNode version = parsed.get("schema_version");
         if (version == null || version.isNull())
             return Tuple.of(LampProblem.class, ProblemCatalogUtil.configInvalidValue(source.origin(), "schema_version",
-                    "(missing)", "every lamp config declares schema_version = " + LampConfig.SCHEMA_VERSION));
+                    "(missing)", "every lamp config declares schema_version = " + LampTomlConfig.SCHEMA_VERSION));
         if (!version.isIntegralNumber())
             return Tuple.of(LampProblem.class, ProblemCatalogUtil.configWrongType(source.origin(), "schema_version",
                     version.asText(), "a whole number"));
-        if (version.asInt() > LampConfig.SCHEMA_VERSION)
+        if (version.asInt() > LampTomlConfig.SCHEMA_VERSION)
             return Tuple.of(LampProblem.class, ProblemCatalogUtil.configInvalidValue(source.origin(), "schema_version",
-                    version.asText(), "this oillamp understands up to " + LampConfig.SCHEMA_VERSION
+                    version.asText(), "this oillamp understands up to " + LampTomlConfig.SCHEMA_VERSION
                             + " — upgrade oillamp to read this lamp"));
         return Tuple.of(LampProblem.class);
     }
 
     // ─── the schema ────────────────────────────────────────────────────────────────────────
 
-    private static LampConfig read(ConfigSection root) {
-        LampConfig defaults = ConfigDefaultsUtil.lampConfig();
+    private static LampTomlConfig read(ConfigSection root) {
+        LampTomlConfig defaults = ConfigDefaultsUtil.lampConfig();
         root.allowOnly("schema_version", "display", "viewer", "terminal", "recording",
                        "limits", "network", "llm", "model", "git", "agent_tools", "image", "host", "timeouts",
                         "schedule", "host_access", "autosave", "history", "web");
 
-        LampConfig.Display display   = readDisplay(root.table("display"), defaults.display());
-        LampConfig.Viewer viewer     = readViewer(root.table("viewer"), defaults.viewer());
-        LampConfig.Terminal terminal = readTerminal(root.table("terminal"), defaults.terminal());
-        LampConfig.Recording recording = readRecording(root.table("recording"), defaults.recording());
-        LampConfig.Limits limits     = readLimits(root.table("limits"), defaults.limits());
+        LampTomlConfig.Display display   = readDisplay(root.table("display"), defaults.display());
+        LampTomlConfig.Viewer viewer     = readViewer(root.table("viewer"), defaults.viewer());
+        LampTomlConfig.Terminal terminal = readTerminal(root.table("terminal"), defaults.terminal());
+        LampTomlConfig.Recording recording = readRecording(root.table("recording"), defaults.recording());
+        LampTomlConfig.Limits limits     = readLimits(root.table("limits"), defaults.limits());
 
         ConfigSection networkSection = root.table("network");
         networkSection.allowOnly("default", "log_allowed", "console_denied", "rules", "forwards", "mcp");
@@ -106,16 +106,16 @@ final class ConfigLoadingUtil {
         Tuple<Forward> forwards      = readForwards(networkSection);
         Tuple<McpServer> mcpServers  = readMcpServers(networkSection);
 
-        Optional<LampConfig.Llm> llm = readLlm(root.table("llm"), forwards);
-        LampConfig.Model model       = readModel(root.table("model"), defaults.model());
-        LampConfig.Git git           = readGit(root.table("git"), defaults.git());
-        LampConfig.AgentTools tools  = readAgentTools(root.table("agent_tools"), defaults.agentTools());
-        LampConfig.Image image       = readImage(root.table("image"), defaults.image());
-        LampConfig.Host host         = readHost(root.table("host"), defaults.host());
-        LampConfig.Timeouts timeouts = readTimeouts(root.table("timeouts"), defaults.timeouts());
-        LampConfig.Schedule schedule = readSchedule(root.table("schedule"), defaults.schedule());
-        LampConfig.HostAccess hostAccess = readHostAccess(root.table("host_access"), defaults.hostAccess());
-        LampConfig.Autosave autosave = readAutosave(root.table("autosave"), defaults.autosave());
+        Optional<LampTomlConfig.Llm> llm = readLlm(root.table("llm"), forwards);
+        LampTomlConfig.Model model       = readModel(root.table("model"), defaults.model());
+        LampTomlConfig.Git git           = readGit(root.table("git"), defaults.git());
+        LampTomlConfig.AgentTools tools  = readAgentTools(root.table("agent_tools"), defaults.agentTools());
+        LampTomlConfig.Image image       = readImage(root.table("image"), defaults.image());
+        LampTomlConfig.Host host         = readHost(root.table("host"), defaults.host());
+        LampTomlConfig.Timeouts timeouts = readTimeouts(root.table("timeouts"), defaults.timeouts());
+        LampTomlConfig.Schedule schedule = readSchedule(root.table("schedule"), defaults.schedule());
+        LampTomlConfig.HostAccess hostAccess = readHostAccess(root.table("host_access"), defaults.hostAccess());
+        LampTomlConfig.Autosave autosave = readAutosave(root.table("autosave"), defaults.autosave());
         ConfigSection historySection = root.table("history");
         historySection.allowOnly("max_growth_gb");
         double historyGb = historySection.number("max_growth_gb", defaults.history().maxGrowthGb());
@@ -124,14 +124,14 @@ final class ConfigLoadingUtil {
             historyGb = defaults.history().maxGrowthGb();
         }
 
-        LampConfig.Web web = readWeb(root.table("web"), defaults.web(), forwards);
+        LampTomlConfig.Web web = readWeb(root.table("web"), defaults.web(), forwards);
 
-        return new LampConfig(display, viewer, terminal, recording, limits,
+        return new LampTomlConfig(display, viewer, terminal, recording, limits,
                               network, forwards, mcpServers, llm, model, git, tools, image, host, timeouts, schedule,
-                               hostAccess, autosave, new LampConfig.History(historyGb), web);
+                               hostAccess, autosave, new LampTomlConfig.History(historyGb), web);
     }
 
-    private static LampConfig.Display readDisplay(ConfigSection s, LampConfig.Display fallback) {
+    private static LampTomlConfig.Display readDisplay(ConfigSection s, LampTomlConfig.Display fallback) {
         s.allowOnly("width", "height", "scale", "gpu", "windows", "wallpaper", "background");
         int width   = bounded(s, "width",  fallback.width(),  640, 7680, "a width between 640 and 7680");
         int height  = bounded(s, "height", fallback.height(), 480, 4320, "a height between 480 and 4320");
@@ -149,12 +149,12 @@ final class ConfigLoadingUtil {
             s.invalid("background", background, "a colour such as \"#15121c\", or \"\" for the wallpaper's own");
             background = fallback.background();
         }
-        return new LampConfig.Display(width, height, scale, gpu, windows, wallpaper, background);
+        return new LampTomlConfig.Display(width, height, scale, gpu, windows, wallpaper, background);
     }
 
-    private static LampConfig.Viewer readViewer(ConfigSection s, LampConfig.Viewer fallback) {
+    private static LampTomlConfig.Viewer readViewer(ConfigSection s, LampTomlConfig.Viewer fallback) {
         s.allowOnly("open_on_start", "clipboard", "view_only", "max_fps");
-        return new LampConfig.Viewer(
+        return new LampTomlConfig.Viewer(
                 s.bool("open_on_start", fallback.openOnStart()),
                 s.oneOf("clipboard", fallback.clipboard(), ConfigLoadingUtil::parseClipboard,
                         "\"to-agent\", \"both\" or \"none\""),
@@ -162,7 +162,7 @@ final class ConfigLoadingUtil {
                 bounded(s, "max_fps", fallback.maxFps(), 1, 120, "a frame rate between 1 and 120"));
     }
 
-    private static LampConfig.Terminal readTerminal(ConfigSection s, LampConfig.Terminal fallback) {
+    private static LampTomlConfig.Terminal readTerminal(ConfigSection s, LampTomlConfig.Terminal fallback) {
         s.allowOnly("profile", "command");
         Tuple<String> command = s.strings("command", Tuple.of(String.class));
         if (!command.isEmpty()) {
@@ -170,21 +170,21 @@ final class ConfigLoadingUtil {
             if (!command.any(token -> token.contains(TerminalEmulatorUtil.COMMAND_PLACEHOLDER)))
                 s.invalid("command", String.join(" ", command),
                           "the template must contain {cmd}, which expands to the ssh command line");
-            return new LampConfig.Terminal.Custom(command);
+            return new LampTomlConfig.Terminal.Custom(command);
         }
         String profile = s.string("profile", "auto");
         if (profile.equals("auto")) return fallback;
         for (TerminalProfileId id : TerminalProfileId.values())
-            if (id.configName().equals(profile)) return new LampConfig.Terminal.Profile(id);
+            if (id.configName().equals(profile)) return new LampTomlConfig.Terminal.Profile(id);
         s.invalid("profile", "\"" + profile + "\"",
                   "expected \"auto\" or one of: "
                   + String.join(", ", TerminalEmulatorUtil.supportedNames()));
         return fallback;
     }
 
-    private static LampConfig.Recording readRecording(ConfigSection s, LampConfig.Recording fallback) {
+    private static LampTomlConfig.Recording readRecording(ConfigSection s, LampTomlConfig.Recording fallback) {
         s.allowOnly("enabled", "codec", "crf", "max_fps", "max_age_days", "max_total_gb");
-        return new LampConfig.Recording(
+        return new LampTomlConfig.Recording(
                 s.bool("enabled", fallback.enabled()),
                 s.string("codec", fallback.codec()),
                 bounded(s, "crf", fallback.crf(), 0, 51, "an x264 CRF between 0 and 51"),
@@ -193,14 +193,14 @@ final class ConfigLoadingUtil {
                 bounded(s, "max_total_gb", fallback.maxTotalGb(), 0, 10_000, "a size in GB, 0 for no size limit"));
     }
 
-    private static LampConfig.Limits readLimits(ConfigSection s, LampConfig.Limits fallback) {
+    private static LampTomlConfig.Limits readLimits(ConfigSection s, LampTomlConfig.Limits fallback) {
         s.allowOnly("memory", "cpus", "pids");
         String memory = s.string("memory", fallback.memory());
         if (!memory.matches("\\d+[kmgKMG]?")) {
             s.invalid("memory", "\"" + memory + "\"", "a size such as \"16g\", \"512m\" or \"2048\"");
             memory = fallback.memory();
         }
-        return new LampConfig.Limits(memory,
+        return new LampTomlConfig.Limits(memory,
                 bounded(s, "cpus", fallback.cpus(), 0, 1024, "a CPU count, 0 for \"all but one\""),
                 bounded(s, "pids", fallback.pids(), 64, 1_000_000, "a process limit of at least 64"));
     }
@@ -383,43 +383,43 @@ final class ConfigLoadingUtil {
     ///
     /// Anything other than `off`, `listed`, `ask` and `any` is refused, with the four that exist,
     /// so that a typo is not quietly read as some level. What makes a port wrong is
-    /// [LampConfig.Web.Port]'s to say.
-    private static LampConfig.Web readWeb(ConfigSection s, LampConfig.Web fallback, Tuple<Forward> forwards) {
+    /// [LampTomlConfig.Web.Port]'s to say.
+    private static LampTomlConfig.Web readWeb(ConfigSection s, LampTomlConfig.Web fallback, Tuple<Forward> forwards) {
         s.allowOnly("publish", "ports");
         LampWebPublishing publish = s.oneOf("publish", fallback.publish(),
                 LampWebPublishing::named, "\"off\", \"listed\", \"any\" or \"ask\"");
-        if (!s.has("ports")) return new LampConfig.Web(publish, defaultPortsBeside(s, fallback.ports(), forwards));
+        if (!s.has("ports")) return new LampTomlConfig.Web(publish, defaultPortsBeside(s, fallback.ports(), forwards));
 
-        Tuple<LampConfig.Web.Port> ports = Tuple.of(LampConfig.Web.Port.class);
+        Tuple<LampTomlConfig.Web.Port> ports = Tuple.of(LampTomlConfig.Web.Port.class);
         for (Pair<String, Integer> entry : s.integerTable("ports")) {
             String name = entry.first();
             int port = entry.second();
             String key = "ports." + name;
-            Optional<String> badName = LampConfig.Web.Port.nameProblem(name);
+            Optional<String> badName = LampTomlConfig.Web.Port.nameProblem(name);
             if (badName.isPresent()) {
                 s.invalid(key, "\"" + name + "\"", badName.get());
                 continue;
             }
-            Tuple<LampConfig.Web.Port> before = ports;
-            Optional<String> wrong = LampConfig.Web.Port.portProblem(port)
-                    .or(() -> LampConfig.Web.Port.forwardProblem(port, forwards))
-                    .or(() -> LampConfig.Web.Port.clash(new LampConfig.Web.Port(name, port), before));
+            Tuple<LampTomlConfig.Web.Port> before = ports;
+            Optional<String> wrong = LampTomlConfig.Web.Port.portProblem(port)
+                    .or(() -> LampTomlConfig.Web.Port.forwardProblem(port, forwards))
+                    .or(() -> LampTomlConfig.Web.Port.clash(new LampTomlConfig.Web.Port(name, port), before));
             if (wrong.isPresent()) {
                 s.invalid(key, Integer.toString(port), wrong.get());
                 continue;
             }
-            ports = ports.add(new LampConfig.Web.Port(name, port));
+            ports = ports.add(new LampTomlConfig.Web.Port(name, port));
         }
-        return new LampConfig.Web(publish, ports);
+        return new LampTomlConfig.Web(publish, ports);
     }
 
     /// The built-in ports, without any that a forward uses. Those are left out with a warning
     /// rather than refused: a lamp made before `[web]` existed may have a forward on 4096, and must
     /// keep starting. A port the lamp's file lists itself is checked as an error instead.
-    private static Tuple<LampConfig.Web.Port> defaultPortsBeside(ConfigSection s, Tuple<LampConfig.Web.Port> defaults,
-                                                                 Tuple<Forward> forwards) {
-        Tuple<LampConfig.Web.Port> kept = Tuple.of(LampConfig.Web.Port.class);
-        for (LampConfig.Web.Port port : defaults) {
+    private static Tuple<LampTomlConfig.Web.Port> defaultPortsBeside(ConfigSection s, Tuple<LampTomlConfig.Web.Port> defaults,
+                                                                     Tuple<Forward> forwards) {
+        Tuple<LampTomlConfig.Web.Port> kept = Tuple.of(LampTomlConfig.Web.Port.class);
+        for (LampTomlConfig.Web.Port port : defaults) {
             Optional<Forward> clash = Optional.empty();
             for (Forward forward : forwards) if (forward.port() == port.port()) clash = Optional.of(forward);
             if (clash.isPresent()) s.report(ProblemCatalogUtil.webDefaultLeftOut(port, clash.get()));
@@ -428,7 +428,7 @@ final class ConfigLoadingUtil {
         return kept;
     }
 
-    private static Optional<LampConfig.Llm> readLlm(ConfigSection s, Tuple<Forward> forwards) {
+    private static Optional<LampTomlConfig.Llm> readLlm(ConfigSection s, Tuple<Forward> forwards) {
         s.allowOnly("forward", "base_path", "api_key_env", "api_key_file", "models", "provider_name");
         String forward = s.string("forward", "");
         if (forward.isBlank()) return Optional.empty();          // no LLM configured
@@ -440,7 +440,7 @@ final class ConfigLoadingUtil {
                           : "expected one of the configured forwards: " + names(forwards));
             return Optional.empty();
         }
-        return Optional.of(new LampConfig.Llm(
+        return Optional.of(new LampTomlConfig.Llm(
                 forward,
                 s.string("base_path", "/v1"),
                 s.string("api_key_env", "OILLAMP_LLM_API_KEY"),
@@ -449,7 +449,7 @@ final class ConfigLoadingUtil {
                 s.string("provider_name", "company")));
     }
 
-    private static LampConfig.Model readModel(ConfigSection s, LampConfig.Model fallback) {
+    private static LampTomlConfig.Model readModel(ConfigSection s, LampTomlConfig.Model fallback) {
         s.allowOnly("service", "key_env");
         URI service = fallback.service();
         String text = s.string("service", fallback.service().toString());
@@ -462,7 +462,7 @@ final class ConfigLoadingUtil {
                     + "such as \"EDENAI_API_KEY\"");
             keyEnv = fallback.keyEnv();
         }
-        return new LampConfig.Model(service, keyEnv);
+        return new LampTomlConfig.Model(service, keyEnv);
     }
 
     static boolean isVariableName(String text) { return text.matches("[A-Za-z_][A-Za-z0-9_]*"); }
@@ -491,7 +491,7 @@ final class ConfigLoadingUtil {
         return Optional.empty();
     }
 
-    private static LampConfig.Git readGit(ConfigSection s, LampConfig.Git fallback) {
+    private static LampTomlConfig.Git readGit(ConfigSection s, LampTomlConfig.Git fallback) {
         s.allowOnly("identity", "name", "email");
         GitIdentity identity = s.oneOf("identity", fallback.identity(), ConfigLoadingUtil::parseGitIdentity,
                                        "\"genie\", \"host\", \"custom\" or \"none\"");
@@ -499,7 +499,7 @@ final class ConfigLoadingUtil {
         String email = oneLine(s, "email", fallback.email());
         if (identity == GitIdentity.CUSTOM && (name.isBlank() || email.isBlank()))
             s.invalid("identity", "\"custom\"", "a custom identity needs both git.name and git.email");
-        return new LampConfig.Git(identity, name, email);
+        return new LampTomlConfig.Git(identity, name, email);
     }
 
     private static String oneLine(ConfigSection s, String key, String fallback) {
@@ -509,7 +509,7 @@ final class ConfigLoadingUtil {
         return fallback;
     }
 
-    private static LampConfig.AgentTools readAgentTools(ConfigSection s, LampConfig.AgentTools fallback) {
+    private static LampTomlConfig.AgentTools readAgentTools(ConfigSection s, LampTomlConfig.AgentTools fallback) {
         s.allowOnly("install", "versions");
         Tuple<String> install = s.strings("install", fallback.install());
         var versions = s.has("versions") ? s.stringTable("versions") : fallback.versions();
@@ -519,35 +519,35 @@ final class ConfigLoadingUtil {
             if (!entry.second().equals("latest") && !entry.second().matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?"))
                 s.invalid("versions." + entry.first(), entry.second(), "expected latest or an exact version such as 1.2.0");
         }
-        return new LampConfig.AgentTools(install, versions);
+        return new LampTomlConfig.AgentTools(install, versions);
     }
 
-    private static LampConfig.Image readImage(ConfigSection s, LampConfig.Image fallback) {
+    private static LampTomlConfig.Image readImage(ConfigSection s, LampTomlConfig.Image fallback) {
         s.allowOnly("base", "node_version", "jdk_package", "extra_apt_packages");
-        return new LampConfig.Image(
+        return new LampTomlConfig.Image(
                 s.string("base", fallback.base()),
                 s.string("node_version", fallback.nodeVersion()),
                 s.string("jdk_package", fallback.jdkPackage()),
                 s.strings("extra_apt_packages", fallback.extraAptPackages()));
     }
 
-    private static LampConfig.Host readHost(ConfigSection s, LampConfig.Host fallback) {
+    private static LampTomlConfig.Host readHost(ConfigSection s, LampTomlConfig.Host fallback) {
         s.allowOnly("auto_install");
-        return new LampConfig.Host(s.bool("auto_install", fallback.autoInstall()));
+        return new LampTomlConfig.Host(s.bool("auto_install", fallback.autoInstall()));
     }
 
-    private static LampConfig.Timeouts readTimeouts(ConfigSection s, LampConfig.Timeouts fallback) {
+    private static LampTomlConfig.Timeouts readTimeouts(ConfigSection s, LampTomlConfig.Timeouts fallback) {
         s.allowOnly("container_ready_seconds", "terminal_connect_seconds", "stop_seconds");
-        return new LampConfig.Timeouts(
+        return new LampTomlConfig.Timeouts(
                 bounded(s, "container_ready_seconds", fallback.containerReadySeconds(), 1, 3600, "a number of seconds"),
                 bounded(s, "terminal_connect_seconds", fallback.terminalConnectSeconds(), 1, 3600, "a number of seconds"),
                 bounded(s, "stop_seconds", fallback.stopSeconds(), 1, 600, "a number of seconds"));
     }
 
-    private static LampConfig.Schedule readSchedule(ConfigSection s, LampConfig.Schedule fallback) {
+    private static LampTomlConfig.Schedule readSchedule(ConfigSection s, LampTomlConfig.Schedule fallback) {
         s.allowOnly("enabled", "max_agent_jobs", "min_agent_interval_minutes", "max_agent_days",
                     "max_agent_runs_per_day", "max_run_minutes", "notes_max_kb", "max_delay_minutes");
-        return new LampConfig.Schedule(
+        return new LampTomlConfig.Schedule(
                 s.bool("enabled", fallback.enabled()),
                 bounded(s, "max_agent_jobs", fallback.maxAgentJobs(), 0, 100, "a number of jobs from 0 to 100"),
                 bounded(s, "min_agent_interval_minutes", fallback.minAgentIntervalMinutes(), 1, 7 * 24 * 60,
@@ -562,18 +562,18 @@ final class ConfigLoadingUtil {
                         "a number of minutes from 0 to 10080, 0 for no limit"));
     }
 
-    private static LampConfig.Autosave readAutosave(ConfigSection s, LampConfig.Autosave fallback) {
+    private static LampTomlConfig.Autosave readAutosave(ConfigSection s, LampTomlConfig.Autosave fallback) {
         s.allowOnly("startup", "shutdown", "before_run", "after_run", "chat_quiet_minutes");
-        return new LampConfig.Autosave(
+        return new LampTomlConfig.Autosave(
                 s.bool("startup", fallback.startup()),
                 s.bool("shutdown", fallback.shutdown()),
                 s.bool("before_run", fallback.beforeRun()),
                 s.bool("after_run", fallback.afterRun()),
-                bounded(s, "chat_quiet_minutes", fallback.chatQuietMinutes(), 0, LampConfig.Autosave.MOST_QUIET_MINUTES,
+                bounded(s, "chat_quiet_minutes", fallback.chatQuietMinutes(), 0, LampTomlConfig.Autosave.MOST_QUIET_MINUTES,
                         "a number of minutes from 0 to 1440, 0 to save around each question"));
     }
 
-    private static LampConfig.HostAccess readHostAccess(ConfigSection s, LampConfig.HostAccess fallback) {
+    private static LampTomlConfig.HostAccess readHostAccess(ConfigSection s, LampTomlConfig.HostAccess fallback) {
         s.allowOnly("may", "guards", "read_allowlist", "change_allowlist", "checker_instructions",
                     "checker_model", "max_read_bytes");
         // A word that is not one of these is reported, and the lamp keeps the fallback, which for
@@ -605,7 +605,7 @@ final class ConfigLoadingUtil {
         if (!checkerModel.isBlank() && Context.ModelOverride.idProblem(checkerModel).isPresent())
             s.invalid("checker_model", "\"" + checkerModel + "\"", "a model as the service names it, such as \"azure/gpt-6.1-sol\"");
 
-        LampConfig.HostAccess access = new LampConfig.HostAccess(may, guards, readAllowlist, changeAllowlist,
+        LampTomlConfig.HostAccess access = new LampTomlConfig.HostAccess(may, guards, readAllowlist, changeAllowlist,
                 instructions, checkerModel, maxReadBytes);
         if (access.runsCommandsUnchecked()) s.report(HostAccessProblems.commandsUnchecked());
         return access;
@@ -617,10 +617,10 @@ final class ConfigLoadingUtil {
     private static Tuple<String> allowlist(ConfigSection s, String key, Tuple<String> fallback) {
         Tuple<String> folders = s.strings(key, fallback);
         for (String folder : folders)
-            if (!LampConfig.HostAccess.isAllowlistFolder(folder))
+            if (!LampTomlConfig.HostAccess.isAllowlistFolder(folder))
                 s.invalid(key, "\"" + folder + "\"", "a folder written as \"~\", \"~/Documents\" or an absolute path "
                         + "such as \"/srv/data\"");
-        return folders.retainIf(LampConfig.HostAccess::isAllowlistFolder);
+        return folders.retainIf(LampTomlConfig.HostAccess::isAllowlistFolder);
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

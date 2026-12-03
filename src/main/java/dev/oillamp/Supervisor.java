@@ -527,12 +527,12 @@ final class Supervisor {
     private Result<Tuple<String>> terminalCommand(Tuple<String> shell) {
         String title = TerminalEmulatorUtil.titleFor(lampStartupSnapshot.layout().name());
         return switch (lampStartupSnapshot.config().terminal()) {
-            case LampConfig.Terminal.Custom custom ->
+            case LampTomlConfig.Terminal.Custom custom ->
                     Result.ok(TerminalEmulatorUtil.render(custom.template(), title, shell));
-            case LampConfig.Terminal.Profile profile ->
+            case LampTomlConfig.Terminal.Profile profile ->
                     TerminalEmulatorUtil.choose(Optional.of(profile.id()), host.terminals(), host.session())
                              .map(chosen -> TerminalEmulatorUtil.render(chosen.template(), title, shell));
-            case LampConfig.Terminal.Auto ignored ->
+            case LampTomlConfig.Terminal.Auto ignored ->
                     TerminalEmulatorUtil.choose(Optional.empty(), host.terminals(), host.session())
                              .map(chosen -> TerminalEmulatorUtil.render(chosen.template(), title, shell));
         };
@@ -618,7 +618,7 @@ final class Supervisor {
     /// without that link.
     ///
     /// @param program the command line of the program that listens on the port, or empty
-    private Result<Published> publish(LampConfig.Web.Port port, String program) {
+    private Result<Published> publish(LampTomlConfig.Web.Port port, String program) {
         Result<Relay<OnLoopbackPort>> opened = Relay.openOnLoopback(new Relay.Route<>(
                 new OnLoopbackPort(0), lampStartupSnapshot.layout().webSocket(port), new Relay.Admission.AnyNumber(),
                 "the web server '" + port.name() + "' (port " + port.port() + " in the sandbox)"),
@@ -677,7 +677,7 @@ final class Supervisor {
             // agent makes fails, so failing to start it fails the session.
             // The key is read here, on the host, and kept in memory only. It is never written into
             // the lamp or the sandbox.
-            LampConfig.Model configured = lampStartupSnapshot.config().model();
+            LampTomlConfig.Model configured = lampStartupSnapshot.config().model();
             Egress.Model model = new Egress.Model(configured.service(), configured.keyEnv(),
                     machine.environmentVariable(configured.keyEnv()));
             Result<Egress> proxy = Egress.open(layout, lampStartupSnapshot.config(), lampStartupSnapshot.session(),
@@ -702,7 +702,7 @@ final class Supervisor {
             // happens here. A lamp that did not ask for it has no socket at all.
             Optional<HostMcp.Server> hostAccessDesk = Optional.empty();
             if (lampStartupSnapshot.config().hostAccess().enabled()) {
-                LampConfig.Model service = lampStartupSnapshot.config().model();
+                LampTomlConfig.Model service = lampStartupSnapshot.config().model();
                 Optional<String> key = machine.environmentVariable(service.keyEnv());
                 if (key.isEmpty() && lampStartupSnapshot.config().hostAccess().checks())
                     warnings = warnings.add(HostAccessProblems.checkerHasNoKey(service.keyEnv()));
@@ -732,7 +732,7 @@ final class Supervisor {
 
             // The web servers the browser may open. Each that cannot be published is a warning.
             Tuple<Published> published = Tuple.of(Published.class);
-            for (LampConfig.Web.Port port : lampStartupSnapshot.config().web().published()) {
+            for (LampTomlConfig.Web.Port port : lampStartupSnapshot.config().web().published()) {
                 Result<Published> web = publish(port, "");
                 if (web instanceof Result.Err<Published>(Tuple<LampProblem> problems)) warnings = warnings.addAll(problems);
                 else {
@@ -1083,7 +1083,7 @@ final class Supervisor {
             changeLater(ports -> ports.declined(sandboxPort));
             return;
         }
-        LampConfig.Web.Port port = new LampConfig.Web.Port("port-" + sandboxPort, sandboxPort);
+        LampTomlConfig.Web.Port port = new LampTomlConfig.Web.Port("port-" + sandboxPort, sandboxPort);
         Machine.Outcome bridge = machine.run(Machine.Command
                 .of("podman", "exec", "--detach", "--user", "lamp", sandbox.container().value(),
                     "socat", "UNIX-LISTEN:/oillamp/sockets/infra/" + port.socketFileName() + ",fork,unlink-early,mode=666",
@@ -1167,7 +1167,7 @@ final class Supervisor {
         if (briefed) return;
         briefed = true;
         LampLayout layout = lampStartupSnapshot.layout();
-        LampConfig config = lampStartupSnapshot.config();
+        LampTomlConfig config = lampStartupSnapshot.config();
         context.sink().accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
                 layout.vncSocket(), config.display().width(), config.display().height()));
         for (LampWebPort port : webPorts()) context.sink().accept(new LampEvent.WebPublished(port, false));
@@ -1321,9 +1321,9 @@ final class Supervisor {
     /// When the sandbox does not answer, that is reported once, and again only after a connection
     /// got through in between, so a page that keeps retrying does not fill the terminal.
     private final class WebListener implements Relay.Listener {
-        private final LampConfig.Web.Port port;
+        private final LampTomlConfig.Web.Port port;
         private final AtomicBoolean told = new AtomicBoolean();
-        WebListener(LampConfig.Web.Port port) { this.port = port; }
+        WebListener(LampTomlConfig.Web.Port port) { this.port = port; }
         @Override public void connected()    { told.set(false); }
         @Override public void disconnected() { }
         @Override public void trouble(LampProblem problem) {

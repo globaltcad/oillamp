@@ -111,7 +111,7 @@ final class SandboxPhase {
     private Tuple<String> containerArgv(ContainerName container, ImageTag image,
                                         LampDirStartupSnapshot prepared, HostFacts host) {
         LampLayout layout = prepared.layout();
-        LampConfig config = prepared.config();
+        LampTomlConfig config = prepared.config();
         Tuple<String> argv = Tuple.of(String.class,
                 "--detach",
                 "--name", container.value(),
@@ -169,7 +169,7 @@ final class SandboxPhase {
     /// How long to wait for `ready.json`: `timeouts.container_ready_seconds`, and twice that
     /// straight after a build, because the first start of a new image is slower (nothing is cached
     /// yet).
-    private static Duration readyTimeout(LampConfig config, boolean imageWasAlreadyPresent) {
+    private static Duration readyTimeout(LampTomlConfig config, boolean imageWasAlreadyPresent) {
         Duration configured = config.timeouts().containerReady();
         return imageWasAlreadyPresent ? configured : configured.multipliedBy(2);
     }
@@ -180,7 +180,7 @@ final class SandboxPhase {
     /// `AGENT_TOOLS_STRICT` is not here: `update` adds it to its own build only, outside the
     /// hash, so that later starts find the image it built and still forgive failed downloads
     /// when they build one themselves.
-    static SortedMap<String, String> buildArgumentsFor(LampConfig config, String revision) {
+    static SortedMap<String, String> buildArgumentsFor(LampTomlConfig config, String revision) {
         SortedMap<String, String> arguments = new TreeMap<>();
         arguments.put("BASE_IMAGE", config.image().base());
         arguments.put("JDK_PACKAGE", config.image().jdkPackage());

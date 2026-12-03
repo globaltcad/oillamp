@@ -56,8 +56,8 @@ final class ConfigFileEditUtil {
     }
 
     /// `file` with `publish` and `ports` under `[web]` set to what is given. The names are those
-    /// [LampConfig.Web.Port] allows, so each is a bare key.
-    static String withWeb(String file, Optional<LampWebPublishing> publish, Optional<Tuple<LampConfig.Web.Port>> ports) {
+    /// [LampTomlConfig.Web.Port] allows, so each is a bare key.
+    static String withWeb(String file, Optional<LampWebPublishing> publish, Optional<Tuple<LampTomlConfig.Web.Port>> ports) {
         SequencedMap<String, String> values = new LinkedHashMap<>();
         publish.ifPresent(chosen -> values.put("publish", "\"" + chosen.configName() + "\""));
         ports.ifPresent(listed -> values.put("ports", listed.isEmpty() ? "{}" : "{ " + String.join(", ",

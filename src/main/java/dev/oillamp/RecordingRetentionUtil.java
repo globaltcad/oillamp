@@ -27,7 +27,7 @@ final class RecordingRetentionUtil {
     ///
     /// @return the recordings that fall outside the configured age and size budget
     public static Tuple<RecordingFile> select(Tuple<RecordingFile> existing,
-                                              LampConfig.Recording policy,
+                                              LampTomlConfig.Recording policy,
                                               Instant now) {
         List<RecordingFile> newestFirst = new ArrayList<>();
         for (RecordingFile file : existing) newestFirst.add(file);

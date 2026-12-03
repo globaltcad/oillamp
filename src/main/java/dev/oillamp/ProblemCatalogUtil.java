@@ -119,7 +119,7 @@ final class ProblemCatalogUtil {
     /// so the user is told here.
     /// One port of `[web]` could not be published, because the session could not listen for it
     /// on this machine. The session goes on without it.
-    public static LampProblem webPortNotPublished(LampConfig.Web.Port port, LampProblem cause) {
+    public static LampProblem webPortNotPublished(LampTomlConfig.Web.Port port, LampProblem cause) {
         return warning(NET_WEB_NOT_PUBLISHED, "A web server in the sandbox could not be published",
                 "the session could not listen on this machine for '" + port.name() + "' (port "
               + port.port() + " in the sandbox): " + cause.whatHappened(),
@@ -140,7 +140,7 @@ final class ProblemCatalogUtil {
     }
 
     /// A connection to a published web server found nothing in the sandbox to take it.
-    public static LampProblem webServerNotAnswering(LampConfig.Web.Port port, String reason) {
+    public static LampProblem webServerNotAnswering(LampTomlConfig.Web.Port port, String reason) {
         return warning(NET_WEB_NOT_ANSWERING, "Nothing in the sandbox answered for '" + port.name() + "'",
                 "a connection to the link for '" + port.name() + "' (port " + port.port()
               + " in the sandbox) found nothing to take it: " + reason,
@@ -822,7 +822,7 @@ final class ProblemCatalogUtil {
 
     /// A built-in default port of `web.ports` is not published, because a forward of the lamp
     /// uses that port. The lamp did not ask for it, so this is a warning, and the lamp starts.
-    public static LampProblem webDefaultLeftOut(LampConfig.Web.Port port, Forward forward) {
+    public static LampProblem webDefaultLeftOut(LampTomlConfig.Web.Port port, Forward forward) {
         return warning(CONFIG_DEFAULT_LEFT_OUT, "A built-in web port is not published",
                 "'" + port.name() + "' on port " + port.port() + " is published by default, but the forward '"
               + forward.name() + "' uses port " + port.port() + ", so it is left out",

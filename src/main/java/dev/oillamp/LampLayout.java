@@ -205,7 +205,7 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     /// Where the agent asks the user to look at its desktop, through the session.
     public Path desktopSocket()     { return shortSockets().resolve("host").resolve("desktop.sock"); }
     /// Where the sandbox serves one published web port, for the session's relay to connect to.
-    public Path webSocket(LampConfig.Web.Port port) {
+    public Path webSocket(LampTomlConfig.Web.Port port) {
         return shortSockets().resolve("infra").resolve(port.socketFileName());
     }
     public Path forwardSocket(String name) {

@@ -44,7 +44,7 @@ final class LampPlanUtil {
     public record Inputs(
         LampState state,
         LampLayout layout,
-        LampConfig config,
+        LampTomlConfig config,
         SessionId session,
         AgentId newAgentId,
         Instant now,
@@ -192,7 +192,7 @@ final class LampPlanUtil {
 
     /// The plan for `oillamp recordings --prune`: delete the recordings [RecordingRetentionUtil]
     /// selected. It is the same decision the next session start would make, done now.
-    public static Plan planPrune(Tuple<RecordingFile> doomed, LampConfig.Recording policy) {
+    public static Plan planPrune(Tuple<RecordingFile> doomed, LampTomlConfig.Recording policy) {
         if (doomed.isEmpty()) return Plan.of(LampStartupPhase.LAMP, Tuple.of(Step.class));
         Tuple<Path> paths = Tuple.of(Path.class);
         for (RecordingFile file : doomed) paths = paths.add(file.path());

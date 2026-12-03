@@ -52,7 +52,7 @@ final class RuntimeEnvFileUtil {
     /// They are read by the entrypoint, which uses them to set up the display, the recorder and
     /// the network bridges, and by every login shell of the agent through
     /// `/etc/profile.d/oillamp.sh`, which turns them into the agent's environment.
-    public static Association<String, String> variables(LampConfig config,
+    public static Association<String, String> variables(LampTomlConfig config,
                                                         LampLayout layout,
                                                         SessionId session,
                                                         String renderer,
@@ -85,7 +85,7 @@ final class RuntimeEnvFileUtil {
 
         for (Forward forward : config.forwards())
             if (config.llm().isPresent() && config.llm().get().forward().equals(forward.name())) {
-                LampConfig.Llm llm = config.llm().get();
+                LampTomlConfig.Llm llm = config.llm().get();
                 env = env.put("OILLAMP_LLM_BASE_URL", forward.inContainerUrl(llm.basePath()))
                          .put("OILLAMP_LLM_MODELS",   String.join(",", llm.models()))
                          .put("OILLAMP_LLM_PROVIDER", llm.providerName());
@@ -94,7 +94,7 @@ final class RuntimeEnvFileUtil {
     }
 
     /// `"name:port name:port"`, which the entrypoint splits to start one bridge per forward.
-    private static String forwardList(LampConfig config) {
+    private static String forwardList(LampTomlConfig config) {
         Tuple<String> entries = Tuple.of(String.class);
         for (Forward forward : config.forwards())
             entries = entries.add(forward.name() + ":" + forward.port());
@@ -103,9 +103,9 @@ final class RuntimeEnvFileUtil {
 
     /// `"name:port name:port"`, which the entrypoint splits to serve one `web-<name>.sock` per
     /// published port. Empty when `web.publish` is `off`.
-    private static String webList(LampConfig config) {
+    private static String webList(LampTomlConfig config) {
         Tuple<String> entries = Tuple.of(String.class);
-        for (LampConfig.Web.Port port : config.web().published())
+        for (LampTomlConfig.Web.Port port : config.web().published())
             entries = entries.add(port.name() + ":" + port.port());
         return String.join(" ", entries);
     }

@@ -153,7 +153,7 @@ sealed interface HostTool {
     ///
     /// Kept apart from the checker on purpose: whether a whole tier is open is the user's
     /// setting, `host_access.may`, and must not depend on a model's opinion.
-    static Optional<String> closedBecause(HostToolKind kind, LampConfig.HostAccess access) {
+    static Optional<String> closedBecause(HostToolKind kind, LampTomlConfig.HostAccess access) {
         String may = "host_access.may is \"" + access.may().configName() + "\"";
         return switch (kind) {
             // Not built yet: offering them would only teach the agent a tool that always refuses.
@@ -174,7 +174,7 @@ sealed interface HostTool {
 
     /// The tools this lamp offers the agent, in the order they are listed. A closed tier is
     /// absent, so the agent does not try and does not read a refusal it could have avoided.
-    static Tuple<HostToolKind> offeredBy(LampConfig.HostAccess access) {
+    static Tuple<HostToolKind> offeredBy(LampTomlConfig.HostAccess access) {
         Tuple<HostToolKind> offered = Tuple.of(HostToolKind.class);
         for (HostToolKind kind : HostToolKind.values())
             if (closedBecause(kind, access).isEmpty()) offered = offered.add(kind);
@@ -184,7 +184,7 @@ sealed interface HostTool {
     /// Whether the person must allow a request too, after the checker did: a command does in a
     /// lamp whose `host_access.guards` end with the user. A path outside the allowlists does too,
     /// in such a lamp, which [HostAccess] decides.
-    static boolean needsThePerson(HostTool tool, LampConfig.HostAccess access) {
+    static boolean needsThePerson(HostTool tool, LampTomlConfig.HostAccess access) {
         return tool instanceof Bash && access.guards().asksTheUser();
     }
 

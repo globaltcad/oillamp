@@ -65,9 +65,9 @@ final class AgentRunner {
     private final Machine machine;
     private final Context context;
     private final LampLayout layout;
-    private final LampConfig.Schedule config;
-    private final LampConfig.Autosave autosave;
-    private final LampConfig.History historyPolicy;
+    private final LampTomlConfig.Schedule config;
+    private final LampTomlConfig.Autosave autosave;
+    private final LampTomlConfig.History historyPolicy;
     private final SessionId session;
     private final ScheduleBook book;
     private final Harness harness;
@@ -115,8 +115,8 @@ final class AgentRunner {
     ///                     questions together once their chat is quiet
     /// @param post         puts a run's activity on the session's queue, so that the one event loop
     ///                     keeps it in the state; the host-access gate reads it from there
-    AgentRunner(Machine machine, Context context, LampLayout layout, LampConfig.Schedule config,
-                 LampConfig.Autosave autosave, LampConfig.History historyPolicy, SessionId session,
+    AgentRunner(Machine machine, Context context, LampLayout layout, LampTomlConfig.Schedule config,
+                LampTomlConfig.Autosave autosave, LampTomlConfig.History historyPolicy, SessionId session,
                 Optional<String> instructions, java.util.function.Consumer<SessionEvent> post) {
         this.machine = machine;
         this.historyPolicy = historyPolicy;

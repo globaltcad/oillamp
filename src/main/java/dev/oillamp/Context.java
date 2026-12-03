@@ -160,8 +160,8 @@ record Context(Consumer<LampEvent> sink, Options options, String version) {
                              + "without spaces");
         }
 
-        public LampConfig.Model applyTo(LampConfig.Model configured) {
-            return new LampConfig.Model(service.orElse(configured.service()),
+        public LampTomlConfig.Model applyTo(LampTomlConfig.Model configured) {
+            return new LampTomlConfig.Model(service.orElse(configured.service()),
                                         keyEnv.orElse(configured.keyEnv()));
         }
     }

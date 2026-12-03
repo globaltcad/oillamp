@@ -57,24 +57,24 @@ final class LampDirSetupUtil {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
 
-        Result<LampConfig> configuration = loadConfiguration(context, layout, host);
-        if (configuration instanceof Result.Err<LampConfig> failure)
+        Result<LampTomlConfig> configuration = loadConfiguration(context, layout, host);
+        if (configuration instanceof Result.Err<LampTomlConfig> failure)
             return Result.err(failure.problems());
         // Model settings given on the command line replace the lamp's own, for this session, and
         // so does --enable-scheduling.
-        LampConfig configured = ((Result.Ok<LampConfig>) configuration).value();
+        LampTomlConfig configured = ((Result.Ok<LampTomlConfig>) configuration).value();
         // The checker instructions an application gave are read now, before anything changes, so
         // a missing variable stops the session instead of starting it without a gate.
-        Result<LampConfig.HostAccess> access = hostAccessInForce(machine, context, configured.hostAccess());
-        if (access instanceof Result.Err<LampConfig.HostAccess>(
+        Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, configured.hostAccess());
+        if (access instanceof Result.Err<LampTomlConfig.HostAccess>(
                 Tuple<LampProblem> problems
         )) return Result.err(problems);
 
-        LampConfig config = configured
+        LampTomlConfig config = configured
                 .withModel(context.options().model().applyTo(configured.model()))
                 .withSchedule(context.options().enableScheduling() ? configured.schedule().switchedOn()
                                                                    : configured.schedule())
-                .withHostAccess(((Result.Ok<LampConfig.HostAccess>) access).value());
+                .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value());
         // --wallpaper and --background choose the wallpaper of a lamp that has no oillamp.toml
         // yet, and the colour it is drawn on: they are written into the new file, and this first
         // session has them too. A lamp with a file keeps what the file names, so the options
@@ -166,9 +166,9 @@ final class LampDirSetupUtil {
     /// The model that judges is the file's `checker_model`, or else the one the agent answers
     /// with, which the session must then have been given: a gate with no model to ask stays shut.
     /// A lamp whose guards have no checker needs no model.
-    private static Result<LampConfig.HostAccess> hostAccessInForce(
+    private static Result<LampTomlConfig.HostAccess> hostAccessInForce(
             Machine machine, Context context,
-            LampConfig.HostAccess configured
+            LampTomlConfig.HostAccess configured
     ) {
         if (configured.checks() && configured.checkerModel().isBlank() && context.options().model().id().isEmpty())
             return Result.err(HostAccessProblems.noModelToJudgeWith());
@@ -200,7 +200,7 @@ final class LampDirSetupUtil {
             Machine machine,
             Context context,
             LampLayout layout,
-            LampConfig config,
+            LampTomlConfig config,
             SessionId session,
             DesktopRendererUtil.Decision gpu
     ) {
@@ -244,7 +244,7 @@ final class LampDirSetupUtil {
 
     /// The pi extension and the opencode plugin for the lamp's MCP servers, or empty when it lists
     /// none; placeholders for a dry run.
-    private static Optional<LampPlanUtil.McpFiles> mcpFiles(LampConfig config, boolean dryRun) {
+    private static Optional<LampPlanUtil.McpFiles> mcpFiles(LampTomlConfig config, boolean dryRun) {
         if (config.mcpServers().isEmpty()) return Optional.empty();
         if (dryRun) return Optional.of(new LampPlanUtil.McpFiles("(the MCP servers for pi)", "(the MCP servers for opencode)"));
         return Optional.of(new LampPlanUtil.McpFiles(AgentGuideUtil.mcpServersForPi(config.mcpServers()),
@@ -255,7 +255,7 @@ final class LampDirSetupUtil {
     /// either way. Without one, git in the sandbox refuses to commit, so that is said too.
     private static Optional<AgentGitConfigUtil.Author> gitAuthor(
             Machine machine, Context context,
-            LampConfig.Git git, LampLayout layout
+            LampTomlConfig.Git git, LampLayout layout
     ) {
         Optional<AgentGitConfigUtil.Author> author = switch (git.identity()) {
             case GENIE  -> Optional.of(AgentGitConfigUtil.genie(layout.agentId()));
@@ -296,7 +296,7 @@ final class LampDirSetupUtil {
     /// A lamp whose `oillamp.toml` does not exist yet is not an error: it is about to be
     /// created from the shipped template, and the built-in defaults describe exactly what that
     /// template says.
-    private static Result<LampConfig> loadConfiguration(
+    private static Result<LampTomlConfig> loadConfiguration(
             Context context,LampLayout layout, HostFacts host
     ) {
         if (!context.options().dryRun()) upgradeLampFile(layout.config());
@@ -355,7 +355,7 @@ final class LampDirSetupUtil {
         return sources;
     }
 
-    private static void describeConfiguration(Context context,LampConfig config) {
+    private static void describeConfiguration(Context context, LampTomlConfig config) {
         StringBuilder summary = new StringBuilder("config valid — network: default ")
                 .append(config.network().defaultDecision() == Decision.ALLOW ? "allow" : "deny")
                 .append(", ").append(config.network().rules().size())

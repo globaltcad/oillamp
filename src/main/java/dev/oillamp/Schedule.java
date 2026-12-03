@@ -54,7 +54,7 @@ record Schedule(boolean paused, int nextJob, Tuple<ScheduledJob> jobs) {
     Tuple<ScheduledJob> byAgent() { return jobs.retainIf(job -> job.author() == LampJobAuthor.AGENT); }
 
     /// Adds a job, if the rules allow it.
-    Result<Changed> add(Request request, LampJobAuthor author, Instant now, ZoneId zone, LampConfig.Schedule limits) {
+    Result<Changed> add(Request request, LampJobAuthor author, Instant now, ZoneId zone, LampTomlConfig.Schedule limits) {
         boolean agent = author == LampJobAuthor.AGENT;
         String prompt = request.prompt().strip();
         if (prompt.isEmpty()) return refused("a job needs a prompt: what the agent is asked when it wakes");

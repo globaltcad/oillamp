@@ -21,8 +21,8 @@ final class VncViewerUtil {
     /// The argv that opens the desktop.
     ///
     /// @param viewOnly the user watches without being able to type (`oillamp view                 --view-only`, or `viewer.view_only` in the configuration)
-    public static Tuple<String> argv(LampLayout layout, LampConfig config, boolean viewOnly) {
-        LampConfig.Viewer viewer = config.viewer();
+    public static Tuple<String> argv(LampLayout layout, LampTomlConfig config, boolean viewOnly) {
+        LampTomlConfig.Viewer viewer = config.viewer();
         Tuple<String> argv = Tuple.of(String.class,
                 EXECUTABLE,
                 "-Shared=1",

@@ -28,7 +28,7 @@ final class GeneratedFileTextUtil {
     /// The same, with the wallpaper `oillamp at <dir> --wallpaper` chose for the new lamp, and the
     /// background colour `--background` chose, or empty for the wallpaper's own.
     public static String defaultConfig(LampWallpaper wallpaper, String background) {
-        LampConfig.HostAccess defaults = ConfigDefaultsUtil.lampConfig().hostAccess();
+        LampTomlConfig.HostAccess defaults = ConfigDefaultsUtil.lampConfig().hostAccess();
         return """
             # oillamp lamp configuration. Edited by you, never visible to the agent.
             # Changes take effect at the next `oillamp at`. Arrays, and web.ports, replace (not merge

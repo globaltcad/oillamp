@@ -1,7 +1,6 @@
 package dev.oillamp;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
@@ -49,13 +48,13 @@ final class HostAccessTools {
             "flatpak", "flatpakref", "flatpakrepo");
 
     private final Machine machine;
-    private final LampConfig.HostAccess access;
+    private final LampTomlConfig.HostAccess access;
     private final Path agentHome;
     private final Tuple<String> withheld;
 
     /// @param agentHome the agent's home as it is on the host, the lamp's agent directory
     /// @param withheld  the variables of oillamp's environment a command does not get
-    HostAccessTools(Machine machine, LampConfig.HostAccess access, Path agentHome, Tuple<String> withheld) {
+    HostAccessTools(Machine machine, LampTomlConfig.HostAccess access, Path agentHome, Tuple<String> withheld) {
         this.machine = machine;
         this.access = access;
         this.agentHome = agentHome;

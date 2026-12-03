@@ -22,34 +22,34 @@ final class ConfigDefaultsUtil {
 
     private ConfigDefaultsUtil() {}
 
-    public static LampConfig lampConfig() {
-        return new LampConfig(
-            new LampConfig.Display(1920, 1080, 1.0, GpuMode.AUTO, WindowLayout.FLOATING, LampWallpaper.LAMP, ""),
-            new LampConfig.Viewer(true, ClipboardMode.TO_AGENT, false, 30),
-            new LampConfig.Terminal.Auto(),
-            new LampConfig.Recording(false, "libx264", 30, 10, 14, 20),
-            new LampConfig.Limits("16g", 0, 8192),
+    public static LampTomlConfig lampConfig() {
+        return new LampTomlConfig(
+            new LampTomlConfig.Display(1920, 1080, 1.0, GpuMode.AUTO, WindowLayout.FLOATING, LampWallpaper.LAMP, ""),
+            new LampTomlConfig.Viewer(true, ClipboardMode.TO_AGENT, false, 30),
+            new LampTomlConfig.Terminal.Auto(),
+            new LampTomlConfig.Recording(false, "libx264", 30, 10, 14, 20),
+            new LampTomlConfig.Limits("16g", 0, 8192),
             NetworkPolicy.shippedDefault(),
             Tuple.of(Forward.class),
             Tuple.of(McpServer.class),
             Optional.empty(),
-            new LampConfig.Model(URI.create("https://api.eu.edenai.run"), "EDENAI_API_KEY"),
-            new LampConfig.Git(GitIdentity.GENIE, "", ""),
-            new LampConfig.AgentTools(
+            new LampTomlConfig.Model(URI.create("https://api.eu.edenai.run"), "EDENAI_API_KEY"),
+            new LampTomlConfig.Git(GitIdentity.GENIE, "", ""),
+            new LampTomlConfig.AgentTools(
                     Tuple.of(String.class, "opencode", "pi"),
                     Association.betweenSorted(String.class, String.class)
                             .put("opencode", "latest").put("pi", "latest")),
-            new LampConfig.Image("docker.io/library/debian:trixie", "24", "temurin-25-jdk",
+            new LampTomlConfig.Image("docker.io/library/debian:trixie", "24", "temurin-25-jdk",
                     Tuple.of(String.class)),
-            new LampConfig.Host(true),
-            new LampConfig.Timeouts(60, 60, 15),
-            new LampConfig.Schedule(false, 10, 15, 14, 48, 30, 8, 30),
-            new LampConfig.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
+            new LampTomlConfig.Host(true),
+            new LampTomlConfig.Timeouts(60, 60, 15),
+            new LampTomlConfig.Schedule(false, 10, 15, 14, 48, 30, 8, 30),
+            new LampTomlConfig.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String.class, "~"), Tuple.of(String.class, "~"), "", "", 65536),
-             new LampConfig.Autosave(false, false, true, true, 10),
-             new LampConfig.History(2),
+             new LampTomlConfig.Autosave(false, false, true, true, 10),
+             new LampTomlConfig.History(2),
              // opencode's web interface, `opencode serve --port 4096`, which the user starts.
-             new LampConfig.Web(LampWebPublishing.LISTED,
-                     Tuple.of(LampConfig.Web.Port.class, new LampConfig.Web.Port("opencode", 4096))));
+             new LampTomlConfig.Web(LampWebPublishing.LISTED,
+                     Tuple.of(LampTomlConfig.Web.Port.class, new LampTomlConfig.Web.Port("opencode", 4096))));
     }
 }

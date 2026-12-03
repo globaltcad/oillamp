@@ -45,7 +45,7 @@
 /// - Data is immutable records, validated in their constructors. Collections in them are Sprouts
 ///   persistent collections, where adding returns a new collection. There is no `null`.
 /// - Starting up, places are read once into fact records ([dev.oillamp.HostFacts],
-///   [dev.oillamp.LampState], [dev.oillamp.LampConfig]), a pure planner turns them into a
+///   [dev.oillamp.LampState], [LampTomlConfig]), a pure planner turns them into a
 ///   [dev.oillamp.Plan], and only [dev.oillamp.StepRunner] writes to places.
 /// - During a session, everything that happens becomes a [dev.oillamp.SessionEvent] on one queue.
 ///   [dev.oillamp.SessionMachine] turns state and event into a new state and a list of

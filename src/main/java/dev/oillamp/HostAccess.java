@@ -86,7 +86,7 @@ final class HostAccess implements AutoCloseable {
 
     private final Machine machine;
     private final LampLayout layout;
-    private final LampConfig config;
+    private final LampTomlConfig config;
     private final SessionId session;
     /// The user's home on the host, as the host was probed: what `~` means in a request and in
     /// the allowlists. Never the sandbox's `/home/agent`.
@@ -110,7 +110,7 @@ final class HostAccess implements AutoCloseable {
 
     /// @param withheld the names of the variables in oillamp's environment that hold its secrets,
     ///                 such as the model key; a command run on the host does not get them
-    HostAccess(Machine machine, LampLayout layout, LampConfig config, SessionId session, Path home,
+    HostAccess(Machine machine, LampLayout layout, LampTomlConfig config, SessionId session, Path home,
                HostAccessChecker checker, Consumer<LampEvent> sink,
                Function<Question.HostRequest, CompletableFuture<Boolean>> decisions,
                Supplier<Optional<LampRun>> currentRun, Function<String, RunLog> activityNow,
@@ -134,9 +134,9 @@ final class HostAccess implements AutoCloseable {
     /// environment without them. The MCP relay adds the tokens on the host so that the agent
     /// never holds them; the checker instructions are the checker's and the agent's
     /// instructions the application's; none of them is the agent's to read.
-    static Tuple<String> secretVariables(LampConfig config, LampConfig.Model service, Context.Options options) {
+    static Tuple<String> secretVariables(LampTomlConfig config, LampTomlConfig.Model service, Context.Options options) {
         Tuple<String> all = Tuple.of(String.class, service.keyEnv())
-                .addAll(config.llm().map(LampConfig.Llm::apiKeyEnv).stream().toList())
+                .addAll(config.llm().map(LampTomlConfig.Llm::apiKeyEnv).stream().toList())
                 .addAll(config.mcpServers().mapTo(String.class, McpServer::bearerTokenEnv).toList())
                 .addAll(options.hostAccess().map(Context.Options.HostAccessGrant::checkerInstructionsEnv).stream().toList())
                 .addAll(options.instructionsEnv().stream().toList());

@@ -24,7 +24,7 @@ final class AgentGuideUtil {
 
     private AgentGuideUtil() {}
 
-    public static String render(LampConfig config) {
+    public static String render(LampTomlConfig config) {
         StringBuilder out = new StringBuilder();
         out.append("""
             # This machine
@@ -331,7 +331,7 @@ final class AgentGuideUtil {
         config.llmForward().ifPresent(forward -> out
                 .append("## Language model\n\n")
                 .append("An OpenAI-compatible endpoint is reachable at `")
-                .append(forward.inContainerUrl(config.llm().map(LampConfig.Llm::basePath).orElse("/v1")))
+                .append(forward.inContainerUrl(config.llm().map(LampTomlConfig.Llm::basePath).orElse("/v1")))
                 .append("`.\n")
                 .append("`OILLAMP_LLM_BASE_URL` already points at it, and `OILLAMP_LLM_MODELS` lists\n")
                 .append("the model names to use. No API key is configured for you.\n\n"));
@@ -386,15 +386,15 @@ final class AgentGuideUtil {
 
     /// Whether the lamp pins an opencode 1 release (or older), whose configuration names its Eden
     /// AI provider `edenai` and whose answers have a cap of their own.
-    private static boolean opencodeOne(LampConfig config) {
+    private static boolean opencodeOne(LampTomlConfig config) {
         String version = config.agentTools().versions().get("opencode").orElse("latest");
         return version.startsWith("0.") || version.startsWith("1.");
     }
 
     /// Which web servers in the sandbox the human can open in their browser, and how opencode's
     /// web interface gets there. oillamp never starts a server itself.
-    private static String webSection(LampConfig.Web web) {
-        Tuple<LampConfig.Web.Port> ports = web.published();
+    private static String webSection(LampTomlConfig.Web web) {
+        Tuple<LampTomlConfig.Web.Port> ports = web.published();
         StringBuilder out = new StringBuilder("## Web servers the human can open\n\n");
         String later = switch (web.publish()) {
             case OFF -> {
@@ -425,12 +425,12 @@ final class AgentGuideUtil {
         }
         out.append("The human can open these ports in their own browser, through oillamp, which\n")
            .append("shows them a link for each when the session starts:\n\n");
-        for (LampConfig.Web.Port port : ports)
+        for (LampTomlConfig.Web.Port port : ports)
             out.append("- `").append(port.port()).append("` → ").append(port.name()).append('\n');
         out.append("\nA server must listen on `127.0.0.1` (or all addresses) on that port; until one\n")
            .append("does, the link opens nothing.")
            .append(later.isEmpty() ? " Other ports are not reachable from their browser.\n" : "\n");
-        for (LampConfig.Web.Port opencode : ports.retainIf(port -> port.name().equals("opencode")))
+        for (LampTomlConfig.Web.Port opencode : ports.retainIf(port -> port.name().equals("opencode")))
             out.append("\nopencode's web interface is reached by running `opencode serve --port ")
                .append(opencode.port())
                .append("`\nin the shell. The human starts it themselves when they want it; oillamp never\n")
@@ -440,7 +440,7 @@ final class AgentGuideUtil {
 
         /// How the agent works on a schedule, for a lamp that has one: the tools, the rules the host
     /// holds it to, and its notes, which are its only memory from one run to the next.
-    private static String scheduleSection(LampConfig.Schedule schedule) {
+    private static String scheduleSection(LampTomlConfig.Schedule schedule) {
         return """
             ## Working on a schedule
 
@@ -485,7 +485,7 @@ final class AgentGuideUtil {
     /// How the agent reaches the user's own machine, for a lamp whose host access is on: the tools
     /// it has, and that every request is judged first. Without this the tools are only names in
     /// pi's list, and an agent asked whether it can reach the host says no.
-    private static String hostAccessSection(LampConfig.HostAccess access) {
+    private static String hostAccessSection(LampTomlConfig.HostAccess access) {
         StringBuilder out = new StringBuilder("""
             ## Reaching the user's computer
 
@@ -568,7 +568,7 @@ final class AgentGuideUtil {
     /// The opencode plugin that adds the lamp's MCP servers where opencode's own configuration
     /// has none of the same name; see `src/main/resources/agent/oillamp-mcp-opencode.js`. opencode
     /// 1 has another plugin API, so a lamp that pins it gets `oillamp-mcp-opencode1.js`.
-    static String mcpServersForOpencode(LampConfig config) {
+    static String mcpServersForOpencode(LampTomlConfig config) {
         String plugin = opencodeOne(config) ? "oillamp-mcp-opencode1.js" : "oillamp-mcp-opencode.js";
         return resource(plugin).replace("/* servers */[]", serversAsJson(config.mcpServers()));
     }
@@ -599,7 +599,7 @@ final class AgentGuideUtil {
 
     /// Whether the lamp's network policy refuses Eden AI's global endpoint. It does by default, but
     /// a lamp's own list of rules replaces the default one, so the guide only claims it when true.
-    private static boolean refusesEdenAiOutsideTheEu(LampConfig config) {
+    private static boolean refusesEdenAiOutsideTheEu(LampTomlConfig config) {
         for (Rule rule : config.network().rules())
             if (rule.action() == Decision.DENY && rule.cidrs().isEmpty() && rule.ports().isEmpty())
                 for (HostPattern host : rule.hosts())

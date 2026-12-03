@@ -152,7 +152,7 @@ final class Egress implements AutoCloseable {
     /// @param localAddresses this machine's addresses with the prefix lengths of their networks, read
     ///                       again at most every [#NETWORKS_READ_AGAIN], because a machine changes
     ///                       networks while a session runs
-    static Result<Egress> open(LampLayout layout, LampConfig config, SessionId session,
+    static Result<Egress> open(LampLayout layout, LampTomlConfig config, SessionId session,
                                Model model, Function<String, Optional<String>> mcpTokens,
                                Supplier<Tuple<String>> localAddresses, Listener listener) {
         Journal journal = new Journal(layout.networkLog(session), listener);

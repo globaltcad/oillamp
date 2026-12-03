@@ -48,18 +48,18 @@ final class HostAccessChecker {
     /// thinks at length would otherwise push the request itself out of the window.
     static final int REASONING_SENT = 4000;
 
-    private final LampConfig.Model service;
+    private final LampTomlConfig.Model service;
     private final Optional<String> key;
     private final Supplier<String> model;
-    private final LampConfig.HostAccess settings;
+    private final LampTomlConfig.HostAccess settings;
 
     /// @param service  where the model service is, as `[model]` says
     /// @param key      the key to use, already read on the host; empty when there is none
     /// @param model    the model that judges, as the service names it, asked anew for every
     ///                 request so that it can follow the agent's
     /// @param settings the lamp's `[host_access]`, with the user's checker instructions verbatim
-    HostAccessChecker(LampConfig.Model service, Optional<String> key, Supplier<String> model,
-                      LampConfig.HostAccess settings) {
+    HostAccessChecker(LampTomlConfig.Model service, Optional<String> key, Supplier<String> model,
+                      LampTomlConfig.HostAccess settings) {
         this.service = service;
         this.key = key;
         this.model = model;
@@ -125,7 +125,7 @@ final class HostAccessChecker {
     /// it. A session with neither does not get this far; see [LampDirSetupUtil].
     ///
     /// @param agentsModel the model the agent's next run is answered by
-    static HostAccessChecker forSession(LampConfig config, LampConfig.Model service, Optional<String> key,
+    static HostAccessChecker forSession(LampTomlConfig config, LampTomlConfig.Model service, Optional<String> key,
                                         Supplier<Optional<String>> agentsModel) {
         String named = config.hostAccess().checkerModel();
         Supplier<String> model = named.isBlank() ? () -> agentsModel.get().orElse("") : () -> named;

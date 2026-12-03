@@ -14,6 +14,10 @@ import sprouts.Tuple;
 
 /// A lamp's complete, validated configuration.
 ///
+/// The fields follow the TOML configuration format. The values combine built-in defaults,
+/// the user-wide `~/.config/oillamp/config.toml`, and the lamp's own `oillamp.toml`.
+/// At startup, some values can also be overridden for that session by command-line options.
+///
 /// [ConfigLoadingUtil] checks every value before building this: the display size is in range,
 /// the address ranges parse, no two forwards share a name or a port, and `llm.forward` names a
 /// forward that exists. Code that reads it does not need to validate again, and every configuration
@@ -21,7 +25,7 @@ import sprouts.Tuple;
 ///
 /// Some settings are read and validated but not yet used; see "Configuration reference" in
 /// `docs/ARCHITECTURE.md`.
-record LampConfig(
+record LampTomlConfig(
     Display display,
     Viewer viewer,
     Terminal terminal,
@@ -43,7 +47,7 @@ record LampConfig(
     History history,
     Web web
 ) {
-    public LampConfig {
+    public LampTomlConfig {
         // A published forward port would give the host's browser the forward's target, which the
         // user chose for the sandbox only.
         for (Web.Port port : web.ports()) {
@@ -54,52 +58,52 @@ record LampConfig(
 
     /// The same configuration with other `[display]` settings, such as the wallpaper a new lamp
     /// was given on the command line.
-    public LampConfig withDisplay(Display changed) {
-        return new LampConfig(changed, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withDisplay(Display changed) {
+        return new LampTomlConfig(changed, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with other `[model]` settings, such as those an application gave
     /// on the command line for one session.
-    public LampConfig withModel(Model changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withModel(Model changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               changed, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with other `[schedule]` settings.
-    public LampConfig withSchedule(Schedule changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withSchedule(Schedule changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, changed, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
-    public LampConfig withHostAccess(HostAccess changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withHostAccess(HostAccess changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, changed, autosave, history, web);
     }
 
     /// The same configuration with other `[autosave]` settings.
-    public LampConfig withAutosave(Autosave changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withAutosave(Autosave changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, changed, history, web);
     }
 
     /// The same configuration with other `[web]` settings.
-    public LampConfig withWeb(Web changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withWeb(Web changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, changed);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
-    public LampConfig withMcpServers(Tuple<McpServer> changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, changed, llm,
+    public LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, changed, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
     }
 
     /// The same configuration with another `[history]` setting.
-    public LampConfig withHistory(History changed) {
-        return new LampConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+    public LampTomlConfig withHistory(History changed) {
+        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, changed, web);
     }
 

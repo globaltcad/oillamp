@@ -113,7 +113,7 @@ final class History {
 
     private final LampLayout layout;
     private final Path repository;
-    private final LampConfig.History policy;
+    private final LampTomlConfig.History policy;
     private final java.util.function.Consumer<LampEvent> sink;
     private final boolean stopped;
 
@@ -121,11 +121,11 @@ final class History {
         this(layout, ConfigDefaultsUtil.lampConfig().history(), _ -> { });
     }
 
-    History(LampLayout layout, LampConfig.History policy, java.util.function.Consumer<LampEvent> sink) {
+    History(LampLayout layout, LampTomlConfig.History policy, java.util.function.Consumer<LampEvent> sink) {
         this(layout, policy, sink, false);
     }
 
-    History(LampLayout layout, LampConfig.History policy, java.util.function.Consumer<LampEvent> sink, boolean stopped) {
+    History(LampLayout layout, LampTomlConfig.History policy, java.util.function.Consumer<LampEvent> sink, boolean stopped) {
         this.layout = layout;
         this.repository = layout.historyDir();
         this.policy = policy;

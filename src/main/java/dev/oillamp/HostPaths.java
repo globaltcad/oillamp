@@ -5,8 +5,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import dev.lamp.LampProblem;
-
 import sprouts.Tuple;
 
 /// Resolves the paths a host request names, on this host, and decides whether the lamp's
@@ -46,7 +44,7 @@ final class HostPaths {
         CHANGE;
 
         /// The folders that allow this use of a path, as the lamp's file writes them.
-        Tuple<String> allowedBy(LampConfig.HostAccess access) {
+        Tuple<String> allowedBy(LampTomlConfig.HostAccess access) {
             return switch (this) {
                 case READ -> access.readAllowlist().addAll(access.changeAllowlist());
                 case CHANGE -> access.changeAllowlist();

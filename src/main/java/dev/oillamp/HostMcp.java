@@ -138,7 +138,7 @@ final class HostMcp {
     /// Decides what one message means for a connection. Pure: everything it needs is passed in.
     ///
     /// @param waiting how many calls of this connection are waiting for the gate now
-    static Step decide(Stage stage, Incoming message, LampConfig.HostAccess access, int waiting) {
+    static Step decide(Stage stage, Incoming message, LampTomlConfig.HostAccess access, int waiting) {
         return switch (message) {
             case Incoming.Unreadable bad -> new Step(stage, new Reaction.Send(error(bad.id(), bad.code(), bad.message())));
             case Incoming.Response _ -> new Step(stage, new Reaction.Ignore());
@@ -151,7 +151,7 @@ final class HostMcp {
         };
     }
 
-    private static Step decideRequest(Stage stage, Incoming.Request request, LampConfig.HostAccess access, int waiting) {
+    private static Step decideRequest(Stage stage, Incoming.Request request, LampTomlConfig.HostAccess access, int waiting) {
         JsonNode id = request.id();
         if (request.method().equals("initialize")) {
             String version = agreedVersion(request.params().path("protocolVersion").asText(""));
@@ -203,7 +203,7 @@ final class HostMcp {
     }
 
     /// The tools this lamp offers, each with the schema its arguments are held to.
-    static ObjectNode toolList(LampConfig.HostAccess access) {
+    static ObjectNode toolList(LampTomlConfig.HostAccess access) {
         ObjectNode result = JsonUtil.object();
         ArrayNode tools = result.putArray("tools");
         for (HostToolKind kind : HostTool.offeredBy(access)) {
@@ -306,7 +306,7 @@ final class HostMcp {
             this.channel = channel;
         }
 
-        static Result<Server> open(Path socket, HostAccess gate, LampConfig.HostAccess access) {
+        static Result<Server> open(Path socket, HostAccess gate, LampTomlConfig.HostAccess access) {
             return Relay.bind(socket).map(channel -> {
                 Server server = new Server(socket, channel);
                 Thread.ofVirtual().name("oillamp-host-mcp").start(() -> server.acceptLoop(gate, access));
@@ -314,7 +314,7 @@ final class HostMcp {
             });
         }
 
-        private void acceptLoop(HostAccess gate, LampConfig.HostAccess access) {
+        private void acceptLoop(HostAccess gate, LampTomlConfig.HostAccess access) {
             while (channel.isOpen()) {
                 SocketChannel client;
                 try {
@@ -333,7 +333,7 @@ final class HostMcp {
         private final class Connection {
             private final SocketChannel client;
             private final HostAccess gate;
-            private final LampConfig.HostAccess access;
+            private final LampTomlConfig.HostAccess access;
             private final Lines lines;
             /// The calls waiting for the gate, by their id as JSON text, each with what completes
             /// when it is withdrawn. A call that is no longer here when it ends was cancelled, and
@@ -341,7 +341,7 @@ final class HostMcp {
             private final Map<String, CompletableFuture<Void>> waiting = new ConcurrentHashMap<>();
             private final Object writing = new Object();
 
-            Connection(SocketChannel client, HostAccess gate, LampConfig.HostAccess access) {
+            Connection(SocketChannel client, HostAccess gate, LampTomlConfig.HostAccess access) {
                 this.client = client;
                 this.gate = gate;
                 this.access = access;

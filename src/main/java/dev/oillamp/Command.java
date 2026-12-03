@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import dev.lamp.LampHostAccess;
 import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampProblem;
 import dev.lamp.LampWallpaper;
 import dev.lamp.LampWebPublishing;
 
@@ -133,7 +132,7 @@ sealed interface Command {
     record Web(
             Path lamp,
             Optional<LampWebPublishing> publish,
-            Optional<Tuple<LampConfig.Web.Port>> ports,
+            Optional<Tuple<LampTomlConfig.Web.Port>> ports,
             Context.Options options
     ) implements Command {
         /// Whether the command only reads the lamp's file.
@@ -563,7 +562,7 @@ sealed interface Command {
                 Optional<Tuple<String>> change = values.get("--change-allowlist").map(Command::folders);
                 for (var given : Tuple.of(String.class, "--read-allowlist", "--change-allowlist")) {
                     Optional<String> wrong = (given.equals("--read-allowlist") ? read : change).stream()
-                            .flatMap(folders -> folders.stream()).filter(folder -> !LampConfig.HostAccess.isAllowlistFolder(folder))
+                            .flatMap(folders -> folders.stream()).filter(folder -> !LampTomlConfig.HostAccess.isAllowlistFolder(folder))
                             .findFirst();
                     if (wrong.isPresent())
                         yield Result.err(ProblemCatalogUtil.usage(given + " \"" + wrong.get() + "\": expected folders "
@@ -582,9 +581,9 @@ sealed interface Command {
                 Optional<LampWebPublishing> level = publish.flatMap(LampWebPublishing::named);
                 Optional<String> listed = values.get("--ports");
                 if (listed.isEmpty()) yield Result.ok(new Web(lamp, level, Optional.empty(), options));
-                Result<Tuple<LampConfig.Web.Port>> ports = listedPorts(listed.get());
-                if (ports instanceof Result.Err<Tuple<LampConfig.Web.Port>> failure) yield Result.err(failure.problems());
-                yield Result.ok(new Web(lamp, level, Optional.of(((Result.Ok<Tuple<LampConfig.Web.Port>>) ports).value()), options));
+                Result<Tuple<LampTomlConfig.Web.Port>> ports = listedPorts(listed.get());
+                if (ports instanceof Result.Err<Tuple<LampTomlConfig.Web.Port>> failure) yield Result.err(failure.problems());
+                yield Result.ok(new Web(lamp, level, Optional.of(((Result.Ok<Tuple<LampTomlConfig.Web.Port>>) ports).value()), options));
             }
             case "mcp" -> {
                 Path lamp = Path.of(rest.first());
@@ -647,9 +646,9 @@ sealed interface Command {
             String moment = words.get(i);
             if (moment.equals(CHAT_QUIET_MINUTES)) {
                 String written = i + 1 < words.size() ? words.get(i + 1) : "";
-                if (!written.matches("[0-9]{1,4}") || Integer.parseInt(written) > LampConfig.Autosave.MOST_QUIET_MINUTES)
+                if (!written.matches("[0-9]{1,4}") || Integer.parseInt(written) > LampTomlConfig.Autosave.MOST_QUIET_MINUTES)
                     return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> autosave` " + CHAT_QUIET_MINUTES
-                            + " needs a number of minutes from 0 to " + LampConfig.Autosave.MOST_QUIET_MINUTES
+                            + " needs a number of minutes from 0 to " + LampTomlConfig.Autosave.MOST_QUIET_MINUTES
                             + " after it; 0 saves around each question", usage));
                 quiet = Optional.of(Integer.parseInt(written));
                 continue;
@@ -679,7 +678,7 @@ sealed interface Command {
             return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> max-growth` takes one size, but was also given '"
                     + words.get(1) + "'", usage));
         String written = words.first();
-        if (!written.matches("[0-9]+(\\.[0-9]+)?") || Double.parseDouble(written) > LampConfig.History.MOST_GB)
+        if (!written.matches("[0-9]+(\\.[0-9]+)?") || Double.parseDouble(written) > LampTomlConfig.History.MOST_GB)
             return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> max-growth` \"" + written
                     + "\": expected a size in GB from 0 to 10000, such as 2 or 0.5; 0 never deletes a snapshot", usage));
         return Result.ok(new History(lamp, new History.Action.MaxGrowth(Optional.of(Double.parseDouble(written))), options));
@@ -776,10 +775,10 @@ sealed interface Command {
                          + "or any (also every port the agent opens)";
 
     /// The ports of `--ports`, each `<name>=<port>`, separated by commas, sorted by name, or the
-    /// first that [LampConfig.Web.Port] refuses. An empty value is no port at all. That a port is
+    /// first that [LampTomlConfig.Web.Port] refuses. An empty value is no port at all. That a port is
     /// a forward's is for the lamp's file to say, when the changed file is read back.
-    private static Result<Tuple<LampConfig.Web.Port>> listedPorts(String given) {
-        Tuple<LampConfig.Web.Port> ports = Tuple.of(LampConfig.Web.Port.class);
+    private static Result<Tuple<LampTomlConfig.Web.Port>> listedPorts(String given) {
+        Tuple<LampTomlConfig.Web.Port> ports = Tuple.of(LampTomlConfig.Web.Port.class);
         for (String entry : given.split(",", -1)) {
             if (entry.isBlank()) continue;
             String[] nameAndPort = entry.split("=", -1);
@@ -789,12 +788,12 @@ sealed interface Command {
                         + "\"site=8080\"", usageOf("web")));
             String name = nameAndPort[0].strip();
             int number = Integer.parseInt(nameAndPort[1].strip());
-            Optional<String> wrong = LampConfig.Web.Port.nameProblem(name).or(() -> LampConfig.Web.Port.portProblem(number));
-            if (wrong.isEmpty()) wrong = LampConfig.Web.Port.clash(new LampConfig.Web.Port(name, number), ports);
+            Optional<String> wrong = LampTomlConfig.Web.Port.nameProblem(name).or(() -> LampTomlConfig.Web.Port.portProblem(number));
+            if (wrong.isEmpty()) wrong = LampTomlConfig.Web.Port.clash(new LampTomlConfig.Web.Port(name, number), ports);
             if (wrong.isPresent()) return Result.err(ProblemCatalogUtil.usage(said + wrong.get(), usageOf("web")));
-            ports = ports.add(new LampConfig.Web.Port(name, number));
+            ports = ports.add(new LampTomlConfig.Web.Port(name, number));
         }
-        return Result.ok(ports.sort(java.util.Comparator.comparing(LampConfig.Web.Port::name)));
+        return Result.ok(ports.sort(java.util.Comparator.comparing(LampTomlConfig.Web.Port::name)));
     }
 
     /// The folders of `--read-allowlist` or `--change-allowlist`, separated by colons as in
