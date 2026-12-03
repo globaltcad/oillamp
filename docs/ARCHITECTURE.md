@@ -2024,7 +2024,7 @@ with a checker among its guards and neither is refused as it starts (`LampPhase.
 A lamp whose `oillamp.toml` still has the `[host_access]` keys of an older oillamp (`enabled`,
 `requirements`, `roots`, `commands`, `allow_additive`, `ask_the_user`, `executables`) is
 converted as it is read: `HostAccessUpgradeUtil.upgraded` turns the parsed table of every
-configuration file into the new keys inside `ConfigLoadingUtil.loadAndParseTomlFromDisk`, and
+configuration file into the new keys inside `ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults`, and
 `LampPhase.upgradeLampFile` rewrites the lamp's own file once with
 `HostAccessUpgradeUtil.upgradedText`, which changes only those lines, except in a dry run, and
 only while it holds the lamp's lock (`.oillamp/lock`): a rewrite of the old settings must not land

@@ -303,7 +303,7 @@ final class LampDirSetupUtil {
             Context context,LampLayout layout, HostFacts host
     ) {
         if (!context.options().dryRun()) upgradeLampFile(layout.config());
-        return ConfigLoadingUtil.loadAndParseTomlFromDisk(configurationFiles(host.user().home(), layout.config()));
+        return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(host.user().home(), layout.config()));
     }
 
     /// Rewrites a lamp's `oillamp.toml` whose `[host_access]` table still has the keys an older

@@ -574,7 +574,7 @@ final class CommandExecutionUtil {
         final Path lampPath
     ) {
         if (!context.options().autoInstall()) return Installing.DECLINED;
-        Result<LampTomlConfig> config = ConfigLoadingUtil.loadAndParseTomlFromDisk(LampDirSetupUtil.configurationFiles(home(machine),
+        Result<LampTomlConfig> config = ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(LampDirSetupUtil.configurationFiles(home(machine),
                 lampPath.toAbsolutePath().resolve("oillamp.toml")));
         return config instanceof Result.Ok<LampTomlConfig> ok && !ok.value().host().autoInstall()
                 ? Installing.DECLINED_IN_CONFIG
@@ -1622,7 +1622,7 @@ final class CommandExecutionUtil {
         if (users.isEmpty())
             return Tuple.of(McpServer.class);
 
-        return ConfigLoadingUtil.loadAndParseTomlFromDisk(users) instanceof Result.Ok<LampTomlConfig> loaded
+        return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(users) instanceof Result.Ok<LampTomlConfig> loaded
                 ? loaded.value().mcpServers()
                 : Tuple.of(McpServer.class);
     }
@@ -1754,7 +1754,7 @@ final class CommandExecutionUtil {
             Tuple<ConfigSource> sources = LampDirSetupUtil.configurationFiles(home(machine), layout.config())
                     .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
                     .add(ConfigSource.lamp(layout.config(), changed));
-            Result<LampTomlConfig> after = ConfigLoadingUtil.loadAndParseTomlFromDisk(sources);
+            Result<LampTomlConfig> after = ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(sources);
             if (after instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
                 context.sinkAcceptProblems(problems);
                 return exitStatusFor(problems);
@@ -2090,7 +2090,7 @@ final class CommandExecutionUtil {
             return Result.err(ProblemCatalogUtil.lampNotWritable(lampPath,
                     "there is no oillamp.toml here — run `oillamp at " + lampPath + "` to create one"));
         if (!context.options().dryRun()) LampDirSetupUtil.upgradeLampFile(lampConfig);
-        return ConfigLoadingUtil.loadAndParseTomlFromDisk(LampDirSetupUtil.configurationFiles(home(machine), lampConfig));
+        return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(LampDirSetupUtil.configurationFiles(home(machine), lampConfig));
     }
 
     private static String describe(LampTomlConfig config) {
