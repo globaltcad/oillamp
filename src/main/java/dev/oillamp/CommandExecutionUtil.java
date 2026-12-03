@@ -17,11 +17,11 @@ import dev.lamp.*;
 
 import sprouts.Tuple;
 
-/// Runs what the command line asks for. [#execute] parses it into a [Command] and calls the method
-/// for that command.
+/// Runs what the command line asks for. [#execute] parses it into a [Command] sum type and calls then
+/// routes it to a method responsible for that particular command.
 ///
-/// These methods run the phases in order, turn their results into exit codes, and report
-/// through [Context]. The decisions are made by the pure planners they call.
+/// These command handling methods run the phases in order, turn their results into exit codes, and report
+/// back through [Context#sink()]. The decisions are made by the pure planners they call.
 final class CommandExecutionUtil {
 
     /// How long `oillamp ask` waits for its answer. The agent may be busy with other runs first,
@@ -42,14 +42,15 @@ final class CommandExecutionUtil {
         final Tuple<String> arguments
     ) {
         // Before anything is printed, so that even a usage error comes without colour.
-        if (arguments.contains("--no-color")) console.withoutColour();
+        if (arguments.contains("--no-color")) console.turnOffColour();
         // Likewise: an application reading standard output must never see a line that is not JSON.
-        if (arguments.contains("--embedded")) console.asJsonLines();
+        if (arguments.contains("--embedded")) console.turnOnPrintAsJson();
 
         Result<Command> parsed = Command.parse(arguments);
-        if (parsed instanceof Result.Err<Command> refused) {
-            console.banner(version, "");
-            for (LampProblem problem : refused.problems()) sink.accept(new LampEvent.Failure(problem));
+        if (parsed instanceof Result.Err<Command>(Tuple<LampProblem> problems)) {
+            console.printBrandedBanner(version, "");
+            for (LampProblem problem : problems)
+                sink.accept(new LampEvent.Failure(problem));
             return LampExitStatus.USAGE;
         }
         Command command = ((Result.Ok<Command>) parsed).value();
@@ -60,7 +61,7 @@ final class CommandExecutionUtil {
 
         return switch (command) {
             case Command.NoCommand _ -> {
-                console.banner(version, "");
+                console.printBrandedBanner(version, "");
                 sink.accept(new LampEvent.Answer(Command.usage()));
                 yield LampExitStatus.USAGE;
             }
@@ -83,7 +84,7 @@ final class CommandExecutionUtil {
             case Command.Completion _ -> {
                 // Straight to stdout, with no banner: the output is meant to be evaluated by a
                 // shell, and anything else printed would be evaluated along with it.
-                console.plain(GeneratedFileTextUtil.bashCompletion());
+                console.printPlain(GeneratedFileTextUtil.bashCompletion());
                 yield LampExitStatus.SUCCESS;
             }
             // Explain that there is no such command, instead of answering "unknown command".
@@ -97,7 +98,7 @@ final class CommandExecutionUtil {
                 yield LampExitStatus.USAGE;
             }
             case Command.Doctor doctor -> {
-                console.banner(version, doctor.lamp().map(Path::toString).orElse(""));
+                console.printBrandedBanner(version, doctor.lamp().map(Path::toString).orElse(""));
                 yield doctor(machine, context, doctor.lamp());
             }
             case Command.Config config -> switch (config.action()) {
@@ -109,11 +110,11 @@ final class CommandExecutionUtil {
                 }
             };
             case Command.At at -> {
-                console.banner(version, at.lamp().toString());
+                console.printBrandedBanner(version, at.lamp().toString());
                 yield at(machine, context, at.lamp());
             }
             case Command.Update update -> {
-                console.banner(version, update.lamp().toString());
+                console.printBrandedBanner(version, update.lamp().toString());
                 yield update(machine, context, update.lamp(), update.system());
             }
             // These five talk to a running session through its control socket. None of them
@@ -130,7 +131,7 @@ final class CommandExecutionUtil {
             case Command.List _        -> list(machine, context);
             // Talks to no session, and refuses if one answers.
             case Command.Remove remove -> {
-                console.banner(version, remove.lamps().size() == 1 ? remove.lamps().first().toString()
+                console.printBrandedBanner(version, remove.lamps().size() == 1 ? remove.lamps().first().toString()
                                                                     : remove.lamps().size() + " lamps");
                 yield remove(machine, context, remove.lamps(), remove.confirmed());
             }
@@ -144,9 +145,9 @@ final class CommandExecutionUtil {
                 case Command.History.Action.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
                     Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
                             .flatMap(writer -> writer.prune(prune.confirmed(), machine.now()));
-                    if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>> failure) {
-                        context.sinkAcceptProblems(failure.problems());
-                        return exitStatusFor(failure.problems());
+                    if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>>(Tuple<LampProblem> problems)) {
+                        context.sinkAcceptProblems(problems);
+                        return exitStatusFor(problems);
                     }
                     Optional<LampEvent.HistoryPruned> event = ((Result.Ok<Optional<LampEvent.HistoryPruned>>) result).value();
                     event.ifPresent(e -> context.sink().accept(prune.confirmed() ? e
@@ -156,27 +157,27 @@ final class CommandExecutionUtil {
                             ? LampExitStatus.USAGE : LampExitStatus.SUCCESS;
                 });
                 case Command.History.Action.Save save -> {
-                    console.banner(version, history.lamp().toString());
+                    console.printBrandedBanner(version, history.lamp().toString());
                     yield save(machine, context, history.lamp(), save.message());
                 }
                 case Command.History.Action.Restore restore -> {
-                    console.banner(version, history.lamp().toString());
+                    console.printBrandedBanner(version, history.lamp().toString());
                     yield restore(machine, context, history.lamp(), restore.snapshot());
                 }
                 case Command.History.Action.CreateBranch create -> {
-                    console.banner(version, history.lamp().toString());
+                    console.printBrandedBanner(version, history.lamp().toString());
                     yield createBranch(machine, context, history.lamp(), create.name(), create.snapshot());
                 }
                 case Command.History.Action.DeleteBranch delete -> {
-                    console.banner(version, history.lamp().toString());
+                    console.printBrandedBanner(version, history.lamp().toString());
                     yield deleteBranch(machine, context, history.lamp(), delete.name(), delete.confirmed());
                 }
                 case Command.History.Action.Switch switched -> {
-                    console.banner(version, history.lamp().toString());
+                    console.printBrandedBanner(version, history.lamp().toString());
                     yield switchBranch(machine, context, history.lamp(), switched.branch());
                 }
                 case Command.History.Action.Reset reset -> {
-                    console.banner(version, history.lamp().toString());
+                    console.printBrandedBanner(version, history.lamp().toString());
                     yield reset(machine, context, history.lamp(), reset.snapshot(), reset.confirmed());
                 }
                 case Command.History.Action.Autosave asked -> autosave(machine, context, history.lamp(), asked);
@@ -255,18 +256,21 @@ final class CommandExecutionUtil {
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
         Result<Optional<String>> instructions = instructions(machine, context, "at");
-        if (instructions instanceof Result.Err<Optional<String>> wrong) {
-            context.sinkAcceptProblems(wrong.problems());
+        if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         // The application that started an embedded session is watched from now on: if it goes
         // away while the sandbox starts, the start ends, as for a Ctrl-C.
         Optional<ApplicationWatch> application = context.options().embedded()
-                ? Optional.of(ApplicationWatch.start(machine)) : Optional.empty();
+                                                        ? Optional.of(ApplicationWatch.start(machine))
+                                                        : Optional.empty();
+
         // Only a session that opens windows needs the host's display.
         boolean opensWindows = !context.options().embedded() && context.options().openWindows();
         HostPhase.Outcome host = new HostPhase(machine, context)
-                .prepare(lampPath, opensWindows, installing(machine, context, lampPath));
+                                    .prepare(lampPath, opensWindows, installing(machine, context, lampPath));
+
         if (!host.succeeded()) {
             context.sinkAcceptProblems(host.result().problems());
             return HostPhase.exitStatusFor(host.result().problems());
@@ -274,9 +278,9 @@ final class CommandExecutionUtil {
         context.sinkAcceptProblems(host.result().warnings());
 
         Result<LampPhase.Prepared> lamp = new LampPhase(machine, context).prepare(lampPath, host.facts());
-        if (lamp instanceof Result.Err<LampPhase.Prepared> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (lamp instanceof Result.Err<LampPhase.Prepared>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampPhase.Prepared prepared = ((Result.Ok<LampPhase.Prepared>) lamp).value();
         context.sinkAcceptProblems(lamp.warnings());
@@ -286,8 +290,8 @@ final class CommandExecutionUtil {
         if (context.options().dryRun()) {
             Result<SandboxPhase.Running> planned =
                     new SandboxPhase(machine, context).start(prepared, host.facts());
-            if (planned instanceof Result.Err<SandboxPhase.Running> failure) {
-                context.sinkAcceptProblems(failure.problems());
+            if (planned instanceof Result.Err<SandboxPhase.Running>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
                 return LampExitStatus.ERROR;
             }
             context.sinkAcceptProblems(planned.warnings());
@@ -413,15 +417,15 @@ final class CommandExecutionUtil {
     /// home is not touched.
     private static LampExitStatus update(Machine machine, Context context, Path lampPath, boolean system) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
+            context.sinkAcceptProblems(problems2);
+            return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> loaded = loadConfig(machine, context, layout.root());
-        if (loaded instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (loaded instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampConfig config = ((Result.Ok<LampConfig>) loaded).value();
         context.sinkAcceptProblems(loaded.warnings());
@@ -471,8 +475,8 @@ final class CommandExecutionUtil {
                     Tuple.of(Step.class, new Step.ExtractImageContext(layout.imageContext()),
                             new Step.BuildImage(image, layout.imageContext(),
                                     SandboxPhase.asAssociation(arguments), system))));
-            if (built instanceof Result.Err<Plan> failure) {
-                context.sinkAcceptProblems(failure.problems());
+            if (built instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
                 context.sink().accept(new LampEvent.Info("tools",
                         "update failed — the lamp keeps the image it had"));
                 return LampExitStatus.ERROR;
@@ -546,7 +550,7 @@ final class CommandExecutionUtil {
         if (!exists) return;
         Result<Plan> removed = new StepRunner(machine, context).run(Plan.of(LampStartupPhase.SESSION,
                 Tuple.of(Step.class, new Step.RemoveContainer(container, why))));
-        if (removed instanceof Result.Err<Plan> failure) context.sinkAcceptProblems(failure.problems());
+        if (removed instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) context.sinkAcceptProblems(problems);
         else context.sink().accept(new LampEvent.Info("session",
                 "removed the sandbox that did not start, so nothing is left running"));
     }
@@ -587,7 +591,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus view(Machine machine, Context context, Path lampPath, boolean viewOnly) {
         return askTheSession(machine, context, lampPath, "view",
                 Control.Request.of("view").with("view_only", String.valueOf(viewOnly)),
-                reply -> context.sink().accept(new LampEvent.Ok("view", "another viewer window is opening")));
+                _ -> context.sink().accept(new LampEvent.Ok("view", "another viewer window is opening")));
     }
 
     /// `oillamp shell <dir>`: an extra shell in this terminal.
@@ -596,9 +600,9 @@ final class CommandExecutionUtil {
     /// in the terminal the user typed this into. Closing it does not end the session.
     private static LampExitStatus shell(Machine machine, Context context, Path lampPath) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, "shell", Control.Request.of("shell"));
-        if (reply instanceof Result.Err<Control.Reply> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         Tuple<String> argv = ((Result.Ok<Control.Reply>) reply).value().argv();
         if (argv.isEmpty()) {
@@ -620,7 +624,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus inAWindow(Machine machine, Context context, Path lampPath, String command, String opening) {
         return askTheSession(machine, context, lampPath, command,
                 Control.Request.of(command).with("window", "true"),
-                reply -> context.sink().accept(new LampEvent.Ok(command, opening)));
+                _ -> context.sink().accept(new LampEvent.Ok(command, opening)));
     }
 
     /// `oillamp stop <dir>`: ask the running session to end.
@@ -693,9 +697,9 @@ final class CommandExecutionUtil {
         int removed = 0;
         for (LampPlanUtil.Removal found : removals) {
             Result<Plan> done = new StepRunner(machine, context).run(LampPlanUtil.planRemoval(found));
-            if (done instanceof Result.Err<Plan> failure) {
-                context.sinkAcceptProblems(failure.problems());
-                failures = failures.addAll(failure.problems());
+            if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
+                failures = failures.addAll(problems);
                 continue;
             }
             context.sinkAcceptProblems(done.warnings());
@@ -841,16 +845,17 @@ final class CommandExecutionUtil {
     /// `oillamp status <dir>`: what the running session is doing.
     private static LampExitStatus status(Machine machine, Context context, Path lampPath) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, "status", Control.Request.of("status"));
-        if (reply instanceof Result.Err<Control.Reply> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         Control.Reply answer = ((Result.Ok<Control.Reply>) reply).value();
         StringBuilder out = new StringBuilder();
         for (String key : Tuple.of(String.class, "state", "detail", "lamp", "session", "container",
                                             "desktop", "renderer", "uptime", "shells", "agent", "schedule", "web", "viewer"))
             answer.values().get(key).ifPresent(value ->
-                    out.append(pad(key, 12)).append(value).append('\n'));
+                    out.append(pad(key, 12)).append(value).append('\n')
+            );
         context.sink().accept(new LampEvent.Answer(out.toString().stripTrailing()));
         answer.values().get("agent_status").flatMap(LampEvent::fromJson).ifPresent(context.sink());
         return LampExitStatus.SUCCESS;
@@ -878,38 +883,47 @@ final class CommandExecutionUtil {
     /// program writing at that moment may have left a file half written.
     private static LampExitStatus save(Machine machine, Context context, Path lampPath, String message) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
+            context.sinkAcceptProblems(problems2);
+            return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         // Holding the lamp's lock while saving also keeps a session from starting halfway through.
         Result<LampConfig> config = loadConfig(machine, context, layout.root());
-        if (config instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (config instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         Optional<LampLock> idle;
         try {
             idle = LampLock.tryAcquire(layout.lockFile());
         } catch (IOException e) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
-                    ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e))));
+            context.sinkAcceptProblems(
+                Tuple.of(LampProblem.class, ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e)))
+            );
             return LampExitStatus.ERROR;
         }
         try {
-            if (idle.isPresent()) new History(layout).releaseBase();
-            Optional<SessionId> session = idle.isPresent() ? Optional.empty()
-                    : FilesystemUtil.readString(layout.sessionMeta()).flatMap(JsonUtil::parse)
+            if (idle.isPresent())
+                new History(layout).releaseBase();
+            Optional<SessionId> session =
+                    idle.isPresent()
+                            ? Optional.empty()
+                            : FilesystemUtil.readString(layout.sessionMeta()).flatMap(JsonUtil::parse)
                                 .flatMap(json -> SessionId.parse(JsonUtil.text(json, "session")));
+
             if (idle.isEmpty())
                 context.sink().accept(new LampEvent.Info("history",
                         "a session is running, so programs in the sandbox may be "
                         + "writing while this saves; the snapshot is marked as a running save"));
-            Tuple<LampProblem> problems = saveLamp(context, layout,
+
+            Tuple<LampProblem> problems = saveLamp(
+                    context, layout,
                     idle.isPresent() ? LampSaveKind.IDLE : LampSaveKind.RUNNING, message, session, machine.now(),
-                    ((Result.Ok<LampConfig>) config).value().history());
+                    ((Result.Ok<LampConfig>) config).value().history()
+            );
             context.sinkAcceptProblems(problems);
+
             return exitStatusFor(problems);
         } finally {
             idle.ifPresent(CommandExecutionUtil::release);
@@ -920,23 +934,27 @@ final class CommandExecutionUtil {
     /// first, or with `all` those on every branch, each with the branches it is on.
     private static LampExitStatus history(Machine machine, Context context, Path lampPath, boolean all) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         History history = new History(((Result.Ok<LampLayout>) found).value());
         Result<LampEvent> listed = history.currentBranch().flatMap(branch -> all
                 ? history.snapshotsOfAllBranches().<LampEvent>map(snapshots -> new LampEvent.HistoryOfAllBranches(branch, snapshots))
                 : history.snapshots().<LampEvent>map(snapshots -> new LampEvent.History(branch, snapshots)));
-        if (listed instanceof Result.Err<LampEvent> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (listed instanceof Result.Err<LampEvent>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) listed).value());
         history.boundaries().map(ids -> {
-            if (!ids.isEmpty()) context.sink().accept(new LampEvent.Info("history",
-                    "older snapshots were deleted to keep the history within [history].max_growth_gb; "
-                    + "the oldest kept: " + ids.map(id -> id.substring(0, 8)).join(", ")));
+            if (!ids.isEmpty())
+                context.sink().accept(
+                        new LampEvent.Info("history",
+                            "older snapshots were deleted to keep the history within [history].max_growth_gb; "
+                            + "the oldest kept: " + ids.map(id -> id.substring(0, 8)).join(", ")
+                        )
+                );
             return ids;
         });
         return LampExitStatus.SUCCESS;
@@ -946,14 +964,14 @@ final class CommandExecutionUtil {
     /// snapshot, and which one the lamp is on.
     private static LampExitStatus branches(Machine machine, Context context, Path lampPath) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         Result<Tuple<LampBranch>> branches = new History(((Result.Ok<LampLayout>) found).value()).branches();
-        if (branches instanceof Result.Err<Tuple<LampBranch>> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (branches instanceof Result.Err<Tuple<LampBranch>>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         context.sink().accept(new LampEvent.Branches(((Result.Ok<Tuple<LampBranch>>) branches).value()));
         return LampExitStatus.SUCCESS;
@@ -963,19 +981,20 @@ final class CommandExecutionUtil {
     ///
     /// Works while a session runs: it writes only the new branch's file in the history, which no
     /// session reads.
-    private static LampExitStatus createBranch(Machine machine, Context context, Path lampPath, String name,
-                                               Optional<String> snapshot) {
+    private static LampExitStatus createBranch(
+            Machine machine, Context context, Path lampPath, String name, Optional<String> snapshot
+    ) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         History history = new History(layout);
         Result<LampBranch> created = history.createBranch(name, snapshot);
-        if (created instanceof Result.Err<LampBranch> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (created instanceof Result.Err<LampBranch>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         context.sink().accept(new LampEvent.BranchCreated(((Result.Ok<LampBranch>) created).value()));
         context.sink().accept(new LampEvent.Info("history", "the lamp stays on "
@@ -990,15 +1009,15 @@ final class CommandExecutionUtil {
     private static LampExitStatus deleteBranch(Machine machine, Context context, Path lampPath, String name,
                                                boolean confirmed) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<Integer> counted = new History(layout).deleteBranch(name, confirmed);
-        if (counted instanceof Result.Err<Integer> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (counted instanceof Result.Err<Integer>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         int only = ((Result.Ok<Integer>) counted).value();
         if (confirmed) {
@@ -1020,9 +1039,9 @@ final class CommandExecutionUtil {
         return whileStopped(machine, context, lampPath, "switch", layout -> {
             Result<History.Switching> switched = recoveryWriter(machine, context, layout).switchTo(name, machine.now());
             context.sinkAcceptProblems(switched.warnings());
-            if (switched instanceof Result.Err<History.Switching> failure) {
-                context.sinkAcceptProblems(failure.problems());
-                return exitStatusFor(failure.problems());
+            if (switched instanceof Result.Err<History.Switching>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
+                return exitStatusFor(problems);
             }
             History.Switching done = ((Result.Ok<History.Switching>) switched).value();
             done.safety().ifPresent(safety -> context.sink().accept(new LampEvent.Saved(safety, 0)));
@@ -1044,9 +1063,9 @@ final class CommandExecutionUtil {
                                         boolean confirmed) {
         return whileStopped(machine, context, lampPath, "reset", layout -> {
             Result<History.Resetting> reset = new History(layout).reset(snapshot, confirmed);
-            if (reset instanceof Result.Err<History.Resetting> failure) {
-                context.sinkAcceptProblems(failure.problems());
-                return exitStatusFor(failure.problems());
+            if (reset instanceof Result.Err<History.Resetting>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
+                return exitStatusFor(problems);
             }
             History.Resetting done = ((Result.Ok<History.Resetting>) reset).value();
             if (confirmed) {
@@ -1070,9 +1089,9 @@ final class CommandExecutionUtil {
         return whileStopped(machine, context, lampPath, "restore", layout -> {
             Result<History.Restoring> restored = recoveryWriter(machine, context, layout).restore(snapshot, machine.now());
             context.sinkAcceptProblems(restored.warnings());
-            if (restored instanceof Result.Err<History.Restoring> failure) {
-                context.sinkAcceptProblems(failure.problems());
-                return exitStatusFor(failure.problems());
+            if (restored instanceof Result.Err<History.Restoring>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
+                return exitStatusFor(problems);
             }
             History.Restoring done = ((Result.Ok<History.Restoring>) restored).value();
             done.safety().ifPresent(safety -> context.sink().accept(new LampEvent.Saved(safety, 0)));
@@ -1092,9 +1111,9 @@ final class CommandExecutionUtil {
     private static LampExitStatus whileStopped(Machine machine, Context context, Path lampPath, String action,
                                                Function<LampLayout, LampExitStatus> work) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Optional<LampLock> lock;
@@ -1128,7 +1147,7 @@ final class CommandExecutionUtil {
                 "save " + layout.root() + " (" + kind.label() + ")")));
         // Saved, Info (nothing changed), or the caller's Warning/Failure ends the activity line.
         Result<History.Saving> saved = new History(layout, policy, context.sink()).save(kind, message, session, now);
-        if (saved instanceof Result.Err<History.Saving> failure) return failure.problems();
+        if (saved instanceof Result.Err<History.Saving>(Tuple<LampProblem> problems)) return problems;
         History.Saving saving = ((Result.Ok<History.Saving>) saved).value();
         if (saving.made().isPresent())
             context.sink().accept(new LampEvent.Saved(saving.made().get(), saving.files()));
@@ -1163,15 +1182,15 @@ final class CommandExecutionUtil {
     /// changes, so a job added now can run straight away.
     private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, Command.Schedule.Action action) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
+            context.sinkAcceptProblems(problems2);
+            return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> config = loadConfig(machine, context, layout.root());
-        if (config instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (config instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampConfig.Schedule limits = scheduleInForce(layout, ((Result.Ok<LampConfig>) config).value().schedule());
         ScheduleBook book = new ScheduleBook(layout);
@@ -1194,15 +1213,15 @@ final class CommandExecutionUtil {
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched off"));
             case Command.Schedule.Action.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
                             Function.<Schedule>identity())
-                    .map(paused -> new LampEvent.ScheduleChanged(
+                    .map(_ -> new LampEvent.ScheduleChanged(
                             "the schedule is paused: no job runs until `oillamp schedule " + layout.root() + " resume`"));
             case Command.Schedule.Action.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
                             Function.<Schedule>identity())
-                    .map(resumed -> new LampEvent.ScheduleChanged("the schedule runs again"));
+                    .map(_ -> new LampEvent.ScheduleChanged("the schedule runs again"));
         };
-        if (done instanceof Result.Err<LampEvent> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (done instanceof Result.Err<LampEvent>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) done).value());
         if (!(action instanceof Command.Schedule.Action.ListJobs)) {
@@ -1219,15 +1238,19 @@ final class CommandExecutionUtil {
     /// `configured`, switched on when a running session has the schedule on, as it does when it
     /// was started with `--enable-scheduling`.
     private static LampConfig.Schedule scheduleInForce(LampLayout layout, LampConfig.Schedule configured) {
-        if (configured.enabled() || !FilesystemUtil.exists(layout.controlSocket())) return configured;
+        if (configured.enabled() || !FilesystemUtil.exists(layout.controlSocket()))
+            return configured;
+
         boolean on = Boolean.TRUE.equals(Control.ask(layout.controlSocket(), layout.root(), Control.Request.of("status"), "schedule")
                 .map(reply -> reply.values().get("schedule").map("on"::equals).orElse(false))
                 .orElseGet(_ -> false));
+
         return on ? configured.switchedOn() : configured;
     }
 
-    private static LampEvent describe(Schedule schedule, LampConfig.Schedule limits, ZoneId zone,
-                                      Instant now) {
+    private static LampEvent describe(
+            Schedule schedule, LampConfig.Schedule limits, ZoneId zone, Instant now
+    ) {
         Tuple<LampJob> jobs = Tuple.of(LampJob.class);
         for (ScheduledJob job : schedule.jobs()) jobs = jobs.add(job.describe(zone, now));
         return new LampEvent.Schedule(limits.enabled(), schedule.paused(), zone.getId(), jobs);
@@ -1238,9 +1261,9 @@ final class CommandExecutionUtil {
     /// Read from pi's files in the agent's home, so it works whether or not a session runs.
     private static LampExitStatus conversations(Machine machine, Context context, Path lampPath, Optional<String> which) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         Path root = ((Result.Ok<LampLayout>) found).value().root();
         if (which.isEmpty()) {
@@ -1275,48 +1298,59 @@ final class CommandExecutionUtil {
             return LampExitStatus.USAGE;
         }
         Result<LampLayout> found = layoutOf(machine, ask.lamp());
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
+            context.sinkAcceptProblems(problems2);
+            return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<Control.Request> request = requestFor(ask, layout.root());
-        if (request instanceof Result.Err<Control.Request> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (request instanceof Result.Err<Control.Request>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         Control.Request toSend = ((Result.Ok<Control.Request>) request).value();
         if (!ask.waitForAnswer()) {
             Result<Control.Reply> taken = Control.ask(layout.controlSocket(), layout.root(),
                     toSend.with("no_wait", "true"), "ask");
-            if (taken instanceof Result.Err<Control.Reply> failure) {
-                context.sinkAcceptProblems(failure.problems());
-                return exitStatusFor(failure.problems());
+
+            if (taken instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
+                return exitStatusFor(problems);
             }
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(
                     ((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run"),
                     Optional.empty(), prompt, ask.conversation())));
             return LampExitStatus.SUCCESS;
         }
-        context.sink().accept(new LampEvent.Info("run",
-                "asking the agent; its answer comes once it is done, which can take a while"));
+        context.sink().accept(
+            new LampEvent.Info("run",
+                "asking the agent; its answer comes once it is done, which can take a while"
+            )
+        );
         Result<Control.Reply> reply = Control.ask(layout.controlSocket(), layout.root(), toSend, "ask", ASK_PATIENCE);
-        if (reply instanceof Result.Err<Control.Reply> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         Control.Reply answer = ((Result.Ok<Control.Reply>) reply).value();
         LampRunOutcome outcome = LampRunOutcome.valueOf(answer.values().get("outcome").orElse("FAILED"));
         Optional<LampSave> snapshot = Optional.empty();
         Optional<String> saved = answer.values().get("snapshot");
-        if (saved.isPresent() && new History(layout).snapshots() instanceof Result.Ok<Tuple<LampSave>>(
-                Tuple<LampSave> all, var _))
+        if (
+            saved.isPresent() &&
+            new History(layout).snapshots() instanceof Result.Ok<Tuple<LampSave>>(Tuple<LampSave> all, var _)
+        )
             snapshot = all.stream().filter(s -> s.id().equals(saved.get())).findFirst();
-        context.sink().accept(new LampEvent.RunFinished(
-                new LampRun(answer.values().get("run").orElse("run"), Optional.empty(), prompt, ask.conversation()),
-                outcome, answer.values().get("answer").orElse(""), snapshot,
-                Duration.ofSeconds(Long.parseLong(answer.values().get("seconds").orElse("0"))),
-                answer.values().get("conversation")));
+
+        context.sink().accept(
+                new LampEvent.RunFinished(
+                    new LampRun(answer.values().get("run").orElse("run"), Optional.empty(), prompt, ask.conversation()),
+                    outcome, answer.values().get("answer").orElse(""), snapshot,
+                    Duration.ofSeconds(Long.parseLong(answer.values().get("seconds").orElse("0"))),
+                    answer.values().get("conversation")
+                )
+        );
+
         return outcome == LampRunOutcome.FINISHED ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;
     }
 
@@ -1324,9 +1358,13 @@ final class CommandExecutionUtil {
     /// mistake is reported here, before anything is saved or started.
     private static Result<Control.Request> requestFor(Command.Ask ask, Path lamp) {
         Control.Request request = Control.Request.of("ask").with("prompt", ask.prompt());
-        if (ask.conversation().isEmpty()) return Result.ok(request);
+        if (ask.conversation().isEmpty())
+            return Result.ok(request);
+
         Optional<dev.lamp.LampConversation> found = dev.lamp.Lamp.conversation(lamp, ask.conversation().get());
-        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(ask.conversation().get(), lamp));
+        if (found.isEmpty())
+            return Result.err(ProblemCatalogUtil.noSuchConversation(ask.conversation().get(), lamp));
+
         request = request.with("conversation", found.get().id()).with("file", found.get().file());
         Optional<String> entry = ask.after().or(ask::insteadOf);
         if (entry.isEmpty()) return Result.ok(request);
@@ -1334,12 +1372,16 @@ final class CommandExecutionUtil {
         boolean question = at.filter(e -> e.kind() == dev.lamp.LampConversation.Kind.MESSAGE_TO_AGENT).isPresent();
         if (at.isEmpty())
             return Result.err(ProblemCatalogUtil.noSuchConversation(entry.get(), lamp));
+
         if (ask.after().isPresent() && question)
             return Result.err(ProblemCatalogUtil.usage("--after " + entry.get() + " names a question; to ask something "
-                    + "instead of it, give --instead-of " + entry.get(), Command.usageOf("ask")));
+                    + "instead of it, give --instead-of " + entry.get(), Command.usageOf("ask"))
+            );
         if (ask.insteadOf().isPresent() && !question)
-            return Result.err(ProblemCatalogUtil.usage("--instead-of " + entry.get() + " does not name a question; to "
-                    + "continue after it, give --after " + entry.get(), Command.usageOf("ask")));
+            return Result.err(
+                    ProblemCatalogUtil.usage("--instead-of " + entry.get() + " does not name a question; to "
+                    + "continue after it, give --after " + entry.get(), Command.usageOf("ask"))
+            );
         return Result.ok(request.with("move_to", entry.get()));
     }
 
@@ -1347,33 +1389,42 @@ final class CommandExecutionUtil {
     private static LampExitStatus cancel(Machine machine, Context context, Path lampPath, Optional<String> run) {
         Control.Request request = Control.Request.of("cancel");
         if (run.isPresent()) request = request.with("run", run.get());
-        return askTheSession(machine, context, lampPath, "cancel", request, reply -> context.sink().accept(
-                new LampEvent.Ok("run",
-                "cancelled " + reply.values().get("run").orElse("the run")
-              + "; what the agent did until now is saved as the run ends")));
+        return askTheSession(
+                machine, context, lampPath, "cancel", request,
+                reply -> context.sink().accept(
+                    new LampEvent.Ok("run",
+                        "cancelled " + reply.values().get("run").orElse("the run")
+                        + "; what the agent did until now is saved as the run ends"
+                    )
+                )
+        );
     }
 
     /// `oillamp model <dir> <id>`: the running session's agent answers with `model` from its next
     /// run on.
     private static LampExitStatus model(Machine machine, Context context, Path lampPath, String model) {
         return askTheSession(machine, context, lampPath, "model", Control.Request.of("model").with("model", model),
-                reply -> context.sink().accept(new LampEvent.Ok("run",
-                        "the agent answers with " + model + " from its next run on")));
+                _ -> context.sink().accept(
+                        new LampEvent.Ok("run", "the agent answers with " + model + " from its next run on")
+                    )
+        );
     }
 
     /// `oillamp instructions <dir> --instructions-env <name>`: the running session's agent follows
     /// the instructions in that variable from its next run on, in place of the ones it had.
     private static LampExitStatus instructions(Machine machine, Context context, Path lampPath) {
         Result<Optional<String>> instructions = instructions(machine, context, "instructions");
-        if (instructions instanceof Result.Err<Optional<String>> wrong) {
-            context.sinkAcceptProblems(wrong.problems());
+        if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         String text = ((Result.Ok<Optional<String>>) instructions).value().orElseThrow();
         return askTheSession(machine, context, lampPath, "instructions",
                 Control.Request.of("instructions").with("text", text),
-                reply -> context.sink().accept(new LampEvent.Ok("run",
-                        "the agent follows the new instructions from its next run on")));
+                _ -> context.sink().accept(
+                        new LampEvent.Ok("run", "the agent follows the new instructions from its next run on")
+                )
+        );
     }
 
     /// `oillamp host-access <dir> [--may <what>] [--guards <which>] [--read-allowlist <folders>]
@@ -1386,15 +1437,15 @@ final class CommandExecutionUtil {
     private static LampExitStatus hostAccess(Machine machine, Context context, Command.HostAccess asked) {
         Optional<String> instructionsEnv = asked.checkerInstructionsEnv();
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (before instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampConfig.HostAccess now = ((Result.Ok<LampConfig>) before).value().hostAccess();
         if (asked.onlyReads()) {
@@ -1414,11 +1465,14 @@ final class CommandExecutionUtil {
                 asked.guards().orElse(now.guards()), asked.readAllowlist().orElse(now.readAllowlist()),
                 asked.changeAllowlist().orElse(now.changeAllowlist()), instructions.orElse(now.checkerInstructions()),
                 now.checkerModel(), now.maxReadBytes());
-        return changeConfig(machine, context, layout, "[host_access]",
+
+        return changeConfig(
+                machine, context, layout, "[host_access]",
                 file -> ConfigFileEditUtil.withHostAccess(file, asked.may(), asked.guards(), asked.readAllowlist(),
                                                           asked.changeAllowlist(), instructions),
                 ((Result.Ok<LampConfig>) before).value().withHostAccess(wanted),
-                () -> reportHostAccess(context, wanted));
+                () -> reportHostAccess(context, wanted)
+        );
     }
 
     /// What a person decides on in `[host_access]`, as `oillamp host-access` reports it, after
@@ -1426,8 +1480,13 @@ final class CommandExecutionUtil {
     private static void reportHostAccess(Context context, LampConfig.HostAccess access) {
         if (access.runsCommandsUnchecked())
             context.sink().accept(new LampEvent.Warning(HostAccessProblems.commandsUnchecked()));
-        context.sink().accept(new LampEvent.HostAccessSettings(access.may(), access.guards(), access.readAllowlist(),
-                access.changeAllowlist(), access.checkerInstructions()));
+
+        context.sink().accept(
+            new LampEvent.HostAccessSettings(
+                access.may(), access.guards(), access.readAllowlist(),
+                access.changeAllowlist(), access.checkerInstructions()
+            )
+        );
     }
 
     /// `oillamp web <dir> [--publish <level>] [--ports <ports>]`: which web servers inside the
@@ -1437,15 +1496,15 @@ final class CommandExecutionUtil {
     /// `oillamp config check` would use; the options themselves were checked as they were read.
     private static LampExitStatus web(Machine machine, Context context, Command.Web asked) {
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (before instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampConfig.Web now = ((Result.Ok<LampConfig>) before).value().web();
         if (asked.onlyReads()) {
@@ -1459,21 +1518,34 @@ final class CommandExecutionUtil {
         for (LampConfig.Web.Port port : wanted.ports()) {
             Optional<String> problem = LampConfig.Web.Port.forwardProblem(port.port(), config.forwards());
             if (problem.isPresent())
-                forwards = forwards.add(ProblemCatalogUtil.configInvalidValue(layout.config(), "web.ports." + port.name(),
-                        Integer.toString(port.port()), problem.get()));
+                forwards = forwards.add(
+                        ProblemCatalogUtil.configInvalidValue(
+                            layout.config(), "web.ports." + port.name(),
+                            Integer.toString(port.port()), problem.get()
+                        )
+                    );
         }
         if (!forwards.isEmpty()) {
             context.sinkAcceptProblems(forwards);
             return exitStatusFor(forwards);
         }
-        return changeConfig(machine, context, layout, "[web]",
+        return changeConfig(
+                machine, context, layout, "[web]",
                 file -> ConfigFileEditUtil.withWeb(file, asked.publish(), asked.ports()),
-                config.withWeb(wanted), () -> context.sink().accept(webSettings(wanted)));
+                config.withWeb(wanted), () -> context.sink().accept(webSettings(wanted))
+            );
     }
 
     private static LampEvent.WebSettings webSettings(LampConfig.Web web) {
-        return new LampEvent.WebSettings(web.publish(), web.ports().mapTo(Lamp.Web.ListedPort.class,
-                port -> new Lamp.Web.ListedPort(port.name(), port.port())));
+        return new LampEvent.WebSettings(
+                web.publish(),
+                web.ports().mapTo(Lamp.Web.ListedPort.class,
+                    port -> new Lamp.Web.ListedPort(
+                            port.name(),
+                            port.port()
+                    )
+                )
+        );
     }
 
     /// `oillamp mcp <dir> [add <name> <url> ... | remove <name>]`: the MCP servers the lamp's
@@ -1485,19 +1557,19 @@ final class CommandExecutionUtil {
     /// would still have the server.
     private static LampExitStatus mcp(Machine machine, Context context, Command.Mcp asked) {
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (before instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampConfig config = ((Result.Ok<LampConfig>) before).value();
         if (asked.action().isEmpty()) {
-            context.sink().accept(mcpSettings(config.mcpServers()));
+            context.sink().accept(mcpSettingsFrom(config.mcpServers()));
             return LampExitStatus.SUCCESS;
         }
 
@@ -1513,7 +1585,7 @@ final class CommandExecutionUtil {
                 Tuple<McpServer> result = wanted;
                 yield changeConfig(machine, context, layout, "[[network.mcp]] \"" + server.name() + "\"",
                         file -> ConfigFileEditUtil.withMcpServer(file, server),
-                        config.withMcpServers(result), () -> context.sink().accept(mcpSettings(result)));
+                        config.withMcpServers(result), () -> context.sink().accept(mcpSettingsFrom(result)));
             }
             case Command.Mcp.Action.Remove(String name) -> {
                 if (ConfigFileEditUtil.withoutMcpServer(lampFile, name).isEmpty()) {
@@ -1536,7 +1608,7 @@ final class CommandExecutionUtil {
                         .addAll(lampsAfter);
                 yield changeConfig(machine, context, layout, "[[network.mcp]] \"" + name + "\"",
                         file -> ConfigFileEditUtil.withoutMcpServer(file, name).orElse(file),
-                        config.withMcpServers(result), () -> context.sink().accept(mcpSettings(result)));
+                        config.withMcpServers(result), () -> context.sink().accept(mcpSettingsFrom(result)));
             }
         };
     }
@@ -1546,52 +1618,68 @@ final class CommandExecutionUtil {
     private static Tuple<McpServer> userMcpServers(Machine machine, LampLayout layout) {
         Tuple<ConfigSource> users = LampPhase.configurationFiles(home(machine), layout.config())
                 .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
-        if (users.isEmpty()) return Tuple.of(McpServer.class);
+
+        if (users.isEmpty())
+            return Tuple.of(McpServer.class);
+
         return ConfigLoadingUtil.load(users) instanceof Result.Ok<LampConfig> loaded
-                ? loaded.value().mcpServers() : Tuple.of(McpServer.class);
+                ? loaded.value().mcpServers()
+                : Tuple.of(McpServer.class);
     }
 
-    private static LampEvent.McpSettings mcpSettings(Tuple<McpServer> servers) {
-        return new LampEvent.McpSettings(servers.mapTo(Lamp.McpServer.class, server ->
-                new Lamp.McpServer(server.name(), server.url(), server.bearerTokenEnv(), server.description())));
+    private static LampEvent.McpSettings mcpSettingsFrom(Tuple<McpServer> servers) {
+        return new LampEvent.McpSettings(
+                servers.mapTo(Lamp.McpServer.class,
+                    server -> new Lamp.McpServer(
+                            server.name(),
+                            server.url(),
+                            server.bearerTokenEnv(),
+                            server.description()
+                    )
+                )
+        );
     }
 
     /// `oillamp history <dir> autosave [<moment> on|off]...`: when the lamp's file says oillamp
     /// saves the lamp by itself, after writing what was given into it. Only those keys under
     /// `[autosave]` change, as with [#hostAccess].
-    private static LampExitStatus autosave(Machine machine, Context context, Path lampPath,
-                                           Command.History.Action.Autosave asked) {
+    private static LampExitStatus autosave(
+            Machine machine, Context context, Path lampPath,
+            Command.History.Action.Autosave asked
+    ) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (before instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampConfig.Autosave now = ((Result.Ok<LampConfig>) before).value().autosave();
         if (asked.startup().isEmpty() && asked.shutdown().isEmpty()
                 && asked.beforeRun().isEmpty() && asked.afterRun().isEmpty() && asked.chatQuietMinutes().isEmpty()) {
-            context.sink().accept(autosaveSettings(now));
+            context.sink().accept(autosaveSettingsFrom(now));
             return LampExitStatus.SUCCESS;
         }
 
         LampConfig.Autosave wanted = new LampConfig.Autosave(asked.startup().orElse(now.startup()),
                 asked.shutdown().orElse(now.shutdown()), asked.beforeRun().orElse(now.beforeRun()),
                 asked.afterRun().orElse(now.afterRun()), asked.chatQuietMinutes().orElse(now.chatQuietMinutes()));
+
         java.util.SequencedMap<String, String> values = new java.util.LinkedHashMap<>();
         asked.startup().ifPresent(on -> values.put("startup", on.toString()));
         asked.shutdown().ifPresent(on -> values.put("shutdown", on.toString()));
         asked.beforeRun().ifPresent(on -> values.put("before_run", on.toString()));
         asked.afterRun().ifPresent(on -> values.put("after_run", on.toString()));
         asked.chatQuietMinutes().ifPresent(minutes -> values.put("chat_quiet_minutes", minutes.toString()));
+
         return changeConfig(machine, context, layout, "[autosave]",
                 file -> ConfigFileEditUtil.withValues(file, "autosave", values),
                 ((Result.Ok<LampConfig>) before).value().withAutosave(wanted),
-                () -> context.sink().accept(autosaveSettings(wanted)));
+                () -> context.sink().accept(autosaveSettingsFrom(wanted)));
     }
 
     /// `oillamp history <dir> max-growth [<gb>]`: how far the lamp's file lets the history grow
@@ -1599,15 +1687,15 @@ final class CommandExecutionUtil {
     /// `[history]` changes, as with [#autosave]. The next save prunes to the new size.
     private static LampExitStatus maxGrowth(Machine machine, Context context, Path lampPath, Optional<Double> gb) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (before instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         LampConfig.History now = ((Result.Ok<LampConfig>) before).value().history();
         if (gb.isEmpty()) {
@@ -1618,15 +1706,19 @@ final class CommandExecutionUtil {
         LampConfig.History wanted = new LampConfig.History(gb.get());
         java.util.SequencedMap<String, String> values = new java.util.LinkedHashMap<>();
         values.put("max_growth_gb", java.math.BigDecimal.valueOf(gb.get()).stripTrailingZeros().toPlainString());
-        return changeConfig(machine, context, layout, "[history]",
+        return changeConfig(
+                machine, context, layout, "[history]",
                 file -> ConfigFileEditUtil.withValues(file, "history", values),
                 ((Result.Ok<LampConfig>) before).value().withHistory(wanted),
-                () -> context.sink().accept(new LampEvent.HistoryGrowthLimit(wanted.maxGrowthGb())));
+                () -> context.sink().accept(new LampEvent.HistoryGrowthLimit(wanted.maxGrowthGb()))
+        );
     }
 
-    private static LampEvent.AutosaveSettings autosaveSettings(LampConfig.Autosave autosave) {
-        return new LampEvent.AutosaveSettings(autosave.startup(), autosave.shutdown(),
-                                              autosave.beforeRun(), autosave.afterRun(), autosave.chatQuietMinutes());
+    private static LampEvent.AutosaveSettings autosaveSettingsFrom(LampConfig.Autosave autosave) {
+        return new LampEvent.AutosaveSettings(
+                autosave.startup(), autosave.shutdown(),
+                autosave.beforeRun(), autosave.afterRun(), autosave.chatQuietMinutes()
+        );
     }
 
     /// Writes `edit` of a lamp's `oillamp.toml`, while no session runs, and then reports.
@@ -1638,9 +1730,11 @@ final class CommandExecutionUtil {
     /// @param table    the table that changes, such as `[autosave]`, for the problem if it went wrong
     /// @param wanted   the whole configuration as the changed file must read
     /// @param reported reports what the file now says, once it is written
-    private static LampExitStatus changeConfig(Machine machine, Context context, LampLayout layout, String table,
-                                           java.util.function.UnaryOperator<String> edit, LampConfig wanted,
-                                           Runnable reported) {
+    private static LampExitStatus changeConfig(
+            Machine machine, Context context, LampLayout layout, String table,
+            java.util.function.UnaryOperator<String> edit, LampConfig wanted,
+            Runnable reported
+    ) {
         Optional<LampLock> lock;
         try {
             lock = LampLock.tryAcquire(layout.lockFile());
@@ -1661,9 +1755,9 @@ final class CommandExecutionUtil {
                     .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
                     .add(ConfigSource.lamp(layout.config(), changed));
             Result<LampConfig> after = ConfigLoadingUtil.load(sources);
-            if (after instanceof Result.Err<LampConfig> failure) {
-                context.sinkAcceptProblems(failure.problems());
-                return exitStatusFor(failure.problems());
+            if (after instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems)) {
+                context.sinkAcceptProblems(problems);
+                return exitStatusFor(problems);
             }
             if (!((Result.Ok<LampConfig>) after).value().equals(wanted)) {
                 Tuple<LampProblem> wrong = Tuple.of(LampProblem.class, ProblemCatalogUtil.internal("writing " + table,
@@ -1685,11 +1779,23 @@ final class CommandExecutionUtil {
 
     /// `oillamp answer <dir> yes|no <question>`: the person's answer to a question the running
     /// session asked, named by its text: a host request, or publishing a port.
-    private static LampExitStatus answer(Machine machine, Context context, Path lampPath, boolean yes, String question) {
-        return askTheSession(machine, context, lampPath, "answer", Control.Request.of("answer")
-                        .with("question", question).with("yes", String.valueOf(yes)),
-                reply -> context.sink().accept(new LampEvent.Ok(reply.values().get("area").orElse("host access"),
-                        "answered " + (yes ? "yes" : "no"))));
+    private static LampExitStatus answer(
+        final Machine machine,
+        final Context context,
+        final Path lampPath,
+        final boolean yes,
+        final String question
+    ) {
+        return askTheSession(
+                machine, context, lampPath, "answer",
+                Control.Request.of("answer").with("question", question).with("yes", String.valueOf(yes)),
+                reply -> context.sink().accept(
+                        new LampEvent.Ok(
+                                reply.values().get("area").orElse("host access"),
+                                "answered " + (yes ? "yes" : "no")
+                        )
+                )
+        );
     }
 
     /// `oillamp follow <dir>`: report everything a running session reports, as it happens,
@@ -1701,18 +1807,18 @@ final class CommandExecutionUtil {
     /// session itself would for the application that started it.
     private static LampExitStatus follow(Machine machine, Context context, Path lampPath) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<Control.Reply> followed = Control.follow(layout.controlSocket(), layout.root(),
                 Control.Request.of("follow"), "follow",
                 line -> LampEvent.fromJson(line).ifPresent(context.sink()),
                 context.options().embedded() ? Optional.of(machine.standardInput()) : Optional.empty());
-        if (followed instanceof Result.Err<Control.Reply> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (followed instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         return LampExitStatus.SUCCESS;
     }
@@ -1730,9 +1836,9 @@ final class CommandExecutionUtil {
     private static LampExitStatus askTheSession(Machine machine, Context context, Path lampPath, String command,
                                             Control.Request request, Consumer<Control.Reply> onSuccess) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, command, request);
-        if (reply instanceof Result.Err<Control.Reply> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         onSuccess.accept(((Result.Ok<Control.Reply>) reply).value());
         return LampExitStatus.SUCCESS;
@@ -1748,35 +1854,41 @@ final class CommandExecutionUtil {
     /// and duration.
     private static LampExitStatus recordings(Machine machine, Context context, Path lampPath, Optional<String> open, boolean prune) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
+            context.sinkAcceptProblems(problems2);
+            return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Tuple<RecordingFile> existing = FilesystemUtil.listRecordings(layout.recordingsDir());
 
-        if (open.isPresent()) return openRecording(machine, context, existing, open.get(), layout);
+        if (open.isPresent())
+            return openRecording(machine, context, existing, open.get(), layout);
 
         context.sink().accept(new LampEvent.Answer(describeRecordings(existing, layout)));
-        if (!prune) return LampExitStatus.SUCCESS;
+        if (!prune)
+            return LampExitStatus.SUCCESS;
 
         Result<LampConfig> loaded = loadConfig(machine, context, lampPath);
-        if (loaded instanceof Result.Err<LampConfig> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (loaded instanceof Result.Err<LampConfig>(Tuple<LampProblem> problems1)) {
+            context.sinkAcceptProblems(problems1);
+            return exitStatusFor(problems1);
         }
         LampConfig.Recording policy = ((Result.Ok<LampConfig>) loaded).value().recording();
         Tuple<RecordingFile> doomed = RecordingRetentionUtil.select(existing, policy, machine.now());
         if (doomed.isEmpty()) {
-            context.sink().accept(new LampEvent.Ok("recordings", "nothing is beyond the configured retention of "
-                    + policy.maxAgeDays() + " days / " + policy.maxTotalGb() + " GB"));
+            context.sink().accept(
+                new LampEvent.Ok(
+                    "recordings", "nothing is beyond the configured retention of "
+                    + policy.maxAgeDays() + " days / " + policy.maxTotalGb() + " GB"
+                )
+            );
             return LampExitStatus.SUCCESS;
         }
         Result<Plan> done = new StepRunner(machine, context)
                 .run(LampPlanUtil.planPrune(doomed, policy));
-        if (done instanceof Result.Err<Plan> failure) {
-            context.sinkAcceptProblems(failure.problems());
-            return exitStatusFor(failure.problems());
+        if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
         context.sinkAcceptProblems(done.warnings());
         if (context.options().dryRun()) return LampExitStatus.SUCCESS;

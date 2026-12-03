@@ -47,12 +47,22 @@ record Context(Consumer<LampEvent> sink, Options options, String version) {
     ///                    lamp that has its file already keeps the wallpaper the file names
     /// @param background  `--background`: the colour the wallpaper is drawn on, written into a new
     ///                    lamp's oillamp.toml the same way
-    public record Options(boolean verbose, boolean debug, boolean dryRun,
-                          boolean autoInstall, boolean init, boolean openViewer, boolean openWindows,
-                          boolean embedded,
-                          ModelOverride model, boolean enableScheduling, Optional<String> instructionsEnv,
-                          Optional<HostAccessGrant> hostAccess, Optional<LampWallpaper> wallpaper,
-                          Optional<String> background) {
+    public record Options(
+            boolean verbose,
+            boolean debug,
+            boolean dryRun,
+            boolean autoInstall,
+            boolean init,
+            boolean openViewer,
+            boolean openWindows,
+            boolean embedded,
+            ModelOverride model,
+            boolean enableScheduling,
+            Optional<String> instructionsEnv,
+            Optional<HostAccessGrant> hostAccess,
+            Optional<LampWallpaper> wallpaper,
+            Optional<String> background
+    ) {
 
         /// What an application asked for through the `Lamp` API, in front of the lamp's file: the
         /// name of the variable that holds the checker instructions. The text itself reaches the

@@ -30,12 +30,12 @@ public final class OilLamp {
     private final List<Consumer<LampEvent>> listeners;
     /// Whether [Outcome] carries every event and the console text. Only `main` turns it off: it
     /// needs nothing but the exit code, and a session can run for days.
-    private final boolean remember;
+    private final boolean rememberTextPrintedToConsole;
 
-    private OilLamp(Machine machine, List<Consumer<LampEvent>> listeners, boolean remember) {
+    private OilLamp(Machine machine, List<Consumer<LampEvent>> listeners, boolean rememberTextPrintedToConsole) {
         this.machine = machine;
         this.listeners = listeners;
-        this.remember = remember;
+        this.rememberTextPrintedToConsole = rememberTextPrintedToConsole;
     }
 
     public static OilLamp on(Machine machine) {
@@ -54,7 +54,7 @@ public final class OilLamp {
     public OilLamp observedBy(Consumer<LampEvent> listener) {
         List<Consumer<LampEvent>> extended = new ArrayList<>(listeners);
         extended.add(listener);
-        return new OilLamp(machine, List.copyOf(extended), remember);
+        return new OilLamp(machine, List.copyOf(extended), rememberTextPrintedToConsole);
     }
 
     /// Runs one command, exactly as it would be typed.
@@ -66,10 +66,11 @@ public final class OilLamp {
         // under a lock, and each event is recorded, printed and passed on in one piece.
         List<LampEvent> recorded = new ArrayList<>();
         ConsoleRenderer console = ConsoleRenderer.forMachine(machine);
-        if (!remember) console.forgetText();
+        if (!rememberTextPrintedToConsole)
+            console.turnOffPrintRecording();
         Consumer<LampEvent> sink = event -> {
             synchronized (recorded) {
-                if (remember) recorded.add(event);
+                if (rememberTextPrintedToConsole) recorded.add(event);
                 console.render(event);
                 for (Consumer<LampEvent> listener : listeners) listener.accept(event);
             }

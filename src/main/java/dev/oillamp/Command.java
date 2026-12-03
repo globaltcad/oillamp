@@ -109,13 +109,19 @@ sealed interface Command {
     /// `model` is the model the running session's agent answers with from its next run on, as
     /// the service names it.
     record Model(Path lamp, String model, Context.Options options) implements Command {}
-    /// The new instructions are in the variable that [Context.Options#instructionsEnv] names.
+    /// The new instructions are in the variable that [Context.Options#instructionsEnv()] names.
     record Instructions(Path lamp, Context.Options options) implements Command {}
     /// The new values of `may`, `guards`, the two allowlists, and the variable that holds the new
     /// `checker_instructions`; with none, the command only says what the lamp's file has.
-    record HostAccess(Path lamp, Optional<LampHostAccess> may, Optional<LampHostAccessGuards> guards,
-                      Optional<Tuple<String>> readAllowlist, Optional<Tuple<String>> changeAllowlist,
-                      Optional<String> checkerInstructionsEnv, Context.Options options) implements Command {
+    record HostAccess(
+            Path lamp,
+            Optional<LampHostAccess> may,
+            Optional<LampHostAccessGuards> guards,
+            Optional<Tuple<String>> readAllowlist,
+            Optional<Tuple<String>> changeAllowlist,
+            Optional<String> checkerInstructionsEnv,
+            Context.Options options
+    ) implements Command {
         /// Whether the command only reads the lamp's file.
         boolean onlyReads() {
             return may.isEmpty() && guards.isEmpty() && readAllowlist.isEmpty() && changeAllowlist.isEmpty()
@@ -124,15 +130,23 @@ sealed interface Command {
     }
     /// The new `publish` and listed ports of `[web]`, the ports sorted by name; with neither, the
     /// command only says what the lamp's file has.
-    record Web(Path lamp, Optional<LampWebPublishing> publish, Optional<Tuple<LampConfig.Web.Port>> ports,
-               Context.Options options) implements Command {
+    record Web(
+            Path lamp,
+            Optional<LampWebPublishing> publish,
+            Optional<Tuple<LampConfig.Web.Port>> ports,
+            Context.Options options
+    ) implements Command {
         /// Whether the command only reads the lamp's file.
         boolean onlyReads() { return publish.isEmpty() && ports.isEmpty(); }
     }
     /// `oillamp mcp <dir> [add <name> <url> | remove <name>]`: the lamp's `[[network.mcp]]`
     /// servers, after adding or removing one; with no action, the command only says what the
     /// lamp's files have.
-    record Mcp(Path lamp, Optional<Action> action, Context.Options options) implements Command {
+    record Mcp(
+            Path lamp,
+            Optional<Action> action,
+            Context.Options options
+    ) implements Command {
         sealed interface Action {
             /// Adds a server to the lamp's file, or replaces the one of the same name there.
             record Add(McpServer server) implements Action {}

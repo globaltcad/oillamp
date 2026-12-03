@@ -43,10 +43,10 @@ final class ConsoleRenderer {
     /// returned a modified copy, which nobody used, so `--verbose` had no effect.
     private boolean verbose;
     private boolean echoToTerminal = true;
-    private boolean keepText = true;
+    private boolean recordPrintedText = true;
     /// `--embedded`: every event as one line of JSON, and nothing else, for the application
     /// reading standard output. No banner, no colour, no activity line.
-    private boolean jsonLines;
+    private boolean printAsJson;
 
     // ─── the live activity line ─────────────────────────────────────────────────────────────
     //
@@ -93,7 +93,7 @@ final class ConsoleRenderer {
     public static ConsoleRenderer forMachine(Machine machine) {
         boolean colour = machine.isInteractive() && machine.environmentVariable("NO_COLOR").isEmpty();
         boolean live = machine.isInteractive()
-                && Optional.ofNullable(System.console()).filter(Console::isTerminal).isPresent();
+                        && Optional.ofNullable(System.console()).filter(Console::isTerminal).isPresent();
         int width = machine.environmentVariable("COLUMNS").flatMap(ConsoleRenderer::number)
                            .or(() -> live ? terminalWidth(machine) : Optional.empty())
                            .orElse(80);
@@ -103,8 +103,10 @@ final class ConsoleRenderer {
     /// Asks the terminal how wide it is. Shells set `COLUMNS` for themselves but usually do not
     /// pass it on to programs, so it is rarely available. `stty size` prints "rows columns".
     private static Optional<Integer> terminalWidth(Machine machine) {
-        Machine.Outcome outcome = machine.run(Machine.Command.of("sh", "-c", "stty size < /dev/tty")
-                                                             .withTimeout(Duration.ofSeconds(2)));
+        Machine.Outcome outcome = machine.run(
+                                            Machine.Command.of("sh", "-c", "stty size < /dev/tty")
+                                                   .withTimeout(Duration.ofSeconds(2))
+                                        );
         Matcher size = Pattern.compile("\\d+\\s+(\\d+)").matcher(outcome.output().trim());
         return outcome.succeeded() && size.matches() ? number(size.group(1)).filter(n -> n > 0) : Optional.empty();
     }
@@ -132,34 +134,34 @@ final class ConsoleRenderer {
     public String text() { return captured.toString(); }
 
     /// Prints without keeping a copy. For `main`, where nobody reads [#text()] and a session
-    /// that runs for days would otherwise hold everything it ever printed.
-    void forgetText() { keepText = false; }
+    /// that runs for days would otherwise hold everything it ever printed (-> memory waste!).
+    void turnOffPrintRecording() { recordPrintedText = false; }
 
     /// `--embedded`: from now on, every event is written as one line of JSON and nothing else is
     /// written at all. Told before anything is printed, so the application reading standard
     /// output never sees a line it cannot parse.
-    void asJsonLines() {
-        jsonLines = true;
+    void turnOnPrintAsJson() {
+        printAsJson = true;
         colour = false;
     }
 
     /// `--no-color`: no colour codes, even on a terminal.
-    void withoutColour() { colour = false; }
+    void turnOffColour() { colour = false; }
 
     /// Writes text with no banner, tag or colour. Used only for the completion script, which a
     /// shell evaluates, so any decoration would be evaluated too.
-    public void plain(String text) {
-        if (jsonLines) return;
+    public void printPlain(String text) {
+        if (printAsJson) return;
         printLine(text.stripTrailing());
     }
 
-    public void banner(String version, String lamp) {
-        if (jsonLines) return;
+    public void printBrandedBanner(String version, String lamp) {
+        if (printAsJson) return;
         printLine("🪔 oillamp " + version + (lamp.isEmpty() ? "" : " — " + lamp));
     }
 
     public void render(LampEvent event) {
-        if (jsonLines) {
+        if (printAsJson) {
             printLine(event.toJson());
             return;
         }
@@ -169,9 +171,12 @@ final class ConsoleRenderer {
             default -> stopActivity();
         }
         switch (event) {
-            case LampEvent.PhaseStarted started ->
-                    { if (verbose) printLine(area(started.phase().name().toLowerCase(Locale.ROOT))
-                                        + dim("…")); }
+            case LampEvent.PhaseStarted started -> {
+                if (verbose)
+                    printLine(
+                        area(started.phase().name().toLowerCase(Locale.ROOT)) + dim("…")
+                    );
+            }
             case LampEvent.PhaseFinished ignored -> { }
             case LampEvent.Ok ok ->
                     printLine(area(ok.area()) + colour(GREEN, "✓ ") + ok.text());
@@ -188,32 +193,56 @@ final class ConsoleRenderer {
             }
             case LampEvent.StepStarted started -> {
                 if (started.step().kind().equals("SaveLamp")) {
-                    if (!live) printLine(area("history") + dim("· " + started.step().describe()));
-                } else if (verbose) printLine(area("step") + dim("→ " + started.step().describe()));
+                    if (!live)
+                        printLine(area("history") + dim("· " + started.step().describe()));
+                }
+                else if (verbose)
+                    printLine(area("step") + dim("→ " + started.step().describe()));
             }
-            case LampEvent.StepSucceeded succeeded ->
-                    { if (verbose) printLine(area("step") + colour(GREEN, "✓ ") + succeeded.step().describe()); }
-            case LampEvent.StepSkipped skipped ->
-                    { if (verbose) printLine(area("step") + dim("· " + skipped.step().describe()
-                                                           + " — " + skipped.why())); }
-            case LampEvent.Output output ->
-                    { if (verbose) printLine(area(output.sourceTag()) + dim(output.line())); }
+            case LampEvent.StepSucceeded succeeded -> {
+                if (verbose)
+                    printLine(area("step") + colour(GREEN, "✓ ") + succeeded.step().describe());
+            }
+            case LampEvent.StepSkipped skipped -> {
+                if (verbose)
+                    printLine(
+                            area("step") + dim("· " + skipped.step().describe()
+                                                           + " — " + skipped.why())
+                    );
+            }
+            case LampEvent.Output output -> {
+                if (verbose)
+                    printLine(area(output.sourceTag()) + dim(output.line()));
+            }
             case LampEvent.Answer answer -> printLine(answer.text());
             case LampEvent.Sandboxes sandboxes -> printLine(describeSandboxes(sandboxes.sandboxes()));
             // The state machine already says the things worth saying out loud, as Ok and Info;
             // the state changes themselves are the log's account of how it got there.
-            case LampEvent.SessionStateChanged changed ->
-                    { if (verbose) printLine(area("session") + dim("· " + changed.status().state()
-                                                              + " — " + changed.status().detail())); }
+            case LampEvent.SessionStateChanged changed -> {
+                if (verbose)
+                    printLine(
+                            area("session") + dim("· " + changed.status().state()
+                                                              + " — " + changed.status().detail())
+                    );
+            }
             // The briefing below says the same for a person; the command is for applications.
-            case LampEvent.SessionOpened opened ->
-                    { if (verbose) printLine(area("session") + dim("· commands run in the sandbox with: "
-                                                              + String.join(" ", opened.command()))); }
-            case LampEvent.WebPublished web -> printLine(area("web") + colour(GREEN, "✓ ")
+            case LampEvent.SessionOpened opened -> {
+                if (verbose)
+                    printLine(
+                        area("session") + dim("· commands run in the sandbox with: " +
+                        String.join(" ", opened.command()))
+                    );
+            }
+            case LampEvent.WebPublished web ->
+                printLine(area("web") + colour(GREEN, "✓ ")
                     + web.port().name() + ": " + web.port().link() + " → port " + web.port().sandboxPort()
-                    + " in the sandbox" + (web.port().program().isEmpty() ? "" : ", " + web.port().program()));
-            case LampEvent.LookAtDesktop look -> printLine(area("desktop") + colour(GREEN, "◉ ")
-                    + "the agent asks you to look at its desktop" + (look.what().isEmpty() ? "" : ": " + look.what()));
+                    + " in the sandbox" + (web.port().program().isEmpty() ? "" : ", " + web.port().program())
+                );
+            case LampEvent.LookAtDesktop look ->
+                printLine(
+                    area("desktop") + colour(GREEN, "◉ ")
+                    + "the agent asks you to look at its desktop" + (look.what().isEmpty() ? "" : ": " + look.what())
+                );
             case LampEvent.WindowOpened opened -> {
                 printLine(area("session") + colour(GREEN, "✓ ") + "opened " + opened.what());
                 // The command matters when the window misbehaves, and by then it is too late to
@@ -226,92 +255,142 @@ final class ConsoleRenderer {
                 for (String detail : summary.lines()) printLine("  " + dim(detail));
                 printLine("");
             }
-            case LampEvent.Saved saved -> printLine(area("history") + colour(GREEN, "✓ ") + "saved "
+            case LampEvent.Saved saved ->
+                printLine(
+                    area("history") + colour(GREEN, "✓ ") + "saved "
                     + saved.snapshot().shortId() + " — " + saved.snapshot().kind().label()
-                    + (saved.files() > 0 ? ", " + saved.files() + " files" : ""));
+                    + (saved.files() > 0 ? ", " + saved.files() + " files" : "")
+                );
             case LampEvent.History history -> printLine(describe(history.branch(), history.snapshots()));
             case LampEvent.HistoryOfAllBranches all -> printLine(describe(all));
-            case LampEvent.HistoryPruned pruned -> printLine(area("history") + "pruned "
+            case LampEvent.HistoryPruned pruned ->
+                printLine(
+                    area("history") + "pruned "
                     + snapshots(pruned.removed().size()) + "; reclaimed " + pruned.bytesFreed()
                     + " bytes; " + pruned.remainingBytes() + " bytes remain (target " + pruned.limitBytes() + ")"
                     + (pruned.remainingBytes() > pruned.limitBytes() ? "; protected branch states exceed the target" : "")
-                    + (pruned.boundaries().isEmpty() ? "" : "; earlier history ends at " + pruned.boundaries().join(", ")));
-            case LampEvent.HistoryPrunePlanned planned -> printLine(area("history") + "would prune "
+                    + (pruned.boundaries().isEmpty() ? "" : "; earlier history ends at " + pruned.boundaries().join(", "))
+                );
+            case LampEvent.HistoryPrunePlanned planned ->
+                printLine(area("history") + "would prune "
                     + snapshots(planned.removed().size()) + " and reclaim " + planned.bytesFreed()
-                    + " bytes; " + planned.remainingBytes() + " bytes would remain (target " + planned.limitBytes() + ")");
-            case LampEvent.Restored restored -> printLine(area("history") + colour(GREEN, "✓ ")
+                    + " bytes; " + planned.remainingBytes() + " bytes would remain (target " + planned.limitBytes() + ")"
+                );
+            case LampEvent.Restored restored ->
+                printLine(
+                    area("history") + colour(GREEN, "✓ ")
                     + (restored.result().equals(restored.target())
                         ? "the lamp already is as " + restored.target().shortId() + " holds it, so nothing changed"
                         : "restored " + restored.target().shortId() + " (" + restored.target().kind().label()
                           + " of " + when(restored.target().at()) + " UTC), recorded as "
-                          + restored.result().shortId()));
+                          + restored.result().shortId())
+                );
             case LampEvent.Branches branches -> printLine(describeBranches(branches.branches()));
-            case LampEvent.BranchCreated created -> printLine(area("history") + colour(GREEN, "✓ ") + "started the branch "
+            case LampEvent.BranchCreated created ->
+                printLine(
+                    area("history") + colour(GREEN, "✓ ") + "started the branch "
                     + created.branch().name() + created.branch().newest().map(newest -> " at " + newest.shortId()
-                        + " (" + newest.kind().label() + " of " + when(newest.at()) + " UTC)").orElse(""));
-            case LampEvent.BranchDeletePlanned planned -> printLine(area("history") + colour(YELLOW, "! ")
+                        + " (" + newest.kind().label() + " of " + when(newest.at()) + " UTC)").orElse("")
+                );
+            case LampEvent.BranchDeletePlanned planned ->
+                printLine(
+                    area("history") + colour(YELLOW, "! ")
                     + (planned.snapshots() == 0
                         ? "every snapshot on the branch " + planned.branch() + " is on another branch too, so deleting it "
                           + "would leave none on no branch"
                         : "deleting the branch " + planned.branch() + " would leave " + snapshots(planned.snapshots())
-                          + " on no branch"));
-            case LampEvent.BranchDeleted deleted -> printLine(area("history") + colour(GREEN, "✓ ") + "deleted the branch "
+                          + " on no branch")
+                );
+            case LampEvent.BranchDeleted deleted ->
+                printLine(
+                    area("history") + colour(GREEN, "✓ ") + "deleted the branch "
                     + deleted.branch() + (deleted.snapshots() == 0 ? "; every snapshot on it is on another branch too"
                         : "; " + snapshots(deleted.snapshots()) + " that only it held stay in the history's files, "
-                          + "on no branch"));
-            case LampEvent.Switched switched -> printLine(area("history") + colour(GREEN, "✓ ")
+                          + "on no branch")
+                );
+            case LampEvent.Switched switched ->
+                printLine(
+                    area("history") + colour(GREEN, "✓ ")
                     + (switched.from().equals(switched.to().name())
                         ? "the lamp already is on " + switched.from() + ", so nothing changed"
                         : "switched from " + switched.from() + " to " + switched.to().name()
                           + switched.to().newest().map(newest -> ": the lamp is as its newest snapshot, "
-                              + newest.shortId() + ", holds it").orElse("")));
-            case LampEvent.ResetPlanned planned -> printLine(area("history") + colour(YELLOW, "! ")
+                              + newest.shortId() + ", holds it").orElse(""))
+                );
+            case LampEvent.ResetPlanned planned ->
+                printLine(
+                    area("history") + colour(YELLOW, "! ")
                     + (planned.snapshots() == 0 && !planned.unsaved()
                         ? "the lamp already is as " + planned.target().shortId() + " holds it, so a reset would change nothing"
                         : "a reset to " + planned.target().shortId() + " would take " + snapshots(planned.snapshots())
-                          + " off the branch" + (planned.unsaved() ? ", and throw away changes no snapshot holds" : "")));
-            case LampEvent.ResetDone done -> printLine(area("history") + colour(GREEN, "✓ ")
+                          + " off the branch" + (planned.unsaved() ? ", and throw away changes no snapshot holds" : ""))
+                );
+            case LampEvent.ResetDone done ->
+                printLine(
+                    area("history") + colour(GREEN, "✓ ")
                     + (done.snapshots() == 0 && !done.unsaved()
                         ? "the lamp already is as " + done.target().shortId() + " holds it, so nothing changed"
                         : "reset to " + done.target().shortId() + " (" + done.target().kind().label() + " of "
                           + when(done.target().at()) + " UTC): " + snapshots(done.snapshots()) + " left the branch"
-                          + (done.unsaved() ? ", and the changes no snapshot held are gone" : "")));
+                          + (done.unsaved() ? ", and the changes no snapshot held are gone" : ""))
+                );
             case LampEvent.Schedule schedule -> printLine(describe(schedule));
-            case LampEvent.JobAdded added -> printLine(area("schedule") + colour(GREEN, "✓ ") + "added "
+            case LampEvent.JobAdded added ->
+                 printLine(
+                    area("schedule") + colour(GREEN, "✓ ") + "added "
                     + added.job().id() + " — " + added.job().when()
-                    + added.job().next().map(next -> ", first runs " + when(next) + " UTC").orElse(""));
-            case LampEvent.JobRemoved removed -> printLine(area("schedule") + dim("· " + removed.job().id()
-                    + " is off the schedule — " + removed.why()));
-            case LampEvent.ScheduleChanged changed -> printLine(area("schedule") + colour(GREEN, "✓ ") + changed.what());
-            case LampEvent.RunMissed missed -> printLine(area("schedule") + colour(YELLOW, "! ") + missed.job().id()
+                    + added.job().next().map(next -> ", first runs " + when(next) + " UTC").orElse("")
+                );
+            case LampEvent.JobRemoved removed ->
+                printLine(
+                    area("schedule") + dim("· " + removed.job().id()
+                    + " is off the schedule — " + removed.why())
+                );
+            case LampEvent.ScheduleChanged changed ->
+                    printLine(area("schedule") + colour(GREEN, "✓ ") + changed.what());
+            case LampEvent.RunMissed missed ->
+                printLine(
+                    area("schedule") + colour(YELLOW, "! ") + missed.job().id()
                     + " missed its run of " + when(missed.due()) + " UTC: it was " + span(missed.late())
                     + " late, more than schedule.max_delay_minutes allows, so the agent was not woken"
-                    + missed.job().next().map(next -> "; it runs next " + when(next) + " UTC").orElse(""));
-            case LampEvent.RunQueued queued -> printLine(area("run") + dim("· " + queued.run().id() + " ("
+                    + missed.job().next().map(next -> "; it runs next " + when(next) + " UTC").orElse("")
+                );
+            case LampEvent.RunQueued queued ->
+                printLine(
+                    area("run") + dim("· " + queued.run().id() + " ("
                     + describe(queued.run()) + ") waits: the agent is busy, and "
                     + (queued.ahead() == 0 ? "no other run is" : queued.ahead() + " more "
-                       + (queued.ahead() == 1 ? "run is" : "runs are")) + " ahead of it"));
-            case LampEvent.RunStarted started -> printLine(area("run") + dim("→ ") + "waking the agent for "
+                       + (queued.ahead() == 1 ? "run is" : "runs are")) + " ahead of it")
+                );
+            case LampEvent.RunStarted started ->
+                printLine(
+                    area("run") + dim("→ ") + "waking the agent for "
                     + started.run().id() + " (" + describe(started.run()) + "): "
-                    + shortened(started.run().prompt(), 100));
+                    + shortened(started.run().prompt(), 100)
+                );
             case LampEvent.RunFinished finished -> {
                 boolean fine = finished.outcome() == LampRunOutcome.FINISHED;
-                printLine(area("run") + (fine ? colour(GREEN, "✓ ") : colour(YELLOW, "! ")) + finished.run().id() + " "
-                        + switch (finished.outcome()) {
-                              case FINISHED -> "finished";
-                              case FAILED -> "failed";
-                              case TIMED_OUT -> "was stopped: it ran out of time";
-                              case INTERRUPTED -> "was interrupted: the session ended";
-                              case CANCELLED -> "was cancelled";
-                          }
-                        + " after " + seconds(finished.took())
-                        + finished.snapshot().map(snapshot -> ", saved as " + snapshot.shortId()).orElse(""));
+                printLine(
+                    area("run") + (fine ? colour(GREEN, "✓ ") : colour(YELLOW, "! ")) + finished.run().id() + " "
+                    + switch (finished.outcome()) {
+                          case FINISHED -> "finished";
+                          case FAILED -> "failed";
+                          case TIMED_OUT -> "was stopped: it ran out of time";
+                          case INTERRUPTED -> "was interrupted: the session ended";
+                          case CANCELLED -> "was cancelled";
+                      }
+                    + " after " + seconds(finished.took())
+                    + finished.snapshot().map(snapshot -> ", saved as " + snapshot.shortId()).orElse("")
+                );
                 // The agent wrote this, so nothing in it may reach the terminal as a control sequence.
                 for (String answerLine : finished.answer().strip().lines().toList())
                     printLine("  " + UntrustedTextUtil.printable(answerLine));
             }
-            case LampEvent.RunAccepted accepted -> printLine(area("run") + colour(GREEN, "✓ ") + "the agent answers this as "
-                    + accepted.run().id() + "; `oillamp status` says how far it is");
+            case LampEvent.RunAccepted accepted ->
+                printLine(
+                    area("run") + colour(GREEN, "✓ ") + "the agent answers this as "
+                    + accepted.run().id() + "; `oillamp status` says how far it is"
+                );
             // What the agent writes, as it writes it, is for applications; the answer is printed
             // once it is complete. Its tools are printed as they run, which says what it is doing.
             case LampEvent.RunProgress progress -> {
@@ -336,60 +415,91 @@ final class ConsoleRenderer {
             // without --verbose as well: the user is meant to see every way out, and never have
             // to read a log to find one. The checker's reason is quoted; the agent's arguments
             // are shortened, because they are the agent's words and can be long.
-            case LampEvent.HostAccessEnabled enabled -> printLine(area("host access")
-                    + colour(GREEN, "✓ ") + "the agent may reach this machine through "
-                    + enabled.tools().size() + (enabled.tools().size() == 1 ? " tool" : " tools")
-                    + enabled.checker().map(model -> ", each request judged by " + model)
-                             .orElse(", bounded by the allowlists alone, with no checker"));
-            case LampEvent.HostAccessRequested requested -> printLine(area("host access")
-                    + dim("· " + (requested.run().isEmpty() ? "" : requested.run() + " ") + requested.tool() + " "
-                          + shortened(requested.said(), 90)));
+            case LampEvent.HostAccessEnabled enabled ->
+                    printLine(
+                     area("host access") +
+                         colour(GREEN, "✓ ") + "the agent may reach this machine through " +
+                         enabled.tools().size() + (enabled.tools().size() == 1 ? " tool" : " tools") +
+                         enabled.checker().map(model -> ", each request judged by " + model).orElse(", bounded by the allowlists alone, with no checker")
+                    );
+            case LampEvent.HostAccessRequested requested ->
+                    printLine(
+                        area("host access") +
+                        dim("· " + (requested.run().isEmpty() ? "" : requested.run() + " ") + requested.tool() + " " +
+                        shortened(requested.said(), 90))
+                    );
             case LampEvent.HostAccessDecided decided -> {
                 LampHostVerdict verdict = decided.verdict();
-                printLine(area("host access")
+                printLine(
+                        area("host access")
                         + (verdict.allowed() ? colour(GREEN, "✓ allowed ") : colour(YELLOW, "✗ refused "))
                         + decided.tool() + " (" + verdict.risk().name().toLowerCase(Locale.ROOT) + ", "
-                        + seconds(decided.took()) + "): " + shortened(verdict.reason(), 120));
+                        + seconds(decided.took()) + "): " + shortened(verdict.reason(), 120)
+                );
             }
-            case LampEvent.HostAccessRefused refused -> printLine(area("host access")
+            case LampEvent.HostAccessRefused refused ->
+                printLine(
+                    area("host access")
                     + colour(YELLOW, "✗ refused ") + refused.tool() + ": "
-                    + shortened(refused.why(), 120));
-            case LampEvent.HostAccessAsked asked -> printLine(area("host access")
+                    + shortened(refused.why(), 120)
+                );
+            case LampEvent.HostAccessAsked asked ->
+                printLine(
+                    area("host access")
                     + colour(YELLOW, "◉ ") + "the agent asks you to allow " + asked.tool() + ": "
-                    + shortened(asked.what(), 120));
+                    + shortened(asked.what(), 120)
+                );
             // The question names the agent's program, so it is quoted for a shell, where the
             // person pastes the answer.
-            case LampEvent.WebPortAsked asked -> printLine(area("web")
+            case LampEvent.WebPortAsked asked ->
+                printLine(
+                    area("web")
                     + colour(YELLOW, "◉ ") + "the agent listens on port " + asked.sandboxPort() + ": "
-                    + asked.what() + "? `oillamp answer <dir> yes|no -- " + RuntimeEnvFileUtil.quote(asked.what()) + "`");
-            case LampEvent.HostAccessSettings settings -> printLine(area("host access")
+                    + asked.what() + "? `oillamp answer <dir> yes|no -- " + RuntimeEnvFileUtil.quote(asked.what()) + "`"
+                );
+            case LampEvent.HostAccessSettings settings ->
+                printLine(
+                    area("host access")
                     + "may " + settings.may().configName() + ", guards " + settings.guards().configName()
                     + ", read " + folders(settings.readAllowlist())
                     + ", read and change " + folders(settings.changeAllowlist())
                     + (settings.guards().checks() ? ", the checker judging against:\n"
                        + settings.checkerInstructions().lines().map(line -> "  | " + line)
                                .reduce((a, b) -> a + "\n" + b).orElse("  (nothing)")
-                       : ", no checker"));
-            case LampEvent.WebSettings settings -> printLine(area("web")
+                       : ", no checker")
+                );
+            case LampEvent.WebSettings settings ->
+                printLine(
+                    area("web")
                     + "publish " + settings.publish().configName() + ", " + (settings.ports().isEmpty() ? "no ports listed"
                        : "listed " + String.join(", ", settings.ports().mapTo(String.class,
-                                                                              port -> port.name() + " " + port.sandboxPort()))));
-            case LampEvent.McpSettings settings -> printLine(area("mcp")
+                                                                              port -> port.name() + " " + port.sandboxPort())))
+                );
+            case LampEvent.McpSettings settings ->
+                printLine(
+                    area("mcp")
                     + (settings.servers().isEmpty() ? "no MCP servers"
                        : String.join(", ", settings.servers().mapTo(String.class, server -> server.name() + " "
                                + server.url() + (server.bearerTokenEnv().isEmpty() ? ""
-                                                 : " (token from " + server.bearerTokenEnv() + ")")))));
-            case LampEvent.AutosaveSettings settings -> printLine(area("autosave")
+                                                 : " (token from " + server.bearerTokenEnv() + ")"))))
+                );
+            case LampEvent.AutosaveSettings settings ->
+                printLine(
+                    area("autosave")
                     + "startup " + onOff(settings.startup()) + ", shutdown " + onOff(settings.shutdown())
                     + ", before a job's run " + onOff(settings.beforeRun()) + ", after a job's run " + onOff(settings.afterRun())
                     + (settings.chatQuietMinutes() == 0 ? ", and around each question too"
-                       : ", a chat once quiet for " + settings.chatQuietMinutes() + " minutes"));
-            case LampEvent.HistoryGrowthLimit limit -> printLine(area("history")
+                       : ", a chat once quiet for " + settings.chatQuietMinutes() + " minutes")
+                );
+            case LampEvent.HistoryGrowthLimit limit ->
+                printLine(
+                    area("history")
                     + (limit.maxGrowthGb() == 0 ? "max_growth_gb 0: no snapshot is ever deleted"
                        : "may grow " + java.math.BigDecimal.valueOf(limit.maxGrowthGb()).stripTrailingZeros().toPlainString()
-                         + " GB beyond its first snapshot before old snapshots are deleted"));
-            case LampEvent.Warning warning -> problem(warning.problem());
-            case LampEvent.Failure failure -> problem(failure.problem());
+                         + " GB beyond its first snapshot before old snapshots are deleted")
+                );
+            case LampEvent.Warning warning -> printProblem(warning.problem());
+            case LampEvent.Failure failure -> printProblem(failure.problem());
         }
     }
 
@@ -421,8 +531,10 @@ final class ConsoleRenderer {
         for (dev.lamp.LampConversation.Entry entry : conversation.line()) {
             String text = UntrustedTextUtil.printable(entry.text().strip());
             switch (entry.kind()) {
-                case MESSAGE_TO_AGENT -> out.append('\n').append(entry.id()).append("  you:   ")
-                                   .append(text.replace("\n", "\n" + " ".repeat(18))).append('\n');
+                case MESSAGE_TO_AGENT ->
+                        out.append('\n').append(entry.id()).append("  you:   ")
+                        .append(text.replace("\n", "\n" + " ".repeat(18)))
+                        .append('\n');
                 case MESSAGE_FROM_AGENT -> {
                     if (!text.isEmpty())
                         out.append(entry.id()).append("  agent: ").append(entry.failed() ? "(failed) " : "")
@@ -556,7 +668,7 @@ final class ConsoleRenderer {
 
     /// A problem, in full. Errors and warnings share the layout so that a user learns to read it
     /// once; only the marker and colour differ.
-    private void problem(LampProblem problem) {
+    private void printProblem(LampProblem problem) {
         String marker = switch (problem.severity()) {
             case ERROR   -> colour(RED, "✗");
             case WARNING -> colour(YELLOW, "!");
@@ -575,22 +687,22 @@ final class ConsoleRenderer {
         printLine(loud ? colour(RED, "!!  " + problem.code() + "  " + problem.title().toUpperCase(Locale.ROOT))
                        : marker + "  " + problem.code() + "  " + problem.title());
         if (loud) printLine(frame);
-        field("What happened", problem.whatHappened());
-        field("Why it matters", problem.whyItMatters());
+        printField("What happened", problem.whatHappened());
+        printField("Why it matters", problem.whyItMatters());
 
         boolean firstEvidence = true;
         for (LampProblem.Evidence evidence : problem.evidence()) {
-            field(firstEvidence ? "Evidence" : "", describe(evidence));
+            printField(firstEvidence ? "Evidence" : "", describe(evidence));
             firstEvidence = false;
         }
         int index = 1;
         for (LampProblem.Fix fix : problem.fixes()) {
             String text = index + ". " + fix.description()
                         + fix.command().map(command -> "\n     " + command).orElse("");
-            field(index == 1 ? "Try" : "", text);
+            printField(index == 1 ? "Try" : "", text);
             index++;
         }
-        problem.logFile().ifPresent(log -> field("Full log", log.toString()));
+        problem.logFile().ifPresent(log -> printField("Full log", log.toString()));
         if (loud) printLine(frame);
         printLine("");
     }
@@ -611,7 +723,7 @@ final class ConsoleRenderer {
     }
 
     /// Two columns: a fixed-width label, then wrapped-by-the-author text.
-    private void field(String label, String text) {
+    private void printField(String label, String text) {
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             String prefix = i == 0 ? pad(label) : pad("");
@@ -640,8 +752,10 @@ final class ConsoleRenderer {
 
     private void printLine(String text) {
         synchronized (terminal) {
-            if (keepText) captured.append(text).append('\n');
-            if (!echoToTerminal) return;
+            if (recordPrintedText)
+                captured.append(text).append('\n');
+            if (!echoToTerminal)
+                return;
             clearActivityLine();
             System.out.println(text);
         }
