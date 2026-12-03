@@ -57,23 +57,26 @@ final class LampDirSetupUtil {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
 
-        Result<LampTomlConfig> configuration = loadConfiguration(context, layout, host);
-        if (configuration instanceof Result.Err<LampTomlConfig> failure)
-            return Result.err(failure.problems());
+        Result<LampTomlConfig> tomlFromDiskResult = loadConfiguration(context, layout, host);
+        if (tomlFromDiskResult instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems1))
+            return Result.err(problems1);
         // Model settings given on the command line replace the lamp's own, for this session, and
         // so does --enable-scheduling.
-        LampTomlConfig configured = ((Result.Ok<LampTomlConfig>) configuration).value();
+        LampTomlConfig tomlConfFromDisk = ((Result.Ok<LampTomlConfig>) tomlFromDiskResult).value();
         // The checker instructions an application gave are read now, before anything changes, so
         // a missing variable stops the session instead of starting it without a gate.
-        Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, configured.hostAccess());
+        Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, tomlConfFromDisk.hostAccess());
         if (access instanceof Result.Err<LampTomlConfig.HostAccess>(
                 Tuple<LampProblem> problems
         )) return Result.err(problems);
 
-        LampTomlConfig config = configured
-                .withModel(context.options().model().applyTo(configured.model()))
-                .withSchedule(context.options().enableScheduling() ? configured.schedule().switchedOn()
-                                                                   : configured.schedule())
+        LampTomlConfig config = tomlConfFromDisk
+                .withModel(context.options().model().applyTo(tomlConfFromDisk.model()))
+                .withSchedule(
+                    context.options().enableScheduling()
+                        ? tomlConfFromDisk.schedule().switchedOn()
+                        : tomlConfFromDisk.schedule()
+                )
                 .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value());
         // --wallpaper and --background choose the wallpaper of a lamp that has no oillamp.toml
         // yet, and the colour it is drawn on: they are written into the new file, and this first
@@ -94,7 +97,7 @@ final class LampDirSetupUtil {
             context.sink().accept(new LampEvent.Info("lamp", "--background only chooses the background colour of a "
                     + "new lamp; this one keeps \"" + config.display().background()
                     + "\", as display.background in " + layout.config() + " says"));
-        context.sinkAcceptProblems(configuration.warnings());
+        context.sinkAcceptProblems(tomlFromDiskResult.warnings());
         describeConfiguration(context, config);
 
         DesktopRendererUtil.Decision gpu = DesktopRendererUtil.decide(config.display().gpu(), host.gpu(), host.user(), host.podman());
