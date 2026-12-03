@@ -209,9 +209,10 @@ final class CommandExecutionUtil {
         final Optional<Path> lampPath
     ) {
         Context.Options original = context.options();
-        HostPhase host = new HostPhase(machine, new Context(context.sink(),
-                original.withDryRun(true).withAutoInstall(false), context.version()));
-        HostCheckupOutcome outcome = host.prepare(lampPath.orElse(Path.of(".")), false, Installing.NEVER);
+        HostCheckupOutcome outcome = HostPhase.prepare(
+                machine, new Context(context.sink(), original.withDryRun(true).withAutoInstall(false), context.version()),
+                lampPath.orElse(Path.of(".")), false, Installing.NEVER
+        );
 
         if (!outcome.succeeded()) {
             context.sinkAcceptProblems(outcome.result().problems());
@@ -268,8 +269,7 @@ final class CommandExecutionUtil {
 
         // Only a session that opens windows needs the host's display.
         boolean opensWindows = !context.options().embedded() && context.options().openWindows();
-        HostCheckupOutcome host = new HostPhase(machine, context)
-                                    .prepare(lampPath, opensWindows, installing(machine, context, lampPath));
+        HostCheckupOutcome host = HostPhase.prepare(machine, context, lampPath, opensWindows, installing(machine, context, lampPath));
 
         if (!host.succeeded()) {
             context.sinkAcceptProblems(host.result().problems());
@@ -431,7 +431,7 @@ final class CommandExecutionUtil {
         context.sinkAcceptProblems(loaded.warnings());
         Installing installing = !context.options().autoInstall() ? Installing.DECLINED
                 : config.host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
-        HostCheckupOutcome host = new HostPhase(machine, context).prepare(layout.root(), false, installing);
+        HostCheckupOutcome host = HostPhase.prepare(machine, context, layout.root(), false, installing);
         if (!host.succeeded()) {
             context.sinkAcceptProblems(host.result().problems());
             return HostPhase.exitStatusFor(host.result().problems());
@@ -2034,9 +2034,13 @@ final class CommandExecutionUtil {
 
     /// `oillamp config <dir> check`: validate the lamp's configuration without changing anything.
     private static LampExitStatus checkConfig(Machine machine, Context context, Path lampPath) {
-        HostCheckupOutcome host = new HostPhase(machine, new Context(context.sink(),
-                context.options().withDryRun(true).withAutoInstall(false), context.version()))
-                .prepare(lampPath, false, Installing.NEVER);
+        HostCheckupOutcome host = HostPhase.prepare(
+                    machine,
+                    new Context(
+                        context.sink(), context.options().withDryRun(true).withAutoInstall(false), context.version()
+                    ),
+                    lampPath, false, Installing.NEVER
+                );
         context.sinkAcceptProblems(host.result().warnings());
         return checkConfiguration(machine, context, lampPath, true);
     }
@@ -2199,14 +2203,7 @@ final class CommandExecutionUtil {
     /// second round is necessary: the first probe may have run before podman was installed, so its
     /// answers about podman meant nothing.
     static final class HostPhase {
-
-        private final Machine machine;
-        private final Context context;
-
-        public HostPhase(Machine machine, Context context) {
-            this.machine = machine;
-            this.context = context;
-        }
+        private HostPhase() {}
 
         /// Probes the host, fixes what it is allowed to fix, then probes again and verifies.
         ///
@@ -2214,8 +2211,12 @@ final class CommandExecutionUtil {
         ///                   `config check` pass [Installing#NEVER], which is not the same
         ///                   as a user declining with `--no-install`: it changes what the user is
         ///                   told to do about missing packages.
-        public HostCheckupOutcome prepare(Path lampPathHint, boolean requiresDisplay,
-                                          Installing installing) {
+        public static HostCheckupOutcome prepare(
+                Machine machine, Context context,
+                Path lampPathHint,
+                boolean requiresDisplay,
+                Installing installing
+        ) {
             HostFacts facts = HostProbeUtil.probe(machine, lampPathHint);
             // A dry run is allowed to plan things it could not currently carry out: the user asked
             // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
@@ -2227,7 +2228,7 @@ final class CommandExecutionUtil {
                 return new HostCheckupOutcome(facts, failure);
 
             Plan plan = ((Result.Ok<Plan>) planned).value();
-            describe(facts);
+            describe(context, facts);
 
             if (plan.isEmpty())
                 return new HostCheckupOutcome(facts, planned);
@@ -2244,12 +2245,12 @@ final class CommandExecutionUtil {
             Result<Plan> verified = HostPlanUtil.plan(after, options.verifying());
             if (verified instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
                 return new HostCheckupOutcome(after, Result.err(problems));
-            describe(after);
+            describe(context, after);
             return new HostCheckupOutcome(after, Result.ok(((Result.Ok<Plan>) verified).value(),
                                                 verified.warnings().addAll(executed.warnings())));
         }
 
-        private void describe(HostFacts facts) {
+        private static void describe(Context context, HostFacts facts) {
             context.sink().accept(new LampEvent.Ok("host", facts.os().prettyName() + ", " + facts.session().describe()));
             facts.podman().ifPresent(podman -> context.sink().accept(new LampEvent.Ok("host",
                     "podman " + podman.version()
