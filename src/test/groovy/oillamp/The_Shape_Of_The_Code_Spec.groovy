@@ -193,8 +193,11 @@ class The_Shape_Of_The_Code_Spec extends Specification {
         """
         given: 'the classes whose job is to touch the outside world'
             var allowed = ['RealMachine', 'SimulatedMachine', 'FilesystemUtil', 'LampLock', 'HostProbeUtil',
-                           'StepRunner', 'LampPhase', 'HostPhase', 'CommandExecutionUtil', 'ConsoleRenderer',
+                           'StepRunner', 'LampDirSetupUtil', 'HostPhase', 'CommandExecutionUtil', 'ConsoleRenderer',
                            'OilLamp', 'Machine', 'LampDirectory', 'InternalLampUtil',
+                           // A workspace mount reads the saved source and inspects the paths
+                           // under the startup lock. StepRunner writes the setting.
+                           'WorkspaceMount',
                            // The session. These three bind sockets, move bytes between them
                            // and start the windows. They decide nothing: every decision a
                            // session makes is SessionMachine's.

@@ -24,7 +24,7 @@ final class AgentGuideUtil {
 
     private AgentGuideUtil() {}
 
-    public static String render(LampTomlConfig config) {
+    public static String render(LampTomlConfig config, boolean mountedWorkspace) {
         StringBuilder out = new StringBuilder();
         out.append("""
             # This machine
@@ -47,7 +47,12 @@ final class AgentGuideUtil {
             installed system packages, files in `/tmp`, anything under `/usr` — is discarded when
             the session ends, because the root filesystem comes from a read-only image.
 
-            - `~/workspace` — put repositories here. Your shell starts in it.
+            """);
+        out.append(mountedWorkspace
+                ? "- `~/workspace` — a directory shared from the host. Your shell starts here. Changes are\n"
+                + "  made directly in the host directory, outside lamp history.\n"
+                : "- `~/workspace` — put repositories here. Your shell starts in it.\n");
+        out.append("""
             - `~/libs` — native libraries. Already on `LD_LIBRARY_PATH` and `java.library.path`,
               so `System.loadLibrary` finds them with no extra flags.
             - `~/screenshots` — where `lamp screenshot` writes by default.

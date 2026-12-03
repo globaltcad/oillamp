@@ -65,6 +65,7 @@ final class AgentRunner {
     private final Machine machine;
     private final Context context;
     private final LampLayout layout;
+    private final boolean mountedWorkspace;
     private final LampTomlConfig.Schedule config;
     private final LampTomlConfig.Autosave autosave;
     private final LampTomlConfig.History historyPolicy;
@@ -117,11 +118,12 @@ final class AgentRunner {
     ///                     keeps it in the state; the host-access gate reads it from there
     AgentRunner(Machine machine, Context context, LampLayout layout, LampTomlConfig.Schedule config,
                 LampTomlConfig.Autosave autosave, LampTomlConfig.History historyPolicy, SessionId session,
-                Optional<String> instructions, java.util.function.Consumer<SessionEvent> post) {
+                Optional<String> instructions, boolean mountedWorkspace, java.util.function.Consumer<SessionEvent> post) {
         this.machine = machine;
         this.historyPolicy = historyPolicy;
         this.context = context;
         this.layout = layout;
+        this.mountedWorkspace = mountedWorkspace;
         this.config = config;
         this.autosave = autosave;
         this.session = session;
@@ -592,8 +594,10 @@ final class AgentRunner {
     }
 
     private String wakePrompt(Pending pending, History history, Instant now, ZoneId zone) {
-        Optional<WakePromptUtil.HandoverNotes> notes = notes(layout.agentDir(), layout.handover(), false)
-                .or(() -> notes(layout.agentDir(), layout.workspace().resolve("NOTES.md"), true));
+        Optional<WakePromptUtil.HandoverNotes> notes = notes(layout.agentDir(), layout.handover(), false);
+        // The old notes file belonged to the lamp. A host project's NOTES.md is not a handover.
+        if (!mountedWorkspace)
+            notes = notes.or(() -> notes(layout.agentDir(), layout.workspace().resolve("NOTES.md"), true));
         Tuple<WakePromptUtil.Described> recent = recentRuns(history, WakePromptUtil.RECENT_RUNS);
         WakePromptUtil.Reason reason = pending.job().<WakePromptUtil.Reason>map(WakePromptUtil.Reason.ByJob::new)
                 .orElseGet(WakePromptUtil.Reason.Asked::new);

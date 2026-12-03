@@ -37,7 +37,8 @@ sealed interface Command {
     record Config(Path lamp, Config.Action action, Context.CliOptions options) implements Command {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
-    record At(Path lamp, Optional<ConfigInput> configInput, Context.CliOptions options) implements Command {}
+    record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource,
+              Context.CliOptions options) implements Command {}
 
     sealed interface ConfigInput {
         record File(Path path) implements ConfigInput {}
@@ -189,6 +190,8 @@ sealed interface Command {
                 continue;
             }
             if (pending.isPresent()) {
+                if (pending.get().equals("--mount-workspace-to") && argument.startsWith("-"))
+                    return Result.err(ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at")));
                 values = values.put(pending.get(), argument);
                 pending = Optional.empty();
                 continue;
@@ -265,6 +268,7 @@ sealed interface Command {
                     usageOf(positional.isEmpty() ? "at" : positional.first()));
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
+            case "--mount-workspace-to" -> ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at"));
             case "--may" -> ProblemCatalogUtil.usage(
                     "--may needs a value: " + MAY_WORDS, usageOf("host-access"));
             case "--guards" -> ProblemCatalogUtil.usage(
@@ -389,7 +393,10 @@ sealed interface Command {
                 try {
                     Optional<ConfigInput> input = file.<ConfigInput>map(path -> new ConfigInput.File(Path.of(path)))
                             .or(() -> inline.map(ConfigInput.Inline::new));
-                    yield Result.ok(new At(Path.of(rest.first()), input, options));
+                    Optional<Path> workspace = values.get("--mount-workspace-to").map(Path::of);
+                    if (workspace.filter(path -> path.toString().isEmpty()).isPresent())
+                        yield Result.err(ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at")));
+                    yield Result.ok(new At(Path.of(rest.first()), input, workspace, options));
                 } catch (java.nio.file.InvalidPathException invalid) {
                     yield Result.err(ProblemCatalogUtil.usage("invalid path: " + invalid.getReason(), usageOf("at")));
                 }
@@ -696,7 +703,8 @@ sealed interface Command {
                 .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
-                                                "--checker-instructions-env", "--apply-config", "--apply-config-toml"))
+                                                "--checker-instructions-env", "--apply-config", "--apply-config-toml",
+                                                "--mount-workspace-to"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
@@ -731,7 +739,7 @@ sealed interface Command {
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
             "--checker-instructions-env", "--may", "--guards", "--read-allowlist", "--change-allowlist",
             "--in", "--after", "--instead-of", "--publish", "--ports", "--bearer-token-env", "--description",
-            "--apply-config", "--apply-config-toml");
+            "--apply-config", "--apply-config-toml", "--mount-workspace-to");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
     ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore", "autosave",
@@ -830,6 +838,7 @@ sealed interface Command {
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
                        [--checker-instructions-env <name>] [--apply-config <file> | --apply-config-toml <text>]
+                       [--mount-workspace-to <host-dir>]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
                     ends: Ctrl-C here, closing this terminal, or `oillamp stop <dir>`.
@@ -871,6 +880,10 @@ sealed interface Command {
                                       are replaced when supplied. A changed file is rewritten
                                       as TOML, so its formatting and comments may be lost.
                                       --dry-run validates and previews without writing.
+                      --mount-workspace-to <host-dir>
+                                      mount an existing host directory as ~/workspace and remember
+                                      it for this lamp. Move any contents out of a local workspace
+                                      before switching. Lamp history does not save the host files.
               view <dir> [--view-only]
                     Open another viewer onto a running session's desktop. Needs a display.
                     --view-only lets you watch without typing.

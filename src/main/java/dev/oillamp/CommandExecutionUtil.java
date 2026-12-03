@@ -112,7 +112,7 @@ final class CommandExecutionUtil {
             };
             case Command.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
-                yield at(machine, context, at.lamp(), at.configInput());
+                yield at(machine, context, at.lamp(), at.configInput(), at.workspaceSource());
             }
             case Command.Update update -> {
                 console.printBrandedBanner(version, update.lamp().toString());
@@ -254,7 +254,8 @@ final class CommandExecutionUtil {
         final Machine machine,
         final Context context,
         final Path lampPath,
-        final Optional<Command.ConfigInput> configInput
+        final Optional<Command.ConfigInput> configInput,
+        final Optional<Path> workspaceSource
     ) {
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
@@ -286,7 +287,7 @@ final class CommandExecutionUtil {
         }
         Path root = ((Result.Ok<Path>) location).value();
         if (context.cliOptions().dryRun()) return startLamp(machine, context, root, facts, opensWindows, overlay,
-                agentInstructions, application);
+                workspaceSource, agentInstructions, application);
 
         // The lock also serializes preparation, including the read, merge and write of the TOML.
         Path stateDir = LampLayout.stateDirOf(root);
@@ -298,6 +299,16 @@ final class CommandExecutionUtil {
                 return LampExitStatus.ERROR;
             }
             if (!Files.exists(lockFile)) {
+                // A missing lamp needs directories just to take its lock. Reject a bad source
+                // before creating them; startLamp checks the source again under the lock.
+                if (workspaceSource.isPresent() && Files.notExists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    Result<Path> source = WorkspaceMount.validateSource(machine, root, facts.runtimeDirectory(), workspaceSource.get());
+                    if (source instanceof Result.Err<Path>(Tuple<LampProblem> problems)
+                            && Files.notExists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        context.sinkAcceptProblems(problems);
+                        return exitStatusFor(problems);
+                    }
+                }
                 Result<LampState> setup = LampDirSetupUtil.checkSetup(context, root, facts);
                 if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems) && !Files.exists(lockFile)) {
                     context.sinkAcceptProblems(problems);
@@ -321,7 +332,8 @@ final class CommandExecutionUtil {
             }
             try (LampLock _ = lock.get()) {
                 FilesystemUtil.setMode(stateDir, PosixMode.PRIVATE_DIR);
-                return startLamp(machine, context, root, facts, opensWindows, overlay, agentInstructions, application);
+                return startLamp(machine, context, root, facts, opensWindows, overlay, workspaceSource,
+                        agentInstructions, application);
             }
         } catch (IOException e) {
             context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.lampNotWritable(root, ProblemCatalogUtil.reason(e))));
@@ -338,14 +350,22 @@ final class CommandExecutionUtil {
     }
 
     private static LampExitStatus startLamp(Machine machine, Context context, Path lampPath, HostFacts facts,
-                                            boolean opensWindows, Optional<StartupOverlay> overlay, Optional<String> instructions,
-                                            Optional<ApplicationWatch> application) {
+                                            boolean opensWindows, Optional<StartupOverlay> overlay, Optional<Path> workspaceSource,
+                                            Optional<String> instructions, Optional<ApplicationWatch> application) {
         Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
         }
-        Path lampConfig = LampLayout.configOf(lampPath);
+        LampState state = ((Result.Ok<LampState>) setup).value();
+        LampLayout layout = LampDirSetupUtil.layoutFor(machine, state, facts);
+        Result<WorkspaceMount> mount = WorkspaceMount.plan(machine, layout, workspaceSource);
+        if (mount instanceof Result.Err<WorkspaceMount>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
+        }
+        WorkspaceMount workspace = ((Result.Ok<WorkspaceMount>) mount).value();
+        Path lampConfig = layout.config();
         // Embedded display preferences are defaults for a new file. Decide under the startup lock
         // so an earlier start can finish creating a file before this start checks it.
         if (overlay.isPresent() && overlay.get().ifAbsent()
@@ -369,7 +389,7 @@ final class CommandExecutionUtil {
         if (!checkup.succeeded()) return hostNotReadyExitStatusFor(checkup.result().problems());
         HostFacts host = checkup.facts();
         Result<LampDirStartupSnapshot> lamp = LampDirSetupUtil.prepare(machine, context,
-                ((Result.Ok<LampState>) setup).value(), host, loaded);
+                state, layout, host, loaded, workspace);
         if (lamp instanceof Result.Err<LampDirStartupSnapshot>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
@@ -387,6 +407,7 @@ final class CommandExecutionUtil {
                 return LampExitStatus.ERROR;
             }
             context.sinkAcceptProblems(planned.warnings());
+            context.sinkAcceptProblems(saveWorkspace(machine, context, layout, workspace));
             context.sink().accept(new LampEvent.Info("lamp", "dry run — nothing above was actually done"));
             return LampExitStatus.SUCCESS;
         }
@@ -451,6 +472,15 @@ final class CommandExecutionUtil {
             }
             context.sinkAcceptProblems(sandbox.warnings());
 
+            // Keep the last working source if the build or the new mount fails. We still hold
+            // the startup lock, and the startup cleanup can remove the sandbox if saving fails.
+            Tuple<LampProblem> saveProblems = saveWorkspace(machine, context, layout, workspace);
+            context.sinkAcceptProblems(saveProblems);
+            if (saveProblems.any(LampProblem::isError)) {
+                removeUnfinishedSandbox(machine, context, container, "the workspace source could not be saved");
+                return LampExitStatus.ERROR;
+            }
+
             SandboxPhase.Running running = ((Result.Ok<SandboxPhase.Running>) sandbox).value();
             context.sink().accept(new LampEvent.Ok("session", "sandbox running — container " + running.container()));
             // oillamp connected to both sockets (CheckEndpoints) before printing this.
@@ -471,6 +501,13 @@ final class CommandExecutionUtil {
         } finally {
             stopWatching(abandon);
         }
+    }
+
+    private static Tuple<LampProblem> saveWorkspace(Machine machine, Context context, LampLayout layout, WorkspaceMount workspace) {
+        if (!(workspace instanceof WorkspaceMount.SaveExternal(Path source))) return Tuple.of(LampProblem.class);
+        return new StepRunner(machine, context).run(Plan.of(LampStartupPhase.LAMP,
+                Tuple.of(Step.class, new Step.WriteFile(layout.workspaceSourceFile(), source.toString(),
+                        PosixMode.PRIVATE_FILE, Step.WritePolicy.ALWAYS)))).problems();
     }
 
     private record StartupOverlay(ConfigSource source, boolean ifAbsent) {}

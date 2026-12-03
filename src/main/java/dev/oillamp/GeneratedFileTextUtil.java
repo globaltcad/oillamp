@@ -321,6 +321,10 @@ final class GeneratedFileTextUtil {
                     COMPREPLY=($(compgen -f -- "$current"))
                     return
                 fi
+                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --mount-workspace-to ]; then
+                    COMPREPLY=($(compgen -d -- "$current"))
+                    return
+                fi
                 if [ "${COMP_WORDS[COMP_CWORD-1]}" = --apply-config-toml ]; then
                     COMPREPLY=()
                     return
@@ -368,7 +372,7 @@ final class GeneratedFileTextUtil {
                     -*)
                         local options='--verbose --debug --no-color'
                         case "$command" in
-                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml" ;;
+                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml --mount-workspace-to" ;;
                             view)          options="$options --view-only" ;;
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;

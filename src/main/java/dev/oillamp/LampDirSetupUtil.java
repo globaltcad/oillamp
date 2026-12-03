@@ -26,23 +26,16 @@ final class LampDirSetupUtil {
 
     private LampDirSetupUtil() {}
 
-    public static Result<LampDirStartupSnapshot> prepare(
-        Machine machine, Context context,
-        LampState state,
-        HostFacts host, AppliedConfiguration applied
-    ) {
-        Path root = state.root();
-
+    static LampLayout layoutFor(Machine machine, LampState state, HostFacts host) {
         AgentId agentId = switch (state) {
             case LampState.Existing existing -> existing.meta().agentId();
-            case LampState.Missing ignored    -> generateAgentId(machine);
-            case LampState.Empty ignored      -> generateAgentId(machine);
-            case LampState.Foreign ignored    -> generateAgentId(machine);
-            case LampState.Unreadable ignored -> generateAgentId(machine);
+            default -> generateAgentId(machine);
         };
+        return new LampLayout(state.root(), agentId, host.runtimeDirectory());
+    }
 
-        LampLayout layout = new LampLayout(root, agentId, host.runtimeDirectory());
-
+    static Result<LampDirStartupSnapshot> prepare(Machine machine, Context context, LampState state, LampLayout layout,
+                                                  HostFacts host, AppliedConfiguration applied, WorkspaceMount workspace) {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
 
@@ -83,7 +76,7 @@ final class LampDirSetupUtil {
         Optional<String> initialToml = applied.updatedToml().isPresent()
                 ? Optional.empty() : Optional.of(GeneratedFileTextUtil.defaultConfig());
         Result<Plan> skeleton = LampPlanUtil.planSkeleton(new LampPlanUtil.Inputs(
-                state, layout, config, session, agentId, machine.now(), context.version(),
+                state, layout, config, session, layout.agentId(), machine.now(), context.version(),
                 existingRecordings(layout), Optional.empty(), FilesystemUtil.exists(layout.sessionMeta()),
                 context.cliOptions().init(), initialToml
             ));
@@ -95,7 +88,8 @@ final class LampDirSetupUtil {
         if (executed instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
 
-        Result<Plan> sessionFiles = planSessionFiles(machine, context, layout, config, session, gpu);
+        Optional<Path> workspaceSource = workspace.externalSource();
+        Result<Plan> sessionFiles = planSessionFiles(machine, context, layout, config, session, gpu, workspaceSource);
         if (sessionFiles instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
 
@@ -115,7 +109,10 @@ final class LampDirSetupUtil {
             }
         }
 
-        return Result.ok(new LampDirStartupSnapshot(layout, config, session, gpu, state),
+        workspaceSource.ifPresent(source -> context.sink().accept(new LampEvent.Info("lamp",
+                (context.cliOptions().dryRun() ? "would mount " : "mounting ") + source + " as ~/workspace")));
+
+        return Result.ok(new LampDirStartupSnapshot(layout, config, session, gpu, state, workspaceSource),
                          executed.warnings().addAll(written.warnings()));
     }
 
@@ -226,7 +223,8 @@ final class LampDirSetupUtil {
             LampLayout layout,
             LampTomlConfig config,
             SessionId session,
-            DesktopRendererUtil.Decision gpu
+            DesktopRendererUtil.Decision gpu,
+            Optional<Path> workspaceSource
     ) {
         if (context.cliOptions().dryRun())
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
@@ -254,7 +252,7 @@ final class LampDirSetupUtil {
 
         return LampPlanUtil.planSession(
                 layout, clientKey.get(), hostKey.get(),
-                ((Result.Ok<String>) environment).value(), AgentGuideUtil.render(config),
+                ((Result.Ok<String>) environment).value(), AgentGuideUtil.render(config, workspaceSource.isPresent()),
                 AgentGitConfigUtil.render(gitAuthor(machine, context, config.git(), layout)),
                 config.schedule().enabled()
                         ? Optional.of(AgentGuideUtil.scheduleTools())

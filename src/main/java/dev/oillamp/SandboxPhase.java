@@ -141,6 +141,8 @@ final class SandboxPhase {
                 "--volume", layout.infraSocketsDir() + ":/oillamp/sockets/infra",
                 "--volume", layout.recordingsDir() + ":/oillamp/recordings",
                 "--volume", layout.agentDir() + ":/home/agent"));
+        if (prepared.workspaceSource().isPresent())
+            argv = argv.add("--volume").add(prepared.workspaceSource().get() + ":" + WorkspaceMount.DESTINATION);
 
         // Only when the GPU is used. `keep-groups` carries the host's render group into the
         // container. It works with crun but not runc, which is why crun is a required package.

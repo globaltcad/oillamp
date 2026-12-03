@@ -50,14 +50,17 @@ final class HostAccessTools {
     private final Machine machine;
     private final LampTomlConfig.HostAccess access;
     private final Path agentHome;
+    private final Optional<Path> workspaceSource;
     private final Tuple<String> withheld;
 
     /// @param agentHome the agent's home as it is on the host, the lamp's agent directory
     /// @param withheld  the variables of oillamp's environment a command does not get
-    HostAccessTools(Machine machine, LampTomlConfig.HostAccess access, Path agentHome, Tuple<String> withheld) {
+    HostAccessTools(Machine machine, LampTomlConfig.HostAccess access, Path agentHome,
+                    Optional<Path> workspaceSource, Tuple<String> withheld) {
         this.machine = machine;
         this.access = access;
         this.agentHome = agentHome;
+        this.workspaceSource = workspaceSource;
         this.withheld = withheld;
     }
 
@@ -315,7 +318,8 @@ final class HostAccessTools {
             return Result.err(HostAccessProblems.failed("host_copy_out", from + " is not a file in the sandbox's home"));
         Optional<byte[]> bytes;
         try {
-            bytes = FilesystemUtil.readBytesInAgentHome(agentHome, relative, LARGEST_COPY);
+            SandboxFile file = sandboxFile(relative);
+            bytes = FilesystemUtil.readBytesInAgentHome(file.root(), file.relative(), LARGEST_COPY);
         } catch (FilesystemUtil.LinkInAgentHome link) {
             return Result.err(HostAccessProblems.failed("host_copy_out", from + " is or passes through a link"));
         }
@@ -330,9 +334,8 @@ final class HostAccessTools {
     /// The host file is read where it was resolved and checked. The agent's home is the agent's
     /// to change, so the copy is written as [FilesystemUtil#replaceInAgentHome] writes: one
     /// directory at a time, never through a link. A link the agent planted at the destination is
-    /// replaced by the copy; a link at a directory on the way refuses the copy. Either way nothing
-    /// is written outside the agent's home, which would otherwise be a write anywhere on the host,
-    /// past the checker.
+    /// replaced by the copy; a link at a directory on the way refuses the copy. The write stays in
+    /// the sandbox's home, including its workspace when the user has mounted one from the host.
     private Result<String> copyIn(HostPaths.ResolvedPath from, String to) throws IOException {
         Result<Path> destination = inAgentHome("host_copy_in", "to", to);
         if (!(destination instanceof Result.Ok<Path>(Path relative, var ignored)))
@@ -345,11 +348,21 @@ final class HostAccessTools {
                     + LARGEST_COPY / (1024 * 1024) + " MiB"));
         byte[] bytes = Files.readAllBytes(file);
         try {
-            FilesystemUtil.replaceInAgentHome(agentHome, relative, bytes, PosixMode.PUBLIC_FILE);
+            SandboxFile target = sandboxFile(relative);
+            FilesystemUtil.replaceInAgentHome(target.root(), target.relative(), bytes, PosixMode.PUBLIC_FILE);
         } catch (FilesystemUtil.LinkInAgentHome link) {
             return Result.err(HostAccessProblems.failed("host_copy_in", to + " passes through a link in the sandbox"));
         }
         return Result.ok("copied " + bytes.length + " bytes from " + file + " to " + to + " in the sandbox");
+    }
+
+    private record SandboxFile(Path root, Path relative) {}
+
+    private SandboxFile sandboxFile(Path relative) throws IOException {
+        if (workspaceSource.isEmpty() || !relative.startsWith(WorkspaceMount.RELATIVE))
+            return new SandboxFile(agentHome, relative);
+        if (relative.equals(WorkspaceMount.RELATIVE)) throw new IOException("~/workspace is a directory");
+        return new SandboxFile(workspaceSource.get(), WorkspaceMount.RELATIVE.relativize(relative));
     }
 
     // ─── the desktop ──────────────────────────────────────────────────────────────────────

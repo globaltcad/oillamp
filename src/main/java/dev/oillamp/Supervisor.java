@@ -196,7 +196,7 @@ final class Supervisor {
         // nothing, and its event loop is not handed every piece of the agent's thinking.
         this.runs = new AgentRunner(machine, this.context, lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
                                     lampStartupSnapshot.config().autosave(), lampStartupSnapshot.config().history(), lampStartupSnapshot.session(),
-                                    instructions,
+                                     instructions, lampStartupSnapshot.workspaceSource().isPresent(),
                                     lampStartupSnapshot.config().hostAccess().enabled() ? this::post : event -> { });
     }
 
@@ -706,7 +706,8 @@ final class Supervisor {
                 Optional<String> key = machine.environmentVariable(service.keyEnv());
                 if (key.isEmpty() && lampStartupSnapshot.config().hostAccess().checks())
                     warnings = warnings.add(HostAccessProblems.checkerHasNoKey(service.keyEnv()));
-                HostAccess granted = new HostAccess(machine, layout, lampStartupSnapshot.config(), lampStartupSnapshot.session(), host.user().home(),
+                HostAccess granted = new HostAccess(machine, layout, lampStartupSnapshot.workspaceSource(),
+                        lampStartupSnapshot.config(), lampStartupSnapshot.session(), host.user().home(),
                         HostAccessChecker.forSession(lampStartupSnapshot.config(), service, key, runs::model),
                         context.sink(), this::awaitAnswered, runs::currentRun,
                         run -> HostAccess.logOf(handledSoFar().runs(), run),
@@ -1168,6 +1169,9 @@ final class Supervisor {
         briefed = true;
         LampLayout layout = lampStartupSnapshot.layout();
         LampTomlConfig config = lampStartupSnapshot.config();
+        String agentFiles = lampStartupSnapshot.workspaceSource()
+                .map(source -> "the agent sees " + layout.agentDir() + " with " + source + " at ~/workspace")
+                .orElseGet(() -> "the agent sees " + layout.agentDir() + " and nothing else of this lamp");
         context.sink().accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
                 layout.vncSocket(), config.display().width(), config.display().height()));
         for (LampWebPort port : webPorts()) context.sink().accept(new LampEvent.WebPublished(port, false));
@@ -1177,7 +1181,7 @@ final class Supervisor {
         if (context.cliOptions().embedded()) {
             context.sink().accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "started by      an application, which ends it when it is done",
-                    "the agent sees  " + layout.agentDir() + " and nothing else of this lamp",
+                    agentFiles,
                     "look inside     `oillamp shell " + layout.root() + "`, `oillamp view "
                             + layout.root() + "`",
                     "network log     " + layout.networkLog(lampStartupSnapshot.session()),
@@ -1196,7 +1200,7 @@ final class Supervisor {
                     "               from another machine (needs an ssh server here), run there:",
                     "               ssh -N -L 5901:" + layout.vncSocket() + " <you>@<this machine>",
                     "               then point a VNC viewer there at localhost:5901",
-                    "the agent sees " + layout.agentDir() + " and nothing else of this lamp",
+                    agentFiles,
                     "network log    " + layout.networkLog(lampStartupSnapshot.session()),
                     scheduleLine(),
                     "this terminal  keeps reporting the sandbox's health until the session ends",
@@ -1212,7 +1216,7 @@ final class Supervisor {
                         ? "viewer         none — open one with `oillamp view " + layout.root() + "`"
                         : "viewer         open now — another with `oillamp view " + layout.root() + "`"),
                 "shell          open now — more, at any time, with `oillamp shell " + layout.root() + "`",
-                "the agent sees " + layout.agentDir() + " and nothing else of this lamp",
+                agentFiles,
                 // Described by what the agent can reach, not by how the policy is written.
                 "network        " + (config.network().defaultDecision() == Decision.ALLOW
                         ? "the open web, through oillamp's proxy"

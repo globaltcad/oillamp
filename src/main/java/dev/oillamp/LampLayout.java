@@ -66,6 +66,7 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     public Path lampMeta()      { return stateDir().resolve("lamp.json"); }
     public Path lockFile()      { return lockFileOf(root); }
     public Path sessionMeta()   { return stateDir().resolve("session.json"); }
+    public Path workspaceSourceFile() { return stateDir().resolve("workspace-source"); }
     /// When each run of the agent's own jobs began, over the last day, for
     /// `schedule.max_agent_runs_per_day`. Not in the snapshots: a run costs model tokens whatever
     /// the lamp is brought back to, and whether a snapshot was saved after it or not.
@@ -128,7 +129,7 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     // ─── the agent directory (mounted into the container as /home/agent) ───────────────────
 
     public Path agentDir()   { return root.resolve(AGENT_DIR_PREFIX + agentId.value()); }
-    public Path workspace()  { return agentDir().resolve("workspace"); }
+    public Path workspace()  { return agentDir().resolve(WorkspaceMount.RELATIVE); }
     public Path libs()       { return agentDir().resolve("libs"); }
     public Path screenshots(){ return agentDir().resolve("screenshots"); }
     public Path agentsMd()   { return agentDir().resolve("AGENTS.md"); }
@@ -187,7 +188,8 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
 
     // ─── the short runtime directory: host-only sockets, and a symlink to socketsDir ────────
 
-    public Path runtimeDir()        { return xdgRuntimeDir.resolve("oillamp").resolve(agentId.value()); }
+    public Path runtimeDir()        { return runtimeBase(xdgRuntimeDir).resolve(agentId.value()); }
+    static Path runtimeBase(Path xdgRuntimeDir) { return xdgRuntimeDir.resolve("oillamp"); }
     /// Symlink to [#socketsDir()], so socket paths stay under the 107-byte limit.
     public Path shortSockets()      { return runtimeDir().resolve("sockets"); }
     public Path vncSocket()         { return shortSockets().resolve("infra").resolve("vnc.sock"); }

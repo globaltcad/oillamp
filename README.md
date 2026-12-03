@@ -305,6 +305,7 @@ oillamp at <dir>                 # start (or resume) a sandbox in <dir>
 oillamp update <dir>             # newer opencode and pi, and a fresh model list
 oillamp update <dir> --system    # the whole image again, with Debian's updates
 oillamp at <dir> --dry-run       # print every step it would take, and do nothing
+oillamp at <dir> --mount-workspace-to <host-dir>  # share a host directory as ~/workspace on every start
 oillamp at <dir> --apply-config-toml 'display.wallpaper = "waves-dark"'  # save the wallpaper and start
 oillamp at <dir> --apply-config-toml 'display = { wallpaper = "waves", background = "#1b2a44" }'
 oillamp at <dir> --model <id>    # answer every run with this model, old conversations too
@@ -340,6 +341,12 @@ oillamp config <dir> check       # validate the lamp's oillamp.toml
 oillamp guide                    # a first session, step by step, in your terminal
 oillamp about                    # why oillamp exists and what it is built from
 ```
+
+`--mount-workspace-to` shares an existing directory with the agent as `~/workspace`, using its
+existing permissions. A plain `oillamp at <dir>` reuses the saved directory. To switch away from a
+lamp-local workspace, first move everything out of it, including hidden files. You can switch
+between host directories without moving their files. Changes to the mounted directory are made
+directly on the host; lamp history does not save or restore those files.
 
 Add `--verbose` to any command to see every step as it happens. For tab completion:
 

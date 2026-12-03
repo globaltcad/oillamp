@@ -841,6 +841,37 @@ class Reaching_The_Host_Spec extends Specification {
             entry.arguments == [path: '~/Documents/cat.png', to: '~/workspace/cat.png']
     }
 
+    def 'The host copy tools use the mounted workspace, and `host_copy_in` refuses a workspace directory symlink'() {
+        reportInfo """
+            The agent names the workspace side of a copy as a sandbox path. Oillamp maps that
+            path to the directory the user mounted at `/home/agent/workspace`. The separate host
+            `path` argument still goes through the host access checks. On the workspace side,
+            a directory symlink cannot redirect a copy to another host directory.
+        """
+        given: 'a lamp allowed to access host `~/Documents`, with `report.txt` in its mounted workspace, `input.txt` in `Documents`, and a workspace symlink to `Documents`'
+            var source = Files.createDirectory(tmp.resolve('shared'))
+            var documents = host.home.resolve('Documents')
+            Files.writeString(source.resolve('report.txt'), 'from the workspace')
+            Files.writeString(documents.resolve('input.txt'), 'from Documents')
+            Files.createSymbolicLink(source.resolve('linked'), documents)
+            givenHostAccess(folders: [documents], checker: MODEL)
+            assert host.oillamp.run('at', host.lampPath().toString(), '--mount-workspace-to', source.toString()).succeeded()
+            start()
+
+        when: 'the agent requests `host_copy_out` from `~/workspace`, `host_copy_in` to `/home/agent/workspace`, and a second `host_copy_in` through the workspace symlink'
+            var out = ask('host_copy_out', [from: '~/workspace/report.txt', path: '~/Documents/report.txt'])
+            var into = ask('host_copy_in', [path: '~/Documents/input.txt', to: '/home/agent/workspace/input.txt'])
+            var linked = ask('host_copy_in', [path: '~/Documents/input.txt', to: '~/workspace/linked/refused.txt'])
+
+        then: '`report.txt` reaches `Documents`, `input.txt` reaches the mounted workspace instead of the local workspace, and the symlink request fails without writing `refused.txt`'
+            !out.isError && !into.isError
+            Files.readString(documents.resolve('report.txt')) == 'from the workspace'
+            Files.readString(source.resolve('input.txt')) == 'from Documents'
+            linked.isError
+            Files.notExists(documents.resolve('refused.txt'))
+            Files.notExists(Lamp.agentHome(host.lampPath()).orElseThrow().resolve('workspace/input.txt'))
+    }
+
     def 'A link the agent planted in its home does not lead `host_copy_in` to write anywhere on the host'() {
         reportInfo """
             The agent can change anything in its home, links included, and on the host the home

@@ -55,6 +55,8 @@ final class ProblemCatalogUtil {
     public static final Code LAMP_TAMPERED         = new Code("OIL-LAMP-011");
     public static final Code AGENT_FILE_LINKED     = new Code("OIL-LAMP-012");
     public static final Code AGENT_FILE_NOT_WRITTEN = new Code("OIL-LAMP-013");
+    public static final Code WORKSPACE_SOURCE     = new Code("OIL-LAMP-014");
+    public static final Code WORKSPACE_MOUNT_POINT = new Code("OIL-LAMP-015");
     public static final Code NO_SUCH_SNAPSHOT      = new Code("OIL-HISTORY-001");
     public static final Code HISTORY_DAMAGED       = new Code("OIL-HISTORY-002");
     public static final Code SAVE_FAILED           = new Code("OIL-HISTORY-003");
@@ -392,6 +394,18 @@ final class ProblemCatalogUtil {
                 reason,
                 "oillamp stores the lamp's identity, keys, logs and recordings there")
             .withEvidence(new Evidence.File(root, reason));
+    }
+
+    static LampProblem workspaceSource(Path source, String reason) {
+        return error(WORKSPACE_SOURCE, "Cannot mount the host workspace",
+                source + ": " + reason, "the host directory will be shared with the sandbox as ~/workspace")
+            .withFix(Fix.of("choose an existing, accessible host directory with --mount-workspace-to"));
+    }
+
+    static LampProblem workspaceMountPoint(Path local, String reason) {
+        return error(WORKSPACE_MOUNT_POINT, "Cannot mount over the lamp's local workspace",
+                local + ": " + reason, "the workspace mount would hide what is at this path")
+            .withFix(Fix.of("move the contents out of " + local + " before retrying"));
     }
 
     public static LampProblem lampSocketDirReplaced(Path directory, String pointsTo) {

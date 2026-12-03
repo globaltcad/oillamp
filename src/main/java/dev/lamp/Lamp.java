@@ -471,6 +471,7 @@ public final class Lamp implements AutoCloseable {
 
     /// The agent's home in the lamp at `directory`: the directory the sandbox sees as
     /// `/home/agent`. Nothing, before the lamp was first started.
+    /// A host workspace mounted over `~/workspace` is separate from this directory.
     ///
     /// For an application that reads what the agent keeps there, such as a harness's saved
     /// conversations, while the sandbox runs or not. The agent writes it, so read it as the

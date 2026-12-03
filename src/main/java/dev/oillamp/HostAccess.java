@@ -110,7 +110,7 @@ final class HostAccess implements AutoCloseable {
 
     /// @param withheld the names of the variables in oillamp's environment that hold its secrets,
     ///                 such as the model key; a command run on the host does not get them
-    HostAccess(Machine machine, LampLayout layout, LampTomlConfig config, SessionId session, Path home,
+    HostAccess(Machine machine, LampLayout layout, Optional<Path> workspaceSource, LampTomlConfig config, SessionId session, Path home,
                HostAccessChecker checker, Consumer<LampEvent> sink,
                Function<Question.HostRequest, CompletableFuture<Boolean>> decisions,
                Supplier<Optional<LampRun>> currentRun, Function<String, RunLog> activityNow,
@@ -125,7 +125,7 @@ final class HostAccess implements AutoCloseable {
         this.decisions = decisions;
         this.currentRun = currentRun;
         this.activityNow = activityNow;
-        this.tools = new HostAccessTools(machine, config.hostAccess(), layout.agentDir(), withheld);
+        this.tools = new HostAccessTools(machine, config.hostAccess(), layout.agentDir(), workspaceSource, withheld);
     }
 
     /// The variables of oillamp's own environment that hold its secrets: the model key, the
