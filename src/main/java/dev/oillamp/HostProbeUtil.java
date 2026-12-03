@@ -44,7 +44,6 @@ final class HostProbeUtil {
                 probeUserNamespaces(machine, podman),
                 machine.readSystemFile(Path.of("/sys/fs/selinux/enforce")).isPresent(),
                 probeTerminals(machine),
-                machine.locateExecutable("vncviewer"),
                 probeGpu(machine),
                 probeProcessors(machine),
                 probeRootAccess(machine, session),

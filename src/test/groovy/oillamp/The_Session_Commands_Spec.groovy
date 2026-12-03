@@ -386,6 +386,28 @@ class The_Session_Commands_Spec extends Specification {
                     .count { it.what().contains('viewer') } == 2
     }
 
+    def '`oillamp view` fails when `vncviewer` is missing and leaves the session running'() {
+        reportInfo '''
+            A user can skip the desktop viewer at startup on a host without TigerVNC. If the
+            user later asks to open the viewer, `oillamp view` reports that `vncviewer` is
+            missing from `PATH`. The session still answers `oillamp status`.
+        '''
+        given: 'a session started with `oillamp at <lamp> --no-viewer --no-install` on a host without TigerVNC'
+            var lamp = host.lampPath()
+            host.machine { it.withoutPackages('tigervnc-viewer').withoutVncViewer() }
+            startASession(lamp, '--no-viewer', '--no-install')
+            var before = windowsOpened()
+
+        when: 'the user asks to open the desktop viewer with `oillamp view <lamp>`'
+            var outcome = host.oillamp.run('view', lamp.toString())
+
+        then: '`oillamp view` prints `vncviewer: not on PATH` and exits with an error; no new window opens and `oillamp status <lamp>` still succeeds'
+            !outcome.succeeded()
+            outcome.console().contains('vncviewer: not on PATH')
+            windowsOpened() == before
+            host.oillamp.run('status', lamp.toString()).succeeded()
+    }
+
     def '`oillamp view --view-only` opens a viewer that takes no keyboard or mouse input'() {
         reportInfo """
             Let's consider someone who wants to watch the agent work without a stray key press or
@@ -573,10 +595,10 @@ class The_Session_Commands_Spec extends Specification {
      *  session is ended by whatever the scenario does rather than by a timer - which would make
      *  every one of these pass for the wrong reason.
      */
-    private void startASession(Path lamp) {
+    private void startASession(Path lamp, String... options) {
         host.machine { it.windowsStayOpenFor(Duration.ofSeconds(60)) }
         var oillamp = host.oillamp.observedBy { reported.add(it) }
-        session = Thread.start { sessionOutcome = oillamp.run('at', lamp.toString()) }
+        session = Thread.start { sessionOutcome = oillamp.run('at', lamp.toString(), *options) }
         waitUntil { reported.any { it instanceof LampEvent.Summary &&
                                    it.title() == 'your session is up' } }
     }

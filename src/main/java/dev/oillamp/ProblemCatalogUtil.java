@@ -222,11 +222,11 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("skip the check once the packages are there", "oillamp doctor"));
     }
 
-    public static LampProblem hostNoGraphics() {
+    public static LampProblem hostNoGraphics(boolean needsShell) {
         return error(HOST_NO_GRAPHICS, "No graphical session found",
                 "neither WAYLAND_DISPLAY nor DISPLAY is set in this environment",
-                "oillamp opens a shell window, and the desktop viewer unless told not to, and cannot "
-              + "do that without a graphical session; --no-viewer leaves out only the viewer")
+                 needsShell ? "the startup shell window needs a graphical session; --no-viewer leaves out only the viewer"
+                            : "the desktop viewer needs a graphical session; use --no-viewer to skip it")
             .withFix(Fix.of("run oillamp from a terminal inside your desktop session, not over a plain SSH login"))
             .withFix(Fix.run("or open no windows at all, and attach with `oillamp shell` and `oillamp view` "
                            + "(for example under tmux)", "oillamp at <dir> --no-windows"))

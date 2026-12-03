@@ -372,7 +372,7 @@ final class GeneratedFileTextUtil {
                     -*)
                         local options='--verbose --debug --no-color'
                         case "$command" in
-                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml --mount-workspace-to --spawn-opencode-web" ;;
+                            at)            options="$options --init --dry-run --no-install --no-viewer --no-shell --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml --mount-workspace-to --spawn-opencode-web" ;;
                             view)          options="$options --view-only" ;;
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;

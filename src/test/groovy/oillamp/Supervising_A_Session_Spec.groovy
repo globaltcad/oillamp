@@ -506,17 +506,20 @@ class Supervising_A_Session_Spec extends Specification {
             session?.join(20_000)
     }
 
-    def '`--spawn-opencode-web` prints the OpenCode sign-in link in the starting terminal'() {
+    def '`--spawn-opencode-web` prints a sign-in link and respects startup window flags: #extraOptions'() {
         reportInfo '''
-            Oillamp starts OpenCode 2 inside the lamp and asks the server for a one-time sign-in
-            code. Oillamp combines the code with the address on the host that forwards browser
-            requests to the published `opencode` port. Only the starting terminal prints the
-            link; session events omit the code so it stays out of `oillamp follow` output.
+            Oillamp asks OpenCode for a one-time sign-in code and builds a link from the host
+            address of the published `opencode` port. Oillamp prints the link in the terminal
+            that ran `oillamp at` and keeps the code out of the session events that
+            `oillamp follow` receives.
 
-            If the browser opener fails, Oillamp warns and the user can copy the printed link.
-            With `--no-windows`, Oillamp still prints the link and skips opening the browser.
+            With no window flags, Oillamp opens the shell and desktop viewer and tries the browser opener.
+            With `--no-shell --no-viewer`, it tries only the browser opener, even with no terminal
+            emulator and no `tigervnc-viewer` package. With `--no-windows`, it prints the link
+            without opening any windows. The simulated browser opener fails, so `OIL-WEB-003`
+            shows which starts attempted to open the browser.
         '''
-        given: 'a lamp that publishes sandbox port `5174` as `opencode`, with a simulated OpenCode server that issues a sign-in code and a browser opener that fails'
+        given: 'a lamp that publishes sandbox port `5174` as `opencode`, a simulated OpenCode server that returns a sign-in code, and an `xdg-open` command that fails to launch'
             var lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[web]\npublish = "listed"\nports = { opencode = 5174 }\n')
             var shell = "--user agent --workdir /home/agent/workspace --env HOME=/home/agent --env OPENCODE_PASSWORD oillamp-${AGENT_ID} " +
@@ -528,27 +531,31 @@ class Supervising_A_Session_Spec extends Specification {
                   .commandFailing('podman exec --detach', 125, 'unexpected command')
                   .commandSucceeding("podman exec ${shell}api --server http://127.0.0.1:5174 POST /api/pair", '{"code":"sample-code"}')
                   .windowRefusing('xdg-open')
+                if (extraOptions.contains('--no-shell')) it.withoutTerminals().withoutPackages('tigervnc-viewer')
+                it
             }
             var reported = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
             var result = new java.util.concurrent.CompletableFuture<OilLamp.Outcome>()
             var oillamp = host.oillamp.observedBy { reported.add(it) }
 
-        when: 'the user runs `oillamp at <dir> --spawn-opencode-web` with or without `--no-windows`, then stops the lamp after startup'
-            var args = ['at', lamp.toString(), '--spawn-opencode-web'] + extraOptions
+        when: 'the user runs `oillamp at <dir> --spawn-opencode-web --no-install` with the listed window flags, then stops the session after the browser attempt, if any'
+            var args = ['at', lamp.toString(), '--spawn-opencode-web', '--no-install'] + extraOptions
             var session = Thread.start { result.complete(oillamp.run(args as String[])) }
-            waitUntil { reported.any { it instanceof LampEvent.Ok && it.text().startsWith('OpenCode is ready') } }
-            if (!extraOptions) waitUntil { reported.any { it instanceof LampEvent.Warning && it.problem().code().value() == 'OIL-WEB-003' } }
+            waitUntil { result.isDone() || reported.any { it instanceof LampEvent.Ok && it.text().startsWith('OpenCode is ready') } }
+            if (result.isDone()) throw new AssertionError(result.get().console() as Object)
+            if (opensBrowser) waitUntil { reported.any { it instanceof LampEvent.Warning && it.problem().code().value() == 'OIL-WEB-003' } }
             host.oillamp.run('stop', lamp.toString())
             var outcome = result.get(20, TimeUnit.SECONDS)
 
-        then: 'Oillamp prints a sign-in link that uses the published host address and keeps the code out of session events'
+        then: 'Oillamp prints the sign-in URL at the host address for sandbox port `5174` and omits the code from session events'
             var port = (reported.find { it instanceof LampEvent.WebPublished } as LampEvent.WebPublished).port()
             port.sandboxPort() == 5174
             outcome.console().contains(port.link().resolve('/auth/connect/sample-code').toString())
             !reported.any { it.toJson().contains('sample-code') }
 
-        and: 'the run succeeds, with a browser warning only if the user omitted `--no-windows`'
-            outcome.reported('OIL-WEB-003') == extraOptions.isEmpty()
+        and: 'the session exits successfully; `OIL-WEB-003` marks a browser attempt, and Oillamp reports two windows by default or none when both the shell and viewer are suppressed'
+            outcome.reported('OIL-WEB-003') == opensBrowser
+            reported.count { it instanceof LampEvent.WindowOpened } == otherWindows
             outcome.succeeded()
 
         cleanup:
@@ -558,7 +565,41 @@ class Supervising_A_Session_Spec extends Specification {
             }
 
         where:
-            extraOptions << [[], ['--no-windows']]
+            extraOptions                 | opensBrowser | otherWindows
+            []                           | true         | 2
+            ['--no-windows']             | false        | 0
+            ['--no-shell', '--no-viewer'] | true         | 0
+    }
+
+    def '`oillamp at <dir> --no-shell` opens the desktop viewer without a terminal emulator'() {
+        reportInfo '''
+            A user who wants to watch the sandbox desktop can use `--no-shell` to keep the
+            desktop viewer and skip the startup shell window. Oillamp brings the session up
+            without a terminal emulator and prints how to attach a shell later.
+        '''
+        given: 'a host with a graphical session but no terminal emulator'
+            host.machine { it.withoutTerminals().windowsStayOpenFor(Duration.ofSeconds(60)) }
+            var lamp = host.lampPath()
+            var reported = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+            var result = new java.util.concurrent.CompletableFuture<OilLamp.Outcome>()
+            var oillamp = host.oillamp.observedBy { reported.add(it) }
+
+        when: 'the user runs `oillamp at <dir> --no-shell`, waits for the startup summary, and runs `oillamp stop <dir>`'
+            var session = Thread.start { result.complete(oillamp.run('at', lamp.toString(), '--no-shell')) }
+            waitUntil { reported.any { it instanceof LampEvent.Summary && it.title() == 'your session is up' } }
+            host.oillamp.run('stop', lamp.toString())
+            var outcome = result.get(20, TimeUnit.SECONDS)
+
+        then: 'the session exits successfully, Oillamp opens only the desktop viewer, and the console shows `oillamp shell <dir>` for attaching later'
+            outcome.succeeded()
+            reported.findAll { it instanceof LampEvent.WindowOpened }*.what() == ['the desktop viewer']
+            outcome.console().contains('none — attach with `oillamp shell ' + lamp + '`')
+
+        cleanup:
+            if (session?.alive) {
+                host.oillamp.run('stop', lamp.toString())
+                session.join(20_000)
+            }
     }
 
     def '`oillamp at <dir> --spawn-opencode-web` fails when web publishing is off'() {

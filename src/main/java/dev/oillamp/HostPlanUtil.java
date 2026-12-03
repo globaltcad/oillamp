@@ -28,12 +28,14 @@ final class HostPlanUtil {
     ///
     /// @param installing               may oillamp change this machine, and if not, why not
     /// @param requiresGraphicalSession true for commands that open windows; false for `doctor`
+    /// @param requiresTerminal         whether oillamp needs a terminal emulator for the shell
+    /// @param requiresViewerPackage    whether to check for the desktop viewer package
     /// @param afterFixes               the second pass after the fixes: plan nothing, report everything still wrong
     /// @param willExecute              false for a dry run, where steps are only described
-    public record Options(Installing installing, boolean requiresGraphicalSession,
-                          boolean afterFixes, boolean willExecute) {
+    public record Options(Installing installing, boolean requiresGraphicalSession, boolean requiresTerminal,
+                          boolean requiresViewerPackage, boolean afterFixes, boolean willExecute) {
         public Options verifying() {
-            return new Options(installing, requiresGraphicalSession, true, willExecute);
+            return new Options(installing, requiresGraphicalSession, requiresTerminal, requiresViewerPackage, true, willExecute);
         }
 
         /// True only when oillamp may actually fix what it finds on this run.
@@ -49,13 +51,13 @@ final class HostPlanUtil {
         Tuple<LampProblem> problems = Tuple.of(LampProblem.class);
         Tuple<Step> steps = Tuple.of(Step.class);
 
-        HostRequirements requirements = HostRequirements.forFamily(facts.os().family());
+        HostRequirements requirements = HostRequirements.forFamily(facts.os().family(), options.requiresViewerPackage());
         Optional<PackageManager> manager = facts.os().family().packageManager();
         if (manager.isEmpty())
             problems = problems.add(ProblemCatalogUtil.hostUnknownDistribution(facts.os().id(), requirements.packages()));
 
         if (options.requiresGraphicalSession() && !facts.hasGraphicalSession())
-            problems = problems.add(ProblemCatalogUtil.hostNoGraphics());
+            problems = problems.add(ProblemCatalogUtil.hostNoGraphics(options.requiresTerminal()));
 
         // ── packages ───────────────────────────────────────────────────────────────────────
         // Without a package manager, the problem above already lists every package.
@@ -103,7 +105,7 @@ final class HostPlanUtil {
         }
 
         // ── a terminal to put the shell in ─────────────────────────────────────────────────
-        if (options.requiresGraphicalSession() && facts.terminals().isEmpty())
+        if (options.requiresTerminal() && facts.terminals().isEmpty())
             problems = problems.add(ProblemCatalogUtil.noTerminal(TerminalEmulatorUtil.supportedNames()));
 
         Tuple<LampProblem> errors = problems.retainIf(LampProblem::isError);

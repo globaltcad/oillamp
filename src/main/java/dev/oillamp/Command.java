@@ -38,7 +38,7 @@ sealed interface Command {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource,
-              boolean spawnOpenCodeWeb, Context.CliOptions options) implements Command {}
+              boolean spawnOpenCodeWeb, boolean openShell, Context.CliOptions options) implements Command {}
 
     sealed interface ConfigInput {
         record File(Path path) implements ConfigInput {}
@@ -218,7 +218,7 @@ sealed interface Command {
                 case "--init"          -> options = options.withInit(true);
                 case "--no-viewer"     -> options = options.withViewer(false);
                 case "--no-windows"    -> options = options.withWindows(false);
-                case "--spawn-opencode-web" -> { } // read from commandOptions for `at`
+                case "--spawn-opencode-web", "--no-shell" -> { } // read from commandOptions for `at`
                 case "--embedded"      -> options = options.withEmbedded(true);
                 case "--enable-scheduling" -> options = options.withScheduling(true);
                 case "--view-only"     -> viewOnly = true;
@@ -402,7 +402,8 @@ sealed interface Command {
                     Optional<Path> workspace = values.get("--mount-workspace-to").map(Path::of);
                     if (workspace.filter(path -> path.toString().isEmpty()).isPresent())
                         yield Result.err(ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at")));
-                    yield Result.ok(new At(Path.of(rest.first()), input, workspace, spawnOpenCodeWeb, options));
+                    yield Result.ok(new At(Path.of(rest.first()), input, workspace, spawnOpenCodeWeb,
+                            !commandOptions.contains("--no-shell"), options));
                 } catch (java.nio.file.InvalidPathException invalid) {
                     yield Result.err(ProblemCatalogUtil.usage("invalid path: " + invalid.getReason(), usageOf("at")));
                 }
@@ -706,7 +707,7 @@ sealed interface Command {
     /// cliOptions that promise that.
     Association<String, ValueSet<String>> OPTIONS_OF =
             Association.between(String.class, ValueSet.classTyped(String.class))
-                .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-windows",
+                .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-shell", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
                                                 "--checker-instructions-env", "--apply-config", "--apply-config-toml",
@@ -840,7 +841,7 @@ sealed interface Command {
             New here? `oillamp guide` walks through a first session; `oillamp about` says what
             oillamp is for and what it is built from.
 
-              at <dir> [--init] [--dry-run] [--no-install] [--no-viewer] [--no-windows]
+              at <dir> [--init] [--dry-run] [--no-install] [--no-viewer] [--no-shell] [--no-windows]
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
                        [--checker-instructions-env <name>] [--apply-config <file> | --apply-config-toml <text>]
@@ -852,7 +853,8 @@ sealed interface Command {
                       --dry-run       show every step and change nothing; with --verbose, also
                                       the full podman command
                       --no-install    report missing host packages instead of installing them
-                      --no-viewer     open the shell window, but no viewer
+                      --no-viewer     do not open the viewer
+                      --no-shell      do not open the shell window; attach later with `shell`
                       --no-windows    open no windows at all, so no display is needed (under
                                       tmux, or over ssh); get in with `shell` and `view`
                       --spawn-opencode-web

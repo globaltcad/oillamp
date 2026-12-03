@@ -900,14 +900,14 @@ stateDiagram-v2
 |---|---|
 | `Starting` | The container has been started; its readiness has not been processed yet. |
 | `AwaitingTerminal` | The sandbox answered on both sockets and the windows were asked to open. Nobody is connected yet. |
-| `Running` | The primary shell has connected. Counts extra shells. |
+| `Running` | The primary shell has connected or no startup shell was requested. Counts extra shells. |
 | `ShuttingDown` | The shutdown sequence is running. Events other than `ShutdownCompleted` are ignored. |
 | `Stopped` | Final. Holds the exit code. |
 
 | In state | Event | Goes to | Actions |
 |---|---|---|---|
-| Starting | `ContainerReady` | AwaitingTerminal | announce, open viewer (unless disabled), open terminal |
-| Starting | `ContainerReady`, session without windows (`--no-windows` or embedded) | Running | announce; no windows open |
+| Starting | `ContainerReady`, with a startup shell | AwaitingTerminal | announce, open viewer (unless disabled), open terminal |
+| Starting | `ContainerReady`, without a startup shell | Running | announce, open viewer if requested |
 | Starting | `ContainerExited` | ShuttingDown (startup failed) | report, shut down |
 | AwaitingTerminal | `PrimaryConnected` | Running | announce |
 | AwaitingTerminal | `Tick` after the terminal timeout | ShuttingDown (startup failed, `OIL-TERM-002`) | report, shut down |

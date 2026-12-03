@@ -169,6 +169,7 @@ final class Supervisor {
 
     private final List<Machine.Window> viewers = new CopyOnWriteArrayList<>();
     private final Optional<Consumer<String>> openCodeLink;
+    private final boolean openShell;
     private volatile Optional<Thread> openCodeStartup = Optional.empty();
 
     /// An event and when it happened. [SessionMachine] gets the time from here rather than asking the clock.
@@ -180,20 +181,22 @@ final class Supervisor {
     ///                     input tells; empty for a session started from a terminal
     Supervisor(Machine machine, Context context, HostFacts host,
                LampDirStartupSnapshot lampStartupSnapshot, SandboxPhase.Running sandbox, Optional<String> instructions,
-               Optional<ApplicationWatch> application, Optional<Consumer<String>> openCodeLink) {
+               Optional<ApplicationWatch> application, Optional<Consumer<String>> openCodeLink,
+               boolean openShell, boolean openViewer) {
         this.machine = machine;
         this.application = application;
         this.openCodeLink = openCodeLink;
+        this.openShell = openShell;
         this.context = context.alsoTelling(followers);
         this.host = host;
         this.lampStartupSnapshot = lampStartupSnapshot;
         this.sandbox = sandbox;
         this.rules = new SessionMachine(new SessionMachine.Settings(
                 lampStartupSnapshot.config().timeouts().terminalConnect(),
-                lampStartupSnapshot.config().viewer().openOnStart() && context.cliOptions().openViewer(),
+                openViewer,
                 lampStartupSnapshot.config().viewer().viewOnly(),
                 lampStartupSnapshot.layout().root().toString(),
-                !context.cliOptions().embedded() && context.cliOptions().openWindows()));
+                openShell));
         this.sessionStarted = machine.now();
         this.state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
         // What each run does is kept only for the host-access gate, so a lamp without it keeps
@@ -274,14 +277,13 @@ final class Supervisor {
             SessionMachine.Transition transition = rules.step(state, event, now);
             state = transition.next();
             if (!before.getClass().equals(state.getClass())) announceState();
-            // The briefing is printed once the shell is connected, when everything it says is true.
-            if (state instanceof SessionState.Running)
-                dispatchUserBriefing();
-
             for (SessionAction action : transition.actions()) {
                 if (action instanceof SessionAction.Exit(LampExitStatus status)) exit = status;
                 else perform(action);
             }
+            // The viewer can open on the same transition that brings a session up without a shell.
+            if (state instanceof SessionState.Running)
+                dispatchUserBriefing();
             if (timed != null)
                 synchronized (handling) {
                     handled++;
@@ -380,8 +382,10 @@ final class Supervisor {
                     ? "running on its own; the application that started it left it running"
                     : context.cliOptions().embedded()
                     ? "running, for the application that started it"
-                    : !context.cliOptions().openWindows()
-                    ? "running, with no windows opened"
+                     : !context.cliOptions().openWindows()
+                     ? "running, with no windows opened"
+                     : !openShell
+                     ? "running, without a startup shell window"
                     : running.shellWindowOpen()
                     ? "your shell is connected"
                     : "running; the shell window oillamp opened is closed";
@@ -446,26 +450,23 @@ final class Supervisor {
     ///
     /// Closing the viewer does not end the session: the user only stopped watching. A viewer that
     /// closes immediately with an error is reported as a warning (`OIL-VIEW-001`).
-    private void openViewer(boolean viewOnly) {
+    private Control.Reply openViewer(boolean viewOnly) {
         Tuple<String> argv = VncViewerUtil.argv(lampStartupSnapshot.layout(), lampStartupSnapshot.config(), viewOnly);
-        if (host.vncViewer().isEmpty()) {
-            post(new SessionEvent.ActionFailed(new SessionAction.LaunchViewer(viewOnly),
-                    ProblemCatalogUtil.viewerDiedImmediately(argv, 127,
-                            "vncviewer is not installed — `sudo apt-get install -y tigervnc-viewer`")));
-            return;
-        }
-        Machine.Window window = machine.launch(Machine.Command.of(argv).labelled("viewer"),
-                                               Machine.Window.Stdio.DETACHED);
+        Machine.Window window = machine.locateExecutable(VncViewerUtil.EXECUTABLE).isPresent()
+                ? machine.launch(Machine.Command.of(argv).labelled("viewer"), Machine.Window.Stdio.DETACHED)
+                : Machine.Window.refused(VncViewerUtil.EXECUTABLE, "not on PATH; install TigerVNC to open the desktop viewer");
         if (window.failure().isPresent()) {
+            String reason = window.failure().get();
             post(new SessionEvent.ActionFailed(new SessionAction.LaunchViewer(viewOnly),
-                    ProblemCatalogUtil.viewerDiedImmediately(argv, 127, window.failure().get())));
-            return;
+                    ProblemCatalogUtil.viewerDiedImmediately(argv, 127, reason)));
+            return Control.Reply.failed(reason);
         }
         viewers.add(window);
         context.sink().accept(new LampEvent.WindowOpened("the desktop viewer", argv));
         watchBriefly(window, argv, exitCode -> new SessionEvent.ActionFailed(
                 new SessionAction.LaunchViewer(viewOnly),
                 ProblemCatalogUtil.viewerDiedImmediately(argv, exitCode, window.output())));
+        return Control.Reply.ok();
     }
 
     /// Opens the sandbox shell in a _new_ terminal window.
@@ -1166,7 +1167,7 @@ final class Supervisor {
         return text.isEmpty() ? "(the container logged nothing)" : text;
     }
 
-    /// The briefing printed once the shell is connected: the desktop, how to open more windows,
+    /// The briefing printed once the session is running: the desktop, how to open more windows,
     /// the one directory the agent can see, the network policy, the recording, and the three ways
     /// to end the session.
     private void dispatchUserBriefing() {
@@ -1221,7 +1222,8 @@ final class Supervisor {
                 (viewers.isEmpty()
                         ? "viewer         none — open one with `oillamp view " + layout.root() + "`"
                         : "viewer         open now — another with `oillamp view " + layout.root() + "`"),
-                "shell          open now — more, at any time, with `oillamp shell " + layout.root() + "`",
+                (openShell ? "shell          open now — more with `oillamp shell " + layout.root() + "`"
+                           : "shell          none — attach with `oillamp shell " + layout.root() + "`"),
                 agentFiles,
                 // Described by what the agent can reach, not by how the policy is written.
                 "network        " + (config.network().defaultDecision() == Decision.ALLOW
@@ -1488,8 +1490,7 @@ final class Supervisor {
             }
             case "view" -> {
                 if (!state.isLive()) yield Control.Reply.failed("this session is already ending");
-                openViewer(request.flag("view_only") || lampStartupSnapshot.config().viewer().viewOnly());
-                yield Control.Reply.ok();
+                yield openViewer(request.flag("view_only") || lampStartupSnapshot.config().viewer().viewOnly());
             }
             // The extra shell runs in the terminal where the user typed `oillamp shell`, so the
             // supervisor returns the ssh command instead of running it.

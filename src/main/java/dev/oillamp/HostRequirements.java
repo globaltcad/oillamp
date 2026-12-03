@@ -44,14 +44,20 @@ record HostRequirements(DistroFamily family, Tuple<String> packages,
         new Need("socat", "socat", "socat", "socat",
                  "bridges the SSH connection over a Unix socket instead of a TCP port"),
         new Need("openssh-client", "openssh-clients", "openssh-clients", "openssh",
-                 "ssh and ssh-keygen for the terminal window and the per-lamp keys"),
-        new Need("tigervnc-viewer", "tigervnc", "tigervnc", "tigervnc",
-                 "the window in which you watch the agent's desktop"));
+                 "ssh and ssh-keygen for the terminal window and the per-lamp keys"));
+
+    private static final Need VIEWER = new Need("tigervnc-viewer", "tigervnc", "tigervnc", "tigervnc",
+            "the window in which you watch the agent's desktop");
 
     public static HostRequirements forFamily(DistroFamily family) {
+        return forFamily(family, true);
+    }
+
+    static HostRequirements forFamily(DistroFamily family, boolean needsViewer) {
         Association<String, String> why = Association.betweenSorted(String.class, String.class);
         for (Need need : NEEDS)
             why = why.put(need.nameIn(family), need.reason());
+        if (needsViewer) why = why.put(VIEWER.nameIn(family), VIEWER.reason());
         return new HostRequirements(family, Tuple.of(String.class, why.keySet()), why);
     }
 

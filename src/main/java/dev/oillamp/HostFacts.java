@@ -24,7 +24,6 @@ record HostFacts(
     UserNameSpaceFacts userns,
     boolean selinuxEnabled,
     Tuple<TerminalCandidate> terminals,
-    Optional<Path> vncViewer,
     GpuFacts gpu,
     int cpuCount,
     RootAccess rootAccess,

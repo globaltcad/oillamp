@@ -33,14 +33,13 @@ record SessionMachine(Settings settings) {
     /// @param openViewer      `viewer.open_on_start`, unless `--no-viewer` was given
     /// @param viewOnly        `viewer.view_only`: the user watches but cannot type
     /// @param lamp            the lamp directory, for the commands the messages suggest
-    /// @param openWindows     false for a session that opens no windows (`--no-windows`, or
-    ///                        `--embedded`): it is up as soon as the sandbox is
+    /// @param openShell       whether to open and wait for the shell window
     record Settings(
             Duration terminalTimeout,
             boolean openViewer,
             boolean viewOnly,
             String lamp,
-            boolean openWindows
+            boolean openShell
     ) {}
 
     /// Where the session goes next, and what should be done on the way.
@@ -163,20 +162,19 @@ record SessionMachine(Settings settings) {
 
     // ─── the rows ──────────────────────────────────────────────────────────────────────────
 
-    /// The sandbox is ready, so both windows open now. The terminal oillamp was started from is left
-    /// alone; it keeps showing what the session is doing.
+    /// The sandbox is ready, so open the requested windows. The starting terminal keeps showing
+    /// what the session is doing.
     ///
-    /// A session without windows (embedded, or `--no-windows`) has nobody to wait for: whoever
-    /// started it gets in their own way, so the session is up at once.
+    /// A session without a shell window does not wait for a terminal to connect.
     private Transition started(SessionEvent.ContainerReady ready, Instant now, Tuple<HostAccess.RunLog> runs) {
         Tuple<SessionAction> actions = Tuple.of(SessionAction.class,
                 new SessionAction.Announce(new LampEvent.Ok("session",
                         "the desktop is up — " + ready.info().describe())));
-        if (!settings.openWindows())
-            return new Transition(new SessionState.Running(now, ready.info(), false, 0, Optional.empty(), runs),
-                    actions);
         if (settings.openViewer())
             actions = actions.add(new SessionAction.LaunchViewer(settings.viewOnly()));
+        if (!settings.openShell())
+            return new Transition(new SessionState.Running(now, ready.info(), false, 0, Optional.empty(), runs),
+                    actions);
         actions = actions.add(new SessionAction.LaunchTerminal());
         return new Transition(new SessionState.AwaitingTerminal(now, ready.info(), runs), actions);
     }

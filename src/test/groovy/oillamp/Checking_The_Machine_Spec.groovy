@@ -353,15 +353,14 @@ class Checking_The_Machine_Spec extends Specification {
             problem.fixes().any { it.description().contains('PATH') }
     }
 
-    def '`oillamp doctor` runs without a graphical session, where `oillamp at` refuses to'() {
+    def '`oillamp doctor` needs no graphical session, but the startup shell and desktop viewer do'() {
         reportInfo """
-            `oillamp at` opens two windows, so it refuses to run without a graphical session.
-            `oillamp doctor` must still run there: "I am on a plain SSH login and oillamp will not
-            start" is a situation someone runs doctor to diagnose.
+            A user on a plain SSH login can run `oillamp doctor` to check the host. A default
+            `oillamp at` start needs a display for the shell window and desktop viewer, so its
+            dry run reports `OIL-HOST-003` and suggests `--no-windows`.
 
-            `oillamp at` reports `OIL-HOST-003` there, and the problem names a way round it:
-            `--no-windows`, which opens no window at all. `--no-viewer` is easy to mistake for it,
-            but still opens a shell window.
+            `--no-shell` still leaves the desktop viewer enabled by default. In that case,
+            `OIL-HOST-003` explains why the viewer needs a display and suggests `--no-viewer`.
         """
         given: 'a machine reached over SSH, with no desktop session'
             host.machine { it.noGraphicalSession() }
@@ -372,14 +371,22 @@ class Checking_The_Machine_Spec extends Specification {
         then: 'it succeeds'
             outcome.status() == LampExitStatus.SUCCESS
 
-        when: '`oillamp at --dry-run` is run'
+        when: 'the user previews the default startup with `oillamp at <dir> --dry-run`'
             var session = host.oillamp.run('at', host.lampPath().toString(), '--dry-run')
 
-        then: 'it reports `OIL-HOST-003`: there is nowhere to put the shell window and the viewer'
+        then: 'Oillamp reports `OIL-HOST-003` for the missing graphical session'
             session.reported('OIL-HOST-003')
 
-        and: 'a remedy runs the session with `--no-windows`'
+        and: 'the diagnostic suggests starting with `--no-windows`'
             session.errors().first().fixes().any { it.command().orElse('').contains('--no-windows') }
+
+        when: 'the user previews startup with `oillamp at <dir> --dry-run --no-shell`, leaving the desktop viewer enabled'
+            var viewerOnly = host.oillamp.run('at', host.lampPath().toString(), '--dry-run', '--no-shell')
+
+        then: 'Oillamp reports `OIL-HOST-003`, names the desktop viewer, and suggests `--no-viewer`'
+            var problem = viewerOnly.errors().find { it.code().value() == 'OIL-HOST-003' }
+            problem != null
+            viewerOnly.console().contains('the desktop viewer needs a graphical session; use --no-viewer to skip it')
     }
 
     def 'Oillamp tells a user who is not in the graphics card\'s group the command that adds them'() {

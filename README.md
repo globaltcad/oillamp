@@ -347,6 +347,7 @@ oillamp about                    # why oillamp exists and what it is built from
 (`web.ports.opencode`, 4096 by default). It prints a one-time sign-in link in the starting
 terminal and opens it in your default browser. The link expires after five minutes. Use
 `--no-windows` to print the link without opening a browser, shell or viewer window.
+To open only the browser, run `oillamp at <dir> --spawn-opencode-web --no-shell --no-viewer`.
 
 `--mount-workspace-to` shares an existing directory with the agent as `~/workspace`, using its
 existing permissions. A plain `oillamp at <dir>` reuses the saved directory. To switch away from a

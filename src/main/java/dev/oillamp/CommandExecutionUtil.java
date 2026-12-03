@@ -283,6 +283,7 @@ final class CommandExecutionUtil {
 
         // Only a session that opens windows needs the host's display.
         boolean opensWindows = !context.cliOptions().embedded() && context.cliOptions().openWindows();
+        boolean openShell = opensWindows && start.openShell();
         HostFacts facts = HostProbeUtil.probe(machine, lampPath);
         Result<Path> location = LampLocationUtil.validate(LampDirSetupUtil.resolve(machine, lampPath), facts.user());
         if (location instanceof Result.Err<Path>(Tuple<LampProblem> problems)) {
@@ -291,7 +292,7 @@ final class CommandExecutionUtil {
         }
         Path root = ((Result.Ok<Path>) location).value();
         if (context.cliOptions().dryRun()) return startLamp(machine, context, root, facts, opensWindows, overlay,
-                workspaceSource, agentInstructions, application, openCodeLink);
+                workspaceSource, agentInstructions, application, openCodeLink, openShell);
 
         // The lock also serializes preparation, including the read, merge and write of the TOML.
         Path stateDir = LampLayout.stateDirOf(root);
@@ -337,7 +338,7 @@ final class CommandExecutionUtil {
             try (LampLock _ = lock.get()) {
                 FilesystemUtil.setMode(stateDir, PosixMode.PRIVATE_DIR);
                 return startLamp(machine, context, root, facts, opensWindows, overlay, workspaceSource,
-                        agentInstructions, application, openCodeLink);
+                        agentInstructions, application, openCodeLink, openShell);
             }
         } catch (IOException e) {
             context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.lampNotWritable(root, ProblemCatalogUtil.reason(e))));
@@ -356,7 +357,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus startLamp(Machine machine, Context context, Path lampPath, HostFacts facts,
                                             boolean opensWindows, Optional<StartupOverlay> overlay, Optional<Path> workspaceSource,
                                             Optional<String> instructions, Optional<ApplicationWatch> application,
-                                            Optional<Consumer<String>> openCodeLink) {
+                                            Optional<Consumer<String>> openCodeLink, boolean openShell) {
         Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
@@ -393,7 +394,9 @@ final class CommandExecutionUtil {
         }
         Installing install = !context.cliOptions().autoInstall() ? Installing.DECLINED
                 : loaded.config().host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
-        HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath, opensWindows, install, facts);
+        boolean openViewer = opensWindows && context.cliOptions().openViewer() && loaded.config().viewer().openOnStart();
+        HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath,
+                openShell || openViewer, install, facts, openShell, openViewer);
         context.sinkAcceptProblems(checkup.result().problems());
         if (!checkup.succeeded()) return hostNotReadyExitStatusFor(checkup.result().problems());
         HostFacts host = checkup.facts();
@@ -504,7 +507,8 @@ final class CommandExecutionUtil {
             stopWatching(abandon);
             // A sandbox that started although the application went away is handed to the
             // supervisor all the same, which hears that it is gone and shuts the session down.
-            return new Supervisor(machine, context, host, prepared, running, instructions, application, openCodeLink).run();
+            return new Supervisor(machine, context, host, prepared, running, instructions, application,
+                    openCodeLink, openShell, openViewer).run();
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
             // started must not outlive it.
@@ -2351,10 +2355,16 @@ final class CommandExecutionUtil {
     private static HostCheckupOutcome performHostCompatibilityCheckup(Machine machine, Context context, Path lampPathHint,
                                                                       boolean requiresDisplay, Installing installing,
                                                                       HostFacts facts) {
+        return performHostCompatibilityCheckup(machine, context, lampPathHint, requiresDisplay, installing, facts, requiresDisplay, true);
+    }
+
+    private static HostCheckupOutcome performHostCompatibilityCheckup(Machine machine, Context context, Path lampPathHint,
+                                                                      boolean requiresDisplay, Installing installing,
+                                                                      HostFacts facts, boolean requiresTerminal, boolean requiresViewerPackage) {
         // A dry run is allowed to plan things it could not currently carry out: the user asked
         // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
         HostPlanUtil.Options options = new HostPlanUtil.Options(
-                installing, requiresDisplay, false, !context.cliOptions().dryRun());
+                installing, requiresDisplay, requiresTerminal, requiresViewerPackage, false, !context.cliOptions().dryRun());
 
         Result<Plan> planned = HostPlanUtil.plan(facts, options);
         if (planned instanceof Result.Err<Plan> failure)
