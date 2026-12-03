@@ -35,7 +35,7 @@ final class ConfigLoadingUtil {
     /// Reads, merges and validates configuration.
     ///
     /// @param sources the files, global first and the lamp's last; built-in defaults apply beneath both
-    public static Result<LampConfig> load(Tuple<ConfigSource> sources) {
+    public static Result<LampConfig> loadAndParseTomlFromDisk(Tuple<ConfigSource> sources) {
         Tuple<LampProblem> parseProblems = Tuple.of(LampProblem.class);
         Optional<ConfigTree> merged = Optional.empty();
 
