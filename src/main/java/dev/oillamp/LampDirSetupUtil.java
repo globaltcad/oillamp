@@ -27,11 +27,7 @@ final class LampDirSetupUtil {
 
     private LampDirSetupUtil() {}
 
-    /// Everything the later phases need from a prepared lamp.
-    public record Prepared(LampLayout layout, LampConfig config, SessionId session,
-                           DesktopRendererUtil.Decision gpu, LampState state) {}
-
-    public static Result<Prepared> prepare(
+    public static Result<LampDirStartupSnapshot> prepare(
         Machine machine, Context context,
         Path requestedPath,
         HostFacts host
@@ -137,7 +133,7 @@ final class LampDirSetupUtil {
         if (written instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
 
-        return Result.ok(new Prepared(layout, config, session, gpu, state),
+        return Result.ok(new LampDirStartupSnapshot(layout, config, session, gpu, state),
                          executed.warnings().addAll(written.warnings()));
     }
 

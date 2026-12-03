@@ -277,12 +277,12 @@ final class CommandExecutionUtil {
         }
         context.sinkAcceptProblems(host.result().warnings());
 
-        Result<LampDirSetupUtil.Prepared> lamp = LampDirSetupUtil.prepare(machine, context, lampPath, host.facts());
-        if (lamp instanceof Result.Err<LampDirSetupUtil.Prepared>(Tuple<LampProblem> problems)) {
+        Result<LampDirStartupSnapshot> lamp = LampDirSetupUtil.prepare(machine, context, lampPath, host.facts());
+        if (lamp instanceof Result.Err<LampDirStartupSnapshot>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
         }
-        LampDirSetupUtil.Prepared prepared = ((Result.Ok<LampDirSetupUtil.Prepared>) lamp).value();
+        LampDirStartupSnapshot prepared = ((Result.Ok<LampDirStartupSnapshot>) lamp).value();
         context.sinkAcceptProblems(lamp.warnings());
 
         // A dry run also plans the image and container steps, so the full podman command is
@@ -2165,7 +2165,7 @@ final class CommandExecutionUtil {
     }
 
     /// As [#busyProblem(LampLayout)], for the prepared lamp.
-    private static LampProblem busyProblem(LampDirSetupUtil.Prepared prepared) {
+    private static LampProblem busyProblem(LampDirStartupSnapshot prepared) {
         return busyProblem(prepared.layout());
     }
 

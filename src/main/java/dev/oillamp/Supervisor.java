@@ -75,7 +75,7 @@ final class Supervisor {
     private final Machine machine;
     private final Context context;
     private final HostFacts host;
-    private final LampDirSetupUtil.Prepared prepared;
+    private final LampDirStartupSnapshot lampStartupSnapshot;
     private final SandboxPhase.Running sandbox;
     private final SessionMachine rules;
 
@@ -176,28 +176,28 @@ final class Supervisor {
     /// @param application  the application that started an embedded session, as its standard
     ///                     input tells; empty for a session started from a terminal
     Supervisor(Machine machine, Context context, HostFacts host,
-               LampDirSetupUtil.Prepared prepared, SandboxPhase.Running sandbox, Optional<String> instructions,
+               LampDirStartupSnapshot lampStartupSnapshot, SandboxPhase.Running sandbox, Optional<String> instructions,
                Optional<ApplicationWatch> application) {
         this.machine = machine;
         this.application = application;
         this.context = context.alsoTelling(followers);
         this.host = host;
-        this.prepared = prepared;
+        this.lampStartupSnapshot = lampStartupSnapshot;
         this.sandbox = sandbox;
         this.rules = new SessionMachine(new SessionMachine.Settings(
-                prepared.config().timeouts().terminalConnect(),
-                prepared.config().viewer().openOnStart() && context.options().openViewer(),
-                prepared.config().viewer().viewOnly(),
-                prepared.layout().root().toString(),
+                lampStartupSnapshot.config().timeouts().terminalConnect(),
+                lampStartupSnapshot.config().viewer().openOnStart() && context.options().openViewer(),
+                lampStartupSnapshot.config().viewer().viewOnly(),
+                lampStartupSnapshot.layout().root().toString(),
                 !context.options().embedded() && context.options().openWindows()));
         this.sessionStarted = machine.now();
         this.state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
         // What each run does is kept only for the host-access gate, so a lamp without it keeps
         // nothing, and its event loop is not handed every piece of the agent's thinking.
-        this.runs = new AgentRunner(machine, this.context, prepared.layout(), prepared.config().schedule(),
-                                    prepared.config().autosave(), prepared.config().history(), prepared.session(),
+        this.runs = new AgentRunner(machine, this.context, lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
+                                    lampStartupSnapshot.config().autosave(), lampStartupSnapshot.config().history(), lampStartupSnapshot.session(),
                                     instructions,
-                                    prepared.config().hostAccess().enabled() ? this::post : event -> { });
+                                    lampStartupSnapshot.config().hostAccess().enabled() ? this::post : event -> { });
     }
 
     /// Runs the session to its end and reports how it ended.
@@ -443,7 +443,7 @@ final class Supervisor {
     /// Closing the viewer does not end the session: the user only stopped watching. A viewer that
     /// closes immediately with an error is reported as a warning (`OIL-VIEW-001`).
     private void openViewer(boolean viewOnly) {
-        Tuple<String> argv = VncViewerUtil.argv(prepared.layout(), prepared.config(), viewOnly);
+        Tuple<String> argv = VncViewerUtil.argv(lampStartupSnapshot.layout(), lampStartupSnapshot.config(), viewOnly);
         if (host.vncViewer().isEmpty()) {
             post(new SessionEvent.ActionFailed(new SessionAction.LaunchViewer(viewOnly),
                     ProblemCatalogUtil.viewerDiedImmediately(argv, 127,
@@ -514,19 +514,19 @@ final class Supervisor {
         return Tuple.of(String.class,
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("java.class.path"), OilLamp.class.getName(),
-                "follow", prepared.layout().root().toString());
+                "follow", lampStartupSnapshot.layout().root().toString());
     }
 
     /// The terminal emulator's command line, with the ssh command of the session's own shell
     /// inside it.
     private Result<Tuple<String>> terminalCommand() {
-        return terminalCommand(SandboxSshUtil.clientArgv(prepared.layout(), SandboxSshUtil.SocketRole.PRIMARY));
+        return terminalCommand(SandboxSshUtil.clientArgv(lampStartupSnapshot.layout(), SandboxSshUtil.SocketRole.PRIMARY));
     }
 
     /// The terminal emulator's command line, with `shell` inside it.
     private Result<Tuple<String>> terminalCommand(Tuple<String> shell) {
-        String title = TerminalEmulatorUtil.titleFor(prepared.layout().name());
-        return switch (prepared.config().terminal()) {
+        String title = TerminalEmulatorUtil.titleFor(lampStartupSnapshot.layout().name());
+        return switch (lampStartupSnapshot.config().terminal()) {
             case LampConfig.Terminal.Custom custom ->
                     Result.ok(TerminalEmulatorUtil.render(custom.template(), title, shell));
             case LampConfig.Terminal.Profile profile ->
@@ -611,7 +611,7 @@ final class Supervisor {
     /// the loopback address. A host name of its own gives each lamp's pages their own cookies,
     /// rather than sharing them with everything else on `localhost`.
     private URI webLink(int hostPort) {
-        return URI.create("http://" + prepared.layout().agentId().value() + ".localhost:" + hostPort + "/");
+        return URI.create("http://" + lampStartupSnapshot.layout().agentId().value() + ".localhost:" + hostPort + "/");
     }
 
     /// Opens the relay for one published web port. Failing to is a warning: the session runs
@@ -620,7 +620,7 @@ final class Supervisor {
     /// @param program the command line of the program that listens on the port, or empty
     private Result<Published> publish(LampConfig.Web.Port port, String program) {
         Result<Relay<OnLoopbackPort>> opened = Relay.openOnLoopback(new Relay.Route<>(
-                new OnLoopbackPort(0), prepared.layout().webSocket(port), new Relay.Admission.AnyNumber(),
+                new OnLoopbackPort(0), lampStartupSnapshot.layout().webSocket(port), new Relay.Admission.AnyNumber(),
                 "the web server '" + port.name() + "' (port " + port.port() + " in the sandbox)"),
                 new WebListener(port));
         return switch (opened) {
@@ -648,7 +648,7 @@ final class Supervisor {
     private Result<Opened> openTheSession() {
         Tuple<Runnable> opened = Tuple.of(Runnable.class);
         try {
-            LampLayout layout = prepared.layout();
+            LampLayout layout = lampStartupSnapshot.layout();
             // The primary relay belongs to the terminal window oillamp opened, so a second
             // connection is refused and `oillamp shell` suggested.
             Result<Relay<OnUnixSocket>> primaryRelay = Relay.open(new Relay.Route<>(
@@ -677,10 +677,10 @@ final class Supervisor {
             // agent makes fails, so failing to start it fails the session.
             // The key is read here, on the host, and kept in memory only. It is never written into
             // the lamp or the sandbox.
-            LampConfig.Model configured = prepared.config().model();
+            LampConfig.Model configured = lampStartupSnapshot.config().model();
             Egress.Model model = new Egress.Model(configured.service(), configured.keyEnv(),
                     machine.environmentVariable(configured.keyEnv()));
-            Result<Egress> proxy = Egress.open(layout, prepared.config(), prepared.session(),
+            Result<Egress> proxy = Egress.open(layout, lampStartupSnapshot.config(), lampStartupSnapshot.session(),
                     model, machine::environmentVariable, machine::localAddresses, new EgressListener());
             if (proxy instanceof Result.Err<Egress>(Tuple<LampProblem> problems)) return abandon(problems, opened);
             Egress egress = ((Result.Ok<Egress>) proxy).value();
@@ -688,7 +688,7 @@ final class Supervisor {
 
             // The agent's way to the schedule, in the directory of sockets the host serves to the sandbox.
             Optional<Control.Server> scheduleDesk = Optional.empty();
-            if (prepared.config().schedule().enabled()) {
+            if (lampStartupSnapshot.config().schedule().enabled()) {
                 Result<Control.Server> desk = Control.Server.open(layout.scheduleSocket(), runs::answerAgent);
                 if (desk instanceof Result.Err<Control.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
                 Control.Server schedule = ((Result.Ok<Control.Server>) desk).value();
@@ -701,17 +701,17 @@ final class Supervisor {
             // The way out to the host. Every request on it passes the lamp's guards, and its effect
             // happens here. A lamp that did not ask for it has no socket at all.
             Optional<HostMcp.Server> hostAccessDesk = Optional.empty();
-            if (prepared.config().hostAccess().enabled()) {
-                LampConfig.Model service = prepared.config().model();
+            if (lampStartupSnapshot.config().hostAccess().enabled()) {
+                LampConfig.Model service = lampStartupSnapshot.config().model();
                 Optional<String> key = machine.environmentVariable(service.keyEnv());
-                if (key.isEmpty() && prepared.config().hostAccess().checks())
+                if (key.isEmpty() && lampStartupSnapshot.config().hostAccess().checks())
                     warnings = warnings.add(HostAccessProblems.checkerHasNoKey(service.keyEnv()));
-                HostAccess granted = new HostAccess(machine, layout, prepared.config(), prepared.session(), host.user().home(),
-                        HostAccessChecker.forSession(prepared.config(), service, key, runs::model),
+                HostAccess granted = new HostAccess(machine, layout, lampStartupSnapshot.config(), lampStartupSnapshot.session(), host.user().home(),
+                        HostAccessChecker.forSession(lampStartupSnapshot.config(), service, key, runs::model),
                         context.sink(), this::awaitAnswered, runs::currentRun,
                         run -> HostAccess.logOf(handledSoFar().runs(), run),
-                        HostAccess.secretVariables(prepared.config(), service, context.options()));
-                Result<HostMcp.Server> door = HostMcp.Server.open(layout.hostAccessSocket(), granted, prepared.config().hostAccess());
+                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, context.options()));
+                Result<HostMcp.Server> door = HostMcp.Server.open(layout.hostAccessSocket(), granted, lampStartupSnapshot.config().hostAccess());
                 if (door instanceof Result.Err<HostMcp.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
                 HostMcp.Server hostAccess = ((Result.Ok<HostMcp.Server>) door).value();
                 opened = opened.add(hostAccess::close);
@@ -732,7 +732,7 @@ final class Supervisor {
 
             // The web servers the browser may open. Each that cannot be published is a warning.
             Tuple<Published> published = Tuple.of(Published.class);
-            for (LampConfig.Web.Port port : prepared.config().web().published()) {
+            for (LampConfig.Web.Port port : lampStartupSnapshot.config().web().published()) {
                 Result<Published> web = publish(port, "");
                 if (web instanceof Result.Err<Published>(Tuple<LampProblem> problems)) warnings = warnings.addAll(problems);
                 else {
@@ -771,13 +771,13 @@ final class Supervisor {
     /// The session's own record, read by `oillamp at` on a busy lamp and by `status`.
     private String sessionJson() {
         return JsonUtil.readable(JsonUtil.object()
-                .put("session", prepared.session().toString())
-                .put("agentId", prepared.layout().agentId().toString())
+                .put("session", lampStartupSnapshot.session().toString())
+                .put("agentId", lampStartupSnapshot.layout().agentId().toString())
                 .put("container", sandbox.container().toString())
                 .put("image", sandbox.image().toString())
                 .put("startedAt", sessionStarted.toString())
                 .put("supervisorPid", ProcessHandle.current().pid())
-                .put("controlSocket", prepared.layout().controlSocket().toString()));
+                .put("controlSocket", lampStartupSnapshot.layout().controlSocket().toString()));
     }
 
     private void beginShutdown(SessionState.ShutdownReason reason) {
@@ -817,10 +817,10 @@ final class Supervisor {
         // 2. Ask the container to stop, so the entrypoint can finish the recording on SIGTERM.
         //    Both podman commands are shielded from Ctrl-C, which would otherwise reach them
         //    through the terminal's process group if the user pressed it again during shutdown.
-        Duration stopTimeout = prepared.config().timeouts().stop();
+        Duration stopTimeout = lampStartupSnapshot.config().timeouts().stop();
         context.sink().accept(new LampEvent.Info("session", "stopping the sandbox — up to "
                 + stopTimeout.toSeconds() + "s while the container finishes"
-                + (prepared.config().recording().enabled() ? " and the recording is finalised" : "")));
+                + (lampStartupSnapshot.config().recording().enabled() ? " and the recording is finalised" : "")));
         Machine.Outcome stopped = machine.run(Machine.Command
                 .of("podman", "stop", "--time", String.valueOf(stopTimeout.toSeconds()),
                     sandbox.container().value())
@@ -838,7 +838,7 @@ final class Supervisor {
                     stopped.errorOutput().strip(), removed.errorOutput().strip()));
         else if (!stopped.succeeded())
             context.sink().accept(new LampEvent.Info("session", "the container had to be forced — "
-                    + describeFailure(stopped) + (prepared.config().recording().enabled()
+                    + describeFailure(stopped) + (lampStartupSnapshot.config().recording().enabled()
                         ? "; the recording may end a moment early" : "")));
 
         // 4. The host-only sockets, and the windows that were opened onto the session.
@@ -849,7 +849,7 @@ final class Supervisor {
         // 5. Delete session.json last, because while it exists other oillamp commands assume a
         //    session is running.
         try {
-            FilesystemUtil.deleteIfPresent(prepared.layout().sessionMeta());
+            FilesystemUtil.deleteIfPresent(lampStartupSnapshot.layout().sessionMeta());
         } catch (IOException e) {
             problems = problems.add(ProblemCatalogUtil.internal("session.json", ProblemCatalogUtil.reason(e)));
         }
@@ -858,9 +858,9 @@ final class Supervisor {
         // 6. Save the lamp as the session left it, when `autosave.shutdown` is on. The container
         //    is gone, so nothing is writing. Here rather than after the session, because after
         //    Ctrl-C this sequence is the last thing that runs before the JVM exits.
-        if (prepared.config().autosave().shutdown())
-            problems = problems.addAll(CommandExecutionUtil.saveLamp(context, prepared.layout(),
-                    LampSaveKind.SHUTDOWN, "", Optional.of(prepared.session()), machine.now(), prepared.config().history()));
+        if (lampStartupSnapshot.config().autosave().shutdown())
+            problems = problems.addAll(CommandExecutionUtil.saveLamp(context, lampStartupSnapshot.layout(),
+                    LampSaveKind.SHUTDOWN, "", Optional.of(lampStartupSnapshot.session()), machine.now(), lampStartupSnapshot.config().history()));
         return problems;
     }
 
@@ -882,11 +882,11 @@ final class Supervisor {
 
     /// Updates `lastSessionAt` in `lamp.json`.
     private Tuple<LampProblem> recordLastSession() {
-        Path metaFile = prepared.layout().lampMeta();
+        Path metaFile = lampStartupSnapshot.layout().lampMeta();
         Optional<String> json = FilesystemUtil.readString(metaFile);
         if (json.isEmpty()) return Tuple.of(LampProblem.class);
-        LampState meta = LampDirectoryUtil.classify(prepared.layout().root(),
-                FilesystemUtil.list(prepared.layout().root()), json);
+        LampState meta = LampDirectoryUtil.classify(lampStartupSnapshot.layout().root(),
+                FilesystemUtil.list(lampStartupSnapshot.layout().root()), json);
         if (!(meta instanceof LampState.Existing existing)) return Tuple.of(LampProblem.class);
         try {
             FilesystemUtil.writeFile(metaFile,
@@ -903,12 +903,12 @@ final class Supervisor {
         Tuple<String> lines = Tuple.of(String.class,
                 "ended because   " + reason.describe(),
                 "ran for         " + describe(uptime()),
-                "session         " + prepared.session(),
+                "session         " + lampStartupSnapshot.session(),
                 "sandbox         " + sandbox.container() + " (removed)");
-        Path recording = prepared.layout().recording(prepared.session());
-        if (prepared.config().recording().enabled() && FilesystemUtil.exists(recording))
+        Path recording = lampStartupSnapshot.layout().recording(lampStartupSnapshot.session());
+        if (lampStartupSnapshot.config().recording().enabled() && FilesystemUtil.exists(recording))
             lines = lines.add("recording       " + recording);
-        context.sink().accept(new LampEvent.Summary("session " + prepared.session(), lines));
+        context.sink().accept(new LampEvent.Summary("session " + lampStartupSnapshot.session(), lines));
     }
 
     private static String describe(Duration duration) {
@@ -933,7 +933,7 @@ final class Supervisor {
                 leftRunning = true;
                 context.sink().accept(new LampEvent.Info("session",
                         "the application left the session running; it ends with `oillamp stop "
-                        + prepared.layout().root() + "`"));
+                        + lampStartupSnapshot.layout().root() + "`"));
                 announceState();
             }
 
@@ -970,7 +970,7 @@ final class Supervisor {
     /// offers each new port: publishes it with `any`, asks the person with `ask`. Called by the
     /// watcher, every two seconds, while the session runs.
     private void lookForNewWebServers() {
-        java.util.Optional<java.util.function.IntConsumer> offer = switch (prepared.config().web().publish()) {
+        java.util.Optional<java.util.function.IntConsumer> offer = switch (lampStartupSnapshot.config().web().publish()) {
             case OFF, LISTED -> Optional.empty();
             case ANY -> Optional.of(port -> publishLater(port, programListeningOn(port)));
             case ASK -> Optional.of(this::askToPublish);
@@ -1006,7 +1006,7 @@ final class Supervisor {
     /// and every port already published or decided about.
     private Tuple<Integer> notToOffer() {
         return Tuple.of(Integer.class, Forward.PROXY_PORT, Forward.MODEL_PORT, Forward.MCP_PORT, Forward.MARIONETTE_PORT)
-                .addAll(prepared.config().forwards().mapTo(Integer.class, Forward::port))
+                .addAll(lampStartupSnapshot.config().forwards().mapTo(Integer.class, Forward::port))
                 .addAll(served.map(Served::webPorts).orElse(Tuple.of(LampWebPort.class))
                         .mapTo(Integer.class, LampWebPort::sandboxPort))
                 .addAll(later.decided());
@@ -1116,25 +1116,25 @@ final class Supervisor {
     /// the sockets themselves are checked. A failure does not end the session, because a session
     /// with a working shell is still usable, but the user is told.
     private void checkTheEndpoints(boolean reportEvenIfUnchanged) {
-        boolean desktop = Relay.answers(prepared.layout().vncSocket());
-        boolean shell = Relay.answers(prepared.layout().agentSshSocket());
+        boolean desktop = Relay.answers(lampStartupSnapshot.layout().vncSocket());
+        boolean shell = Relay.answers(lampStartupSnapshot.layout().agentSshSocket());
         if (desktop != desktopAnswering)
             context.sink().accept(desktop
                     ? new LampEvent.Ok("health", "the desktop is answering again")
                     : new LampEvent.Warning(ProblemCatalogUtil.sandboxEndpointDead("the desktop (VNC)",
-                            prepared.layout().vncSocket(), sandbox.container().value(),
+                            lampStartupSnapshot.layout().vncSocket(), sandbox.container().value(),
                             lastLinesOfTheSandboxLog())));
         if (shell != shellAnswering)
             context.sink().accept(shell
                     ? new LampEvent.Ok("health", "the shell is answering again")
                     : new LampEvent.Warning(ProblemCatalogUtil.sandboxEndpointDead(SHELL_LABEL,
-                            prepared.layout().agentSshSocket(), sandbox.container().value(),
+                            lampStartupSnapshot.layout().agentSshSocket(), sandbox.container().value(),
                             lastLinesOfTheSandboxLog())));
         desktopAnswering = desktop;
         shellAnswering = shell;
         // The proxy is the sandbox's only way out. If it stopped answering, the agent could not
         // fetch anything, and nothing else would look different.
-        boolean network = Egress.answers(prepared.layout().proxySocket());
+        boolean network = Egress.answers(lampStartupSnapshot.layout().proxySocket());
         if (reportEvenIfUnchanged && desktop && shell && state.isLive())
             context.sink().accept(new LampEvent.Info("health", network
                     ? "desktop, shell and network all still answering"
@@ -1146,10 +1146,10 @@ final class Supervisor {
         if (!state.isLive()) return;
         context.sink().accept(new LampEvent.Info("session", "up " + describe(uptime())
                 + " — " + sandbox.container()
-                + ", " + prepared.config().display().size()
+                + ", " + lampStartupSnapshot.config().display().size()
                 + ", " + state.extraShells() + " extra shell"
                 + (state.extraShells() == 1 ? "" : "s")
-                + " (`oillamp status " + prepared.layout().root() + "` for more)"));
+                + " (`oillamp status " + lampStartupSnapshot.layout().root() + "` for more)"));
     }
 
     private String lastLinesOfTheSandboxLog() {
@@ -1166,9 +1166,9 @@ final class Supervisor {
     private void dispatchUserBriefing() {
         if (briefed) return;
         briefed = true;
-        LampLayout layout = prepared.layout();
-        LampConfig config = prepared.config();
-        context.sink().accept(new LampEvent.SessionOpened(prepared.session().value(), SandboxSshUtil.commandArgv(layout),
+        LampLayout layout = lampStartupSnapshot.layout();
+        LampConfig config = lampStartupSnapshot.config();
+        context.sink().accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
                 layout.vncSocket(), config.display().width(), config.display().height()));
         for (LampWebPort port : webPorts()) context.sink().accept(new LampEvent.WebPublished(port, false));
         // The sandbox is up, so the agent can be woken from now on. Only now, so that an
@@ -1180,7 +1180,7 @@ final class Supervisor {
                     "the agent sees  " + layout.agentDir() + " and nothing else of this lamp",
                     "look inside     `oillamp shell " + layout.root() + "`, `oillamp view "
                             + layout.root() + "`",
-                    "network log     " + layout.networkLog(prepared.session()),
+                    "network log     " + layout.networkLog(lampStartupSnapshot.session()),
                     "to finish early `oillamp stop " + layout.root() + "`")));
             return;
         }
@@ -1197,7 +1197,7 @@ final class Supervisor {
                     "               ssh -N -L 5901:" + layout.vncSocket() + " <you>@<this machine>",
                     "               then point a VNC viewer there at localhost:5901",
                     "the agent sees " + layout.agentDir() + " and nothing else of this lamp",
-                    "network log    " + layout.networkLog(prepared.session()),
+                    "network log    " + layout.networkLog(lampStartupSnapshot.session()),
                     scheduleLine(),
                     "this terminal  keeps reporting the sandbox's health until the session ends",
                     "to finish      press Ctrl-C here, close this terminal, "
@@ -1205,8 +1205,8 @@ final class Supervisor {
             return;
         }
         Tuple<String> lines = Tuple.of(String.class,
-                "desktop        " + config.display().size() + ", renderer " + prepared.gpu().renderer()
-                        + (prepared.gpu() instanceof DesktopRendererUtil.Decision.Hardware ? " (hardware)" : " (software)"),
+                "desktop        " + config.display().size() + ", renderer " + lampStartupSnapshot.gpu().renderer()
+                        + (lampStartupSnapshot.gpu() instanceof DesktopRendererUtil.Decision.Hardware ? " (hardware)" : " (software)"),
                 // What is actually open: with `--no-viewer`, or if the viewer failed, there is none.
                 (viewers.isEmpty()
                         ? "viewer         none — open one with `oillamp view " + layout.root() + "`"
@@ -1221,11 +1221,11 @@ final class Supervisor {
                         + config.forwards().size() + " forward(s))",
                 "               the host's own loopback and private ranges stay out of reach"
                         + (config.network().consoleDenied() ? "; denials are printed here" : ""),
-                "network log    " + layout.networkLog(prepared.session()),
+                "network log    " + layout.networkLog(lampStartupSnapshot.session()),
                 scheduleLine());
         // Recording is off by default, so say whether it is on, and how to turn it on if not.
         lines = config.recording().enabled()
-                ? lines.add("recording      " + layout.recording(prepared.session()))
+                ? lines.add("recording      " + layout.recording(lampStartupSnapshot.session()))
                 : lines.add("recording      off — set `recording.enabled = true` in "
                           + layout.config() + " to record this desktop");
         lines = lines.add("this terminal  keeps reporting the sandbox's health until the session ends");
@@ -1237,10 +1237,10 @@ final class Supervisor {
 
     /// What the briefing says about the schedule: whether jobs wake the agent in this session.
     private String scheduleLine() {
-        String lamp = prepared.layout().root().toString();
-        if (!prepared.config().schedule().enabled())
+        String lamp = lampStartupSnapshot.layout().root().toString();
+        if (!lampStartupSnapshot.config().schedule().enabled())
             return "schedule       off — jobs do not run; `oillamp ask " + lamp + " \"…\"` still wakes the agent";
-        int jobs = new ScheduleBook(prepared.layout()).read().map(schedule -> schedule.jobs().size()).orElseGet(problems -> 0);
+        int jobs = new ScheduleBook(lampStartupSnapshot.layout()).read().map(schedule -> schedule.jobs().size()).orElseGet(problems -> 0);
         return "schedule       on — " + jobs + (jobs == 1 ? " job" : " jobs") + " may wake the agent while this "
              + "session runs; `oillamp schedule " + lamp + "` lists them";
     }
@@ -1339,7 +1339,7 @@ final class Supervisor {
     private String describeWeb() {
         Tuple<LampWebPort> ports = webPorts();
         if (ports.isEmpty())
-            return prepared.config().web().publish() == LampWebPublishing.OFF
+            return lampStartupSnapshot.config().web().publish() == LampWebPublishing.OFF
                     ? "off" : "nothing published";
         Tuple<String> lines = ports.mapTo(String.class, port ->
                 port.name() + ": " + port.link() + " → port " + port.sandboxPort() + " in the sandbox"
@@ -1352,7 +1352,7 @@ final class Supervisor {
     /// which rule to change.
     private final class EgressListener implements Egress.Listener {
         @Override public void denied(Egress.Journey journey) {
-            if (prepared.config().network().consoleDenied())
+            if (lampStartupSnapshot.config().network().consoleDenied())
                 context.sink().accept(new LampEvent.Info("network", "denied " + journey.describe()));
         }
         @Override public void trouble(LampProblem problem) { context.sink().accept(new LampEvent.Warning(problem)); }
@@ -1382,7 +1382,7 @@ final class Supervisor {
     /// The save at the end has [#SAVE_ALLOWANCE]. A save cut short by the JVM exiting leaves the
     /// history as it was, so a limit here costs a snapshot, never the history.
     private Duration longestShutdown() {
-        return prepared.config().timeouts().stop().plus(STOP_GRACE).plus(REMOVE_TIMEOUT)
+        return lampStartupSnapshot.config().timeouts().stop().plus(STOP_GRACE).plus(REMOVE_TIMEOUT)
                        .plus(SAVE_ALLOWANCE).plus(AgentRunner.WIND_DOWN).plusSeconds(15);
     }
 
@@ -1417,25 +1417,25 @@ final class Supervisor {
             case "status" -> Control.Reply.ok()
                     .with("state", state.name())
                     .with("detail", describeState())
-                    .with("lamp", prepared.layout().root().toString())
-                    .with("session", prepared.session().value())
+                    .with("lamp", lampStartupSnapshot.layout().root().toString())
+                    .with("session", lampStartupSnapshot.session().value())
                     .with("container", sandbox.container().value())
-                    .with("renderer", prepared.gpu().renderer())
-                    .with("desktop", prepared.config().display().size())
+                    .with("renderer", lampStartupSnapshot.gpu().renderer())
+                    .with("desktop", lampStartupSnapshot.config().display().size())
                     .with("uptime", describe(uptime()))
                     .with("shells", String.valueOf(state.extraShells()))
                     .with("agent", runs.describe())
                     .with("agent_status", runs.status().toJson())
-                    .with("schedule", prepared.config().schedule().enabled() ? "on" : "off")
+                    .with("schedule", lampStartupSnapshot.config().schedule().enabled() ? "on" : "off")
                     .with("web", describeWeb())
-                    .with("viewer", prepared.layout().vncSocket().toString());
+                    .with("viewer", lampStartupSnapshot.layout().vncSocket().toString());
             case "stop" -> {
                 post(new SessionEvent.StopRequested("oillamp stop"));
                 yield Control.Reply.ok().with("state", "shutting-down");
             }
             case "view" -> {
                 if (!state.isLive()) yield Control.Reply.failed("this session is already ending");
-                openViewer(request.flag("view_only") || prepared.config().viewer().viewOnly());
+                openViewer(request.flag("view_only") || lampStartupSnapshot.config().viewer().viewOnly());
                 yield Control.Reply.ok();
             }
             // The extra shell runs in the terminal where the user typed `oillamp shell`, so the
@@ -1443,7 +1443,7 @@ final class Supervisor {
             // Asked for a window, it opens a terminal for it, as for the session's own shell.
             case "shell" -> {
                 if (!state.isLive()) yield Control.Reply.failed("this session is already ending");
-                Tuple<String> shell = SandboxSshUtil.clientArgv(prepared.layout(), SandboxSshUtil.SocketRole.EXTRA);
+                Tuple<String> shell = SandboxSshUtil.clientArgv(lampStartupSnapshot.layout(), SandboxSshUtil.SocketRole.EXTRA);
                 yield request.flag("window")
                         ? openExtraWindow("an extra shell, in a new terminal window", shell)
                         : Control.Reply.ok().withArgv(shell);
