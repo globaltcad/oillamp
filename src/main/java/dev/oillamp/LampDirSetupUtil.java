@@ -19,25 +19,23 @@ import sprouts.Tuple;
 /// reads the configuration files and checks the filesystem can hold Unix sockets. The decisions are
 /// made by [LampLocationUtil], [LampDirectoryUtil], [ConfigLoadingUtil], [DesktopRendererUtil] and
 /// [LampPlanUtil]. The lock is taken afterwards, by `CommandExecutionUtil.at`.
-final class LampPhase {
+final class LampDirSetupUtil {
 
     /// Filesystems that cannot hold Unix domain sockets, which every connection to the sandbox uses.
     private static final Tuple<String> UNUSABLE_FILESYSTEMS =
             Tuple.of(String.class, "nfs", "nfs4", "cifs", "smb3", "vfat", "exfat", "fuse.sshfs", "msdos");
 
-    private final Machine machine;
-    private final Context context;
-
-    public LampPhase(Machine machine, Context context) {
-        this.machine = machine;
-        this.context = context;
-    }
+    private LampDirSetupUtil() {}
 
     /// Everything the later phases need from a prepared lamp.
     public record Prepared(LampLayout layout, LampConfig config, SessionId session,
                            DesktopRendererUtil.Decision gpu, LampState state) {}
 
-    public Result<Prepared> prepare(Path requestedPath, HostFacts host) {
+    public static Result<Prepared> prepare(
+        Machine machine, Context context,
+        Path requestedPath,
+        HostFacts host
+    ) {
         Path resolved = resolve(machine, requestedPath);
 
         Result<Path> validated = LampLocationUtil.validate(resolved, host.user());
@@ -52,10 +50,10 @@ final class LampPhase {
 
         AgentId agentId = switch (state) {
             case LampState.Existing existing -> existing.meta().agentId();
-            case LampState.Missing ignored    -> generateAgentId();
-            case LampState.Empty ignored      -> generateAgentId();
-            case LampState.Foreign ignored    -> generateAgentId();
-            case LampState.Unreadable ignored -> generateAgentId();
+            case LampState.Missing ignored    -> generateAgentId(machine);
+            case LampState.Empty ignored      -> generateAgentId(machine);
+            case LampState.Foreign ignored    -> generateAgentId(machine);
+            case LampState.Unreadable ignored -> generateAgentId(machine);
         };
 
         LampLayout layout = new LampLayout(root, agentId, host.runtimeDirectory());
@@ -63,15 +61,19 @@ final class LampPhase {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
 
-        Result<LampConfig> configuration = loadConfiguration(layout, host);
-        if (configuration instanceof Result.Err<LampConfig> failure) return Result.err(failure.problems());
+        Result<LampConfig> configuration = loadConfiguration(context, layout, host);
+        if (configuration instanceof Result.Err<LampConfig> failure)
+            return Result.err(failure.problems());
         // Model settings given on the command line replace the lamp's own, for this session, and
         // so does --enable-scheduling.
         LampConfig configured = ((Result.Ok<LampConfig>) configuration).value();
         // The checker instructions an application gave are read now, before anything changes, so
         // a missing variable stops the session instead of starting it without a gate.
-        Result<LampConfig.HostAccess> access = hostAccessInForce(configured.hostAccess());
-        if (access instanceof Result.Err<LampConfig.HostAccess> refused) return Result.err(refused.problems());
+        Result<LampConfig.HostAccess> access = hostAccessInForce(machine, context, configured.hostAccess());
+        if (access instanceof Result.Err<LampConfig.HostAccess>(
+                Tuple<LampProblem> problems
+        )) return Result.err(problems);
+
         LampConfig config = configured
                 .withModel(context.options().model().applyTo(configured.model()))
                 .withSchedule(context.options().enableScheduling() ? configured.schedule().switchedOn()
@@ -97,16 +99,18 @@ final class LampPhase {
                     + "new lamp; this one keeps \"" + config.display().background()
                     + "\", as display.background in " + layout.config() + " says"));
         context.sinkAcceptProblems(configuration.warnings());
-        describeConfiguration(config);
+        describeConfiguration(context, config);
 
         DesktopRendererUtil.Decision gpu = DesktopRendererUtil.decide(config.display().gpu(), host.gpu(), host.user(), host.podman());
-        if (gpu instanceof DesktopRendererUtil.Decision.Refused refused) return Result.err(refused.problem());
+        if (gpu instanceof DesktopRendererUtil.Decision.Refused(LampProblem problem))
+            return Result.err(problem);
         // The desktop size and renderer are the two things a user most wants confirmed at
         // startup, because they are what they will be looking at in the viewer window.
         context.sink().accept(new LampEvent.Ok("lamp", "desktop " + config.display().size()
                 + (config.display().scale() == 1.0 ? "" : " at scale " + config.display().scale())
                 + ", renderer " + gpu.renderer()
                 + (gpu instanceof DesktopRendererUtil.Decision.Hardware ? " (hardware)" : " (software)")));
+
         DesktopRendererUtil.noteLine(gpu).ifPresent(note -> context.sink().accept(new LampEvent.Info("lamp", note)));
 
         SessionId session = SessionId.at(machine.now());
@@ -115,18 +119,23 @@ final class LampPhase {
                 state, layout, config, session, agentId, machine.now(), context.version(),
                 existingRecordings(layout), Optional.empty(), FilesystemUtil.exists(layout.sessionMeta()),
                 context.options().init(), newFile ? wallpaper : Optional.empty(),
-                newFile ? background : Optional.empty()));
-        if (skeleton instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
+                newFile ? background : Optional.empty()
+            ));
+        if (skeleton instanceof Result.Err<Plan> failure)
+            return Result.err(failure.problems());
         context.sinkAcceptProblems(skeleton.warnings());
 
         Result<Plan> executed = new StepRunner(machine, context).run(((Result.Ok<Plan>) skeleton).value());
-        if (executed instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
+        if (executed instanceof Result.Err<Plan> failure)
+            return Result.err(failure.problems());
 
-        Result<Plan> sessionFiles = planSessionFiles(layout, config, session, gpu);
-        if (sessionFiles instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
+        Result<Plan> sessionFiles = planSessionFiles(machine, context, layout, config, session, gpu);
+        if (sessionFiles instanceof Result.Err<Plan> failure)
+            return Result.err(failure.problems());
 
         Result<Plan> written = new StepRunner(machine, context).run(((Result.Ok<Plan>) sessionFiles).value());
-        if (written instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
+        if (written instanceof Result.Err<Plan> failure)
+            return Result.err(failure.problems());
 
         return Result.ok(new Prepared(layout, config, session, gpu, state),
                          executed.warnings().addAll(written.warnings()));
@@ -136,7 +145,7 @@ final class LampPhase {
     /// [RuntimeEnvFileUtil#INHERITED_FROM_HOST]. A user who set `EDENAI_API_KEY` on the host
     /// does not have to set it again in the sandbox. The console says which were found, never their
     /// values.
-    private Association<String, String> inheritedFromHost() {
+    private static Association<String, String> inheritedFromHost(Machine machine, Context context) {
         Association<String, String> found = Association.between(String.class, String.class);
         Tuple<String> names = Tuple.of(String.class);
         for (String name : RuntimeEnvFileUtil.INHERITED_FROM_HOST) {
@@ -146,8 +155,10 @@ final class LampPhase {
             names = names.add(name);
         }
         if (!names.isEmpty())
-            context.sink().accept(new LampEvent.Info("lamp", "the agent's tools will see " + String.join(", ", names)
-                    + " from your environment (the value is never logged)"));
+            context.sink().accept(
+                    new LampEvent.Info("lamp", "the agent's tools will see " + String.join(", ", names)
+                    + " from your environment (the value is never logged)")
+            );
         return found;
     }
 
@@ -159,9 +170,13 @@ final class LampPhase {
     /// The model that judges is the file's `checker_model`, or else the one the agent answers
     /// with, which the session must then have been given: a gate with no model to ask stays shut.
     /// A lamp whose guards have no checker needs no model.
-    private Result<LampConfig.HostAccess> hostAccessInForce(LampConfig.HostAccess configured) {
+    private static Result<LampConfig.HostAccess> hostAccessInForce(
+            Machine machine, Context context,
+            LampConfig.HostAccess configured
+    ) {
         if (configured.checks() && configured.checkerModel().isBlank() && context.options().model().id().isEmpty())
             return Result.err(HostAccessProblems.noModelToJudgeWith());
+
         Optional<Context.Options.HostAccessGrant> given = context.options().hostAccess();
         if (given.isEmpty()) return Result.ok(configured);
         if (!configured.enabled()) {
@@ -185,8 +200,14 @@ final class LampPhase {
 
     /// Renders the per-session files. Separate from the skeleton because it needs the keys that
     /// the skeleton generated; see [LampPlanUtil#planSession].
-    private Result<Plan> planSessionFiles(LampLayout layout, LampConfig config,
-                                          SessionId session, DesktopRendererUtil.Decision gpu) {
+    private static Result<Plan> planSessionFiles(
+            Machine machine,
+            Context context,
+            LampLayout layout,
+            LampConfig config,
+            SessionId session,
+            DesktopRendererUtil.Decision gpu
+    ) {
         if (context.options().dryRun())
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
                     "(rendered per session)", "(rendered per session)", "(rendered per session)",
@@ -203,16 +224,26 @@ final class LampPhase {
                     Duration.ZERO)));
 
         Result<String> environment = RuntimeEnvFileUtil.render(
-                RuntimeEnvFileUtil.variables(config, layout, session, gpu.renderer(), inheritedFromHost()));
-        if (environment instanceof Result.Err<String> failure) return Result.err(failure.problems());
+                RuntimeEnvFileUtil.variables(
+                        config, layout, session,
+                        gpu.renderer(), inheritedFromHost(machine, context)
+                )
+        );
+        if (environment instanceof Result.Err<String>(Tuple<LampProblem> problems))
+            return Result.err(problems);
 
-        return LampPlanUtil.planSession(layout, clientKey.get(), hostKey.get(),
+        return LampPlanUtil.planSession(
+                layout, clientKey.get(), hostKey.get(),
                 ((Result.Ok<String>) environment).value(), AgentGuideUtil.render(config),
-                AgentGitConfigUtil.render(gitAuthor(config.git(), layout)),
-                config.schedule().enabled() ? Optional.of(AgentGuideUtil.scheduleTools()) : Optional.empty(),
-                config.hostAccess().enabled() ? Optional.of(AgentGuideUtil.hostAccessTools())
-                                              : Optional.empty(),
-                mcpFiles(config, false));
+                AgentGitConfigUtil.render(gitAuthor(machine, context, config.git(), layout)),
+                config.schedule().enabled()
+                        ? Optional.of(AgentGuideUtil.scheduleTools())
+                        : Optional.empty(),
+                config.hostAccess().enabled()
+                        ? Optional.of(AgentGuideUtil.hostAccessTools())
+                        : Optional.empty(),
+                mcpFiles(config, false)
+        );
     }
 
     /// The pi extension and the opencode plugin for the lamp's MCP servers, or empty when it lists
@@ -226,13 +257,16 @@ final class LampPhase {
 
     /// The name and email the agent's commits carry, as `[git]` chooses, said on the console
     /// either way. Without one, git in the sandbox refuses to commit, so that is said too.
-    private Optional<AgentGitConfigUtil.Author> gitAuthor(LampConfig.Git git, LampLayout layout) {
+    private static Optional<AgentGitConfigUtil.Author> gitAuthor(
+            Machine machine, Context context,
+            LampConfig.Git git, LampLayout layout
+    ) {
         Optional<AgentGitConfigUtil.Author> author = switch (git.identity()) {
             case GENIE  -> Optional.of(AgentGitConfigUtil.genie(layout.agentId()));
             case CUSTOM -> Optional.of(new AgentGitConfigUtil.Author(git.name(), git.email()));
             case NONE   -> Optional.empty();
-            case HOST   -> hostGitValue("user.name").flatMap(name ->
-                           hostGitValue("user.email").map(email -> new AgentGitConfigUtil.Author(name, email)));
+            case HOST   -> hostGitValue(machine, "user.name").flatMap(name ->
+                           hostGitValue(machine, "user.email").map(email -> new AgentGitConfigUtil.Author(name, email)));
         };
         if (author.isPresent())
             context.sink().accept(new LampEvent.Info("lamp", "the agent's commits will carry " + author.get().name()
@@ -251,7 +285,7 @@ final class LampPhase {
     /// One value from the user's own git configuration, the one `git commit` uses outside any
     /// repository. `--global` so that a repository oillamp happens to be started from cannot
     /// lend its identity, and `--includes` because many people keep theirs in an included file.
-    private Optional<String> hostGitValue(String key) {
+    private static Optional<String> hostGitValue(Machine machine, String key) {
         Machine.Outcome outcome = machine.run(Machine.Command.of(
                 "git", "config", "--global", "--includes", "--get", key));
         if (!outcome.succeeded()) return Optional.empty();
@@ -266,7 +300,9 @@ final class LampPhase {
     /// A lamp whose `oillamp.toml` does not exist yet is not an error: it is about to be
     /// created from the shipped template, and the built-in defaults describe exactly what that
     /// template says.
-    private Result<LampConfig> loadConfiguration(LampLayout layout, HostFacts host) {
+    private static Result<LampConfig> loadConfiguration(
+            Context context,LampLayout layout, HostFacts host
+    ) {
         if (!context.options().dryRun()) upgradeLampFile(layout.config());
         return ConfigLoadingUtil.load(configurationFiles(host.user().home(), layout.config()));
     }
@@ -323,7 +359,7 @@ final class LampPhase {
         return sources;
     }
 
-    private void describeConfiguration(LampConfig config) {
+    private static void describeConfiguration(Context context,LampConfig config) {
         StringBuilder summary = new StringBuilder("config valid — network: default ")
                 .append(config.network().defaultDecision() == Decision.ALLOW ? "allow" : "deny")
                 .append(", ").append(config.network().rules().size())
@@ -398,11 +434,11 @@ final class LampPhase {
         }
     }
 
-    private AgentId generateAgentId() {
+    private static AgentId generateAgentId(Machine machine) {
         return new AgentId(machine.randomToken(AgentId.LENGTH));
     }
 
-    private Tuple<RecordingFile> existingRecordings(LampLayout layout) {
+    private static Tuple<RecordingFile> existingRecordings(LampLayout layout) {
         return FilesystemUtil.listRecordings(layout.recordingsDir());
     }
 }

@@ -33,7 +33,7 @@ final class SandboxPhase {
     /// What the sandbox turned out to be, once it was running.
     public record Running(ContainerName container, ImageTag image, String readyJson) {}
 
-    public Result<Running> start(LampPhase.Prepared prepared, HostFacts host) {
+    public Result<Running> start(LampDirSetupUtil.Prepared prepared, HostFacts host) {
         LampLayout layout = prepared.layout();
         ContainerName container = ContainerName.of(layout.agentId());
         // With the revision of the lamp's last `oillamp update`, so this start finds the image
@@ -109,7 +109,7 @@ final class SandboxPhase {
     ///   there. The entrypoint starts every long-running process without capabilities; no
     ///   podman flag removes them.
     private Tuple<String> containerArgv(ContainerName container, ImageTag image,
-                                        LampPhase.Prepared prepared, HostFacts host) {
+                                        LampDirSetupUtil.Prepared prepared, HostFacts host) {
         LampLayout layout = prepared.layout();
         LampConfig config = prepared.config();
         Tuple<String> argv = Tuple.of(String.class,

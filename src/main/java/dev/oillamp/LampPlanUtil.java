@@ -15,7 +15,7 @@ import sprouts.Tuple;
 ///
 /// The lamp is planned in two passes, because the second needs the result of the first: the SSH
 /// keys must exist before `authorized_keys` and `known_hosts` can contain them.
-/// [LampPhase] runs [#planSkeleton], reads the new public keys, then runs
+/// [LampDirSetupUtil] runs [#planSkeleton], reads the new public keys, then runs
 /// [#planSession]. The alternative, a step that computes its content while running, would
 /// mean a dry run could not show that content.
 ///
@@ -32,7 +32,7 @@ final class LampPlanUtil {
     /// The container's agent user: the host user, mapped to this uid by `--userns=keep-id`.
     public static final int AGENT_UID = 1000;
 
-    /// Everything the lamp phase needs to know, gathered by [LampPhase].
+    /// Everything the lamp phase needs to know, gathered by [LampDirSetupUtil].
     ///
     /// @param state              what is at the lamp path
     /// @param newAgentId         a freshly generated id, used only if the lamp does not exist yet

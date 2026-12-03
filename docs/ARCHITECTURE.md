@@ -650,7 +650,7 @@ The same, step by step:
      `podman system migrate`) or problems.
    - After running the steps, the host is **probed again** and planned again in strict mode. The
      first probe ran before podman existed, so its answers about podman meant nothing.
-4. **Lamp phase (`LampPhase`).**
+4. **Lamp phase (`LampDirSetupUtil`).**
    - Resolves the path (following symlinks) and refuses dangerous ones (`LampLocationUtil`): `/`, your
      home directory itself, system directories such as `/etc`.
    - Refuses network and FAT filesystems, which cannot hold Unix sockets.

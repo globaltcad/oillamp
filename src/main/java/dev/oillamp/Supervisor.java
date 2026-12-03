@@ -75,7 +75,7 @@ final class Supervisor {
     private final Machine machine;
     private final Context context;
     private final HostFacts host;
-    private final LampPhase.Prepared prepared;
+    private final LampDirSetupUtil.Prepared prepared;
     private final SandboxPhase.Running sandbox;
     private final SessionMachine rules;
 
@@ -176,7 +176,7 @@ final class Supervisor {
     /// @param application  the application that started an embedded session, as its standard
     ///                     input tells; empty for a session started from a terminal
     Supervisor(Machine machine, Context context, HostFacts host,
-               LampPhase.Prepared prepared, SandboxPhase.Running sandbox, Optional<String> instructions,
+               LampDirSetupUtil.Prepared prepared, SandboxPhase.Running sandbox, Optional<String> instructions,
                Optional<ApplicationWatch> application) {
         this.machine = machine;
         this.application = application;

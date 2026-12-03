@@ -277,12 +277,12 @@ final class CommandExecutionUtil {
         }
         context.sinkAcceptProblems(host.result().warnings());
 
-        Result<LampPhase.Prepared> lamp = new LampPhase(machine, context).prepare(lampPath, host.facts());
-        if (lamp instanceof Result.Err<LampPhase.Prepared>(Tuple<LampProblem> problems)) {
+        Result<LampDirSetupUtil.Prepared> lamp = LampDirSetupUtil.prepare(machine, context, lampPath, host.facts());
+        if (lamp instanceof Result.Err<LampDirSetupUtil.Prepared>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
         }
-        LampPhase.Prepared prepared = ((Result.Ok<LampPhase.Prepared>) lamp).value();
+        LampDirSetupUtil.Prepared prepared = ((Result.Ok<LampDirSetupUtil.Prepared>) lamp).value();
         context.sinkAcceptProblems(lamp.warnings());
 
         // A dry run also plans the image and container steps, so the full podman command is
@@ -574,7 +574,7 @@ final class CommandExecutionUtil {
         final Path lampPath
     ) {
         if (!context.options().autoInstall()) return Installing.DECLINED;
-        Result<LampConfig> config = ConfigLoadingUtil.load(LampPhase.configurationFiles(home(machine),
+        Result<LampConfig> config = ConfigLoadingUtil.load(LampDirSetupUtil.configurationFiles(home(machine),
                 lampPath.toAbsolutePath().resolve("oillamp.toml")));
         return config instanceof Result.Ok<LampConfig> ok && !ok.value().host().autoInstall()
                 ? Installing.DECLINED_IN_CONFIG
@@ -658,7 +658,7 @@ final class CommandExecutionUtil {
     /// not a lamp, or is still running, nothing is removed and each problem is reported.
     private static LampExitStatus remove(Machine machine, Context context, Tuple<Path> lampPaths, boolean confirmed) {
         LinkedHashSet<Path> roots = new LinkedHashSet<>();
-        for (Path lampPath : lampPaths) roots.add(LampPhase.resolve(machine, lampPath));
+        for (Path lampPath : lampPaths) roots.add(LampDirSetupUtil.resolve(machine, lampPath));
 
         Tuple<LampPlanUtil.Removal> removals = Tuple.of(LampPlanUtil.Removal.class);
         Tuple<LampProblem> refusals = Tuple.of(LampProblem.class);
@@ -1616,7 +1616,7 @@ final class CommandExecutionUtil {
     /// The MCP servers that `~/.config/oillamp/config.toml` lists, for every lamp; none when there
     /// is no such file, or when it does not load on its own.
     private static Tuple<McpServer> userMcpServers(Machine machine, LampLayout layout) {
-        Tuple<ConfigSource> users = LampPhase.configurationFiles(home(machine), layout.config())
+        Tuple<ConfigSource> users = LampDirSetupUtil.configurationFiles(home(machine), layout.config())
                 .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
 
         if (users.isEmpty())
@@ -1751,7 +1751,7 @@ final class CommandExecutionUtil {
         try {
             String file = FilesystemUtil.readString(layout.config()).orElse("");
             String changed = edit.apply(file);
-            Tuple<ConfigSource> sources = LampPhase.configurationFiles(home(machine), layout.config())
+            Tuple<ConfigSource> sources = LampDirSetupUtil.configurationFiles(home(machine), layout.config())
                     .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
                     .add(ConfigSource.lamp(layout.config(), changed));
             Result<LampConfig> after = ConfigLoadingUtil.load(sources);
@@ -1974,7 +1974,7 @@ final class CommandExecutionUtil {
     /// Finds a lamp's paths without creating or changing anything. Used by `view`,
     /// `shell`, `stop`, `status` and `recordings`.
     private static Result<LampLayout> layoutOf(Machine machine, Path lampPath) {
-        Path root = LampPhase.resolve(machine, lampPath);
+        Path root = LampDirSetupUtil.resolve(machine, lampPath);
         LampState state = LampDirectoryUtil.classify(root, FilesystemUtil.list(root),
                 FilesystemUtil.readString(root.resolve(".oillamp").resolve("lamp.json")));
         if (!(state instanceof LampState.Existing existing))
@@ -2089,8 +2089,8 @@ final class CommandExecutionUtil {
         if (!FilesystemUtil.exists(lampConfig))
             return Result.err(ProblemCatalogUtil.lampNotWritable(lampPath,
                     "there is no oillamp.toml here — run `oillamp at " + lampPath + "` to create one"));
-        if (!context.options().dryRun()) LampPhase.upgradeLampFile(lampConfig);
-        return ConfigLoadingUtil.load(LampPhase.configurationFiles(home(machine), lampConfig));
+        if (!context.options().dryRun()) LampDirSetupUtil.upgradeLampFile(lampConfig);
+        return ConfigLoadingUtil.load(LampDirSetupUtil.configurationFiles(home(machine), lampConfig));
     }
 
     private static String describe(LampConfig config) {
@@ -2165,7 +2165,7 @@ final class CommandExecutionUtil {
     }
 
     /// As [#busyProblem(LampLayout)], for the prepared lamp.
-    private static LampProblem busyProblem(LampPhase.Prepared prepared) {
+    private static LampProblem busyProblem(LampDirSetupUtil.Prepared prepared) {
         return busyProblem(prepared.layout());
     }
 
