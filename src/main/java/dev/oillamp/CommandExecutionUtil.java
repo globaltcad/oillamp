@@ -2,6 +2,7 @@ package dev.oillamp;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -111,7 +112,7 @@ final class CommandExecutionUtil {
             };
             case Command.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
-                yield at(machine, context, at.lamp());
+                yield at(machine, context, at.lamp(), at.configInput());
             }
             case Command.Update update -> {
                 console.printBrandedBanner(version, update.lamp().toString());
@@ -252,7 +253,8 @@ final class CommandExecutionUtil {
     private static LampExitStatus at(
         final Machine machine,
         final Context context,
-        final Path lampPath
+        final Path lampPath,
+        final Optional<Command.ConfigInput> configInput
     ) {
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
@@ -261,6 +263,13 @@ final class CommandExecutionUtil {
             context.sinkAcceptProblems(problems);
             return LampExitStatus.USAGE;
         }
+        Result<Optional<ConfigSource>> input = readConfigInput(machine, configInput);
+        if (input instanceof Result.Err<Optional<ConfigSource>>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
+        }
+        Optional<ConfigSource> overlay = ((Result.Ok<Optional<ConfigSource>>) input).value();
+        Optional<String> agentInstructions = ((Result.Ok<Optional<String>>) instructions).value();
         // The application that started an embedded session is watched from now on: if it goes
         // away while the sandbox starts, the start ends, as for a Ctrl-C.
         Optional<ApplicationWatch> application = context.cliOptions().embedded()
@@ -269,15 +278,89 @@ final class CommandExecutionUtil {
 
         // Only a session that opens windows needs the host's display.
         boolean opensWindows = !context.cliOptions().embedded() && context.cliOptions().openWindows();
-        HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, lampPath, opensWindows, installing(machine, context, lampPath));
-
-        if (!host.succeeded()) {
-            context.sinkAcceptProblems(host.result().problems());
-            return hostNotReadyExitStatusFor(host.result().problems());
+        HostFacts facts = HostProbeUtil.probe(machine, lampPath);
+        Result<Path> location = LampLocationUtil.validate(LampDirSetupUtil.resolve(machine, lampPath), facts.user());
+        if (location instanceof Result.Err<Path>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
         }
-        context.sinkAcceptProblems(host.result().warnings());
+        Path root = ((Result.Ok<Path>) location).value();
+        if (context.cliOptions().dryRun()) return startLamp(machine, context, root, facts, opensWindows, overlay,
+                agentInstructions, application);
 
-        Result<LampDirStartupSnapshot> lamp = LampDirSetupUtil.prepare(machine, context, lampPath, host.facts());
+        // The lock also serializes preparation, including the read, merge and write of the TOML.
+        Path stateDir = LampLayout.stateDirOf(root);
+        Path lockFile = LampLayout.lockFileOf(root);
+        try {
+            if (Files.isSymbolicLink(stateDir) || Files.isSymbolicLink(lockFile)) {
+                context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.lampNotWritable(root,
+                        "the lamp state directory or lock is a symbolic link")));
+                return LampExitStatus.ERROR;
+            }
+            if (!Files.exists(lockFile)) {
+                Result<LampState> setup = LampDirSetupUtil.checkSetup(context, root, facts);
+                if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems) && !Files.exists(lockFile)) {
+                    context.sinkAcceptProblems(problems);
+                    return exitStatusFor(problems);
+                }
+                if (overlay.isPresent() && !Files.exists(lockFile)) {
+                    var candidate = LampDirSetupUtil.startupConfiguration(context, facts.user().home(),
+                            LampLayout.configOf(root), overlay);
+                    if (candidate instanceof Result.Err<LampDirSetupUtil.AppliedConfiguration>(Tuple<LampProblem> problems)) {
+                        context.sinkAcceptProblems(problems);
+                        return exitStatusFor(problems);
+                    }
+                }
+                createStartupDirectory(root, PosixMode.PUBLIC_DIR);
+                createStartupDirectory(stateDir, PosixMode.PRIVATE_DIR);
+            }
+            Optional<LampLock> lock = LampLock.tryAcquire(lockFile);
+            if (lock.isEmpty()) {
+                context.sink().accept(new LampEvent.Failure(busyProblem(root, stateDir.resolve("session.json"))));
+                return LampExitStatus.LAMP_BUSY;
+            }
+            try (LampLock _ = lock.get()) {
+                FilesystemUtil.setMode(stateDir, PosixMode.PRIVATE_DIR);
+                return startLamp(machine, context, root, facts, opensWindows, overlay, agentInstructions, application);
+            }
+        } catch (IOException e) {
+            context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.lampNotWritable(root, ProblemCatalogUtil.reason(e))));
+            return LampExitStatus.ERROR;
+        }
+    }
+
+    private static void createStartupDirectory(Path path, PosixMode mode) throws IOException {
+        try {
+            FilesystemUtil.createDirectories(path, mode);
+        } catch (java.nio.file.FileAlreadyExistsException madeMeanwhile) {
+            if (!Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw madeMeanwhile;
+        }
+    }
+
+    private static LampExitStatus startLamp(Machine machine, Context context, Path lampPath, HostFacts facts,
+                                            boolean opensWindows, Optional<ConfigSource> overlay, Optional<String> instructions,
+                                            Optional<ApplicationWatch> application) {
+        Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
+        if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
+        }
+        Result<LampDirSetupUtil.AppliedConfiguration> config = LampDirSetupUtil.startupConfiguration(context,
+                facts.user().home(), LampLayout.configOf(lampPath), overlay);
+        if (config instanceof Result.Err<LampDirSetupUtil.AppliedConfiguration>(Tuple<LampProblem> problems)) {
+            context.sinkAcceptProblems(problems);
+            return exitStatusFor(problems);
+        }
+        var loaded = ((Result.Ok<LampDirSetupUtil.AppliedConfiguration>) config).value();
+        context.sinkAcceptProblems(config.warnings());
+        Installing install = !context.cliOptions().autoInstall() ? Installing.DECLINED
+                : loaded.config().host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
+        HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath, opensWindows, install, facts);
+        context.sinkAcceptProblems(checkup.result().problems());
+        if (!checkup.succeeded()) return hostNotReadyExitStatusFor(checkup.result().problems());
+        HostFacts host = checkup.facts();
+        Result<LampDirStartupSnapshot> lamp = LampDirSetupUtil.prepare(machine, context,
+                ((Result.Ok<LampState>) setup).value(), host, loaded);
         if (lamp instanceof Result.Err<LampDirStartupSnapshot>(Tuple<LampProblem> problems)) {
             context.sinkAcceptProblems(problems);
             return exitStatusFor(problems);
@@ -289,7 +372,7 @@ final class CommandExecutionUtil {
         // shown. It takes no lock, so it cannot block a session that is really running.
         if (context.cliOptions().dryRun()) {
             Result<SandboxPhase.Running> planned =
-                    new SandboxPhase(machine, context).start(prepared, host.facts());
+                    new SandboxPhase(machine, context).start(prepared, host);
             if (planned instanceof Result.Err<SandboxPhase.Running>(Tuple<LampProblem> problems)) {
                 context.sinkAcceptProblems(problems);
                 return LampExitStatus.ERROR;
@@ -299,22 +382,6 @@ final class CommandExecutionUtil {
             return LampExitStatus.SUCCESS;
         }
 
-        // One session per lamp. The OS releases the lock when the process dies, however it dies,
-        // so a crashed supervisor never blocks the next run.
-        Optional<LampLock> lock;
-        try {
-            lock = LampLock.tryAcquire(prepared.layout().lockFile());
-        } catch (IOException e) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
-                    ProblemCatalogUtil.lampNotWritable(prepared.layout().root(), ProblemCatalogUtil.reason(e))));
-            return LampExitStatus.ERROR;
-        }
-        if (lock.isEmpty()) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class, busyProblem(prepared)));
-            return LampExitStatus.LAMP_BUSY;
-        }
-
-        LampLock held = lock.get();
         // A process killed during a run leaves its base pin behind. No session is alive while we
         // hold this lock, so that pin is no longer in use and must not defeat future retention.
         new History(prepared.layout()).releaseBase();
@@ -350,7 +417,7 @@ final class CommandExecutionUtil {
             Result<SandboxPhase.Running> sandbox;
             boolean applicationGone;
             try {
-                sandbox = new SandboxPhase(machine, context).start(prepared, host.facts());
+                sandbox = new SandboxPhase(machine, context).start(prepared, host);
             } finally {
                 applicationGone = application.map(ApplicationWatch::started).orElse(false);
             }
@@ -386,8 +453,7 @@ final class CommandExecutionUtil {
             stopWatching(abandon);
             // A sandbox that started although the application went away is handed to the
             // supervisor all the same, which hears that it is gone and shuts the session down.
-            return new Supervisor(machine, context, host.facts(), prepared, running,
-                                  ((Result.Ok<Optional<String>>) instructions).value(), application).run();
+            return new Supervisor(machine, context, host, prepared, running, instructions, application).run();
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
             // started must not outlive it.
@@ -395,12 +461,20 @@ final class CommandExecutionUtil {
             throw bug;
         } finally {
             stopWatching(abandon);
-            try {
-                held.close();
-            } catch (IOException e) {
-                context.sinkAcceptProblems(Tuple.of(LampProblem.class,
-                        ProblemCatalogUtil.internal("lock release", ProblemCatalogUtil.reason(e))));
-            }
+        }
+    }
+
+    private static Result<Optional<ConfigSource>> readConfigInput(Machine machine, Optional<Command.ConfigInput> input) {
+        if (input.isEmpty()) return Result.ok(Optional.empty());
+        if (input.get() instanceof Command.ConfigInput.Inline(String text))
+            return Result.ok(Optional.of(ConfigSource.overlay(Path.of("<--apply-config-toml>"), text)));
+        Path requested = ((Command.ConfigInput.File) input.get()).path();
+        Path path = machine.environmentVariable("PWD").map(Path::of).orElse(Path.of(""))
+                .resolve(requested).toAbsolutePath().normalize();
+        try {
+            return Result.ok(Optional.of(ConfigSource.overlay(path, Files.readString(path))));
+        } catch (IOException e) {
+            return Result.err(ProblemCatalogUtil.configUnparseable(path, ProblemCatalogUtil.reason(e)));
         }
     }
 
@@ -561,24 +635,6 @@ final class CommandExecutionUtil {
         } catch (IllegalStateException alreadyShuttingDown) {
             // The JVM is already running the hook; it removes the container itself.
         }
-    }
-
-    /// Whether `at` may install host packages: not with `--no-install`, and not when the
-    /// configuration says `host.auto_install = false`.
-    ///
-    /// The host is prepared before the lamp, so the configuration is read here once already. If it
-    /// cannot be read, installing stays allowed; the lamp phase reports what is wrong with it.
-    private static Installing installing(
-        final Machine machine,
-        final Context context,
-        final Path lampPath
-    ) {
-        if (!context.cliOptions().autoInstall()) return Installing.DECLINED;
-        Result<LampTomlConfig> config = ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(LampDirSetupUtil.configurationFiles(home(machine),
-                lampPath.toAbsolutePath().resolve("oillamp.toml")));
-        return config instanceof Result.Ok<LampTomlConfig> ok && !ok.value().host().autoInstall()
-                ? Installing.DECLINED_IN_CONFIG
-                : Installing.ALLOWED;
     }
 
     private static Path home(Machine machine) {
@@ -2164,19 +2220,18 @@ final class CommandExecutionUtil {
         return allowlist.isEmpty() ? "no folder" : String.join(", ", allowlist);
     }
 
-    /// As [#busyProblem(LampLayout)], for the prepared lamp.
-    private static LampProblem busyProblem(LampDirStartupSnapshot prepared) {
-        return busyProblem(prepared.layout());
-    }
-
     /// Says who holds the lamp, from the `session.json` the running session wrote. Without one
     /// that can be read, no session can be named: the lamp is held by a session that is starting
     /// or ending, or by another command, for a while.
     private static LampProblem busyProblem(LampLayout layout) {
+        return busyProblem(layout.root(), layout.sessionMeta());
+    }
+
+    private static LampProblem busyProblem(Path root, Path sessionMeta) {
         Optional<com.fasterxml.jackson.databind.JsonNode> session =
-                FilesystemUtil.readString(layout.sessionMeta()).flatMap(JsonUtil::parse);
-        if (session.isEmpty()) return ProblemCatalogUtil.lockBusyWithoutSession(layout.root(), layout.sessionMeta());
-        return ProblemCatalogUtil.lockBusy(layout.root(),
+                FilesystemUtil.readString(sessionMeta).flatMap(JsonUtil::parse);
+        if (session.isEmpty()) return ProblemCatalogUtil.lockBusyWithoutSession(root, sessionMeta);
+        return ProblemCatalogUtil.lockBusy(root,
                 session.get().path("supervisorPid").asLong(0),
                 Optional.of(JsonUtil.text(session.get(), "startedAt")).filter(when -> !when.isEmpty())
                         .orElse("an earlier time"));
@@ -2223,7 +2278,13 @@ final class CommandExecutionUtil {
             boolean requiresDisplay,
             Installing installing
     ) {
-        HostFacts facts = HostProbeUtil.probe(machine, lampPathHint);
+        return performHostCompatibilityCheckup(machine, context, lampPathHint, requiresDisplay, installing,
+                HostProbeUtil.probe(machine, lampPathHint));
+    }
+
+    private static HostCheckupOutcome performHostCompatibilityCheckup(Machine machine, Context context, Path lampPathHint,
+                                                                      boolean requiresDisplay, Installing installing,
+                                                                      HostFacts facts) {
         // A dry run is allowed to plan things it could not currently carry out: the user asked
         // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
         HostPlanUtil.Options options = new HostPlanUtil.Options(

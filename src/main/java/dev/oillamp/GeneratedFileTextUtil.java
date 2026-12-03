@@ -334,6 +334,14 @@ final class GeneratedFileTextUtil {
                     COMPREPLY=($(compgen -W 'lamp waves waves-light waves-dark' -- "$current"))
                     return
                 fi
+                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --apply-config ]; then
+                    COMPREPLY=($(compgen -f -- "$current"))
+                    return
+                fi
+                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --apply-config-toml ]; then
+                    COMPREPLY=()
+                    return
+                fi
                 # `oillamp host-access <dir> --may read --guards allowlists_checker`: the options' values.
                 if [ "${COMP_WORDS[COMP_CWORD-1]}" = --may ]; then
                     COMPREPLY=($(compgen -W 'nothing read read_change read_change_run' -- "$current"))
@@ -382,7 +390,7 @@ final class GeneratedFileTextUtil {
                     -*)
                         local options='--verbose --debug --no-color'
                         case "$command" in
-                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --wallpaper --background" ;;
+                            at)            options="$options --init --dry-run --no-install --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --wallpaper --background --apply-config --apply-config-toml" ;;
                             view)          options="$options --view-only" ;;
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;

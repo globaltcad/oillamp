@@ -9,12 +9,14 @@ import java.nio.file.Path;
 /// contribute.
 record ConfigSource(Path origin, String text, Kind kind) {
 
-    /// Which of the two configuration files this is. The lamp's file wins over the global one.
+    /// Which configuration layer this text came from. The lamp's file wins over the global one.
     public enum Kind {
         /// `~/.config/oillamp/config.toml` — optional defaults for every lamp.
         USER_GLOBAL,
         /// `<lamp>/oillamp.toml` — the lamp's own file, and the only one that must declare a schema version.
-        LAMP
+        LAMP,
+        /// TOML supplied through `--apply-config` or `--apply-config-toml`.
+        OVERLAY
     }
 
     /// The label used when a value came from oillamp's own built-in defaults.
@@ -26,5 +28,9 @@ record ConfigSource(Path origin, String text, Kind kind) {
 
     public static ConfigSource lamp(Path origin, String text) {
         return new ConfigSource(origin, text, Kind.LAMP);
+    }
+
+    static ConfigSource overlay(Path origin, String text) {
+        return new ConfigSource(origin, text, Kind.OVERLAY);
     }
 }

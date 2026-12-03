@@ -77,6 +77,7 @@ final class ConfigFileEditUtil {
         if (!server.description().isEmpty()) table.add("description      = " + basic(server.description()));
 
         List<String> lines = new ArrayList<>(file.lines().toList());
+        removeEmptyMcpList(lines);
         List<int[]> tables = mcpTables(lines);
         Optional<int[]> named = named(lines, tables, server.name());
         List<String> out = new ArrayList<>();
@@ -100,6 +101,28 @@ final class ConfigFileEditUtil {
             out.addAll(table);
         }
         return String.join("\n", out) + "\n";
+    }
+
+    private static final Pattern NETWORK_TABLE = Pattern.compile("\\s*\\[\\s*" + key("network") + "\\s*\\]\\s*(#.*)?");
+    private static final Pattern EMPTY_MCP = Pattern.compile("\\s*" + key("mcp") + "\\s*=\\s*\\[\\s*\\]\\s*(#.*)?");
+
+    /// An empty array and an array-of-tables cannot both define the same TOML key.
+    private static void removeEmptyMcpList(List<String> lines) {
+        boolean network = false;
+        String open = "";
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (open.isEmpty()) {
+                if (TABLE.matcher(line).matches()) network = NETWORK_TABLE.matcher(line).matches();
+                Matcher empty = EMPTY_MCP.matcher(line);
+                if (network && empty.matches()) {
+                    if (empty.group(1) == null) lines.remove(i);
+                    else lines.set(i, empty.group(1));
+                    return;
+                }
+            }
+            open = stillOpen(line, open);
+        }
     }
 
     /// `file` without the `[[network.mcp]]` table whose `name` is `name`, up to the next table's
@@ -257,12 +280,21 @@ final class ConfigFileEditUtil {
                 at = close + 3;
                 open = "";
             } else {
-                int literal = line.indexOf("'''", at);
-                int basic = line.indexOf("\"\"\"", at);
-                if (literal < 0 && basic < 0) return "";
-                int first = literal < 0 ? basic : basic < 0 ? literal : Math.min(literal, basic);
-                open = line.substring(first, first + 3);
-                at = first + 3;
+                if (at == line.length()) return "";
+                char character = line.charAt(at++);
+                if (character == '#') return "";
+                if (character != '\'' && character != '"') continue;
+                String delimiter = String.valueOf(character).repeat(3);
+                if (line.startsWith(delimiter, at - 1)) {
+                    open = delimiter;
+                    at += 2;
+                    continue;
+                }
+                while (at < line.length()) {
+                    char next = line.charAt(at++);
+                    if (next == character) break;
+                    if (next == '\\' && character == '"' && at < line.length()) at++;
+                }
             }
         }
     }
@@ -282,7 +314,7 @@ final class ConfigFileEditUtil {
     }
 
     /// `text` as a TOML basic string, between double quotes, with anything that needs it escaped.
-    private static String basic(String text) {
+    static String basic(String text) {
         StringBuilder escaped = new StringBuilder("\"");
         text.chars().forEach(c -> escaped.append(switch (c) {
             case '\\' -> "\\\\";

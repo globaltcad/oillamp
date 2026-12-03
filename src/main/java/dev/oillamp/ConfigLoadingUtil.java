@@ -13,6 +13,7 @@ import dev.lamp.LampWebPublishing;
 
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import sprouts.Pair;
 import sprouts.Tuple;
@@ -40,14 +41,12 @@ final class ConfigLoadingUtil {
         Optional<ConfigTree> merged = Optional.empty();
 
         for (ConfigSource source : sources) {
-            JsonNode parsed;
-            try {
-                parsed = TOML.readTree(source.text());
-            } catch (JacksonException e) {
-                parseProblems = parseProblems.add(
-                        ProblemCatalogUtil.configUnparseable(source.origin(), firstLineOf(e.getOriginalMessage())));
+            Result<JsonNode> tree = parseToml(source);
+            if (tree instanceof Result.Err<JsonNode>(Tuple<LampProblem> problems)) {
+                parseProblems = parseProblems.addAll(problems);
                 continue;
             }
+            JsonNode parsed = ((Result.Ok<JsonNode>) tree).value();
             // A [host_access] table in the keys it had before `may` and `guards` is read as the
             // same settings in those keys, so that an older lamp keeps starting.
             parsed = HostAccessUpgradeUtil.upgraded(parsed);
@@ -662,6 +661,94 @@ final class ConfigLoadingUtil {
         for (Decision decision : Decision.values())
             if (decision.configName().equals(text.toLowerCase(Locale.ROOT))) return Optional.of(decision);
         return Optional.empty();
+    }
+
+    /// Merge only the lamp's own TOML with the supplied overlay. The caller validates the result
+    /// against the user-wide file separately, so inherited values never get copied into the lamp.
+    static Result<String> mergeLampToml(ConfigSource base, ConfigSource overlay) {
+        return parseToml(base).flatMap(original -> {
+            Tuple<LampProblem> problems = checkSchemaVersion(base, original);
+            if (!problems.isEmpty()) return Result.err(problems);
+            return parseToml(overlay).flatMap(supplied -> {
+                if (supplied.has("schema_version")) {
+                    Tuple<LampProblem> overlayProblems = checkSchemaVersion(overlay, supplied);
+                    if (!overlayProblems.isEmpty()) return Result.err(overlayProblems);
+                }
+                JsonNode merged = ConfigTree.of(HostAccessUpgradeUtil.upgraded(original), base.origin())
+                        .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin()).root();
+                try {
+                    if (merged.equals(original)) return Result.ok(base.text());
+                    String text = writeLampToml((ObjectNode) merged);
+                    if (!TOML.readTree(text).equals(merged))
+                        return Result.err(ProblemCatalogUtil.configUnparseable(overlay.origin(),
+                                "the merged settings cannot be written back as equivalent TOML"));
+                    return Result.ok(text);
+                } catch (JacksonException e) {
+                    return Result.err(ProblemCatalogUtil.configUnparseable(overlay.origin(), firstLineOf(e.getOriginalMessage())));
+                }
+            });
+        });
+    }
+
+    private static Result<JsonNode> parseToml(ConfigSource source) {
+        try {
+            return Result.ok(TOML.readTree(source.text()));
+        } catch (JacksonException e) {
+            return Result.err(ProblemCatalogUtil.configUnparseable(source.origin(), firstLineOf(e.getOriginalMessage())));
+        }
+    }
+
+    /// Keep named MCP servers in the array-of-tables form that `oillamp mcp add/remove` edits.
+    private static String writeLampToml(ObjectNode merged) {
+        ObjectNode document = merged.deepCopy();
+        JsonNode network = document.path("network");
+        JsonNode servers = network.path("mcp");
+        boolean namedServers = network instanceof ObjectNode && servers.isArray() && !servers.isEmpty();
+        if (namedServers)
+            for (JsonNode server : servers) namedServers &= server.isObject();
+        if (namedServers && network instanceof ObjectNode table) {
+            table.remove("mcp");
+            if (table.isEmpty()) document.remove("network");
+        }
+        StringBuilder text = new StringBuilder();
+        appendSettings(text, document, false);
+        for (var entry : document.properties()) {
+            if (entry.getValue() instanceof ObjectNode table && entry.getKey().matches("[A-Za-z0-9_-]+")) {
+                text.append("\n[").append(entry.getKey()).append("]\n");
+                appendSettings(text, table, true);
+            }
+        }
+        if (namedServers)
+            for (JsonNode server : servers)
+                appendSettings(text.append("\n[[network.mcp]]\n"), (ObjectNode) server, true);
+        return text.toString();
+    }
+
+    private static void appendSettings(StringBuilder out, ObjectNode table, boolean includeObjects) {
+        for (var entry : table.properties()) {
+            if (!includeObjects && entry.getValue().isObject() && entry.getKey().matches("[A-Za-z0-9_-]+")) continue;
+            out.append(tomlKey(entry.getKey())).append(" = ").append(tomlValue(entry.getValue())).append('\n');
+        }
+    }
+
+    private static String tomlKey(String key) {
+        return key.matches("[A-Za-z0-9_-]+") ? key : ConfigFileEditUtil.basic(key);
+    }
+
+    private static String tomlValue(JsonNode value) {
+        if (value.isTextual()) return ConfigFileEditUtil.basic(value.asText());
+        var parts = new java.util.ArrayList<String>();
+        if (value.isObject()) {
+            for (var entry : value.properties()) parts.add(tomlKey(entry.getKey()) + " = " + tomlValue(entry.getValue()));
+            return "{ " + String.join(", ", parts) + " }";
+        }
+        if (value.isArray()) {
+            for (JsonNode element : value) parts.add(tomlValue(element));
+            return "[" + String.join(", ", parts) + "]";
+        }
+        // Jackson normalizes 1.0 to the decimal 1; keep it a TOML float on readback.
+        if (value.isFloatingPointNumber() && value.asText().matches("-?[0-9]+")) return value.asText() + ".0";
+        return value.asText();
     }
 
     private static String names(Tuple<Forward> forwards) {

@@ -14,8 +14,11 @@ import spock.lang.TempDir
 import spock.lang.Title
 import sprouts.Tuple
 
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
 
 @Title('Configuring a lamp')
@@ -461,6 +464,299 @@ class Configuring_A_Lamp_Spec extends Specification {
             checked.status() == LampExitStatus.USAGE
             checked.reported('OIL-CONFIG-004')
             checked.console().contains('"floating" or "tiling"')
+    }
+
+    def '`oillamp at` saves settings from a TOML file on first start and merges later inline updates'() {
+        reportInfo """
+            A setup script passes a TOML file to `--apply-config` to start a new lamp with a
+            package mirror allow rule and an MCP server for company documentation. oillamp
+            saves the settings in the lamp's `oillamp.toml` and configures the MCP relay for
+            the first session.
+
+            The script uses `--apply-config-toml` to replace the `company-docs` entry by name
+            and set the proxy fallback to `allow`. With `--dry-run`, oillamp reports the
+            proposed fallback and rule count without changing `oillamp.toml`. After the script
+            applies the same update twice, the next plain `oillamp at` still reports the new
+            fallback. The file holds one MCP server entry at the new URL and the original
+            package mirror rule.
+        """
+        given: 'a new lamp path and a setup file with a deny fallback, a package mirror allow rule, and the `company-docs` MCP server'
+            var lamp = host.lampPath()
+            var file = lamp.resolve('oillamp.toml')
+            var setup = Files.writeString(tmp.resolve('lamp-setup.toml'), '''
+                [network]
+                default = "deny"
+
+                [[network.rules]]
+                label = "package mirror"
+                action = "allow"
+                hosts = ["packages.example.com"]
+
+                [[network.mcp]]
+                name = "company-docs"
+                url = "https://mcp.example.com/v1"
+                '''.stripIndent())
+            var update = '''
+                network.default = "allow"
+
+                [[network.mcp]]
+                name = "company-docs"
+                url = "https://mcp.example.com/v2"
+                '''.stripIndent()
+            var toml = new com.fasterxml.jackson.dataformat.toml.TomlMapper()
+
+        when: 'the script starts the new lamp with `--apply-config <file>`'
+            var started = host.oillamp.run('at', lamp.toString(), '--apply-config', setup.toString())
+            var first = Files.readString(file)
+
+        then: 'oillamp reports a deny fallback and one rule, saves the fallback and MCP server URL, and sets `OILLAMP_MCP_PORT` to `3130` in the session environment file'
+            started.status() == LampExitStatus.SUCCESS
+            started.console().contains('network: default deny, 1 rule')
+            toml.readTree(first).at('/network/default').asText() == 'deny'
+            toml.readTree(first).at('/network/mcp/0/url').asText() == 'https://mcp.example.com/v1'
+            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_MCP_PORT='3130'")
+
+        when: 'the script previews the new proxy fallback and MCP server URL with `--apply-config-toml` and `--dry-run`'
+            var preview = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', update, '--dry-run')
+
+        then: 'the preview reports an allow fallback and one rule, and `oillamp.toml` is unchanged'
+            preview.status() == LampExitStatus.SUCCESS
+            preview.console().contains('network: default allow, 1 rule')
+            Files.readString(file) == first
+
+        when: 'the script applies the same inline TOML twice and then starts the lamp without either apply option'
+            var changed = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', update)
+            var saved = Files.readString(file)
+            var reapplied = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', update)
+            var restarted = host.oillamp.run('at', lamp.toString())
+
+        then: 'the final start reports an allow fallback and one rule; `oillamp.toml` still has the first update, with one MCP server at the new URL and the original mirror rule'
+            changed.status() == LampExitStatus.SUCCESS
+            reapplied.status() == LampExitStatus.SUCCESS
+            restarted.status() == LampExitStatus.SUCCESS
+            restarted.console().contains('network: default allow, 1 rule')
+            toml.readTree(saved).at('/network/default').asText() == 'allow'
+            toml.readTree(saved).at('/network/mcp').size() == 1
+            toml.readTree(saved).at('/network/mcp/0/url').asText() == 'https://mcp.example.com/v2'
+            toml.readTree(saved).at('/network/rules') == toml.readTree(first).at('/network/rules')
+            Files.readString(file) == saved
+    }
+
+    def '`oillamp at --apply-config-toml` saves a lamp override without copying inherited settings'() {
+        reportInfo """
+            A user sets a desktop size and a package mirror allow rule in
+            `~/.config/oillamp/config.toml` for all their lamps. To make a new lamp deny
+            proxy connections that match no rule, the user passes `network.default = "deny"`
+            to `--apply-config-toml`. oillamp saves the override in the lamp's `oillamp.toml`
+            and continues to read the desktop size and mirror rule from the user-wide file.
+        """
+        given: 'a new lamp path and a user-wide TOML file with a 2560×1440 desktop and one allow rule'
+            var lamp = host.lampPath()
+            host.givenGlobalConfig('''
+                [display]
+                width = 2560
+                height = 1440
+
+                [network]
+                default = "allow"
+
+                [[network.rules]]
+                label = "company package mirror"
+                action = "allow"
+                hosts = ["packages.example.com"]
+            '''.stripIndent())
+
+        when: 'the user starts the new lamp with `network.default = "deny"` passed to `--apply-config-toml`'
+            var created = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'network.default = "deny"')
+
+        then: 'the first start reports a 2560×1440 desktop, a deny fallback, and one network rule'
+            created.status() == LampExitStatus.SUCCESS
+            created.console().contains('2560x1440')
+            created.console().contains('network: default deny, 1 rule')
+
+        and: '`oillamp.toml` contains the deny fallback but no desktop settings or network rules, and the agent guide names the inherited mirror rule'
+            var saved = new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml')))
+            saved.at('/network/default').asText() == 'deny'
+            saved.at('/display').isMissingNode()
+            saved.at('/network/rules').isMissingNode()
+            var guide = Files.list(lamp).withCloseable { entries ->
+                entries.filter { it.fileName.toString().startsWith('agent-lamp-') }
+                       .findFirst().orElseThrow().resolve('AGENTS.md')
+            }
+            Files.readString(guide).contains('company package mirror')
+
+        when: 'the user starts the same lamp without `--apply-config-toml`'
+            var restarted = host.oillamp.run('at', lamp.toString())
+
+        then: 'startup reports the same desktop size, deny fallback, and rule count, and the agent guide still names the mirror rule'
+            restarted.status() == LampExitStatus.SUCCESS
+            restarted.console().contains('2560x1440')
+            restarted.console().contains('network: default deny, 1 rule')
+            Files.readString(guide).contains('company package mirror')
+    }
+
+    def '`oillamp at --apply-config-toml` cannot recreate `oillamp.toml` while the lamp is locked'() {
+        reportInfo """
+            The lamp lock protects configuration writes even when `oillamp.toml` is missing.
+            If another process holds `.oillamp/lock`, oillamp refuses the start with
+            `LAMP_BUSY` before it can recreate the file from supplied TOML.
+        """
+        given: 'an initialized lamp whose `oillamp.toml` has been removed'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).status() == LampExitStatus.SUCCESS
+            var config = lamp.resolve('oillamp.toml')
+            Files.delete(config)
+
+        and: 'an exclusive lock on `.oillamp/lock` simulates another process holding the lamp'
+            var channel = FileChannel.open(lamp.resolve('.oillamp/lock'), StandardOpenOption.WRITE)
+            var held = channel.lock()
+
+        when: 'the user tries to start the locked lamp with `network.default = "deny"` passed to `--apply-config-toml`'
+            var refused = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'network.default = "deny"')
+
+        then: 'oillamp returns `LAMP_BUSY` and leaves `oillamp.toml` absent'
+            refused.status() == LampExitStatus.LAMP_BUSY
+            Files.notExists(config)
+
+        cleanup:
+            held?.release()
+            channel?.close()
+    }
+
+    def '`oillamp at --apply-config-toml` rejects an invalid network fallback without saving it'() {
+        reportInfo """
+            Both a dry run and a real start validate the configuration after merging the
+            supplied TOML. The proxy fallback `network.default` accepts `allow` or `deny`.
+            If a setup script supplies `off`, oillamp rejects the update. An existing
+            `oillamp.toml` keeps its original contents, and a first start does not create
+            the lamp directory.
+        """
+        given: 'an `oillamp.toml` with `network.default = "allow"`'
+            var lamp = host.lampPath()
+            var original = 'schema_version = 1\nnetwork.default = "allow"\n'
+            host.givenConfig(lamp, original)
+
+        when: 'the script tries `network.default = "off"` first with `--dry-run` and then without it'
+            var preview = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'network.default = "off"', '--dry-run')
+            var afterPreview = Files.readString(lamp.resolve('oillamp.toml'))
+            var start = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'network.default = "off"')
+
+        then: 'both commands return `USAGE` and report `OIL-CONFIG-004`, and the file still matches its original contents after each attempt'
+            preview.status() == LampExitStatus.USAGE
+            preview.reported('OIL-CONFIG-004')
+            start.status() == LampExitStatus.USAGE
+            start.reported('OIL-CONFIG-004')
+            afterPreview == original
+            Files.readString(lamp.resolve('oillamp.toml')) == original
+
+        when: 'the script supplies the same invalid setting for a lamp that does not exist'
+            var missing = host.lampPath('missing')
+            var refused = host.oillamp.run('at', missing.toString(), '--apply-config-toml', 'network.default = "off"')
+
+        then: 'oillamp returns `USAGE` without creating the lamp directory'
+            refused.status() == LampExitStatus.USAGE
+            Files.notExists(missing)
+    }
+
+    def '`oillamp at --apply-config-toml` reports a busy lamp even before the first start writes its identity'() {
+        reportInfo """
+            A first start can hold `.oillamp/lock` while still writing the lamp identity.
+            The held lock is enough for oillamp to reject a second start with `LAMP_BUSY`.
+            Even if the second start requests automatic installation and Podman is missing,
+            oillamp neither writes `oillamp.toml` nor runs a package installation step.
+        """
+        given: 'a host without Podman and a lamp with a held lock and only a temporary identity file, simulating an unfinished first start'
+            var lamp = host.lampPath()
+            var state = Files.createDirectories(lamp.resolve('.oillamp'))
+            Files.writeString(state.resolve('.oillamp-identity.tmp'), '{}')
+            var channel = FileChannel.open(state.resolve('lock'), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            var held = channel.lock()
+            host.machine { it.withoutPodman() }
+
+        when: 'a second start passes `host.auto_install = true` to `--apply-config-toml`'
+            var refused = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'host.auto_install = true')
+
+        then: 'the second start returns `LAMP_BUSY`, leaves `oillamp.toml` absent, and records no `InstallPackages` step'
+            refused.status() == LampExitStatus.LAMP_BUSY
+            Files.notExists(lamp.resolve('oillamp.toml'))
+            !refused.stepKinds().contains('InstallPackages')
+
+        cleanup:
+            held?.release()
+            channel?.close()
+    }
+
+    def '`oillamp web` and `oillamp mcp remove` can edit a lamp file rewritten by `--apply-config-toml`'() {
+        reportInfo """
+            When `--apply-config-toml` rewrites the `oillamp.toml` generated on first start,
+            oillamp preserves the existing decimal `display.scale` and `web.ports` table.
+            The user can still save a named web port with `oillamp web` and delete the MCP
+            server added by the update with `oillamp mcp remove`.
+        """
+        given: 'a lamp with the `oillamp.toml` generated by a plain `oillamp at`'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var config = lamp.resolve('oillamp.toml')
+            var toml = new com.fasterxml.jackson.dataformat.toml.TomlMapper()
+            var original = toml.readTree(Files.readString(config))
+            var patch = '''
+                network.default = "deny"
+                [host_access]
+                checker_instructions = "Text containing \'\'\' inside a string."
+                [[network.mcp]]
+                name = "company-docs"
+                url = "https://mcp.example.com/mcp"
+                '''.stripIndent()
+
+        when: 'the user applies a deny fallback, a `host_access.checker_instructions` string containing three single quotes in a row, and the `company-docs` MCP server'
+            var applied = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', patch)
+            var updated = toml.readTree(Files.readString(config))
+
+        then: 'startup succeeds, and the file contains the deny fallback and the original `display.scale` and `web.ports` values'
+            applied.succeeded()
+            updated.at('/network/default').asText() == 'deny'
+            updated.at('/display/scale') == original.at('/display/scale')
+            updated.at('/web/ports') == original.at('/web/ports')
+
+        when: 'the user runs `oillamp web` with `--ports site=8080` and removes `company-docs` with `oillamp mcp remove`'
+            var web = host.oillamp.run('web', lamp.toString(), '--ports', 'site=8080')
+            var mcp = host.oillamp.run('mcp', lamp.toString(), 'remove', 'company-docs')
+            var edited = toml.readTree(Files.readString(config))
+
+        then: 'both commands succeed, and `oillamp.toml` contains `web.ports.site = 8080` and no `network.mcp` key'
+            web.succeeded()
+            mcp.succeeded()
+            edited.at('/web/ports/site').asInt() == 8080
+            edited.at('/network/mcp').isMissingNode()
+    }
+
+    def '`oillamp mcp add` can add the first server after applying an empty `network.mcp` array'() {
+        given: 'a lamp started with `network.mcp = []` passed to `--apply-config-toml`'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'network.mcp = []').succeeded()
+
+        when: 'the user adds the `company-docs` MCP server with `oillamp mcp add`'
+            var added = host.oillamp.run('mcp', lamp.toString(), 'add', 'company-docs', 'https://mcp.example.com/mcp')
+
+        then: 'the command succeeds and `oillamp.toml` lists `company-docs` as the only MCP server'
+            added.succeeded()
+            var saved = new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml')))
+            saved.at('/network/mcp').size() == 1
+            saved.at('/network/mcp/0/name').asText() == 'company-docs'
+    }
+
+    def '`oillamp at --apply-config-toml` sets owner-only permissions on an existing `.oillamp` directory'() {
+        given: 'a lamp path with an empty `.oillamp` directory and permissions `rwxr-xr-x`'
+            var lamp = host.lampPath()
+            var state = Files.createDirectories(lamp.resolve('.oillamp'))
+            Files.setPosixFilePermissions(state, PosixFilePermissions.fromString('rwxr-xr-x'))
+
+        when: 'the user starts the lamp with `network.default = "deny"` passed to `--apply-config-toml`'
+            var started = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'network.default = "deny"')
+
+        then: 'startup succeeds and `.oillamp` has permissions `rwx------`'
+            started.succeeded()
+            PosixFilePermissions.toString(Files.getPosixFilePermissions(state)) == 'rwx------'
     }
 
     def '`oillamp at --wallpaper` chooses a new lamp\'s wallpaper, and the lamp keeps it in its `oillamp.toml`'() {

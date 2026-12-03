@@ -38,7 +38,12 @@ sealed interface Command {
     record Config(Path lamp, Config.Action action, Context.CliOptions options) implements Command {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
-    record At(Path lamp, Context.CliOptions options) implements Command {}
+    record At(Path lamp, Optional<ConfigInput> configInput, Context.CliOptions options) implements Command {}
+
+    sealed interface ConfigInput {
+        record File(Path path) implements ConfigInput {}
+        record Inline(String text) implements ConfigInput {}
+    }
     /// `system`: build the whole image again, from a freshly pulled base image, not only the
     /// agent tools.
     record Update(Path lamp, boolean system, Context.CliOptions options) implements Command {}
@@ -263,6 +268,8 @@ sealed interface Command {
                     "--wallpaper needs a value: " + LampWallpaper.names(), usageOf("at"));
             case "--background" -> ProblemCatalogUtil.usage(
                     "--background needs a value, for example --background \"#15121c\"", usageOf("at"));
+            case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
+            case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--may" -> ProblemCatalogUtil.usage(
                     "--may needs a value: " + MAY_WORDS, usageOf("host-access"));
             case "--guards" -> ProblemCatalogUtil.usage(
@@ -389,7 +396,20 @@ sealed interface Command {
                             "oillamp config <dir> (check | show-effective | path)"));
                 };
             }
-            case "at"     -> Result.ok(new At(Path.of(rest.first()), options));
+            case "at" -> {
+                Optional<String> file = values.get("--apply-config");
+                Optional<String> inline = values.get("--apply-config-toml");
+                if (file.isPresent() && inline.isPresent())
+                    yield Result.err(ProblemCatalogUtil.usage(
+                            "choose either --apply-config or --apply-config-toml", usageOf("at")));
+                try {
+                    Optional<ConfigInput> input = file.<ConfigInput>map(path -> new ConfigInput.File(Path.of(path)))
+                            .or(() -> inline.map(ConfigInput.Inline::new));
+                    yield Result.ok(new At(Path.of(rest.first()), input, options));
+                } catch (java.nio.file.InvalidPathException invalid) {
+                    yield Result.err(ProblemCatalogUtil.usage("invalid path: " + invalid.getReason(), usageOf("at")));
+                }
+            }
             case "update" -> Result.ok(new Update(Path.of(rest.first()), system, options));
             case "view"   -> Result.ok(new View(Path.of(rest.first()), viewOnly, options));
             case "shell"  -> Result.ok(new Shell(Path.of(rest.first()), window, options));
@@ -692,7 +712,8 @@ sealed interface Command {
                 .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
-                                               "--checker-instructions-env", "--wallpaper", "--background"))
+                                                "--checker-instructions-env", "--wallpaper", "--background",
+                                                "--apply-config", "--apply-config-toml"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
@@ -726,7 +747,8 @@ sealed interface Command {
     ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
             "--checker-instructions-env", "--may", "--guards", "--read-allowlist", "--change-allowlist", "--wallpaper", "--background",
-            "--in", "--after", "--instead-of", "--publish", "--ports", "--bearer-token-env", "--description");
+            "--in", "--after", "--instead-of", "--publish", "--ports", "--bearer-token-env", "--description",
+            "--apply-config", "--apply-config-toml");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
     ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore", "autosave",
@@ -825,7 +847,7 @@ sealed interface Command {
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
                        [--checker-instructions-env <name>] [--wallpaper <name>]
-                       [--background <colour>]
+                       [--background <colour>] [--apply-config <file> | --apply-config-toml <text>]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
                     ends: Ctrl-C here, closing this terminal, or `oillamp stop <dir>`.
@@ -869,6 +891,13 @@ sealed interface Command {
                                       the colour the wallpaper is drawn on, for a new lamp,
                                       such as "#15121c": "waves" takes it on, light or dark.
                                       Written into the new oillamp.toml as display.background
+                      --apply-config <file>, --apply-config-toml <text>
+                                      merge a TOML file or inline TOML into the lamp's
+                                      oillamp.toml, then start with the result. Uses the usual
+                                      merge rules: MCP servers merge by name; network rules
+                                      are replaced when supplied. A changed file is rewritten
+                                      as TOML, so its formatting and comments may be lost.
+                                      --dry-run validates and previews without writing.
               view <dir> [--view-only]
                     Open another viewer onto a running session's desktop. Needs a display.
                     --view-only lets you watch without typing.

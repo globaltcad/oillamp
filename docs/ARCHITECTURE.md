@@ -598,9 +598,9 @@ The one place that changes during a session has exactly one writer.
 sequenceDiagram
     autonumber
     actor You
-    participant O as oillamp (Commands.at)
-    participant H as HostPhase
-    participant L as LampPhase
+    participant O as oillamp (CommandExecutionUtil.at)
+    participant H as Host checks
+    participant L as LampDirSetupUtil
     participant S as SandboxPhase
     participant P as podman
     participant E as entrypoint (in container)
@@ -608,12 +608,14 @@ sequenceDiagram
     participant W as shell + viewer windows
 
     You->>O: oillamp at ~/lamps/first
-    O->>H: probe host, plan, run
+    O->>H: probe host
+    O->>O: validate lamp path and take .oillamp/lock (except dry run)
+    O->>L: classify lamp and load effective configuration
+    O->>H: plan and run permitted host fixes
     H-->>O: packages installed, host probed again
-    O->>L: classify lamp, load config, decide GPU
+    O->>L: decide GPU and prepare the lamp
     L-->>O: skeleton + session files written
     Note over O: --dry-run stops here
-    O->>O: take .oillamp/lock
     O->>O: startup save, if on and anything changed
     O->>S: image and container
     S->>P: podman build (only if tag missing)
@@ -642,11 +644,14 @@ The same, step by step:
    method for that command.
    Every usage mistake exits with code 2.
 3. **Host phase (`CommandExecutionUtil`).**
-   - `HostProbeUtil.probe` collects `HostFacts`: the distribution, your user and groups, the graphical
+    - `HostProbeUtil.probe` collects `HostFacts`: the distribution, your user and groups, the graphical
      session, which required packages are installed, your subordinate id ranges, podman's version
      and runtime, whether `podman unshare true` works, terminal emulators on `PATH`, GPU render
      nodes, CPU count, how to run a command as root (`RootAccess`), and the filesystem type of the lamp path.
-   - `HostPlanUtil.plan` turns the facts into steps (install packages, add a subordinate id range,
+    - Before applying host fixes, oillamp validates the lamp location, takes `.oillamp/lock`
+      (except in a dry run), and loads the settings that decide whether installation is allowed.
+      A busy lamp returns `OIL-LOCK-001` and exit code 4. The OS releases the lock when the process dies.
+    - `HostPlanUtil.plan` turns the facts into steps (install packages, add a subordinate id range,
      `podman system migrate`) or problems.
    - After running the steps, the host is **probed again** and planned again in strict mode. The
      first probe ran before podman existed, so its answers about podman meant nothing.
@@ -665,12 +670,7 @@ The same, step by step:
      public keys the first one generated.
 5. **`--dry-run` stops here**, after also planning the image and container steps, so the full
    `podman run` command is printed. A dry run takes no lock and changes nothing.
-6. **Lock.** `LampLock.tryAcquire` takes an exclusive OS file lock on `.oillamp/lock`. If another
-   session holds it, oillamp reports `OIL-LOCK-001` and exits with code 4, naming the session from
-   its `session.json`. Without one, the holder is a session that is starting or ending, or another
-   command such as `oillamp save`, and the problem says that instead. The OS releases the lock
-   when the process dies, however it dies.
-   Then, with `autosave.startup` on, the lamp is saved, if anything changed since its last
+6. **Startup save.** With `autosave.startup` on, the lamp is saved if anything changed since its last
    snapshot (a startup save). A save that fails is a warning, and the session starts anyway.
 7. **Image and sandbox phase (`SandboxPhase`).**
    - Computes the image tag. If podman does not have it, extracts the image files from the jar and
@@ -2097,6 +2097,16 @@ name rather than a group of settings. Unknown keys are errors, with a suggestion
 known key. `ConfigLoadingUtil` reads the merged tree with `ConfigSection`, which records every problem
 with its file, key path (such as `network.rules[0].cidrs`), value and expectation, and keeps going,
 so all problems are reported together.
+
+For provisioning, `oillamp at <dir> --apply-config <file>` or
+`oillamp at <dir> --apply-config-toml 'network.default = "deny"'` merges supplied TOML into
+the lamp's file before starting the sandbox. For example, a setup file can supply
+`[[network.mcp]]` entries on the lamp's first start. MCP servers merge by name, with a
+supplied entry replacing the entire entry of the same name; `network.rules` is replaced
+as a whole if supplied. User-wide values that the lamp inherits are not copied into its
+file. Oillamp validates the effective settings before saving, and a changed file is
+rewritten as TOML, so its formatting and comments may be lost. `--dry-run` previews the
+merged settings without saving them.
 
 "Used" says whether the code acts on the setting today. Settings marked "no" are accepted and
 checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.

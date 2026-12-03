@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import dev.lamp.LampProblem;
 import dev.lamp.LampStartupPhase;
-import dev.lamp.LampWallpaper;
 
 import sprouts.Tuple;
 
@@ -39,8 +38,8 @@ final class LampPlanUtil {
     /// @param initRequested      the user passed `--init`, accepting a non-empty directory
     /// @param leftoverContainer  a container left by a previous session that crashed
     /// @param sessionMetaExists  a stale `session.json` from a crashed session
-    /// @param newWallpaper       the wallpaper `--wallpaper` chose, if `oillamp.toml` is written now
-    /// @param newBackground      the colour `--background` chose, if `oillamp.toml` is written now
+    /// @param initialToml        the text to write if `oillamp.toml` does not exist, or empty when
+    ///                          the command writes it after acquiring the lamp lock
     public record Inputs(
         LampState state,
         LampLayout layout,
@@ -53,20 +52,12 @@ final class LampPlanUtil {
         Optional<ContainerName> leftoverContainer,
         boolean sessionMetaExists,
         boolean initRequested,
-        Optional<LampWallpaper> newWallpaper,
-        Optional<String> newBackground
+        Optional<String> initialToml
     ) {}
 
-    /// Creates or repairs the lamp's directories, identity, keys and runtime directory.
-    ///
-    /// Every file the user or the agent may have edited is written with
-    /// [Step.WritePolicy#IF_ABSENT], so running `oillamp at` again never overwrites an
-    /// edited `oillamp.toml` or anything in the agent's home.
-    public static Result<Plan> planSkeleton(Inputs inputs) {
-        LampLayout layout = inputs.layout();
-
-        Optional<LampProblem> refusal = switch (inputs.state()) {
-            case LampState.Foreign foreign -> inputs.initRequested()
+    static Optional<LampProblem> setupProblem(LampState state, boolean initRequested) {
+        return switch (state) {
+            case LampState.Foreign foreign -> initRequested
                     ? Optional.<LampProblem>empty()
                     : Optional.of(ProblemCatalogUtil.lampNotEmpty(foreign.root(), foreign.sampleEntries()));
             case LampState.Unreadable unreadable ->
@@ -79,6 +70,16 @@ final class LampPlanUtil {
             case LampState.Missing ignored -> Optional.<LampProblem>empty();
             case LampState.Empty ignored   -> Optional.<LampProblem>empty();
         };
+    }
+
+    /// Creates or repairs the lamp's directories, identity, keys and runtime directory.
+    ///
+    /// Every file the user or the agent may have edited is written with
+    /// [Step.WritePolicy#IF_ABSENT], so running `oillamp at` again never overwrites an
+    /// edited `oillamp.toml` or anything in the agent's home.
+    public static Result<Plan> planSkeleton(Inputs inputs) {
+        LampLayout layout = inputs.layout();
+        Optional<LampProblem> refusal = setupProblem(inputs.state(), inputs.initRequested());
         if (refusal.isPresent()) return Result.err(refusal.get());
 
         Tuple<LampProblem> warnings = Tuple.of(LampProblem.class);
@@ -100,10 +101,9 @@ final class LampPlanUtil {
 
         // ── the user's layer ───────────────────────────────────────────────────────────────
         steps = steps.add(new Step.CreateDirectory(layout.root(), PosixMode.PUBLIC_DIR));
-        steps = steps.add(new Step.WriteFile(layout.config(),
-                GeneratedFileTextUtil.defaultConfig(inputs.newWallpaper().orElse(LampWallpaper.LAMP),
-                                                    inputs.newBackground().orElse("")),
-                PosixMode.PRIVATE_FILE, Step.WritePolicy.IF_ABSENT));
+        if (inputs.initialToml().isPresent())
+            steps = steps.add(new Step.WriteFile(layout.config(), inputs.initialToml().get(),
+                     PosixMode.PRIVATE_FILE, Step.WritePolicy.IF_ABSENT));
         steps = steps.add(new Step.WriteFile(layout.readme(), GeneratedFileTextUtil.readme(layout),
                 PosixMode.PUBLIC_FILE, Step.WritePolicy.IF_ABSENT));
 

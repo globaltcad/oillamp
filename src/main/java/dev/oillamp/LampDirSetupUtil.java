@@ -18,7 +18,7 @@ import sprouts.Tuple;
 /// It does the reading the pure planners cannot: resolves the path, looks at what is there,
 /// reads the configuration files and checks the filesystem can hold Unix sockets. The decisions are
 /// made by [LampLocationUtil], [LampDirectoryUtil], [ConfigLoadingUtil], [DesktopRendererUtil] and
-/// [LampPlanUtil]. The lock is taken afterwards, by `CommandExecutionUtil.at`.
+/// [LampPlanUtil]. Except during a dry run, the caller holds the lamp's lock during preparation.
 final class LampDirSetupUtil {
 
     /// Filesystems that cannot hold Unix domain sockets, which every connection to the sandbox uses.
@@ -29,20 +29,10 @@ final class LampDirSetupUtil {
 
     public static Result<LampDirStartupSnapshot> prepare(
         Machine machine, Context context,
-        Path requestedPath,
-        HostFacts host
+        LampState state,
+        HostFacts host, AppliedConfiguration applied
     ) {
-        Path resolved = resolve(machine, requestedPath);
-
-        Result<Path> validated = LampLocationUtil.validate(resolved, host.user());
-        if (validated instanceof Result.Err<Path> failure) return Result.err(failure.problems());
-        Path root = ((Result.Ok<Path>) validated).value();
-
-        if (UNUSABLE_FILESYSTEMS.contains(host.fileSystemTypeOfLamp()))
-            return Result.err(ProblemCatalogUtil.lampBadFilesystem(root, host.fileSystemTypeOfLamp()));
-
-        LampState state = LampDirectoryUtil.classify(root, FilesystemUtil.list(root),
-                FilesystemUtil.readString(root.resolve(".oillamp").resolve("lamp.json")));
+        Path root = state.root();
 
         AgentId agentId = switch (state) {
             case LampState.Existing existing -> existing.meta().agentId();
@@ -57,12 +47,12 @@ final class LampDirSetupUtil {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
 
-        Result<LampTomlConfig> tomlFromDiskResult = loadConfiguration(context, layout, host);
-        if (tomlFromDiskResult instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems1))
-            return Result.err(problems1);
+        Optional<LampWallpaper> wallpaper = context.cliOptions().wallpaper();
+        Optional<String> background = context.cliOptions().background();
+        boolean newFile = !FilesystemUtil.exists(layout.config());
         // Model settings given on the command line replace the lamp's own, for this session, and
         // so does --enable-scheduling.
-        LampTomlConfig tomlConfFromDisk = ((Result.Ok<LampTomlConfig>) tomlFromDiskResult).value();
+        LampTomlConfig tomlConfFromDisk = applied.config();
         // The checker instructions an application gave are read now, before anything changes, so
         // a missing variable stops the session instead of starting it without a gate.
         Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, tomlConfFromDisk.hostAccess());
@@ -82,9 +72,6 @@ final class LampDirSetupUtil {
         // yet, and the colour it is drawn on: they are written into the new file, and this first
         // session has them too. A lamp with a file keeps what the file names, so the cliOptions
         // cannot quietly undo an edit.
-        Optional<LampWallpaper> wallpaper = context.cliOptions().wallpaper();
-        Optional<String> background = context.cliOptions().background();
-        boolean newFile = !FilesystemUtil.exists(layout.config());
         if (wallpaper.isPresent() && newFile)
             config = config.withDisplay(config.display().withWallpaper(wallpaper.get()));
         else if (wallpaper.isPresent())
@@ -97,7 +84,6 @@ final class LampDirSetupUtil {
             context.sink().accept(new LampEvent.Info("lamp", "--background only chooses the background colour of a "
                     + "new lamp; this one keeps \"" + config.display().background()
                     + "\", as display.background in " + layout.config() + " says"));
-        context.sinkAcceptProblems(tomlFromDiskResult.warnings());
         describeConfiguration(context, config);
 
         DesktopRendererUtil.Decision gpu = DesktopRendererUtil.decide(config.display().gpu(), host.gpu(), host.user(), host.podman());
@@ -114,11 +100,11 @@ final class LampDirSetupUtil {
 
         SessionId session = SessionId.at(machine.now());
 
+        String initialToml = GeneratedFileTextUtil.defaultConfig(wallpaper.orElse(LampWallpaper.LAMP), background.orElse(""));
         Result<Plan> skeleton = LampPlanUtil.planSkeleton(new LampPlanUtil.Inputs(
                 state, layout, config, session, agentId, machine.now(), context.version(),
                 existingRecordings(layout), Optional.empty(), FilesystemUtil.exists(layout.sessionMeta()),
-                context.cliOptions().init(), newFile ? wallpaper : Optional.empty(),
-                newFile ? background : Optional.empty()
+                context.cliOptions().init(), applied.updatedToml().isPresent() ? Optional.empty() : Optional.of(initialToml)
             ));
         if (skeleton instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
@@ -136,8 +122,70 @@ final class LampDirSetupUtil {
         if (written instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
 
+        if (applied.updatedToml().isPresent()) {
+            if (context.cliOptions().dryRun()) {
+                context.sink().accept(new LampEvent.Info("config", "would apply TOML to " + layout.config()));
+            } else {
+                try {
+                    FilesystemUtil.writeFile(layout.config(), applied.updatedToml().get(), PosixMode.PRIVATE_FILE);
+                } catch (IOException e) {
+                    return Result.err(ProblemCatalogUtil.lampNotWritable(layout.config(), ProblemCatalogUtil.reason(e)));
+                }
+            }
+        }
+
         return Result.ok(new LampDirStartupSnapshot(layout, config, session, gpu, state),
                          executed.warnings().addAll(written.warnings()));
+    }
+
+    record AppliedConfiguration(LampTomlConfig config, Optional<String> updatedToml) {}
+
+    static Result<LampState> checkSetup(Context context, Path root, HostFacts host) {
+        if (UNUSABLE_FILESYSTEMS.contains(host.fileSystemTypeOfLamp()))
+            return Result.err(ProblemCatalogUtil.lampBadFilesystem(root, host.fileSystemTypeOfLamp()));
+        Path stateDir = LampLayout.stateDirOf(root);
+        if (Files.isSymbolicLink(stateDir) || Files.isSymbolicLink(LampLayout.lockFileOf(root)))
+            return Result.err(ProblemCatalogUtil.lampNotWritable(root, "the lamp state directory or lock is a symbolic link"));
+        DirListing listing = FilesystemUtil.list(root);
+        // A lock can exist before a first start has written the lamp identity.
+        DirListing stateEntries = FilesystemUtil.list(stateDir);
+        if (stateEntries.readable() && stateEntries.exists()
+                && stateEntries.entries().removeIf("lock"::equals).isEmpty())
+            listing = new DirListing(listing.exists(), listing.readable(), listing.entries().removeIf(".oillamp"::equals));
+        LampState state = LampDirectoryUtil.classify(root, listing, FilesystemUtil.readString(stateDir.resolve("lamp.json")));
+        return LampPlanUtil.setupProblem(state, context.cliOptions().init())
+                .<Result<LampState>>map(Result::err).orElseGet(() -> Result.ok(state));
+    }
+
+    static Result<AppliedConfiguration> startupConfiguration(Context context, Path home, Path lampConfig,
+                                                              Optional<ConfigSource> overlay) {
+        if (overlay.isEmpty()) {
+            if (!context.cliOptions().dryRun()) rewriteOldHostAccessKeys(lampConfig);
+            return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(home, lampConfig))
+                    .map(config -> new AppliedConfiguration(config, Optional.empty()));
+        }
+        try {
+            if (Files.isSymbolicLink(lampConfig))
+                return Result.err(ProblemCatalogUtil.lampNotWritable(lampConfig, "is a symbolic link; edit its target directly"));
+            boolean missing = Files.notExists(lampConfig);
+            String base = missing ? "schema_version = " + LampTomlConfig.SCHEMA_VERSION + "\n" : Files.readString(lampConfig);
+            Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(lampConfig, base), overlay.get());
+            Optional<LampWallpaper> wallpaper = context.cliOptions().wallpaper();
+            Optional<String> background = context.cliOptions().background();
+            if (missing && (wallpaper.isPresent() || background.isPresent())) {
+                String display = "[display]\n" + wallpaper.map(value -> "wallpaper = \"" + value.configName() + "\"\n").orElse("")
+                        + background.map(value -> "background = \"" + value + "\"\n").orElse("");
+                merged = merged.flatMap(text -> ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(lampConfig, text),
+                        ConfigSource.overlay(Path.of("<wallpaper and background options>"), display)));
+            }
+            Tuple<ConfigSource> sources = configurationFiles(home, lampConfig)
+                    .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
+            return merged.flatMap(text -> ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(
+                    sources.add(ConfigSource.lamp(lampConfig, text)))
+                    .map(config -> new AppliedConfiguration(config, missing || !base.equals(text) ? Optional.of(text) : Optional.empty())));
+        } catch (IOException e) {
+            return Result.err(ProblemCatalogUtil.configUnparseable(lampConfig, ProblemCatalogUtil.reason(e)));
+        }
     }
 
     /// The host environment variables passed to the agent's tools: only the names in
@@ -294,18 +342,6 @@ final class LampDirSetupUtil {
 
     // ─── configuration ─────────────────────────────────────────────────────────────────────
 
-    /// Reads the configuration files that apply to this lamp: the global file, then the lamp's.
-    ///
-    /// A lamp whose `oillamp.toml` does not exist yet is not an error: it is about to be
-    /// created from the shipped template, and the built-in defaults describe exactly what that
-    /// template says.
-    private static Result<LampTomlConfig> loadConfiguration(
-            Context context,LampLayout layout, HostFacts host
-    ) {
-        if (!context.cliOptions().dryRun()) upgradeLampFile(layout.config());
-        return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(host.user().home(), layout.config()));
-    }
-
     /// Rewrites a lamp's `oillamp.toml` whose `[host_access]` table still has the keys an older
     /// oillamp wrote, such as `enabled` and `roots`, in the keys that replaced them, and changes
     /// nothing else in it; see [HostAccessUpgradeUtil#upgradedText]. Silent, because the lamp
@@ -327,8 +363,7 @@ final class LampDirSetupUtil {
                 lock = LampLock.tryAcquire(LampLayout.lockFileOf(root));
                 if (lock.isEmpty()) return;
             }
-            Optional<String> upgraded = FilesystemUtil.readString(lampConfig).flatMap(HostAccessUpgradeUtil::upgradedText);
-            if (upgraded.isPresent()) FilesystemUtil.writeFile(lampConfig, upgraded.get(), PosixMode.PRIVATE_FILE);
+            rewriteOldHostAccessKeys(lampConfig);
         } catch (IOException unwritable) {
             // Converted as it is read instead; see ConfigLoadingUtil.load.
         } finally {
@@ -339,6 +374,15 @@ final class LampDirSetupUtil {
                     // The kernel releases it when this process ends.
                 }
             }
+        }
+    }
+
+    private static void rewriteOldHostAccessKeys(Path lampConfig) {
+        try {
+            Optional<String> upgraded = FilesystemUtil.readString(lampConfig).flatMap(HostAccessUpgradeUtil::upgradedText);
+            if (upgraded.isPresent()) FilesystemUtil.writeFile(lampConfig, upgraded.get(), PosixMode.PRIVATE_FILE);
+        } catch (IOException unwritable) {
+            // Converted as it is read instead.
         }
     }
 
