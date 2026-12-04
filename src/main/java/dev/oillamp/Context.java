@@ -16,8 +16,7 @@ import sprouts.Tuple;
 /// @param sink    the only way oillamp says anything. It never prints directly: everything it has
 ///                to say is a [LampEvent] given to this consumer, which [OilLamp#run] builds to
 ///                record the event for tests, render it on the console (or as JSON lines when
-///                embedded) and pass it to listeners. The supervisor extends it with
-///                [#alsoTelling] to reach `oillamp follow` as well
+///                embedded) and pass it to listeners.
 /// @param cliOptions the cliOptions from the command line
 /// @param version oillamp's version, which `lamp.json` records
 record Context(LampEventSink sink, CliOptions cliOptions, String version) {
@@ -149,11 +148,6 @@ record Context(LampEventSink sink, CliOptions cliOptions, String version) {
             return new LampTomlConfig.Model(service.orElse(configured.service()),
                                         keyEnv.orElse(configured.keyEnv()));
         }
-    }
-
-    /// The same, with every event also passed to `more`.
-    public Context alsoTelling(LampEventSink more) {
-        return new Context(sink.andThen(more), cliOptions, version);
     }
 
 }

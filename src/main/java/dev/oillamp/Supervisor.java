@@ -74,7 +74,8 @@ final class Supervisor {
     private static final String SIGNALLED = "Ctrl-C, this terminal closing, or a kill";
 
     private final Machine machine;
-    private final Context context;
+    private final LampEventSink sink;
+    private final Context.CliOptions cliOptions;
     private final HostFacts host;
     private final LampDirStartupSnapshot lampStartupSnapshot;
     private final SandboxPhase.Running sandbox;
@@ -179,15 +180,25 @@ final class Supervisor {
     ///                     `--instructions-env`; empty to leave pi's instructions as they are
     /// @param application  the application that started an embedded session, as its standard
     ///                     input tells; empty for a session started from a terminal
-    Supervisor(Machine machine, Context context, HostFacts host,
-               LampDirStartupSnapshot lampStartupSnapshot, SandboxPhase.Running sandbox, Optional<String> instructions,
-               Optional<ApplicationWatch> application, Optional<Consumer<String>> openCodeLink,
-               boolean openShell, boolean openViewer) {
+    Supervisor(
+            Machine machine,
+            LampEventSink sink, 
+            Context.CliOptions cliOptions, 
+            HostFacts host,
+            LampDirStartupSnapshot lampStartupSnapshot, 
+            SandboxPhase.Running sandbox, 
+            Optional<String> instructions,
+            Optional<ApplicationWatch> application, 
+            Optional<Consumer<String>> openCodeLink,
+            boolean openShell, 
+            boolean openViewer
+    ) {
         this.machine = machine;
         this.application = application;
         this.openCodeLink = openCodeLink;
         this.openShell = openShell;
-        this.context = context.alsoTelling(followers);
+        this.sink = sink.andThen(followers);
+        this.cliOptions = cliOptions;
         this.host = host;
         this.lampStartupSnapshot = lampStartupSnapshot;
         this.sandbox = sandbox;
@@ -201,7 +212,7 @@ final class Supervisor {
         this.state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
         // What each run does is kept only for the host-access gate, so a lamp without it keeps
         // nothing, and its event loop is not handed every piece of the agent's thinking.
-        this.runs = new AgentRunner(machine, this.context, lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
+        this.runs = new AgentRunner(machine, this.sink, cliOptions, lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
                                     lampStartupSnapshot.config().autosave(), lampStartupSnapshot.config().history(), lampStartupSnapshot.session(),
                                      instructions, lampStartupSnapshot.workspaceSource().isPresent(),
                                     lampStartupSnapshot.config().hostAccess().enabled() ? this::post : event -> { });
@@ -219,15 +230,15 @@ final class Supervisor {
         if (opened instanceof Result.Err<Opened>(Tuple<LampProblem> problems)) {
             // The session could not be opened, but the container is already running and must
             // not be left behind. What was opened is already closed again.
-            context.sink().acceptProblems(problems);
-            context.sink().acceptProblems(shutDown(new SessionState.ShutdownReason.StartupFailed(
+            sink.acceptProblems(problems);
+            sink.acceptProblems(shutDown(new SessionState.ShutdownReason.StartupFailed(
                     problems.first())));
             followers.end();
             return LampExitStatus.SESSION_FAILED;
         }
         Opened open = ((Result.Ok<Opened>) opened).value();
         served = Optional.of(open.served());
-        context.sink().acceptProblems(open.warnings());
+        sink.acceptProblems(open.warnings());
 
         Thread hook = new Thread(this::onSignal, "oillamp-shutdown-hook");
         Runtime.getRuntime().addShutdownHook(hook);
@@ -325,12 +336,12 @@ final class Supervisor {
     /// shutdown sequence runs here, or, if the loop had begun it, is waited for.
     private LampExitStatus endAfterACrash(RuntimeException bug) {
         LampProblem crash = ProblemCatalogUtil.crash(bug);
-        context.sink().accept(new LampEvent.Failure(crash));
+        sink.accept(new LampEvent.Failure(crash));
         // The loop failed after the session had already ended: nothing is left to shut down.
         if (state instanceof SessionState.Stopped(var ended, LampExitStatus exit)) return exit;
         SessionState.ShutdownReason reason = new SessionState.ShutdownReason.Crashed(crash);
         if (shuttingDown.compareAndSet(false, true)) {
-            context.sink().acceptProblems(shutDown(reason));
+            sink.acceptProblems(shutDown(reason));
             summarise(reason);
         } else {
             awaitTheShutdown();
@@ -348,7 +359,7 @@ final class Supervisor {
             while (Instant.now().isBefore(deadline)) {
                 Timed timed = events.poll(1, TimeUnit.SECONDS);
                 if (timed != null && timed.event() instanceof SessionEvent.ShutdownCompleted(Tuple<LampProblem> problems)) {
-                    context.sink().acceptProblems(problems);
+                    sink.acceptProblems(problems);
                     return;
                 }
             }
@@ -364,7 +375,7 @@ final class Supervisor {
     }
 
     private void announceState() {
-        context.sink().accept(new LampEvent.SessionStateChanged(new LampSessionStatus(
+        sink.accept(new LampEvent.SessionStateChanged(new LampSessionStatus(
                 state.name(), describeState(), uptime(), state.extraShells(), webPorts())));
     }
 
@@ -380,9 +391,9 @@ final class Supervisor {
             case SessionState.AwaitingTerminal ignored -> "waiting for your terminal window";
             case SessionState.Running running -> leftRunning
                     ? "running on its own; the application that started it left it running"
-                    : context.cliOptions().embedded()
+                    : cliOptions.embedded()
                     ? "running, for the application that started it"
-                     : !context.cliOptions().openWindows()
+                     : !cliOptions.openWindows()
                      ? "running, with no windows opened"
                      : !openShell
                      ? "running, without a startup shell window"
@@ -430,14 +441,14 @@ final class Supervisor {
 
     private void perform(SessionAction action) {
         switch (action) {
-            case SessionAction.Announce announce -> context.sink().accept(announce.event());
+            case SessionAction.Announce announce -> sink.accept(announce.event());
             case SessionAction.LaunchViewer viewer -> openViewer(viewer.viewOnly());
             case SessionAction.LaunchTerminal ignored -> openTerminal();
             case SessionAction.CloseShells ignored -> served.ifPresent(open -> open.extras().close());
             case SessionAction.BeginShutdown shutdown -> beginShutdown(shutdown.reason());
             // The state machine decided the person should be asked; here it is turned into the
             // event the terminal shows (and `oillamp follow` relays, and an application renders).
-            case SessionAction.AskTheUser asked -> context.sink().accept(shown(asked.question()));
+            case SessionAction.AskTheUser asked -> sink.accept(shown(asked.question()));
             case SessionAction.DeclineQuestion declined -> Optional.ofNullable(questions.get(declined.question().text()))
                     .ifPresent(waiting -> waiting.answer().completeExceptionally(new IllegalStateException(declined.why())));
             // Handled by the loop, which records the exit code. Listed so that a new kind of action
@@ -462,7 +473,7 @@ final class Supervisor {
             return Control.Reply.failed(reason);
         }
         viewers.add(window);
-        context.sink().accept(new LampEvent.WindowOpened("the desktop viewer", argv));
+        sink.accept(new LampEvent.WindowOpened("the desktop viewer", argv));
         watchBriefly(window, argv, exitCode -> new SessionEvent.ActionFailed(
                 new SessionAction.LaunchViewer(viewOnly),
                 ProblemCatalogUtil.viewerDiedImmediately(argv, exitCode, window.output())));
@@ -489,7 +500,7 @@ final class Supervisor {
             return;
         }
         terminal = Optional.of(window);
-        context.sink().accept(new LampEvent.WindowOpened("your shell, in a new terminal window", argv));
+        sink.accept(new LampEvent.WindowOpened("your shell, in a new terminal window", argv));
         watchBriefly(window, argv, exitCode -> new SessionEvent.ActionFailed(
                 new SessionAction.LaunchTerminal(),
                 ProblemCatalogUtil.terminalNotStarted(argv, "it exited with code " + exitCode, window.output())));
@@ -509,7 +520,7 @@ final class Supervisor {
                                                Machine.Window.Stdio.DETACHED);
         if (window.failure().isPresent())
             return Control.Reply.failed("starting " + argv.first() + " failed: " + window.failure().get());
-        context.sink().accept(new LampEvent.WindowOpened(what, argv));
+        sink.accept(new LampEvent.WindowOpened(what, argv));
         return Control.Reply.ok();
     }
 
@@ -714,9 +725,9 @@ final class Supervisor {
                 HostAccess granted = new HostAccess(machine, layout, lampStartupSnapshot.workspaceSource(),
                         lampStartupSnapshot.config(), lampStartupSnapshot.session(), host.user().home(),
                         HostAccessChecker.forSession(lampStartupSnapshot.config(), service, key, runs::model),
-                        context.sink(), this::awaitAnswered, runs::currentRun,
+                        sink, this::awaitAnswered, runs::currentRun,
                         run -> HostAccess.logOf(handledSoFar().runs(), run),
-                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, context.cliOptions()));
+                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, cliOptions));
                 Result<HostMcp.Server> door = HostMcp.Server.open(layout.hostAccessSocket(), granted, lampStartupSnapshot.config().hostAccess());
                 if (door instanceof Result.Err<HostMcp.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
                 HostMcp.Server hostAccess = ((Result.Ok<HostMcp.Server>) door).value();
@@ -807,10 +818,10 @@ final class Supervisor {
     private Tuple<LampProblem> shutDown(SessionState.ShutdownReason reason) {
         Tuple<LampProblem> problems = Tuple.of(LampProblem.class);
         openCodeStartup.ifPresent(Thread::interrupt);
-        context.sink().accept(new LampEvent.Info("session", "shutting down — " + reason.describe()));
+        sink.accept(new LampEvent.Info("session", "shutting down — " + reason.describe()));
 
         // 0. Stop the agent's run, if one is going, and save it, while the sandbox still runs.
-        if (runs.busy()) context.sink().accept(new LampEvent.Info("run",
+        if (runs.busy()) sink.accept(new LampEvent.Info("run",
                 "stopping the agent's run and saving what it did"));
         served.ifPresent(Served::closeTheAgentsDesks);
         questions.values().forEach(waiting -> waiting.answer().completeExceptionally(
@@ -825,7 +836,7 @@ final class Supervisor {
         //    Both podman commands are shielded from Ctrl-C, which would otherwise reach them
         //    through the terminal's process group if the user pressed it again during shutdown.
         Duration stopTimeout = lampStartupSnapshot.config().timeouts().stop();
-        context.sink().accept(new LampEvent.Info("session", "stopping the sandbox — up to "
+        sink.accept(new LampEvent.Info("session", "stopping the sandbox — up to "
                 + stopTimeout.toSeconds() + "s while the container finishes"
                 + (lampStartupSnapshot.config().recording().enabled() ? " and the recording is finalised" : "")));
         Machine.Outcome stopped = machine.run(Machine.Command
@@ -844,7 +855,7 @@ final class Supervisor {
             problems = problems.add(ProblemCatalogUtil.containerNotRemoved(sandbox.container().value(),
                     stopped.errorOutput().strip(), removed.errorOutput().strip()));
         else if (!stopped.succeeded())
-            context.sink().accept(new LampEvent.Info("session", "the container had to be forced — "
+            sink.accept(new LampEvent.Info("session", "the container had to be forced — "
                     + describeFailure(stopped) + (lampStartupSnapshot.config().recording().enabled()
                         ? "; the recording may end a moment early" : "")));
 
@@ -866,7 +877,7 @@ final class Supervisor {
         //    is gone, so nothing is writing. Here rather than after the session, because after
         //    Ctrl-C this sequence is the last thing that runs before the JVM exits.
         if (lampStartupSnapshot.config().autosave().shutdown())
-            problems = problems.addAll(CommandExecutionUtil.saveLamp(context, lampStartupSnapshot.layout(),
+            problems = problems.addAll(CommandExecutionUtil.saveLamp(sink, lampStartupSnapshot.layout(),
                     LampSaveKind.SHUTDOWN, "", Optional.of(lampStartupSnapshot.session()), machine.now(), lampStartupSnapshot.config().history()));
         return problems;
     }
@@ -915,7 +926,7 @@ final class Supervisor {
         Path recording = lampStartupSnapshot.layout().recording(lampStartupSnapshot.session());
         if (lampStartupSnapshot.config().recording().enabled() && FilesystemUtil.exists(recording))
             lines = lines.add("recording       " + recording);
-        context.sink().accept(new LampEvent.Summary("session " + lampStartupSnapshot.session(), lines));
+        sink.accept(new LampEvent.Summary("session " + lampStartupSnapshot.session(), lines));
     }
 
     private static String describe(Duration duration) {
@@ -938,7 +949,7 @@ final class Supervisor {
         application.handOver(new ApplicationWatch.Listener() {
             @Override public void leftRunning() {
                 leftRunning = true;
-                context.sink().accept(new LampEvent.Info("session",
+                sink.accept(new LampEvent.Info("session",
                         "the application left the session running; it ends with `oillamp stop "
                         + lampStartupSnapshot.layout().root() + "`"));
                 announceState();
@@ -1005,7 +1016,7 @@ final class Supervisor {
             if (later.published().size() < MOST_LATER_PORTS) return false;
             later = later.filledUp();
         }
-        context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.tooManyWebPorts(MOST_LATER_PORTS)));
+        sink.accept(new LampEvent.Warning(ProblemCatalogUtil.tooManyWebPorts(MOST_LATER_PORTS)));
         return true;
     }
 
@@ -1102,14 +1113,14 @@ final class Supervisor {
         switch (opened) {
             case Result.Err<Published>(Tuple<LampProblem> problems) -> {
                 changeLater(ports -> ports.declined(sandboxPort));
-                context.sink().acceptProblems(problems);
+                sink.acceptProblems(problems);
             }
             case Result.Ok<Published> ok -> {
                 changeLater(ports -> ports.published(ok.value()));
                 // The shutdown may have closed the published relays a moment ago; this one too.
                 if (shuttingDown.get()) ok.value().relay().close();
                 else {
-                    context.sink().accept(new LampEvent.WebPublished(ok.value().port(), true));
+                    sink.accept(new LampEvent.WebPublished(ok.value().port(), true));
                     announceState();
                 }
             }
@@ -1126,13 +1137,13 @@ final class Supervisor {
         boolean desktop = Relay.answers(lampStartupSnapshot.layout().vncSocket());
         boolean shell = Relay.answers(lampStartupSnapshot.layout().agentSshSocket());
         if (desktop != desktopAnswering)
-            context.sink().accept(desktop
+            sink.accept(desktop
                     ? new LampEvent.Ok("health", "the desktop is answering again")
                     : new LampEvent.Warning(ProblemCatalogUtil.sandboxEndpointDead("the desktop (VNC)",
                             lampStartupSnapshot.layout().vncSocket(), sandbox.container().value(),
                             lastLinesOfTheSandboxLog())));
         if (shell != shellAnswering)
-            context.sink().accept(shell
+            sink.accept(shell
                     ? new LampEvent.Ok("health", "the shell is answering again")
                     : new LampEvent.Warning(ProblemCatalogUtil.sandboxEndpointDead(SHELL_LABEL,
                             lampStartupSnapshot.layout().agentSshSocket(), sandbox.container().value(),
@@ -1143,7 +1154,7 @@ final class Supervisor {
         // fetch anything, and nothing else would look different.
         boolean network = Egress.answers(lampStartupSnapshot.layout().proxySocket());
         if (reportEvenIfUnchanged && desktop && shell && state.isLive())
-            context.sink().accept(new LampEvent.Info("health", network
+            sink.accept(new LampEvent.Info("health", network
                     ? "desktop, shell and network all still answering"
                     : "desktop and shell answering — the egress proxy is NOT"));
     }
@@ -1151,7 +1162,7 @@ final class Supervisor {
     /// The health line printed every 30 seconds in the terminal oillamp was started from.
     private void heartbeat() {
         if (!state.isLive()) return;
-        context.sink().accept(new LampEvent.Info("session", "up " + describe(uptime())
+        sink.accept(new LampEvent.Info("session", "up " + describe(uptime())
                 + " — " + sandbox.container()
                 + ", " + lampStartupSnapshot.config().display().size()
                 + ", " + state.extraShells() + " extra shell"
@@ -1178,15 +1189,15 @@ final class Supervisor {
         String agentFiles = lampStartupSnapshot.workspaceSource()
                 .map(source -> "the agent sees " + layout.agentDir() + " with " + source + " at ~/workspace")
                 .orElseGet(() -> "the agent sees " + layout.agentDir() + " and nothing else of this lamp");
-        context.sink().accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
+        sink.accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
                 layout.vncSocket(), config.display().width(), config.display().height()));
-        for (LampWebPort port : webPorts()) context.sink().accept(new LampEvent.WebPublished(port, false));
+        for (LampWebPort port : webPorts()) sink.accept(new LampEvent.WebPublished(port, false));
         openCodeLink.ifPresent(this::startOpenCodeWeb);
         // The sandbox is up, so the agent can be woken from now on. Only now, so that an
         // application hears of a job's run only after it has heard that the session is open.
         runs.begin();
-        if (context.cliOptions().embedded()) {
-            context.sink().accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
+        if (cliOptions.embedded()) {
+            sink.accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "started by      an application, which ends it when it is done",
                     agentFiles,
                     "look inside     `oillamp shell " + layout.root() + "`, `oillamp view "
@@ -1195,9 +1206,9 @@ final class Supervisor {
                     "to finish early `oillamp stop " + layout.root() + "`")));
             return;
         }
-        if (!context.cliOptions().openWindows()) {
+        if (!cliOptions.openWindows()) {
             // Nothing opened, so these lines are the only way the user learns how to get in.
-            context.sink().accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
+            sink.accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "windows        none opened (--no-windows); attach from any terminal:",
                     "shell          `oillamp shell " + layout.root() + "`",
                     // Said per machine: the ssh line run on this machine only fails, and says why
@@ -1244,13 +1255,13 @@ final class Supervisor {
         lines = lines.add("to finish      press Ctrl-C here, close this terminal, "
                         + "or run `oillamp stop " + layout.root() + "`");
         lines = lines.add("               closing the shell or viewer windows leaves the session running");
-        context.sink().accept(new LampEvent.Summary("your session is up", lines));
+        sink.accept(new LampEvent.Summary("your session is up", lines));
     }
 
     private void startOpenCodeWeb(Consumer<String> printLink) {
         Optional<LampWebPort> port = webPorts().stream().filter(web -> web.name().equals("opencode")).findFirst();
         if (port.isEmpty()) {
-            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.openCodeWebNotStarted(
+            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.openCodeWebNotStarted(
                     "the session could not open the host relay for the published 'opencode' port")));
             return;
         }
@@ -1259,13 +1270,13 @@ final class Supervisor {
                 Result<URI> result = OpenCodeWebUtil.startServerAndCreateSignInLink(machine, sandbox.container(), port.get());
                 if (!state.isLive() || Thread.currentThread().isInterrupted()) return;
                 if (result instanceof Result.Err<URI>(Tuple<LampProblem> problems)) {
-                    context.sink().acceptProblems(problems);
+                    sink.acceptProblems(problems);
                     return;
                 }
                 URI link = ((Result.Ok<URI>) result).value();
                 printLink.accept("OpenCode sign-in link (one use, expires in five minutes): " + link);
-                context.sink().accept(new LampEvent.Ok("web", "OpenCode is ready — the sign-in link is in the starting terminal"));
-                if (context.cliOptions().openWindows() && state.isLive() && !Thread.currentThread().isInterrupted())
+                sink.accept(new LampEvent.Ok("web", "OpenCode is ready — the sign-in link is in the starting terminal"));
+                if (cliOptions.openWindows() && state.isLive() && !Thread.currentThread().isInterrupted())
                     openOpenCodeBrowser(link);
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
@@ -1287,7 +1298,7 @@ final class Supervisor {
             if (Thread.currentThread().isInterrupted()) return;
         }
         if (failed || browser.exitCode().orElse(0) != 0)
-            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.openCodeBrowserNotOpened()));
+            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.openCodeBrowserNotOpened()));
     }
 
     /// What the briefing says about the schedule: whether jobs wake the agent in this session.
@@ -1295,7 +1306,7 @@ final class Supervisor {
         String lamp = lampStartupSnapshot.layout().root().toString();
         if (!lampStartupSnapshot.config().schedule().enabled())
             return "schedule       off — jobs do not run; `oillamp ask " + lamp + " \"…\"` still wakes the agent";
-        int jobs = new ScheduleBook(lampStartupSnapshot.layout()).read().map(schedule -> schedule.jobs().size()).orElseGet(problems -> 0);
+        int jobs = new ScheduleBook(lampStartupSnapshot.layout()).read().map(schedule -> schedule.jobs().size()).orElseGet(_ -> 0);
         return "schedule       on — " + jobs + (jobs == 1 ? " job" : " jobs") + " may wake the agent while this "
              + "session runs; `oillamp schedule " + lamp + "` lists them";
     }
@@ -1340,7 +1351,7 @@ final class Supervisor {
                     case Machine.Outcome.TimedOut ignored -> podmanSilent = false;
                     case Machine.Outcome ignored -> {
                         if (!podmanSilent)
-                            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.sandboxStateUnknown(
+                            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.sandboxStateUnknown(
                                     sandbox.container().value(), describeFailure(outcome))));
                         podmanSilent = true;
                         sleep(CONTAINER_POLL);
@@ -1362,14 +1373,14 @@ final class Supervisor {
     private final class PrimaryListener implements Relay.Listener {
         @Override public void connected()    { post(new SessionEvent.PrimaryConnected()); }
         @Override public void disconnected() { post(new SessionEvent.PrimaryDisconnected()); }
-        @Override public void trouble(LampProblem problem) { context.sink().accept(new LampEvent.Warning(problem)); }
+        @Override public void trouble(LampProblem problem) { sink.accept(new LampEvent.Warning(problem)); }
     }
 
     /// `oillamp shell`. Closing one of these ends nothing.
     private final class ExtraListener implements Relay.Listener {
         @Override public void connected()    { post(new SessionEvent.ShellConnected()); }
         @Override public void disconnected() { post(new SessionEvent.ShellDisconnected()); }
-        @Override public void trouble(LampProblem problem) { context.sink().accept(new LampEvent.Warning(problem)); }
+        @Override public void trouble(LampProblem problem) { sink.accept(new LampEvent.Warning(problem)); }
     }
 
     /// A published web server. Browsers open many connections, so none is reported on its own.
@@ -1382,7 +1393,7 @@ final class Supervisor {
         @Override public void connected()    { told.set(false); }
         @Override public void disconnected() { }
         @Override public void trouble(LampProblem problem) {
-            if (told.compareAndSet(false, true)) context.sink().accept(new LampEvent.Warning(problem));
+            if (told.compareAndSet(false, true)) sink.accept(new LampEvent.Warning(problem));
         }
         /// Nothing in the sandbox took the connection: a server to start, not a sandbox to remove.
         @Override public void sandboxRefused(String label, Path sandbox, String reason) {
@@ -1408,9 +1419,9 @@ final class Supervisor {
     private final class EgressListener implements Egress.Listener {
         @Override public void denied(Egress.Journey journey) {
             if (lampStartupSnapshot.config().network().consoleDenied())
-                context.sink().accept(new LampEvent.Info("network", "denied " + journey.describe()));
+                sink.accept(new LampEvent.Info("network", "denied " + journey.describe()));
         }
-        @Override public void trouble(LampProblem problem) { context.sink().accept(new LampEvent.Warning(problem)); }
+        @Override public void trouble(LampProblem problem) { sink.accept(new LampEvent.Warning(problem)); }
     }
 
     /// Runs on Ctrl-C, SIGTERM or SIGHUP: asks for a clean shutdown and waits for it.
@@ -1449,7 +1460,7 @@ final class Supervisor {
     private Control.Reply answerAboutTheDesktop(Control.Request request) {
         if (!request.op().equals("show"))
             return Control.Reply.failed("unknown request: " + request.op() + ". The one request here is show.");
-        context.sink().accept(new LampEvent.LookAtDesktop(
+        sink.accept(new LampEvent.LookAtDesktop(
                 UntrustedTextUtil.oneLine(request.arguments().get("what").orElse(""), LOOK_WORDS_MOST)));
         return Control.Reply.ok().with("text", "The user was asked to look at your desktop. Whether and when they"
                 + " look is up to them.");
@@ -1542,7 +1553,7 @@ final class Supervisor {
                                        : Context.ModelOverride.idProblem(model.get());
                 if (wrong.isPresent()) yield Control.Reply.failed(wrong.get());
                 runs.useModel(model.get());
-                context.sink().accept(new LampEvent.Ok("run", "the agent answers with " + model.get() + " from its next run on"));
+                sink.accept(new LampEvent.Ok("run", "the agent answers with " + model.get() + " from its next run on"));
                 yield Control.Reply.ok().with("model", model.get());
             }
             // Like the model: from the next run on.
@@ -1552,7 +1563,7 @@ final class Supervisor {
                                        : PiSetupUtil.instructionsProblem(text.get());
                 if (wrong.isPresent()) yield Control.Reply.failed(wrong.get());
                 runs.useInstructions(text.get());
-                context.sink().accept(new LampEvent.Ok("run", "the agent follows the new instructions from its next run on"));
+                sink.accept(new LampEvent.Ok("run", "the agent follows the new instructions from its next run on"));
                 yield Control.Reply.ok();
             }
             case "cancel" -> {

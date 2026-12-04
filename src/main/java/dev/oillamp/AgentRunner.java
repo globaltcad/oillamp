@@ -63,7 +63,7 @@ final class AgentRunner {
     private static final int ANSWER_KEPT = 16 * 1024;
 
     private final Machine machine;
-    private final Context context;
+    private final LampEventSink sink;
     private final LampLayout layout;
     private final boolean mountedWorkspace;
     private final LampTomlConfig.Schedule config;
@@ -116,12 +116,12 @@ final class AgentRunner {
     ///                     questions together once their chat is quiet
     /// @param post         puts a run's activity on the session's queue, so that the one event loop
     ///                     keeps it in the state; the host-access gate reads it from there
-    AgentRunner(Machine machine, Context context, LampLayout layout, LampTomlConfig.Schedule config,
+    AgentRunner(Machine machine, LampEventSink sink, Context.CliOptions cliOptions, LampLayout layout, LampTomlConfig.Schedule config,
                 LampTomlConfig.Autosave autosave, LampTomlConfig.History historyPolicy, SessionId session,
                 Optional<String> instructions, boolean mountedWorkspace, java.util.function.Consumer<SessionEvent> post) {
         this.machine = machine;
         this.historyPolicy = historyPolicy;
-        this.context = context;
+        this.sink = sink;
         this.layout = layout;
         this.mountedWorkspace = mountedWorkspace;
         this.config = config;
@@ -129,7 +129,7 @@ final class AgentRunner {
         this.session = session;
         this.book = new ScheduleBook(layout);
         this.post = post;
-        this.harness = new Harness(machine, layout, context.cliOptions().model().id(), instructions, context.sink());
+        this.harness = new Harness(machine, layout, cliOptions.model().id(), instructions, sink);
     }
 
     /// Starts working, once the sandbox is up. Runs asked for before this wait until now.
@@ -138,7 +138,7 @@ final class AgentRunner {
     /// home, so that pi, which the first run starts, reads them.
     void begin() {
         if (worker.isPresent()) return;
-        harness.prepare(context.sink());
+        harness.prepare(sink);
         worker = Optional.of(Thread.ofVirtual().name("oillamp-runs").start(this::performQueuedRuns));
         if (config.enabled()) Thread.ofVirtual().name("oillamp-schedule").start(this::watchTheSchedule);
     }
@@ -161,11 +161,11 @@ final class AgentRunner {
 
     /// Has every run from the next one on answered by `model`, as the service names it, and
     /// makes it pi's default for new conversations.
-    void useModel(String model) { harness.useModel(model, context.sink()); }
+    void useModel(String model) { harness.useModel(model, sink); }
 
     /// Has pi add `text` to its system prompt from the next run on, in place of the session's
     /// instructions so far.
-    void useInstructions(String text) { harness.useInstructions(text, context.sink()); }
+    void useInstructions(String text) { harness.useInstructions(text, sink); }
 
     /// The model the next run is answered by, as [#useModel] or `--model` last said; empty when
     /// the session leaves it to pi.
@@ -186,7 +186,7 @@ final class AgentRunner {
             if (waiting.run().id().equals(run.get()) && queue.remove(waiting)) {
                 LampEvent.RunFinished finished = new LampEvent.RunFinished(waiting.run(), LampRunOutcome.CANCELLED,
                         "cancelled before the agent got to it", Optional.empty(), Duration.ZERO, waiting.run().conversation());
-                context.sink().accept(finished);
+                sink.accept(finished);
                 waiting.done().complete(finished);
                 return Result.ok(run.get());
             }
@@ -249,7 +249,7 @@ final class AgentRunner {
                     "the session ended before the agent got to it", Optional.empty(), Duration.ZERO,
                     left.run().conversation());
             // An application that sent the question waits for this event, not for the future.
-            context.sink().accept(finished);
+            sink.accept(finished);
             left.done().complete(finished);
         }
         harness.close();
@@ -275,15 +275,15 @@ final class AgentRunner {
         Result<Schedule> read = book.read();
         if (!(read instanceof Result.Ok<Schedule>(Schedule schedule, var _))) {
             Optional<String> why = Optional.of(read.problems().first().whatHappened());
-            if (!why.equals(unreadable)) context.sink().acceptProblems(read.problems().map(ProblemCatalogUtil::asWarning));
+            if (!why.equals(unreadable)) sink.acceptProblems(read.problems().map(ProblemCatalogUtil::asWarning));
             unreadable = why;
             return;
         }
-        if (unreadable.isPresent()) context.sink().accept(new LampEvent.Ok("schedule", "the schedule can be read again"));
+        if (unreadable.isPresent()) sink.accept(new LampEvent.Ok("schedule", "the schedule can be read again"));
         unreadable = Optional.empty();
         for (ScheduledJob finished : schedule.finished(now, zone))
             if (book.update(current -> Result.ok(current.without(finished.id())), s -> s).isOk())
-                context.sink().accept(new LampEvent.JobRemoved(finished.describe(zone, now), finished.expiredAt(now)
+                sink.accept(new LampEvent.JobRemoved(finished.describe(zone, now), finished.expiredAt(now)
                         ? "it expired" : "it ran, and will not run again"));
         for (ScheduledJob due : schedule.due(now, zone)) {
             if (stopping || isQueued(due.id())) continue;
@@ -294,7 +294,7 @@ final class AgentRunner {
             }
             if (due.author() == LampJobAuthor.AGENT && agentRunsInADay(now) >= config.maxAgentRunsPerDay()) {
                 book.update(current -> Result.ok(current.ran(due.id(), now)), s -> s);
-                context.sink().accept(new LampEvent.Info("schedule",
+                sink.accept(new LampEvent.Info("schedule",
                         due.id() + " was due, but was skipped: the agent's jobs ran "
                         + config.maxAgentRunsPerDay() + " times in the last 24 hours, the most "
                         + "`schedule.max_agent_runs_per_day` allows"));
@@ -313,8 +313,8 @@ final class AgentRunner {
         if (!book.update(current -> Result.ok(once ? current.without(job.id()) : current.ran(job.id(), now)), s -> s).isOk())
             return;
         LampJob passed = job.ranAt(now).describe(zone, now);
-        context.sink().accept(new LampEvent.RunMissed(passed, due, Duration.between(due, now)));
-        if (once) context.sink().accept(new LampEvent.JobRemoved(passed, "its one run, due at "
+        sink.accept(new LampEvent.RunMissed(passed, due, Duration.between(due, now)));
+        if (once) sink.accept(new LampEvent.JobRemoved(passed, "its one run, due at "
                 + TimeNotationUtil.show(due, zone) + ", was missed: it was more than "
                 + config.maxDelayMinutes() + " minutes late, the most `schedule.max_delay_minutes` allows"));
     }
@@ -380,7 +380,7 @@ final class AgentRunner {
         try {
             FilesystemUtil.writeBytes(layout.agentRuns(), text.toString().getBytes(StandardCharsets.UTF_8), PosixMode.PRIVATE_FILE);
         } catch (IOException unwritable) {
-            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.agentRunsNotListed(layout.agentRuns(),
+            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.agentRunsNotListed(layout.agentRuns(),
                     ProblemCatalogUtil.reason(unwritable))));
         }
     }
@@ -388,7 +388,7 @@ final class AgentRunner {
     private void enqueue(Pending pending) {
         int ahead = queue.size() + (current.isPresent() ? 1 : 0);
         queue.add(pending);
-        if (ahead > 0) context.sink().accept(new LampEvent.RunQueued(pending.run(), ahead - 1));
+        if (ahead > 0) sink.accept(new LampEvent.RunQueued(pending.run(), ahead - 1));
     }
 
     // ─── a run ─────────────────────────────────────────────────────────────────────────────
@@ -426,9 +426,9 @@ final class AgentRunner {
             // the run is answered even then.
             try {
                 if (crashed.isPresent())
-                    context.sink().accept(new LampEvent.Warning(
+                    sink.accept(new LampEvent.Warning(
                             ProblemCatalogUtil.runFailed(next.run().id(), ProblemCatalogUtil.reason(crashed.get()))));
-                context.sink().accept(finished);
+                sink.accept(finished);
             } finally {
                 next.done().complete(finished);
                 current = Optional.empty();
@@ -447,10 +447,10 @@ final class AgentRunner {
         ZoneId zone = machine.zone();
         pending.job().ifPresent(job -> startedJob(job, started, zone));
         if (isAgents(pending)) listAgentRun(run.id(), started);
-        context.sink().accept(new LampEvent.RunStarted(run));
+        sink.accept(new LampEvent.RunStarted(run));
         post.accept(new SessionEvent.RunBegan(run.id(), run.prompt()));
 
-        History history = new History(layout, historyPolicy, context.sink());
+        History history = new History(layout, historyPolicy, sink);
         try {
         Association<String, String> trailers = Association.between(String.class, String.class)
                 .put(GitObjectUtil.RUN_TRAILER, run.id());
@@ -463,11 +463,11 @@ final class AgentRunner {
             Result<History.Saving> before = history.save(LampSaveKind.BEFORE_RUN, "before " + run.id(), Optional.of(session),
                     trailers, false, started);
             if (before instanceof Result.Ok<History.Saving>(History.Saving saving, var _)) {
-                saving.made().ifPresent(made -> context.sink().accept(new LampEvent.Saved(made, saving.files())));
+                saving.made().ifPresent(made -> sink.accept(new LampEvent.Saved(made, saving.files())));
                 base = saving.latest().map(LampSave::id);
                 heldTheChat = true;
             } else {
-                context.sink().acceptProblems(before.problems().map(ProblemCatalogUtil::asWarning));
+                sink.acceptProblems(before.problems().map(ProblemCatalogUtil::asWarning));
             }
         } else {
             // Without a save just before, the newest snapshot is the nearest to where the run
@@ -486,7 +486,7 @@ final class AgentRunner {
                 () -> cancelled.equals(Optional.of(run.id())),
                 progress -> remember(progress, run.id()));
         if (answer.outcome() == LampRunOutcome.FAILED && !answer.text().isBlank() && answer.text().startsWith("pi "))
-            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.runFailed(run.id(), answer.text())));
+            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.runFailed(run.id(), answer.text())));
         Instant ended = machine.now();
 
         String outcome = answer.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' ');
@@ -512,10 +512,10 @@ final class AgentRunner {
                 snapshot = saving.made();
                 heldTheChat |= snapshot.isPresent();
                 if (!saving.skipped().isEmpty())
-                    context.sink().accept(new LampEvent.Warning(
+                    sink.accept(new LampEvent.Warning(
                             ProblemCatalogUtil.filesNotSaved(layout.root(), saving.skipped())));
             } else {
-                context.sink().acceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
+                sink.acceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
             }
         }
         // A snapshot of a job's run holds what the chat before it changed too, when the chat
@@ -537,7 +537,7 @@ final class AgentRunner {
             post.accept(new SessionEvent.RunToolCalled(run, tool.tool(), tool.summary()));
         if (progress instanceof LampAgentProgress.Thought thought)
             post.accept(new SessionEvent.RunThought(run, thought.text()));
-        context.sink().accept(new LampEvent.RunProgress(run, progress));
+        sink.accept(new LampEvent.RunProgress(run, progress));
     }
 
     // ─── saving a chat ─────────────────────────────────────────────────────────────────────
@@ -572,16 +572,16 @@ final class AgentRunner {
         if (last.conversation().isPresent()) trailers = trailers.put(GitObjectUtil.CONVERSATION_TRAILER, last.conversation().get());
         String message = one ? last.run().id() + " (asked)"
                                        : first.run().id() + " to " + last.run().id() + " (asked)";
-        Result<History.Saving> saved = new History(layout, historyPolicy, context.sink())
+        Result<History.Saving> saved = new History(layout, historyPolicy, sink)
                 .save(LampSaveKind.CHAT, message, Optional.of(session), trailers, true, machine.now());
         if (saved instanceof Result.Ok<History.Saving>(History.Saving saving, var _)) {
             unsavedQuestions.clear();
-            saving.made().ifPresent(made -> context.sink().accept(new LampEvent.Saved(made, saving.files())));
+            saving.made().ifPresent(made -> sink.accept(new LampEvent.Saved(made, saving.files())));
             if (!saving.skipped().isEmpty())
-                context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.filesNotSaved(layout.root(), saving.skipped())));
+                sink.accept(new LampEvent.Warning(ProblemCatalogUtil.filesNotSaved(layout.root(), saving.skipped())));
             return true;
         }
-        context.sink().acceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
+        sink.acceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
         return false;
     }
 
@@ -589,7 +589,7 @@ final class AgentRunner {
     private void startedJob(ScheduledJob job, Instant now, ZoneId zone) {
         boolean once = job.when() instanceof ScheduledJob.When.Once;
         book.update(schedule -> Result.ok(once ? schedule.without(job.id()) : schedule.ran(job.id(), now)), s -> s);
-        if (once) context.sink().accept(
+        if (once) sink.accept(
                 new LampEvent.JobRemoved(job.describe(zone, now), "it runs once, and this is that run"));
     }
 
@@ -666,7 +666,7 @@ final class AgentRunner {
                         Schedule.Changed::schedule);
                 if (!(added instanceof Result.Ok<Schedule.Changed>(Schedule.Changed change, var _)))
                     yield Control.Reply.failed(added.problems().first().whatHappened());
-                context.sink().accept(new LampEvent.JobAdded(change.job().describe(zone, now)));
+                sink.accept(new LampEvent.JobAdded(change.job().describe(zone, now)));
                 look.release();
                 yield Control.Reply.ok().with("text", "Added " + change.job().id() + ": " + describe(change.job(), zone)
                         + (config.enabled() ? "" : " The schedule is switched off by the user, so it will not run until they switch it on."));
@@ -676,7 +676,7 @@ final class AgentRunner {
                         request.arguments().get("id").orElse(""), LampJobAuthor.AGENT, layout.root()), Schedule.Changed::schedule);
                 if (!(removed instanceof Result.Ok<Schedule.Changed>(Schedule.Changed change, var _)))
                     yield Control.Reply.failed(removed.problems().first().whatHappened());
-                context.sink().accept(
+                sink.accept(
                         new LampEvent.JobRemoved(change.job().describe(zone, now), "removed by the agent"));
                 yield Control.Reply.ok().with("text", "Removed " + change.job().id() + ".");
             }

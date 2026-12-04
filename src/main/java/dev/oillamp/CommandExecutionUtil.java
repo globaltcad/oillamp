@@ -434,7 +434,7 @@ final class CommandExecutionUtil {
         // left it, and this session can always be undone; when `autosave.startup` is on. A save
         // that fails is a warning: the session is still worth having.
         if (prepared.config().autosave().startup())
-            for (LampProblem problem : saveLamp(context, prepared.layout(), LampSaveKind.STARTUP, "",
+            for (LampProblem problem : saveLamp(context.sink(), prepared.layout(), LampSaveKind.STARTUP, "",
                                             Optional.of(prepared.session()), machine.now(), prepared.config().history()))
                 context.sink().accept(new LampEvent.Warning(problem));
         // Until the supervisor takes over, nothing else would remove a container this run started:
@@ -507,7 +507,7 @@ final class CommandExecutionUtil {
             stopWatching(abandon);
             // A sandbox that started although the application went away is handed to the
             // supervisor all the same, which hears that it is gone and shuts the session down.
-            return new Supervisor(machine, context, host, prepared, running, instructions, application,
+            return new Supervisor(machine, context.sink(), context.cliOptions(), host, prepared, running, instructions, application,
                     openCodeLink, openShell, openViewer).run();
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
@@ -1045,7 +1045,7 @@ final class CommandExecutionUtil {
                         + "writing while this saves; the snapshot is marked as a running save"));
 
             Tuple<LampProblem> problems = saveLamp(
-                    context, layout,
+                    context.sink(), layout,
                     idle.isPresent() ? LampSaveKind.IDLE : LampSaveKind.RUNNING, message, session, machine.now(),
                     ((Result.Ok<LampTomlConfig>) config).value().history()
             );
@@ -1266,20 +1266,20 @@ final class CommandExecutionUtil {
 
     /// Saves a lamp, reports the snapshot or that nothing changed, and returns the problems to
     /// report. Also used by `at` as a session starts and by the supervisor as it ends.
-    static Tuple<LampProblem> saveLamp(Context context, LampLayout layout, LampSaveKind kind, String message,
+    static Tuple<LampProblem> saveLamp(LampEventSink sink, LampLayout layout, LampSaveKind kind, String message,
                                    Optional<SessionId> session, Instant now, LampTomlConfig.History policy) {
         String activity = "saving lamp state now — this may take a while";
-        context.sink().accept(new LampEvent.StepStarted(new LampStep(
+        sink.accept(new LampEvent.StepStarted(new LampStep(
                 "SaveLamp", activity + " (" + kind.label() + ")",
                 "save " + layout.root() + " (" + kind.label() + ")")));
         // Saved, Info (nothing changed), or the caller's Warning/Failure ends the activity line.
-        Result<History.Saving> saved = new History(layout, policy, context.sink()).save(kind, message, session, now);
+        Result<History.Saving> saved = new History(layout, policy, sink).save(kind, message, session, now);
         if (saved instanceof Result.Err<History.Saving>(Tuple<LampProblem> problems)) return problems;
         History.Saving saving = ((Result.Ok<History.Saving>) saved).value();
         if (saving.made().isPresent())
-            context.sink().accept(new LampEvent.Saved(saving.made().get(), saving.files()));
+            sink.accept(new LampEvent.Saved(saving.made().get(), saving.files()));
         else
-            context.sink().accept(new LampEvent.Info("history", saving.latest()
+            sink.accept(new LampEvent.Info("history", saving.latest()
                     .map(latest -> "nothing changed since " + latest.shortId() + " (" + latest.kind().label()
                                  + "), so there was nothing to save")
                     .orElse("nothing to save yet")));
