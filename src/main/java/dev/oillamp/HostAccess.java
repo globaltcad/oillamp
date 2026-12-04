@@ -92,7 +92,7 @@ final class HostAccess implements AutoCloseable {
     /// the allowlists. Never the sandbox's `/home/agent`.
     private final Path home;
     private final HostAccessChecker checker;
-    private final Consumer<LampEvent> sink;
+    private final LampEventSink sink;
     /// Asks the session to show the person a request for permission, and returns whether the
     /// person allowed it. The session decides whether there is a person to ask at all; this only
     /// puts the request on its queue.
@@ -111,7 +111,7 @@ final class HostAccess implements AutoCloseable {
     /// @param withheld the names of the variables in oillamp's environment that hold its secrets,
     ///                 such as the model key; a command run on the host does not get them
     HostAccess(Machine machine, LampLayout layout, Optional<Path> workspaceSource, LampTomlConfig config, SessionId session, Path home,
-               HostAccessChecker checker, Consumer<LampEvent> sink,
+               HostAccessChecker checker, LampEventSink sink,
                Function<Question.HostRequest, CompletableFuture<Boolean>> decisions,
                Supplier<Optional<LampRun>> currentRun, Function<String, RunLog> activityNow,
                Tuple<String> withheld) {

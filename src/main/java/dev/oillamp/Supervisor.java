@@ -219,15 +219,15 @@ final class Supervisor {
         if (opened instanceof Result.Err<Opened>(Tuple<LampProblem> problems)) {
             // The session could not be opened, but the container is already running and must
             // not be left behind. What was opened is already closed again.
-            context.sinkAcceptProblems(problems);
-            context.sinkAcceptProblems(shutDown(new SessionState.ShutdownReason.StartupFailed(
+            context.sink().acceptProblems(problems);
+            context.sink().acceptProblems(shutDown(new SessionState.ShutdownReason.StartupFailed(
                     problems.first())));
             followers.end();
             return LampExitStatus.SESSION_FAILED;
         }
         Opened open = ((Result.Ok<Opened>) opened).value();
         served = Optional.of(open.served());
-        context.sinkAcceptProblems(open.warnings());
+        context.sink().acceptProblems(open.warnings());
 
         Thread hook = new Thread(this::onSignal, "oillamp-shutdown-hook");
         Runtime.getRuntime().addShutdownHook(hook);
@@ -330,7 +330,7 @@ final class Supervisor {
         if (state instanceof SessionState.Stopped(var ended, LampExitStatus exit)) return exit;
         SessionState.ShutdownReason reason = new SessionState.ShutdownReason.Crashed(crash);
         if (shuttingDown.compareAndSet(false, true)) {
-            context.sinkAcceptProblems(shutDown(reason));
+            context.sink().acceptProblems(shutDown(reason));
             summarise(reason);
         } else {
             awaitTheShutdown();
@@ -348,7 +348,7 @@ final class Supervisor {
             while (Instant.now().isBefore(deadline)) {
                 Timed timed = events.poll(1, TimeUnit.SECONDS);
                 if (timed != null && timed.event() instanceof SessionEvent.ShutdownCompleted(Tuple<LampProblem> problems)) {
-                    context.sinkAcceptProblems(problems);
+                    context.sink().acceptProblems(problems);
                     return;
                 }
             }
@@ -1102,7 +1102,7 @@ final class Supervisor {
         switch (opened) {
             case Result.Err<Published>(Tuple<LampProblem> problems) -> {
                 changeLater(ports -> ports.declined(sandboxPort));
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
             }
             case Result.Ok<Published> ok -> {
                 changeLater(ports -> ports.published(ok.value()));
@@ -1259,7 +1259,7 @@ final class Supervisor {
                 Result<URI> result = OpenCodeWebUtil.startServerAndCreateSignInLink(machine, sandbox.container(), port.get());
                 if (!state.isLive() || Thread.currentThread().isInterrupted()) return;
                 if (result instanceof Result.Err<URI>(Tuple<LampProblem> problems)) {
-                    context.sinkAcceptProblems(problems);
+                    context.sink().acceptProblems(problems);
                     return;
                 }
                 URI link = ((Result.Ok<URI>) result).value();

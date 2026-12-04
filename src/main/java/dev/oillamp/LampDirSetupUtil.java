@@ -82,7 +82,7 @@ final class LampDirSetupUtil {
             ));
         if (skeleton instanceof Result.Err<Plan> failure)
             return Result.err(failure.problems());
-        context.sinkAcceptProblems(skeleton.warnings());
+        context.sink().acceptProblems(skeleton.warnings());
 
         Result<Plan> executed = new StepRunner(machine, context).run(((Result.Ok<Plan>) skeleton).value());
         if (executed instanceof Result.Err<Plan> failure)

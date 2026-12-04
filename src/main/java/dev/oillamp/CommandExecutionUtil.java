@@ -37,7 +37,7 @@ final class CommandExecutionUtil {
 
     static LampExitStatus execute(
         final Machine machine,
-        final Consumer<LampEvent> sink,
+        final LampEventSink sink,
         final ConsoleRenderer console,
         final String version,
         final Tuple<String> arguments
@@ -147,7 +147,7 @@ final class CommandExecutionUtil {
                     Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
                             .flatMap(writer -> writer.prune(prune.confirmed(), machine.now()));
                     if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>>(Tuple<LampProblem> problems)) {
-                        context.sinkAcceptProblems(problems);
+                        context.sink().acceptProblems(problems);
                         return exitStatusFor(problems);
                     }
                     Optional<LampEvent.HistoryPruned> event = ((Result.Ok<Optional<LampEvent.HistoryPruned>>) result).value();
@@ -216,10 +216,10 @@ final class CommandExecutionUtil {
         );
 
         if (!outcome.succeeded()) {
-            context.sinkAcceptProblems(outcome.result().problems());
+            context.sink().acceptProblems(outcome.result().problems());
             return hostNotReadyExitStatusFor(outcome.result().problems());
         }
-        context.sinkAcceptProblems(outcome.result().warnings());
+        context.sink().acceptProblems(outcome.result().warnings());
 
         if (lampPath.isEmpty()) {
             context.sink().accept(new LampEvent.Ok("host", "this machine can run oillamp sandboxes"));
@@ -265,12 +265,12 @@ final class CommandExecutionUtil {
         // the session before it starts rather than leave the agent without its instructions.
         Result<Optional<String>> instructions = instructions(machine, context, "at");
         if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         Result<Optional<StartupOverlay>> input = readConfigInput(machine, context, start.configInput());
         if (input instanceof Result.Err<Optional<StartupOverlay>>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         Optional<StartupOverlay> overlay = ((Result.Ok<Optional<StartupOverlay>>) input).value();
@@ -287,7 +287,7 @@ final class CommandExecutionUtil {
         HostFacts facts = HostProbeUtil.probe(machine, lampPath);
         Result<Path> location = LampLocationUtil.validate(LampDirSetupUtil.resolve(machine, lampPath), facts.user());
         if (location instanceof Result.Err<Path>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         Path root = ((Result.Ok<Path>) location).value();
@@ -310,20 +310,20 @@ final class CommandExecutionUtil {
                     Result<Path> source = WorkspaceMount.validateSource(machine, root, facts.runtimeDirectory(), workspaceSource.get());
                     if (source instanceof Result.Err<Path>(Tuple<LampProblem> problems)
                             && Files.notExists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                        context.sinkAcceptProblems(problems);
+                        context.sink().acceptProblems(problems);
                         return exitStatusFor(problems);
                     }
                 }
                 Result<LampState> setup = LampDirSetupUtil.checkSetup(context, root, facts);
                 if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems) && !Files.exists(lockFile)) {
-                    context.sinkAcceptProblems(problems);
+                    context.sink().acceptProblems(problems);
                     return exitStatusFor(problems);
                 }
                 if (overlay.isPresent() && !overlay.get().ifAbsent() && !Files.exists(lockFile)) {
                     var candidate = LampDirSetupUtil.startupConfiguration(context, facts.user().home(),
                             LampLayout.configOf(root), overlay.map(StartupOverlay::source));
                     if (candidate instanceof Result.Err<LampDirSetupUtil.AppliedConfiguration>(Tuple<LampProblem> problems)) {
-                        context.sinkAcceptProblems(problems);
+                        context.sink().acceptProblems(problems);
                         return exitStatusFor(problems);
                     }
                 }
@@ -360,14 +360,14 @@ final class CommandExecutionUtil {
                                             Optional<Consumer<String>> openCodeLink, boolean openShell) {
         Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampState state = ((Result.Ok<LampState>) setup).value();
         LampLayout layout = LampDirSetupUtil.layoutFor(machine, state, facts);
         Result<WorkspaceMount> mount = WorkspaceMount.plan(machine, layout, workspaceSource);
         if (mount instanceof Result.Err<WorkspaceMount>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         WorkspaceMount workspace = ((Result.Ok<WorkspaceMount>) mount).value();
@@ -383,11 +383,11 @@ final class CommandExecutionUtil {
         Result<LampDirSetupUtil.AppliedConfiguration> config = LampDirSetupUtil.startupConfiguration(context,
                 facts.user().home(), lampConfig, overlay.map(StartupOverlay::source));
         if (config instanceof Result.Err<LampDirSetupUtil.AppliedConfiguration>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         var loaded = ((Result.Ok<LampDirSetupUtil.AppliedConfiguration>) config).value();
-        context.sinkAcceptProblems(config.warnings());
+        context.sink().acceptProblems(config.warnings());
         if (openCodeLink.isPresent() && !loaded.config().web().published().any(port -> port.name().equals("opencode"))) {
             context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.openCodeWebNotPublished()));
             return LampExitStatus.ERROR;
@@ -397,17 +397,17 @@ final class CommandExecutionUtil {
         boolean openViewer = opensWindows && context.cliOptions().openViewer() && loaded.config().viewer().openOnStart();
         HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath,
                 openShell || openViewer, install, facts, openShell, openViewer);
-        context.sinkAcceptProblems(checkup.result().problems());
+        context.sink().acceptProblems(checkup.result().problems());
         if (!checkup.succeeded()) return hostNotReadyExitStatusFor(checkup.result().problems());
         HostFacts host = checkup.facts();
         Result<LampDirStartupSnapshot> lamp = LampDirSetupUtil.prepare(machine, context,
                 state, layout, host, loaded, workspace);
         if (lamp instanceof Result.Err<LampDirStartupSnapshot>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampDirStartupSnapshot prepared = ((Result.Ok<LampDirStartupSnapshot>) lamp).value();
-        context.sinkAcceptProblems(lamp.warnings());
+        context.sink().acceptProblems(lamp.warnings());
 
         // A dry run also plans the image and container steps, so the full podman command is
         // shown. It takes no lock, so it cannot block a session that is really running.
@@ -415,11 +415,11 @@ final class CommandExecutionUtil {
             Result<SandboxPhase.Running> planned =
                     new SandboxPhase(machine, context).start(prepared, host);
             if (planned instanceof Result.Err<SandboxPhase.Running>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 return LampExitStatus.ERROR;
             }
-            context.sinkAcceptProblems(planned.warnings());
-            context.sinkAcceptProblems(saveWorkspace(machine, context, layout, workspace));
+            context.sink().acceptProblems(planned.warnings());
+            context.sink().acceptProblems(saveWorkspace(machine, context, layout, workspace));
             if (openCodeLink.isPresent())
                 context.sink().accept(new LampEvent.Info("web", "would start OpenCode 2, print a one-time sign-in link"
                         + (opensWindows ? ", and open it in the default browser" : "")));
@@ -481,16 +481,16 @@ final class CommandExecutionUtil {
                             "the application went away while the sandbox was starting");
                     return LampExitStatus.INTERRUPTED;
                 }
-                context.sinkAcceptProblems(failure.problems());
+                context.sink().acceptProblems(failure.problems());
                 removeUnfinishedSandbox(machine, context, container, "it did not start");
                 return LampExitStatus.ERROR;
             }
-            context.sinkAcceptProblems(sandbox.warnings());
+            context.sink().acceptProblems(sandbox.warnings());
 
             // Keep the last working source if the build or the new mount fails. We still hold
             // the startup lock, and the startup cleanup can remove the sandbox if saving fails.
             Tuple<LampProblem> saveProblems = saveWorkspace(machine, context, layout, workspace);
-            context.sinkAcceptProblems(saveProblems);
+            context.sink().acceptProblems(saveProblems);
             if (saveProblems.any(LampProblem::isError)) {
                 removeUnfinishedSandbox(machine, context, container, "the workspace source could not be saved");
                 return LampExitStatus.ERROR;
@@ -562,25 +562,25 @@ final class CommandExecutionUtil {
     private static LampExitStatus update(Machine machine, Context context, Path lampPath, boolean system) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
-            context.sinkAcceptProblems(problems2);
+            context.sink().acceptProblems(problems2);
             return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> loaded = loadConfig(machine, context, layout.root());
         if (loaded instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
-        context.sinkAcceptProblems(loaded.warnings());
+        context.sink().acceptProblems(loaded.warnings());
         Installing installing = !context.cliOptions().autoInstall() ? Installing.DECLINED
                 : config.host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
         HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, layout.root(), false, installing);
         if (!host.succeeded()) {
-            context.sinkAcceptProblems(host.result().problems());
+            context.sink().acceptProblems(host.result().problems());
             return hostNotReadyExitStatusFor(host.result().problems());
         }
-        context.sinkAcceptProblems(host.result().warnings());
+        context.sink().acceptProblems(host.result().warnings());
 
         // The same lock a session holds, so an update cannot build underneath a running sandbox.
         // A dry run takes no lock, as with `at`.
@@ -589,7 +589,7 @@ final class CommandExecutionUtil {
             if (!context.cliOptions().dryRun()) {
                 lock = LampLock.tryAcquire(layout.lockFile());
                 if (lock.isEmpty()) {
-                    context.sinkAcceptProblems(Tuple.of(LampProblem.class, busyProblem(layout)));
+                    context.sink().acceptProblems(Tuple.of(LampProblem.class, busyProblem(layout)));
                     return LampExitStatus.LAMP_BUSY;
                 }
             }
@@ -621,7 +621,7 @@ final class CommandExecutionUtil {
                             new Step.BuildImage(image, layout.imageContext(),
                                     SandboxPhase.asAssociation(arguments), system, supportsSlirp4netns))));
             if (built instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 context.sink().accept(new LampEvent.Info("tools",
                         "update failed — the lamp keeps the image it had"));
                 return LampExitStatus.ERROR;
@@ -640,7 +640,7 @@ final class CommandExecutionUtil {
             context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+            context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e))));
             return LampExitStatus.ERROR;
         } finally {
@@ -695,7 +695,7 @@ final class CommandExecutionUtil {
         if (!exists) return;
         Result<Plan> removed = new StepRunner(machine, context).run(Plan.of(LampStartupPhase.SESSION,
                 Tuple.of(Step.class, new Step.RemoveContainer(container, why))));
-        if (removed instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) context.sinkAcceptProblems(problems);
+        if (removed instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) context.sink().acceptProblems(problems);
         else context.sink().accept(new LampEvent.Info("session",
                 "removed the sandbox that did not start, so nothing is left running"));
     }
@@ -728,12 +728,12 @@ final class CommandExecutionUtil {
     private static LampExitStatus shell(Machine machine, Context context, Path lampPath) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, "shell", Control.Request.of("shell"));
         if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         Tuple<String> argv = ((Result.Ok<Control.Reply>) reply).value().argv();
         if (argv.isEmpty()) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+            context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.internal("shell", "the session did not say how to reach it")));
             return LampExitStatus.ERROR;
         }
@@ -797,7 +797,7 @@ final class CommandExecutionUtil {
             anyInUse |= examined.problems().stream().anyMatch(p -> p.code().equals(ProblemCatalogUtil.LAMP_STILL_RUNNING));
         }
         if (!refusals.isEmpty()) {
-            context.sinkAcceptProblems(refusals);
+            context.sink().acceptProblems(refusals);
             if (roots.size() > 1)
                 context.sink().accept(new LampEvent.Answer("Nothing has been removed: " + refusals.size() + " of the "
                         + roots.size() + " directories cannot be. Name only the lamps to remove."));
@@ -825,11 +825,11 @@ final class CommandExecutionUtil {
         for (LampPlanUtil.Removal found : removals) {
             Result<Plan> done = new StepRunner(machine, context).run(LampPlanUtil.planRemoval(found));
             if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 failures = failures.addAll(problems);
                 continue;
             }
-            context.sinkAcceptProblems(done.warnings());
+            context.sink().acceptProblems(done.warnings());
             if (context.cliOptions().dryRun()) continue;
             removed++;
             // The rest of the sentence names the directory, so it needs no prefix for several.
@@ -973,7 +973,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus status(Machine machine, Context context, Path lampPath) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, "status", Control.Request.of("status"));
         if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         Control.Reply answer = ((Result.Ok<Control.Reply>) reply).value();
@@ -984,7 +984,7 @@ final class CommandExecutionUtil {
                     out.append(pad(key, 12)).append(value).append('\n')
             );
         context.sink().accept(new LampEvent.Answer(out.toString().stripTrailing()));
-        answer.values().get("agent_status").flatMap(LampEvent::fromJson).ifPresent(context.sink());
+        answer.values().get("agent_status").flatMap(LampEvent::fromJson).ifPresent(context.sink()::accept);
         return LampExitStatus.SUCCESS;
     }
 
@@ -993,7 +993,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus list(Machine machine, Context context) {
         Machine.Outcome outcome = listRunningSandboxes(machine);
         if (!outcome.succeeded()) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.podmanFailed(
+            context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.podmanFailed(
                     "podman ps", outcome.exitCode(), outcome.errorOutput().strip())));
             return LampExitStatus.ERROR;
         }
@@ -1011,21 +1011,21 @@ final class CommandExecutionUtil {
     private static LampExitStatus save(Machine machine, Context context, Path lampPath, String message) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
-            context.sinkAcceptProblems(problems2);
+            context.sink().acceptProblems(problems2);
             return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         // Holding the lamp's lock while saving also keeps a session from starting halfway through.
         Result<LampTomlConfig> config = loadConfig(machine, context, layout.root());
         if (config instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         Optional<LampLock> idle;
         try {
             idle = LampLock.tryAcquire(layout.lockFile());
         } catch (IOException e) {
-            context.sinkAcceptProblems(
+            context.sink().acceptProblems(
                 Tuple.of(LampProblem.class, ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e)))
             );
             return LampExitStatus.ERROR;
@@ -1049,7 +1049,7 @@ final class CommandExecutionUtil {
                     idle.isPresent() ? LampSaveKind.IDLE : LampSaveKind.RUNNING, message, session, machine.now(),
                     ((Result.Ok<LampTomlConfig>) config).value().history()
             );
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
 
             return exitStatusFor(problems);
         } finally {
@@ -1062,7 +1062,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus history(Machine machine, Context context, Path lampPath, boolean all) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         History history = new History(((Result.Ok<LampLayout>) found).value());
@@ -1070,7 +1070,7 @@ final class CommandExecutionUtil {
                 ? history.snapshotsOfAllBranches().<LampEvent>map(snapshots -> new LampEvent.HistoryOfAllBranches(branch, snapshots))
                 : history.snapshots().<LampEvent>map(snapshots -> new LampEvent.History(branch, snapshots)));
         if (listed instanceof Result.Err<LampEvent>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) listed).value());
@@ -1092,12 +1092,12 @@ final class CommandExecutionUtil {
     private static LampExitStatus branches(Machine machine, Context context, Path lampPath) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         Result<Tuple<LampBranch>> branches = new History(((Result.Ok<LampLayout>) found).value()).branches();
         if (branches instanceof Result.Err<Tuple<LampBranch>>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         context.sink().accept(new LampEvent.Branches(((Result.Ok<Tuple<LampBranch>>) branches).value()));
@@ -1113,14 +1113,14 @@ final class CommandExecutionUtil {
     ) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         History history = new History(layout);
         Result<LampBranch> created = history.createBranch(name, snapshot);
         if (created instanceof Result.Err<LampBranch>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         context.sink().accept(new LampEvent.BranchCreated(((Result.Ok<LampBranch>) created).value()));
@@ -1137,13 +1137,13 @@ final class CommandExecutionUtil {
                                                boolean confirmed) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<Integer> counted = new History(layout).deleteBranch(name, confirmed);
         if (counted instanceof Result.Err<Integer>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         int only = ((Result.Ok<Integer>) counted).value();
@@ -1165,9 +1165,9 @@ final class CommandExecutionUtil {
     private static LampExitStatus switchBranch(Machine machine, Context context, Path lampPath, String name) {
         return whileStopped(machine, context, lampPath, "switch", layout -> {
             Result<History.Switching> switched = recoveryWriter(machine, context, layout).switchTo(name, machine.now());
-            context.sinkAcceptProblems(switched.warnings());
+            context.sink().acceptProblems(switched.warnings());
             if (switched instanceof Result.Err<History.Switching>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
             History.Switching done = ((Result.Ok<History.Switching>) switched).value();
@@ -1191,7 +1191,7 @@ final class CommandExecutionUtil {
         return whileStopped(machine, context, lampPath, "reset", layout -> {
             Result<History.Resetting> reset = new History(layout).reset(snapshot, confirmed);
             if (reset instanceof Result.Err<History.Resetting>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
             History.Resetting done = ((Result.Ok<History.Resetting>) reset).value();
@@ -1215,9 +1215,9 @@ final class CommandExecutionUtil {
     private static LampExitStatus restore(Machine machine, Context context, Path lampPath, String snapshot) {
         return whileStopped(machine, context, lampPath, "restore", layout -> {
             Result<History.Restoring> restored = recoveryWriter(machine, context, layout).restore(snapshot, machine.now());
-            context.sinkAcceptProblems(restored.warnings());
+            context.sink().acceptProblems(restored.warnings());
             if (restored instanceof Result.Err<History.Restoring>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
             History.Restoring done = ((Result.Ok<History.Restoring>) restored).value();
@@ -1239,7 +1239,7 @@ final class CommandExecutionUtil {
                                                Function<LampLayout, LampExitStatus> work) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
@@ -1247,14 +1247,14 @@ final class CommandExecutionUtil {
         try {
             lock = LampLock.tryAcquire(layout.lockFile());
         } catch (IOException e) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+            context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e))));
             return LampExitStatus.ERROR;
         }
         if (lock.isEmpty()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.restoreWhileRunning(layout.root(), action));
-            context.sinkAcceptProblems(refused);
+            context.sink().acceptProblems(refused);
             return exitStatusFor(refused);
         }
         try {
@@ -1310,13 +1310,13 @@ final class CommandExecutionUtil {
     private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, Command.Schedule.Action action) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
-            context.sinkAcceptProblems(problems2);
+            context.sink().acceptProblems(problems2);
             return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> config = loadConfig(machine, context, layout.root());
         if (config instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampTomlConfig.Schedule limits = scheduleInForce(layout, ((Result.Ok<LampTomlConfig>) config).value().schedule());
@@ -1347,12 +1347,12 @@ final class CommandExecutionUtil {
                     .map(_ -> new LampEvent.ScheduleChanged("the schedule runs again"));
         };
         if (done instanceof Result.Err<LampEvent>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) done).value());
         if (!(action instanceof Command.Schedule.Action.ListJobs)) {
-            if (!limits.enabled()) context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+            if (!limits.enabled()) context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.scheduleOff(layout.config())));
             // A running session looks at the schedule every half minute; this makes it look now.
             // Without a session there is nothing to tell, and that is fine.
@@ -1389,7 +1389,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus conversations(Machine machine, Context context, Path lampPath, Optional<String> which) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         Path root = ((Result.Ok<LampLayout>) found).value().root();
@@ -1401,7 +1401,7 @@ final class CommandExecutionUtil {
         Optional<dev.lamp.LampConversation> conversation = dev.lamp.Lamp.conversation(root, which.get());
         if (conversation.isEmpty()) {
             Tuple<LampProblem> missing = Tuple.of(LampProblem.class, ProblemCatalogUtil.noSuchConversation(which.get(), root));
-            context.sinkAcceptProblems(missing);
+            context.sink().acceptProblems(missing);
             return exitStatusFor(missing);
         }
         context.sink().accept(new LampEvent.ConversationShown(conversation.get()));
@@ -1421,18 +1421,18 @@ final class CommandExecutionUtil {
         if (prompt.isBlank()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp ask` needs something to ask the agent", Command.usageOf("ask")));
-            context.sinkAcceptProblems(refused);
+            context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
         Result<LampLayout> found = layoutOf(machine, ask.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
-            context.sinkAcceptProblems(problems2);
+            context.sink().acceptProblems(problems2);
             return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<Control.Request> request = requestFor(ask, layout.root());
         if (request instanceof Result.Err<Control.Request>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         Control.Request toSend = ((Result.Ok<Control.Request>) request).value();
@@ -1441,7 +1441,7 @@ final class CommandExecutionUtil {
                     toSend.with("no_wait", "true"), "ask");
 
             if (taken instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(
@@ -1456,7 +1456,7 @@ final class CommandExecutionUtil {
         );
         Result<Control.Reply> reply = Control.ask(layout.controlSocket(), layout.root(), toSend, "ask", ASK_PATIENCE);
         if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         Control.Reply answer = ((Result.Ok<Control.Reply>) reply).value();
@@ -1542,7 +1542,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus instructions(Machine machine, Context context, Path lampPath) {
         Result<Optional<String>> instructions = instructions(machine, context, "instructions");
         if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         String text = ((Result.Ok<Optional<String>>) instructions).value().orElseThrow();
@@ -1565,13 +1565,13 @@ final class CommandExecutionUtil {
         Optional<String> instructionsEnv = asked.checkerInstructionsEnv();
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
         if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampTomlConfig.HostAccess now = ((Result.Ok<LampTomlConfig>) before).value().hostAccess();
@@ -1585,7 +1585,7 @@ final class CommandExecutionUtil {
             Tuple<LampProblem> tooLong = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage("--checker-instructions-env "
                     + instructionsEnv.get() + ": more than " + PiSetupUtil.LONGEST_INSTRUCTIONS / 1024
                     + " KiB, far more than any useful instructions", Command.usageOf("host-access")));
-            context.sinkAcceptProblems(tooLong);
+            context.sink().acceptProblems(tooLong);
             return exitStatusFor(tooLong);
         }
         LampTomlConfig.HostAccess wanted = new LampTomlConfig.HostAccess(asked.may().orElse(now.may()),
@@ -1624,13 +1624,13 @@ final class CommandExecutionUtil {
     private static LampExitStatus web(Machine machine, Context context, Command.Web asked) {
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
         if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampTomlConfig.Web now = ((Result.Ok<LampTomlConfig>) before).value().web();
@@ -1653,7 +1653,7 @@ final class CommandExecutionUtil {
                     );
         }
         if (!forwards.isEmpty()) {
-            context.sinkAcceptProblems(forwards);
+            context.sink().acceptProblems(forwards);
             return exitStatusFor(forwards);
         }
         return changeConfig(
@@ -1685,13 +1685,13 @@ final class CommandExecutionUtil {
     private static LampExitStatus mcp(Machine machine, Context context, Command.Mcp asked) {
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
         if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) before).value();
@@ -1722,7 +1722,7 @@ final class CommandExecutionUtil {
                               + "every lamp, not in this lamp's oillamp.toml; remove it there"
                             : "this lamp has no MCP server called \"" + name + "\"; `oillamp mcp <dir>` lists the "
                               + "ones it has", Command.usageOf("mcp")));
-                    context.sinkAcceptProblems(refused);
+                    context.sink().acceptProblems(refused);
                     yield LampExitStatus.USAGE;
                 }
                 // As the files merge: the user's servers that the lamp's file does not replace, then
@@ -1776,13 +1776,13 @@ final class CommandExecutionUtil {
     ) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
         if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampTomlConfig.Autosave now = ((Result.Ok<LampTomlConfig>) before).value().autosave();
@@ -1815,13 +1815,13 @@ final class CommandExecutionUtil {
     private static LampExitStatus maxGrowth(Machine machine, Context context, Path lampPath, Optional<Double> gb) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
         if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampTomlConfig.History now = ((Result.Ok<LampTomlConfig>) before).value().history();
@@ -1866,13 +1866,13 @@ final class CommandExecutionUtil {
         try {
             lock = LampLock.tryAcquire(layout.lockFile());
         } catch (IOException e) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+            context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e))));
             return LampExitStatus.ERROR;
         }
         if (lock.isEmpty()) {
             Tuple<LampProblem> busy = Tuple.of(LampProblem.class, busyProblem(layout));
-            context.sinkAcceptProblems(busy);
+            context.sink().acceptProblems(busy);
             return exitStatusFor(busy);
         }
         try {
@@ -1883,20 +1883,20 @@ final class CommandExecutionUtil {
                     .add(ConfigSource.lamp(layout.config(), changed));
             Result<LampTomlConfig> after = ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(sources);
             if (after instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-                context.sinkAcceptProblems(problems);
+                context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
             if (!((Result.Ok<LampTomlConfig>) after).value().equals(wanted)) {
                 Tuple<LampProblem> wrong = Tuple.of(LampProblem.class, ProblemCatalogUtil.internal("writing " + table,
                         "the changed oillamp.toml did not read back as what was asked, so it was left as it was"));
-                context.sinkAcceptProblems(wrong);
+                context.sink().acceptProblems(wrong);
                 return exitStatusFor(wrong);
             }
             FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
             reported.run();
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
-            context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+            context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.lampNotWritable(layout.root(), ProblemCatalogUtil.reason(e))));
             return LampExitStatus.ERROR;
         } finally {
@@ -1935,16 +1935,16 @@ final class CommandExecutionUtil {
     private static LampExitStatus follow(Machine machine, Context context, Path lampPath) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         Result<Control.Reply> followed = Control.follow(layout.controlSocket(), layout.root(),
                 Control.Request.of("follow"), "follow",
-                line -> LampEvent.fromJson(line).ifPresent(context.sink()),
+                line -> LampEvent.fromJson(line).ifPresent(context.sink()::accept),
                 context.cliOptions().embedded() ? Optional.of(machine.standardInput()) : Optional.empty());
         if (followed instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         return LampExitStatus.SUCCESS;
@@ -1966,7 +1966,7 @@ final class CommandExecutionUtil {
     ) {
         Result<Control.Reply> reply = askTheSession(machine, lampPath, command, request);
         if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         onSuccess.accept(((Result.Ok<Control.Reply>) reply).value());
@@ -1984,7 +1984,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus recordings(Machine machine, Context context, Path lampPath, Optional<String> open, boolean prune) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
-            context.sinkAcceptProblems(problems2);
+            context.sink().acceptProblems(problems2);
             return exitStatusFor(problems2);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
@@ -1999,7 +1999,7 @@ final class CommandExecutionUtil {
 
         Result<LampTomlConfig> loaded = loadConfig(machine, context, lampPath);
         if (loaded instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems1)) {
-            context.sinkAcceptProblems(problems1);
+            context.sink().acceptProblems(problems1);
             return exitStatusFor(problems1);
         }
         LampTomlConfig.Recording policy = ((Result.Ok<LampTomlConfig>) loaded).value().recording();
@@ -2016,10 +2016,10 @@ final class CommandExecutionUtil {
         Result<Plan> done = new StepRunner(machine, context)
                 .run(LampPlanUtil.planPrune(doomed, policy));
         if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
-        context.sinkAcceptProblems(done.warnings());
+        context.sink().acceptProblems(done.warnings());
         if (context.cliOptions().dryRun()) return LampExitStatus.SUCCESS;
         context.sink().accept(new LampEvent.Ok("recordings", doomed.size() + " recording(s) deleted"));
         return LampExitStatus.SUCCESS;
@@ -2035,14 +2035,14 @@ final class CommandExecutionUtil {
                         Machine.Command.of("xdg-open", file.path().toString()).labelled("xdg-open"),
                         Machine.Window.Stdio.DETACHED);
                 if (window.failure().isPresent()) {
-                    context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+                    context.sink().acceptProblems(Tuple.of(LampProblem.class,
                             ProblemCatalogUtil.recordingNotOpened(file.path(), window.failure().get())));
                     return LampExitStatus.ERROR;
                 }
                 context.sink().accept(new LampEvent.Ok("recordings", "opened " + file.path()));
                 return LampExitStatus.SUCCESS;
             }
-        context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+        context.sink().acceptProblems(Tuple.of(LampProblem.class,
                 ProblemCatalogUtil.noSuchRecording(session, layout.root(), layout.recordingsDir(), existing)));
         return LampExitStatus.USAGE;
     }
@@ -2123,12 +2123,12 @@ final class CommandExecutionUtil {
                                                           Tuple<LampProblem> why) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
         if (Relay.answers(layout.controlSocket())) {
-            context.sinkAcceptProblems(why);
+            context.sink().acceptProblems(why);
             return exitStatusFor(why);
         }
         ContainerName container = layout.containerName();
@@ -2138,7 +2138,7 @@ final class CommandExecutionUtil {
         boolean filesLeft = FilesystemUtil.exists(layout.controlSocket())
                 || FilesystemUtil.exists(layout.sessionMeta());
         if (!containerLeft && !filesLeft) {
-            context.sinkAcceptProblems(why);
+            context.sink().acceptProblems(why);
             return exitStatusFor(why);
         }
         context.sink().accept(new LampEvent.Info("stop",
@@ -2148,7 +2148,7 @@ final class CommandExecutionUtil {
                     .of("podman", "rm", "-f", container.value())
                     .withTimeout(Duration.ofSeconds(30)).labelled("podman rm"));
             if (!removed.succeeded()) {
-                context.sinkAcceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.podmanFailed(
+                context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.podmanFailed(
                         "podman rm", removed.exitCode(), removed.errorOutput().strip())));
                 return LampExitStatus.ERROR;
             }
@@ -2158,7 +2158,7 @@ final class CommandExecutionUtil {
             try {
                 FilesystemUtil.deleteIfPresent(leftover);
             } catch (IOException e) {
-                context.sinkAcceptProblems(Tuple.of(LampProblem.class,
+                context.sink().acceptProblems(Tuple.of(LampProblem.class,
                         ProblemCatalogUtil.internal("cleanup", ProblemCatalogUtil.reason(e))));
             }
         }
@@ -2177,7 +2177,7 @@ final class CommandExecutionUtil {
                     ),
                     lampPath, false, Installing.NEVER
                 );
-        context.sinkAcceptProblems(host.result().warnings());
+        context.sink().acceptProblems(host.result().warnings());
         return checkConfiguration(machine, context, lampPath, true);
     }
 
@@ -2186,7 +2186,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus showEffectiveConfig(Machine machine, Context context, Path lampPath) {
         Result<LampTomlConfig> loaded = loadConfig(machine, context, lampPath);
         if (loaded instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
         }
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
@@ -2199,10 +2199,10 @@ final class CommandExecutionUtil {
     private static LampExitStatus checkConfiguration(Machine machine, Context context, Path lampPath, boolean quiet) {
         Result<LampTomlConfig> loaded = loadConfig(machine, context, lampPath);
         if (loaded instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sinkAcceptProblems(problems);
+            context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
         }
-        context.sinkAcceptProblems(loaded.warnings());
+        context.sink().acceptProblems(loaded.warnings());
         if (!quiet) context.sink().accept(new LampEvent.Ok("lamp", "configuration is valid"));
         else context.sink().accept(new LampEvent.Ok("config", "valid"));
         return LampExitStatus.SUCCESS;

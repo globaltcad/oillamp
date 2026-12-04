@@ -27,12 +27,12 @@ public final class OilLamp {
     public static final String VERSION = "0.3.0";
 
     private final Machine machine;
-    private final List<Consumer<LampEvent>> listeners;
+    private final List<LampEventSink> listeners;
     /// Whether [Outcome] carries every event and the console text. Only `main` turns it off: it
     /// needs nothing but the exit code, and a session can run for days.
     private final boolean rememberTextPrintedToConsole;
 
-    private OilLamp(Machine machine, List<Consumer<LampEvent>> listeners, boolean rememberTextPrintedToConsole) {
+    private OilLamp(Machine machine, List<LampEventSink> listeners, boolean rememberTextPrintedToConsole) {
         this.machine = machine;
         this.listeners = listeners;
         this.rememberTextPrintedToConsole = rememberTextPrintedToConsole;
@@ -52,8 +52,8 @@ public final class OilLamp {
     /// Not needed to read the outcome ([Outcome] already carries every event), but a
     /// long-running session streams for minutes, so a live subscriber is what a front end uses.
     public OilLamp observedBy(Consumer<LampEvent> listener) {
-        List<Consumer<LampEvent>> extended = new ArrayList<>(listeners);
-        extended.add(listener);
+        List<LampEventSink> extended = new ArrayList<>(listeners);
+        extended.add(listener::accept);
         return new OilLamp(machine, List.copyOf(extended), rememberTextPrintedToConsole);
     }
 
@@ -68,11 +68,11 @@ public final class OilLamp {
         ConsoleRenderer console = ConsoleRenderer.forMachine(machine);
         if (!rememberTextPrintedToConsole)
             console.turnOffPrintRecording();
-        Consumer<LampEvent> sink = event -> {
+        LampEventSink sink = event -> {
             synchronized (recorded) {
                 if (rememberTextPrintedToConsole) recorded.add(event);
                 console.render(event);
-                for (Consumer<LampEvent> listener : listeners) listener.accept(event);
+                for (LampEventSink listener : listeners) listener.accept(event);
             }
         };
         LampExitStatus status;

@@ -20,7 +20,7 @@ import sprouts.Tuple;
 ///                [#alsoTelling] to reach `oillamp follow` as well
 /// @param cliOptions the cliOptions from the command line
 /// @param version oillamp's version, which `lamp.json` records
-record Context(Consumer<LampEvent> sink, CliOptions cliOptions, String version) {
+record Context(LampEventSink sink, CliOptions cliOptions, String version) {
 
     /// The cliOptions from the command line.
     ///
@@ -152,13 +152,8 @@ record Context(Consumer<LampEvent> sink, CliOptions cliOptions, String version) 
     }
 
     /// The same, with every event also passed to `more`.
-    public Context alsoTelling(Consumer<LampEvent> more) {
+    public Context alsoTelling(LampEventSink more) {
         return new Context(sink.andThen(more), cliOptions, version);
     }
 
-    /// Each problem as a [LampEvent.Failure] if it is an error, otherwise as a [LampEvent.Warning].
-    public void sinkAcceptProblems(Tuple<LampProblem> problems) {
-        for (LampProblem problem : problems)
-            sink.accept(problem.isError() ? new LampEvent.Failure(problem) : new LampEvent.Warning(problem));
-    }
 }

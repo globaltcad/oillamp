@@ -87,10 +87,10 @@ final class Harness implements AutoCloseable {
     private final Map<String, String> piNames = new ConcurrentHashMap<>();
     /// Told what the session should hear outside a run's answer, such as a model pi knows by
     /// another name.
-    private final Consumer<LampEvent> report;
+    private final LampEventSink report;
 
     Harness(Machine machine, LampLayout layout, Optional<String> model, Optional<String> instructions,
-            Consumer<LampEvent> report) {
+            LampEventSink report) {
         this.machine = machine;
         this.layout = layout;
         this.model = model;
@@ -112,7 +112,7 @@ final class Harness implements AutoCloseable {
     ///
     /// @param report told what was written, and, as a warning, what was not and why. The session
     ///               goes on either way
-    void prepare(Consumer<LampEvent> report) {
+    void prepare(LampEventSink report) {
         writeInstructions(report);
         writeDefaultModel(report);
         writeGenieSkills(report);
@@ -125,7 +125,7 @@ final class Harness implements AutoCloseable {
     /// packages pi needs.
     ///
     /// One at a time with [#writeDefaultModel], which reads and writes the same file.
-    private synchronized void writeGenieSkills(Consumer<LampEvent> report) {
+    private synchronized void writeGenieSkills(LampEventSink report) {
         Path home = layout.agentDir();
         Path file = layout.piSettings();
         String withoutIt = "pi does not load the skills the agent writes in ~/.genie/skills";
@@ -148,7 +148,7 @@ final class Harness implements AutoCloseable {
     /// instructions so far. The run in progress, if any, keeps the instructions it started with.
     ///
     /// @param report as for [#prepare]
-    void useInstructions(String text, Consumer<LampEvent> report) {
+    void useInstructions(String text, LampEventSink report) {
         this.instructions = Optional.of(text);
         writeInstructions(report);
     }
@@ -156,7 +156,7 @@ final class Harness implements AutoCloseable {
     /// Writes the session's instructions, as they are now, into pi's instructions file; without
     /// instructions, leaves it alone. One at a time, and with what [#instructions] holds when
     /// its turn comes, for the reason [#writeDefaultModel] gives.
-    private synchronized void writeInstructions(Consumer<LampEvent> report) {
+    private synchronized void writeInstructions(LampEventSink report) {
         Optional<String> now = instructions;
         if (now.isEmpty()) return;
         String text = now.get();
@@ -329,7 +329,7 @@ final class Harness implements AutoCloseable {
     /// started with.
     ///
     /// @param report as for [#prepare]
-    void useModel(String model, Consumer<LampEvent> report) {
+    void useModel(String model, LampEventSink report) {
         this.model = Optional.of(model);
         writeDefaultModel(report);
     }
@@ -343,7 +343,7 @@ final class Harness implements AutoCloseable {
     /// the model its caller had: whichever write comes last then holds the newest model, and an
     /// older one cannot land on top of it. The overlap cannot be made to happen on purpose in a
     /// scenario, since both sides run inside the engine, so it is not one.
-    private synchronized void writeDefaultModel(Consumer<LampEvent> report) {
+    private synchronized void writeDefaultModel(LampEventSink report) {
         Optional<String> now = model;
         if (now.isEmpty()) return;
         String id = piNames.getOrDefault(now.get(), now.get());
@@ -372,7 +372,7 @@ final class Harness implements AutoCloseable {
     ///
     /// @param withoutIt what the session does when the file was not written
     /// @param done      what the session says once it is written
-    private void changeInAgentHome(Path file, String withoutIt, String done, Consumer<LampEvent> report,
+    private void changeInAgentHome(Path file, String withoutIt, String done, LampEventSink report,
                                    AgentFileChange change) {
         Path home = layout.agentDir();
         Optional<LampProblem> problem;

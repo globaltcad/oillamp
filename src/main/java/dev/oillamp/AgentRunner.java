@@ -275,7 +275,7 @@ final class AgentRunner {
         Result<Schedule> read = book.read();
         if (!(read instanceof Result.Ok<Schedule>(Schedule schedule, var _))) {
             Optional<String> why = Optional.of(read.problems().first().whatHappened());
-            if (!why.equals(unreadable)) context.sinkAcceptProblems(read.problems().map(ProblemCatalogUtil::asWarning));
+            if (!why.equals(unreadable)) context.sink().acceptProblems(read.problems().map(ProblemCatalogUtil::asWarning));
             unreadable = why;
             return;
         }
@@ -467,7 +467,7 @@ final class AgentRunner {
                 base = saving.latest().map(LampSave::id);
                 heldTheChat = true;
             } else {
-                context.sinkAcceptProblems(before.problems().map(ProblemCatalogUtil::asWarning));
+                context.sink().acceptProblems(before.problems().map(ProblemCatalogUtil::asWarning));
             }
         } else {
             // Without a save just before, the newest snapshot is the nearest to where the run
@@ -515,7 +515,7 @@ final class AgentRunner {
                     context.sink().accept(new LampEvent.Warning(
                             ProblemCatalogUtil.filesNotSaved(layout.root(), saving.skipped())));
             } else {
-                context.sinkAcceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
+                context.sink().acceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
             }
         }
         // A snapshot of a job's run holds what the chat before it changed too, when the chat
@@ -581,7 +581,7 @@ final class AgentRunner {
                 context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.filesNotSaved(layout.root(), saving.skipped())));
             return true;
         }
-        context.sinkAcceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
+        context.sink().acceptProblems(saved.problems().map(ProblemCatalogUtil::asWarning));
         return false;
     }
 

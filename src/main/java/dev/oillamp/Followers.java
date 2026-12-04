@@ -32,7 +32,7 @@ import sprouts.Tuple;
 ///
 /// A follower that joins gets those first, then every event as it happens, with nothing missed
 /// and nothing twice: both are done under one lock. Its feed ends once the session has ended.
-final class Followers implements Consumer<LampEvent> {
+final class Followers implements LampEventSink {
 
     /// How many events a follower may fall behind before it is dropped. One that reads nothing
     /// would otherwise hold every event of a session that runs for days.
