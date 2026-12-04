@@ -214,40 +214,76 @@ final class AgentGuideUtil {
             ## Network
 
             """);
-        out.append("There is no direct network and **no DNS**. Any tool that resolves host names\n")
-           .append("itself will fail; tools that honour the standard proxy variables work normally,\n")
-           .append("and those variables are already set for you. `npm`, `pip`, `curl`, `git` over\n")
-           .append("HTTPS and the JVM all do, so installing project dependencies works. (`apt` can\n")
-           .append("reach its mirrors but still cannot install: the root filesystem is read-only.)\n\n")
-           .append("`pip` installs into `~/.local` (`PIP_USER` is set), which is in your home and so\n")
-           .append("survives the session. If you make a virtualenv, `unset PIP_USER` first: pip\n")
-           .append("refuses a `--user` install inside one.\n\n");
-        out.append("Outbound HTTP and HTTPS go through a proxy that applies a policy you cannot see\n")
-           .append("or change. The default for anything not matched by a rule is **")
-           .append(config.network().defaultDecision() == Decision.ALLOW ? "allow" : "deny")
-           .append("**, and there ")
-           .append(config.network().rules().size() == 1 ? "is 1 rule" : "are " + config.network().rules().size() + " rules")
-           .append(".\n\n")
-           .append("If a request is refused you get a `403` whose body names the rule that refused it,\n")
-           .append("for example:\n\n")
-           .append("```\noillamp: connection to 10.0.0.1:5432 denied by rule \"")
-           .append(config.network().rules().isEmpty() ? "…" : config.network().rules().first().label())
-           .append("\" in oillamp.toml\n```\n\n")
-           .append("Report that message verbatim rather than retrying — it tells the human exactly\n")
-           .append("which rule to change.\n\n");
+        boolean denyByDefault = config.network().defaultDecision() == Decision.DENY;
+        boolean webBlocked = denyByDefault && config.network().rules().none(rule -> rule.action() == Decision.ALLOW);
+        if (webBlocked) {
+            out.append("**Outbound web access is blocked for this session.** `lamp search`, `lamp fetch`,\n")
+               .append("and any other search or fetch tool that needs outbound web access from this\n")
+               .append("sandbox will not work. Package downloads through the proxy are also blocked.\n\n");
+        } else if (denyByDefault) {
+            out.append("**Outbound web access is denied by default.** Only destinations permitted by\n")
+               .append("explicit allow rules are reachable. Assume `lamp search` is unavailable unless\n")
+               .append("the policy explicitly permits the search engines it uses. Use `lamp fetch` and\n")
+               .append("download packages only from permitted destinations.\n\n");
+        } else {
+            out.append("**Outbound web access is allowed by default.** Use `lamp search` for web\n")
+               .append("searches. It normally works with this policy when SearXNG is installed in the\n")
+               .append("image and the network rules allow its search engines.\n\n");
+        }
+        if (denyByDefault && !config.mcpServers().isEmpty())
+            out.append("Use the configured MCP servers listed below for the resources they provide.\n")
+               .append("Their host-side relay is separate from ordinary web access.\n\n");
+
+        if (!config.network().rules().isEmpty()) {
+            out.append("Configured network rules, in order (first match wins for each resolved address):\n\n");
+            for (Rule rule : config.network().rules()) {
+                out.append("- ").append(rule.action() == Decision.ALLOW ? "Allow: " : "Deny: ")
+                   .append(rule.label());
+                if (!rule.hosts().isEmpty())
+                    out.append("; hosts: ").append(rule.hosts().mapTo(String.class, HostPattern::text).join(", "));
+                if (!rule.ports().isEmpty())
+                    out.append("; ports: ").append(rule.ports().join(", "));
+                if (!rule.cidrs().isEmpty())
+                    out.append("; address ranges: ").append(rule.cidrs().join(", "));
+                if (rule.hosts().isEmpty() && rule.ports().isEmpty() && rule.cidrs().isEmpty())
+                    out.append("; all destinations");
+                out.append('\n');
+            }
+            out.append('\n');
+        }
         out.append("""
+            There is no direct network and **no DNS**. Outbound HTTP and HTTPS go through
+            Oillamp's policy proxy. The proxy variables are already set for `npm`, `pip`,
+            `curl`, Git over HTTPS, and the JVM.
+
+            This policy also applies to outbound connections made from the sandbox by built-in
+            web tools in your agent harness and by any other installed search or fetch tools.
+
+            If Oillamp's proxy returns `403`, report its denial message rather than retrying.
+            A message naming `(default)` means no rule matched and the default policy denied
+            the request.
+
+            `pip` installs into `~/.local` (`PIP_USER` is set), which survives the session.
+            If you make a virtualenv, `unset PIP_USER` first: pip refuses a `--user` install
+            inside one. The root filesystem is read-only, so `apt` cannot install system packages.
+
+            """);
+        if (!webBlocked) out.append("""
             ### Searching and reading the web
+
+            These tools use the same proxy and cannot open destinations the policy blocks.
 
             `lamp search "what to search for"` searches the web and prints the top five results,
             each with its title, its link and a line or two from the page; `-n 10` prints ten.
-            Search with it rather than with `curl` or Firefox on a search engine's page, which
-            answers a program with captchas. It asks a few search engines through SearXNG, which
-            your first search starts, and its requests go through the proxy like any other.
+            When available, use it rather than visiting a search engine's page with `curl` or
+            Firefox, which can trigger captchas. It asks a few search engines through SearXNG,
+            which your first search starts, and its requests go through the proxy like any other.
 
             Search in bursts, dozens of times a minute, and the engines refuse to answer for a
             while. When that leaves no results, `lamp search` fails and names the engines that
-            failed, rather than reporting that nothing was found. Wait a few minutes, then search
-            again.
+            failed, rather than reporting that nothing was found. If it reports rate limiting, wait
+            a few minutes before retrying. A connection error can mean the proxy denied access;
+            ask the human to check the lamp's network log if a rule may be blocking search.
 
             `lamp fetch <url>` prints what a page says, as Markdown under its title and URL: its
             article, or all its visible text when it has none. A PDF prints as its text, and plain
@@ -275,9 +311,8 @@ final class AgentGuideUtil {
 
             `sdk use` and `sdk default` set `JAVA_HOME` and `PATH` for you. For a project that
             pins its own, `sdk env init` writes a `.sdkmanrc` and `sdk env install` installs what
-            it names. Downloads go through the proxy like everything else, and SDKMAN is
-            configured not to prompt, so none of these will sit waiting for an answer you cannot
-            give.
+            it names. New downloads require the proxy policy to allow the download servers.
+            SDKMAN is configured not to prompt.
 
             """);
 
@@ -308,7 +343,7 @@ final class AgentGuideUtil {
             if (config.agentTools().install().contains("pi"))
                 out.append("- `pi` has the Eden AI provider extension already installed — it is listed in\n")
                .append("  `~/.pi/agent/settings.json` with its clone under `~/.pi/agent/git/`.\n")
-               .append("  `pi install` works through the proxy, and what it writes lands in your home,\n")
+                .append("  `pi install` needs the proxy to allow the package source. It writes to your home,\n")
                .append("  so it lasts beyond this session.\n");
             if (config.agentTools().install().contains("opencode"))
                 out.append("- `opencode` reads its Eden AI settings from the file `OPENCODE_CONFIG` names.\n")

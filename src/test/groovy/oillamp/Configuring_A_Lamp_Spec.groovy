@@ -549,6 +549,10 @@ class Configuring_A_Lamp_Spec extends Specification {
             proxy connections that match no rule, the user passes `network.default = "deny"`
             to `--apply-config-toml`. oillamp saves the override in the lamp's `oillamp.toml`
             and continues to read the desktop size and mirror rule from the user-wide file.
+
+            On a later start, the user replaces the mirror rule with an empty rule list and
+            configures a documentation MCP server. The regenerated `~/AGENTS.md` says outbound
+            web access is blocked and points the agent to the MCP server.
         """
         given: 'a new lamp path and a user-wide TOML file with a 2560×1440 desktop and one allow rule'
             var lamp = host.lampPath()
@@ -564,6 +568,7 @@ class Configuring_A_Lamp_Spec extends Specification {
                 label = "company package mirror"
                 action = "allow"
                 hosts = ["packages.example.com"]
+                ports = [443]
             '''.stripIndent())
 
         when: 'the user starts the new lamp with `network.default = "deny"` passed to `--apply-config-toml`'
@@ -588,11 +593,36 @@ class Configuring_A_Lamp_Spec extends Specification {
         when: 'the user starts the same lamp without `--apply-config-toml`'
             var restarted = host.oillamp.run('at', lamp.toString())
 
-        then: 'startup reports the same desktop size, deny fallback, and rule count, and the agent guide still names the mirror rule'
+        then: 'startup reports the same configuration, and the guide describes the mirror exception without assuming search is available'
             restarted.status() == LampExitStatus.SUCCESS
             restarted.console().contains('2560x1440')
             restarted.console().contains('network: default deny, 1 rule')
-            Files.readString(guide).contains('company package mirror')
+            var restrictedGuide = Files.readString(guide)
+            restrictedGuide.contains('Allow: company package mirror; hosts: packages.example.com; ports: 443')
+            restrictedGuide.contains('Outbound web access is denied by default.')
+            restrictedGuide.contains('Assume `lamp search` is unavailable unless\nthe policy explicitly permits the search engines it uses.')
+            restrictedGuide.contains('Use `lamp fetch` and\ndownload packages only from permitted destinations.')
+            restrictedGuide.contains('web tools in your agent harness and by any other installed search or fetch tools.')
+
+        when: 'the user starts again with an empty rule list and a company documentation MCP server'
+            var blocked = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', '''
+                [network]
+                rules = []
+
+                [[network.mcp]]
+                name = "company-docs"
+                url = "https://mcp.example.com/mcp"
+                '''.stripIndent())
+
+        then: 'the regenerated guide describes blocked web access and points the agent to the configured MCP server'
+            blocked.succeeded()
+            var blockedGuide = Files.readString(guide)
+            blockedGuide.contains('Outbound web access is blocked for this session.')
+            blockedGuide.contains('`lamp search`, `lamp fetch`,\nand any other search or fetch tool that needs outbound web access from this\nsandbox will not work.')
+            blockedGuide.contains('Use the configured MCP servers listed below')
+            blockedGuide.contains('`company-docs`')
+            !blockedGuide.contains('company package mirror')
+            !blockedGuide.contains('### Searching and reading the web')
     }
 
     def '`oillamp at --apply-config-toml` cannot recreate `oillamp.toml` while the lamp is locked'() {

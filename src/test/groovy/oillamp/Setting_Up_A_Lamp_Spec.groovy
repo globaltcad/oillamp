@@ -269,16 +269,21 @@ class Setting_Up_A_Lamp_Spec extends Specification {
             var agentHome = Files.list(lamp).filter { it.fileName.toString().startsWith('agent-lamp-') }
                                             .findFirst().orElseThrow()
             var guide = Files.readString(agentHome.resolve('AGENTS.md'))
+            guide.contains('Outbound web access is allowed by default.** Use `lamp search` for web\nsearches. It normally works with this policy')
             var section = guide.substring(guide.indexOf('### Searching and reading the web'))
             section.contains('`lamp search "what to search for"`')
             section.contains('the top five results,\neach with its title, its link and a line or two from the page; `-n 10` prints ten.')
 
-        and: 'the section says to search with it rather than with `curl` or Firefox on a search engine\'s page'
-            section.contains('rather than with `curl` or Firefox on a search engine\'s page')
+        and: 'the section says to use it rather than visiting a search engine page with curl or Firefox'
+            section.contains('rather than visiting a search engine\'s page with `curl` or\nFirefox')
 
         and: 'it warns that the engines refuse a burst of searches, and that `lamp search` then fails and names them'
             section.contains('Search in bursts, dozens of times a minute, and the engines refuse to answer')
             section.contains('`lamp search` fails and names the engines that\nfailed')
+
+        and: 'it recommends waiting for rate limits and checking the network log for possible proxy denials'
+            section.contains('If it reports rate limiting, wait\na few minutes before retrying.')
+            section.contains('A connection error can mean the proxy denied access;\nask the human to check the lamp\'s network log')
     }
 
     def '`~/AGENTS.md` tells the agent to read a page with `lamp fetch`, what it prints, and that it cuts long pages'() {
