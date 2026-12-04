@@ -75,7 +75,7 @@ final class Supervisor {
 
     private final Machine machine;
     private final LampEventSink sink;
-    private final Context.CliOptions cliOptions;
+    private final CliOptions cliOptions;
     private final HostFacts host;
     private final LampDirStartupSnapshot lampStartupSnapshot;
     private final SandboxPhase.Running sandbox;
@@ -183,7 +183,7 @@ final class Supervisor {
     Supervisor(
             Machine machine,
             LampEventSink sink, 
-            Context.CliOptions cliOptions, 
+            CliOptions cliOptions,
             HostFacts host,
             LampDirStartupSnapshot lampStartupSnapshot, 
             SandboxPhase.Running sandbox, 
@@ -1550,7 +1550,7 @@ final class Supervisor {
             case "model" -> {
                 Optional<String> model = request.arguments().get("model");
                 Optional<String> wrong = model.isEmpty() ? Optional.of("no model was given")
-                                       : Context.ModelOverride.idProblem(model.get());
+                                       : ModelOverride.idProblem(model.get());
                 if (wrong.isPresent()) yield Control.Reply.failed(wrong.get());
                 runs.useModel(model.get());
                 sink.accept(new LampEvent.Ok("run", "the agent answers with " + model.get() + " from its next run on"));

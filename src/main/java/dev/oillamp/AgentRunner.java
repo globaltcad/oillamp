@@ -116,7 +116,7 @@ final class AgentRunner {
     ///                     questions together once their chat is quiet
     /// @param post         puts a run's activity on the session's queue, so that the one event loop
     ///                     keeps it in the state; the host-access gate reads it from there
-    AgentRunner(Machine machine, LampEventSink sink, Context.CliOptions cliOptions, LampLayout layout, LampTomlConfig.Schedule config,
+    AgentRunner(Machine machine, LampEventSink sink, CliOptions cliOptions, LampLayout layout, LampTomlConfig.Schedule config,
                 LampTomlConfig.Autosave autosave, LampTomlConfig.History historyPolicy, SessionId session,
                 Optional<String> instructions, boolean mountedWorkspace, java.util.function.Consumer<SessionEvent> post) {
         this.machine = machine;

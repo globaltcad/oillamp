@@ -209,7 +209,7 @@ final class CommandExecutionUtil {
         final Context context,
         final Optional<Path> lampPath
     ) {
-        Context.CliOptions original = context.cliOptions();
+        CliOptions original = context.cliOptions();
         HostCheckupOutcome outcome = performHostCompatibilityCheckup(
                 machine, new Context(context.sink(), original.withDryRun(true).withAutoInstall(false), context.version()),
                 lampPath.orElse(Path.of(".")), false, Installing.NEVER

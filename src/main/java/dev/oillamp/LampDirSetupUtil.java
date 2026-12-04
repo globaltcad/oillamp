@@ -225,7 +225,7 @@ final class LampDirSetupUtil {
         if (configured.checks() && configured.checkerModel().isBlank() && context.cliOptions().model().id().isEmpty())
             return Result.err(HostAccessProblems.noModelToJudgeWith());
 
-        Optional<Context.CliOptions.HostAccessGrant> given = context.cliOptions().hostAccess();
+        Optional<CliOptions.HostAccessGrant> given = context.cliOptions().hostAccess();
         if (given.isEmpty()) return Result.ok(configured);
         if (!configured.enabled()) {
             // Said, so that an application that gave instructions knows they guard nothing.

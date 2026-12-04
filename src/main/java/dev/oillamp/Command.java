@@ -20,25 +20,25 @@ import sprouts.ValueSet;
 /// what is wrong with it; and the usage text.
 sealed interface Command {
 
-    Context.CliOptions options();
+    CliOptions options();
 
     /// Only cliOptions, or nothing at all: oillamp shows how to use it, and fails.
-    record NoCommand(Context.CliOptions options) implements Command {}
-    record Version(Context.CliOptions options) implements Command {}
-    record Help(Context.CliOptions options) implements Command {}
-    record About(Context.CliOptions options) implements Command {}
-    record Guide(Context.CliOptions options) implements Command {}
+    record NoCommand(CliOptions options) implements Command {}
+    record Version(CliOptions options) implements Command {}
+    record Help(CliOptions options) implements Command {}
+    record About(CliOptions options) implements Command {}
+    record Guide(CliOptions options) implements Command {}
     /// `completion bash`; bash is the only shell there is a script for.
-    record Completion(Context.CliOptions options) implements Command {}
+    record Completion(CliOptions options) implements Command {}
     /// Planned once and then dropped: the image is rebuilt automatically whenever its inputs
     /// change, so there is nothing to manage by hand.
-    record Image(Context.CliOptions options) implements Command {}
-    record Doctor(Optional<Path> lamp, Context.CliOptions options) implements Command {}
-    record Config(Path lamp, Config.Action action, Context.CliOptions options) implements Command {
+    record Image(CliOptions options) implements Command {}
+    record Doctor(Optional<Path> lamp, CliOptions options) implements Command {}
+    record Config(Path lamp, Config.Action action, CliOptions options) implements Command {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource,
-              boolean spawnOpenCodeWeb, boolean openShell, Context.CliOptions options) implements Command {}
+              boolean spawnOpenCodeWeb, boolean openShell, CliOptions options) implements Command {}
 
     sealed interface ConfigInput {
         record File(Path path) implements ConfigInput {}
@@ -46,24 +46,24 @@ sealed interface Command {
     }
     /// `system`: build the whole image again, from a freshly pulled base image, not only the
     /// agent tools.
-    record Update(Path lamp, boolean system, Context.CliOptions options) implements Command {}
-    record View(Path lamp, boolean viewOnly, Context.CliOptions options) implements Command {}
+    record Update(Path lamp, boolean system, CliOptions options) implements Command {}
+    record View(Path lamp, boolean viewOnly, CliOptions options) implements Command {}
     /// `oillamp shell <dir>`.
     ///
     /// @param window in a new terminal window, which the session opens, instead of this terminal
-    record Shell(Path lamp, boolean window, Context.CliOptions options) implements Command {}
-    record Stop(Path lamp, Context.CliOptions options) implements Command {}
-    record Status(Path lamp, Context.CliOptions options) implements Command {}
+    record Shell(Path lamp, boolean window, CliOptions options) implements Command {}
+    record Stop(Path lamp, CliOptions options) implements Command {}
+    record Status(Path lamp, CliOptions options) implements Command {}
     /// `oillamp follow <dir>`.
     ///
     /// @param window in a new terminal window, which the session opens, instead of this terminal
-    record Follow(Path lamp, boolean window, Context.CliOptions options) implements Command {}
-    record List(Context.CliOptions options) implements Command {}
+    record Follow(Path lamp, boolean window, CliOptions options) implements Command {}
+    record List(CliOptions options) implements Command {}
     /// `confirmed` is `--yes`: the answer to the one question `remove` asks before it deletes
     /// the agent's home, not a general "assume yes".
-    record Remove(Tuple<Path> lamps, boolean confirmed, Context.CliOptions options) implements Command {}
-    record Recordings(Path lamp, Optional<String> open, boolean prune, Context.CliOptions options) implements Command {}
-    record History(Path lamp, History.Action action, Context.CliOptions options) implements Command {
+    record Remove(Tuple<Path> lamps, boolean confirmed, CliOptions options) implements Command {}
+    record Recordings(Path lamp, Optional<String> open, boolean prune, CliOptions options) implements Command {}
+    record History(Path lamp, History.Action action, CliOptions options) implements Command {
         /// What `oillamp history <dir>` is asked to do; `ListSnapshots` when nothing is asked.
         sealed interface Action {
             /// `all` is `--all`: the snapshots of every branch, not only the current one's.
@@ -89,7 +89,7 @@ sealed interface Command {
             record MaxGrowth(Optional<Double> gb) implements History.Action {}
         }
     }
-    record Schedule(Path lamp, Schedule.Action action, Context.CliOptions options) implements Command {
+    record Schedule(Path lamp, Schedule.Action action, CliOptions options) implements Command {
         /// What `oillamp schedule <dir>` is asked to do; `ListJobs` when nothing is asked.
         sealed interface Action {
             record ListJobs() implements Schedule.Action {}
@@ -102,19 +102,19 @@ sealed interface Command {
             record Resume() implements Schedule.Action {}
         }
     }
-    record Conversations(Path lamp, Optional<String> conversation, Context.CliOptions options) implements Command {}
+    record Conversations(Path lamp, Optional<String> conversation, CliOptions options) implements Command {}
     /// `conversation` is the one `--in` names, by its id or the start of it; without one the
     /// question starts a new conversation. `after` names an entry in it to continue after, other
     /// than one of the user's questions; `insteadOf` one of the user's questions, to ask this one
     /// instead of.
     record Ask(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
-               Optional<String> insteadOf, boolean waitForAnswer, Context.CliOptions options) implements Command {}
-    record Cancel(Path lamp, Optional<String> run, Context.CliOptions options) implements Command {}
+               Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements Command {}
+    record Cancel(Path lamp, Optional<String> run, CliOptions options) implements Command {}
     /// `model` is the model the running session's agent answers with from its next run on, as
     /// the service names it.
-    record Model(Path lamp, String model, Context.CliOptions options) implements Command {}
-    /// The new instructions are in the variable that [Context.CliOptions#instructionsEnv()] names.
-    record Instructions(Path lamp, Context.CliOptions options) implements Command {}
+    record Model(Path lamp, String model, CliOptions options) implements Command {}
+    /// The new instructions are in the variable that [CliOptions#instructionsEnv()] names.
+    record Instructions(Path lamp, CliOptions options) implements Command {}
     /// The new values of `may`, `guards`, the two allowlists, and the variable that holds the new
     /// `checker_instructions`; with none, the command only says what the lamp's file has.
     record HostAccess(
@@ -124,7 +124,7 @@ sealed interface Command {
             Optional<Tuple<String>> readAllowlist,
             Optional<Tuple<String>> changeAllowlist,
             Optional<String> checkerInstructionsEnv,
-            Context.CliOptions options
+            CliOptions options
     ) implements Command {
         /// Whether the command only reads the lamp's file.
         boolean onlyReads() {
@@ -138,7 +138,7 @@ sealed interface Command {
             Path lamp,
             Optional<LampWebPublishing> publish,
             Optional<Tuple<LampTomlConfig.Web.Port>> ports,
-            Context.CliOptions options
+            CliOptions options
     ) implements Command {
         /// Whether the command only reads the lamp's file.
         boolean onlyReads() { return publish.isEmpty() && ports.isEmpty(); }
@@ -149,7 +149,7 @@ sealed interface Command {
     record Mcp(
             Path lamp,
             Optional<Action> action,
-            Context.CliOptions options
+            CliOptions options
     ) implements Command {
         sealed interface Action {
             /// Adds a server to the lamp's file, or replaces the one of the same name there.
@@ -159,12 +159,12 @@ sealed interface Command {
         }
     }
     /// The person's answer to a host-access question, named by its text as the event gave it.
-    record Answer(Path lamp, boolean yes, String question, Context.CliOptions options) implements Command {}
+    record Answer(Path lamp, boolean yes, String question, CliOptions options) implements Command {}
 
 
     /// Reads the command line into a [Command], or says what is wrong with it.
     static Result<Command> parse(Tuple<String> arguments) {
-        Context.CliOptions options = Context.CliOptions.defaults();
+        CliOptions options = CliOptions.defaults();
         // The cliOptions only one command reads.
         boolean viewOnly = false;
         boolean window = false;
@@ -301,12 +301,12 @@ sealed interface Command {
                     "--model-key-env \"" + modelKeyEnv.get() + "\": expected the name of an "
                   + "environment variable, such as EDENAI_API_KEY", usageOf("at")));
         if (model.isPresent()) {
-            Optional<String> wrong = Context.ModelOverride.idProblem(model.get());
+            Optional<String> wrong = ModelOverride.idProblem(model.get());
             if (wrong.isPresent())
                 return Result.err(ProblemCatalogUtil.usage(
                         "--model \"" + model.get() + "\": " + wrong.get(), usageOf("at")));
         }
-        options = options.withModel(new Context.ModelOverride(modelService.map(URI::create), modelKeyEnv, model));
+        options = options.withModel(new ModelOverride(modelService.map(URI::create), modelKeyEnv, model));
         Optional<String> instructionsEnv = values.get("--instructions-env");
         if (instructionsEnv.isPresent() && !ConfigLoadingUtil.isVariableName(instructionsEnv.get()))
             return Result.err(ProblemCatalogUtil.usage(
@@ -323,7 +323,7 @@ sealed interface Command {
                     "--checker-instructions-env \"" + instructionsForTheChecker.get() + "\": expected the name of an "
                   + "environment variable, such as OILLAMP_CHECKER_INSTRUCTIONS", usageOf(positional.isEmpty() ? "at" : positional.first())));
         if (instructionsForTheChecker.isPresent())
-            options = options.withHostAccess(Optional.of(new Context.CliOptions.HostAccessGrant(instructionsForTheChecker.get())));
+            options = options.withHostAccess(Optional.of(new CliOptions.HostAccessGrant(instructionsForTheChecker.get())));
 
         if (positional.isEmpty()) return Result.ok(new NoCommand(options));
 
@@ -552,7 +552,7 @@ sealed interface Command {
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp model` needs the model, as the service names it, such as azure/gpt-6.1-sol",
                             usageOf("model")));
-                Optional<String> wrong = Context.ModelOverride.idProblem(rest.get(1));
+                Optional<String> wrong = ModelOverride.idProblem(rest.get(1));
                 if (wrong.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp model` \"" + rest.get(1) + "\": " + wrong.get(), usageOf("model")));
@@ -588,7 +588,7 @@ sealed interface Command {
                 }
                 yield Result.ok(new HostAccess(Path.of(rest.first()), may.flatMap(LampHostAccess::named),
                         guards.flatMap(LampHostAccessGuards::named), read, change,
-                        options.hostAccess().map(Context.CliOptions.HostAccessGrant::checkerInstructionsEnv), options));
+                        options.hostAccess().map(CliOptions.HostAccessGrant::checkerInstructionsEnv), options));
             }
             case "web" -> {
                 Optional<String> publish = values.get("--publish");
@@ -656,7 +656,7 @@ sealed interface Command {
 
     /// `oillamp history <dir> autosave [<moment> (on | off) | chat-quiet-minutes <minutes>]...`,
     /// from the words after `autosave`.
-    private static Result<Command> autosave(Path lamp, Tuple<String> words, Context.CliOptions options) {
+    private static Result<Command> autosave(Path lamp, Tuple<String> words, CliOptions options) {
         String usage = usageOf("history <dir> autosave");
         java.util.Map<String, Boolean> moments = new java.util.HashMap<>();
         Optional<Integer> quiet = Optional.empty();
@@ -688,7 +688,7 @@ sealed interface Command {
 
     /// `oillamp history <dir> max-growth [<gb>]`, from the words after `max-growth`: a size in GB
     /// from 0 to 10000, written as digits, with a point and more digits if need be.
-    private static Result<Command> maxGrowth(Path lamp, Tuple<String> words, Context.CliOptions options) {
+    private static Result<Command> maxGrowth(Path lamp, Tuple<String> words, CliOptions options) {
         String usage = usageOf("history <dir> max-growth");
         if (words.isEmpty())
             return Result.ok(new History(lamp, new History.Action.MaxGrowth(Optional.empty()), options));
