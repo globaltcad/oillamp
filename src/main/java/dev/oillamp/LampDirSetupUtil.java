@@ -24,12 +24,14 @@ final class LampDirSetupUtil {
     private static final Tuple<String> UNUSABLE_FILESYSTEMS =
             Tuple.of(String.class, "nfs", "nfs4", "cifs", "smb3", "vfat", "exfat", "fuse.sshfs", "msdos");
 
+
     private LampDirSetupUtil() {}
+
 
     static LampLayout layoutFor(Machine machine, LampState state, HostFacts host) {
         AgentId agentId = switch (state) {
             case LampState.Existing existing -> existing.meta().agentId();
-            default -> generateAgentId(machine);
+            default -> new AgentId(machine.randomToken(AgentId.LENGTH));
         };
         return new LampLayout(state.root(), agentId, host.runtimeDirectory());
     }
@@ -45,9 +47,8 @@ final class LampDirSetupUtil {
         // The checker instructions an application gave are read now, before anything changes, so
         // a missing variable stops the session instead of starting it without a gate.
         Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, tomlConfFromDisk.hostAccess());
-        if (access instanceof Result.Err<LampTomlConfig.HostAccess>(
-                Tuple<LampProblem> problems
-        )) return Result.err(problems);
+        if (access instanceof Result.Err<LampTomlConfig.HostAccess>(Tuple<LampProblem> problems))
+            return Result.err(problems);
 
         LampTomlConfig config = tomlConfFromDisk
                 .withModel(context.cliOptions().model().applyTo(tomlConfFromDisk.model()))
@@ -57,6 +58,7 @@ final class LampDirSetupUtil {
                         : tomlConfFromDisk.schedule()
                 )
                 .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value());
+
         describeConfiguration(context, config);
 
         DesktopRendererUtil.Decision gpu = DesktopRendererUtil.decide(config.display().gpu(), host.gpu(), host.user(), host.podman());
@@ -64,38 +66,47 @@ final class LampDirSetupUtil {
             return Result.err(problem);
         // The desktop size and renderer are the two things a user most wants confirmed at
         // startup, because they are what they will be looking at in the viewer window.
-        context.sink().accept(new LampEvent.Ok("lamp", "desktop " + config.display().size()
+        context.sink().accept(
+            new LampEvent.Ok("lamp", "desktop " + config.display().size()
                 + (config.display().scale() == 1.0 ? "" : " at scale " + config.display().scale())
                 + ", renderer " + gpu.renderer()
-                + (gpu instanceof DesktopRendererUtil.Decision.Hardware ? " (hardware)" : " (software)")));
+                + (gpu instanceof DesktopRendererUtil.Decision.Hardware ? " (hardware)" : " (software)")
+            )
+        );
 
         DesktopRendererUtil.noteLine(gpu).ifPresent(note -> context.sink().accept(new LampEvent.Info("lamp", note)));
 
         SessionId session = SessionId.at(machine.now());
 
         Optional<String> initialToml = applied.updatedToml().isPresent()
-                ? Optional.empty() : Optional.of(GeneratedFileTextUtil.defaultConfig());
-        Result<Plan> skeleton = LampPlanUtil.planSkeleton(new LampPlanUtil.Inputs(
-                state, layout, config, session, layout.agentId(), machine.now(), context.version(),
-                existingRecordings(layout), Optional.empty(), FilesystemUtil.exists(layout.sessionMeta()),
-                context.cliOptions().init(), initialToml
-            ));
-        if (skeleton instanceof Result.Err<Plan> failure)
-            return Result.err(failure.problems());
+                                                ? Optional.empty()
+                                                : Optional.of(GeneratedFileTextUtil.defaultConfig());
+
+        Result<Plan> skeleton = LampPlanUtil.planSkeleton(
+                                                    new LampPlanUtil.Inputs(
+                                                        state, layout, config, session, layout.agentId(), machine.now(), context.version(),
+                                                        FilesystemUtil.listRecordings(layout.recordingsDir()), Optional.empty(),
+                                                        FilesystemUtil.exists(layout.sessionMeta()),
+                                                        context.cliOptions().init(), initialToml
+                                                    )
+                                                );
+
+        if (skeleton instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
+            return Result.err(problems);
         context.sink().acceptProblems(skeleton.warnings());
 
         Result<Plan> executed = new StepRunner(machine, context).run(((Result.Ok<Plan>) skeleton).value());
-        if (executed instanceof Result.Err<Plan> failure)
-            return Result.err(failure.problems());
+        if (executed instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
+            return Result.err(problems);
 
         Optional<Path> workspaceSource = workspace.externalSource();
         Result<Plan> sessionFiles = planSessionFiles(machine, context, layout, config, session, gpu, workspaceSource);
-        if (sessionFiles instanceof Result.Err<Plan> failure)
-            return Result.err(failure.problems());
+        if (sessionFiles instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
+            return Result.err(problems);
 
         Result<Plan> written = new StepRunner(machine, context).run(((Result.Ok<Plan>) sessionFiles).value());
-        if (written instanceof Result.Err<Plan> failure)
-            return Result.err(failure.problems());
+        if (written instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
+            return Result.err(problems);
 
         if (applied.updatedToml().isPresent()) {
             if (context.cliOptions().dryRun()) {
@@ -109,8 +120,13 @@ final class LampDirSetupUtil {
             }
         }
 
-        workspaceSource.ifPresent(source -> context.sink().accept(new LampEvent.Info("lamp",
-                (context.cliOptions().dryRun() ? "would mount " : "mounting ") + source + " as ~/workspace")));
+        workspaceSource.ifPresent(source ->
+            context.sink().accept(
+                new LampEvent.Info("lamp",
+                    (context.cliOptions().dryRun() ? "would mount " : "mounting ") + source + " as ~/workspace"
+                )
+            )
+        );
 
         return Result.ok(new LampDirStartupSnapshot(layout, config, session, gpu, state, workspaceSource),
                          executed.warnings().addAll(written.warnings()));
@@ -135,8 +151,12 @@ final class LampDirSetupUtil {
                 .<Result<LampState>>map(Result::err).orElseGet(() -> Result.ok(state));
     }
 
-    static Result<AppliedConfiguration> startupConfiguration(Context context, Path home, Path lampConfig,
-                                                              Optional<ConfigSource> overlay) {
+    static Result<AppliedConfiguration> startupConfiguration(
+            Context context,
+            Path home,
+            Path lampConfig,
+            Optional<ConfigSource> overlay
+    ) {
         if (overlay.isEmpty()) {
             if (!context.cliOptions().dryRun()) rewriteOldHostAccessKeys(lampConfig);
             return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(home, lampConfig))
@@ -145,14 +165,25 @@ final class LampDirSetupUtil {
         try {
             if (Files.isSymbolicLink(lampConfig))
                 return Result.err(ProblemCatalogUtil.lampNotWritable(lampConfig, "is a symbolic link; edit its target directly"));
+
             boolean missing = Files.notExists(lampConfig);
             String base = missing ? "schema_version = " + LampTomlConfig.SCHEMA_VERSION + "\n" : Files.readString(lampConfig);
             Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(lampConfig, base), overlay.get());
+
             Tuple<ConfigSource> sources = configurationFiles(home, lampConfig)
-                    .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
-            return merged.flatMap(text -> ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(
-                    sources.add(ConfigSource.lamp(lampConfig, text)))
-                    .map(config -> new AppliedConfiguration(config, missing || !base.equals(text) ? Optional.of(text) : Optional.empty())));
+                                                .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL);
+            return merged
+                    .flatMap(text ->
+                        ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(sources.add(ConfigSource.lamp(lampConfig, text)))
+                            .map(config ->
+                                new AppliedConfiguration(
+                                    config,
+                                    missing || !base.equals(text)
+                                            ? Optional.of(text)
+                                            : Optional.empty()
+                                )
+                            )
+                    );
         } catch (IOException e) {
             return Result.err(ProblemCatalogUtil.configUnparseable(lampConfig, ProblemCatalogUtil.reason(e)));
         }
@@ -205,13 +236,17 @@ final class LampDirSetupUtil {
         Optional<String> text = machine.environmentVariable(variable);
         if (text.isEmpty() || text.get().isBlank())
             return Result.err(ProblemCatalogUtil.usage(
-                    "--checker-instructions-env " + variable + ": the variable is not set, or empty",
-                    Command.usageOf("at")));
+                        "--checker-instructions-env " + variable + ": the variable is not set, or empty",
+                        Command.usageOf("at")
+                    ));
+
         if (text.get().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PiSetupUtil.LONGEST_INSTRUCTIONS)
             return Result.err(ProblemCatalogUtil.usage(
-                    "--checker-instructions-env " + variable + ": more than "
-                  + PiSetupUtil.LONGEST_INSTRUCTIONS / 1024 + " KiB, far more than any useful instructions",
-                    Command.usageOf("at")));
+                        "--checker-instructions-env " + variable + ": more than " +
+                        PiSetupUtil.LONGEST_INSTRUCTIONS / 1024 + " KiB, far more than any useful instructions",
+                        Command.usageOf("at")
+                    ));
+
         return Result.ok(configured.withCheckerInstructions(text.get()));
     }
 
@@ -239,7 +274,8 @@ final class LampDirSetupUtil {
             return Result.err(ProblemCatalogUtil.sshKeygenFailed(new LampProblem.Evidence.Command(
                     Tuple.of(String.class, "ssh-keygen"), 0,
                     "the generated public key could not be read back from " + layout.keysDir(),
-                    Duration.ZERO)));
+                    Duration.ZERO
+                )));
 
         Result<String> environment = RuntimeEnvFileUtil.render(
                 RuntimeEnvFileUtil.variables(
@@ -351,7 +387,8 @@ final class LampDirSetupUtil {
     private static void rewriteOldHostAccessKeys(Path lampConfig) {
         try {
             Optional<String> upgraded = FilesystemUtil.readString(lampConfig).flatMap(HostAccessUpgradeUtil::upgradedText);
-            if (upgraded.isPresent()) FilesystemUtil.writeFile(lampConfig, upgraded.get(), PosixMode.PRIVATE_FILE);
+            if (upgraded.isPresent())
+                FilesystemUtil.writeFile(lampConfig, upgraded.get(), PosixMode.PRIVATE_FILE);
         } catch (IOException unwritable) {
             // Converted as it is read instead.
         }
@@ -436,7 +473,8 @@ final class LampDirSetupUtil {
             }
         }
         try {
-            if (Files.exists(absolute)) return absolute.toRealPath().normalize();
+            if (Files.exists(absolute))
+                return absolute.toRealPath().normalize();
             // Not there yet: resolve what does exist, so a link further up the path counts too.
             Path parent = absolute.normalize().getParent();
             Path name = absolute.normalize().getFileName();
@@ -448,11 +486,4 @@ final class LampDirSetupUtil {
         }
     }
 
-    private static AgentId generateAgentId(Machine machine) {
-        return new AgentId(machine.randomToken(AgentId.LENGTH));
-    }
-
-    private static Tuple<RecordingFile> existingRecordings(LampLayout layout) {
-        return FilesystemUtil.listRecordings(layout.recordingsDir());
-    }
 }
