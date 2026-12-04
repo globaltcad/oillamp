@@ -100,8 +100,11 @@ sealed interface Step {
 
     /// `podman build`. `fromScratch` adds `--pull=always --no-cache`: the newest base image, and
     /// every layer run again, so that `apt-get` fetches the packages' updates.
+    // TODO: remove supportsSlirp4netns when Podman 5 is no longer in general use, with the build
+    // retry in StepRunner.
     record BuildImage(ImageTag tag, Path context,
-                      Association<String, String> buildArgs, boolean fromScratch) implements Step {}
+                      Association<String, String> buildArgs, boolean fromScratch,
+                      boolean supportsSlirp4netns) implements Step {}
 
     record RemoveContainer(ContainerName name, String reason) implements Step {}
 

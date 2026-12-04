@@ -615,10 +615,11 @@ final class CommandExecutionUtil {
                             + " takes precedence over /usr/bin/" + tool
                             + " inside the sandbox; update does not change that copy"));
             }
+            boolean supportsSlirp4netns = host.facts().podman().filter(PodmanFacts::supportsSlirp4netns).isPresent();
             Result<Plan> built = new StepRunner(machine, context).run(Plan.of(LampStartupPhase.IMAGE,
                     Tuple.of(Step.class, new Step.ExtractImageContext(layout.imageContext()),
                             new Step.BuildImage(image, layout.imageContext(),
-                                    SandboxPhase.asAssociation(arguments), system))));
+                                    SandboxPhase.asAssociation(arguments), system, supportsSlirp4netns))));
             if (built instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
                 context.sinkAcceptProblems(problems);
                 context.sink().accept(new LampEvent.Info("tools",

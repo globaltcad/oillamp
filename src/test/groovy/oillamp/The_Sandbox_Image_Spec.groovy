@@ -668,6 +668,68 @@ class The_Sandbox_Image_Spec extends Specification {
             profile.contains('[ -n "${BASH_VERSION:-}" ]')
     }
 
+    def 'Only the JDK install in the Containerfile enables the Adoptium APT repository'() {
+        reportInfo '''
+            Downloading Adoptium's signing key fails the build step it is in when Adoptium is
+            unreachable. The shell and desktop use Debian packages, so the Containerfile must
+            leave Adoptium disabled until the toolchain needs the JDK. With
+            `WITH_TOOLCHAIN=false`, the build skips the JDK and its repository setup.
+        '''
+        when: 'the scenario reads the Containerfile and joins the continued lines of each `RUN` instruction'
+            var instructions = Files.readString(IMAGE.resolve('Containerfile')).replace('\\\n', ' ').readLines()
+            var jdkInstall = instructions.find { it.startsWith('RUN ') && it.contains('${JDK_PACKAGE}') }
+
+        then: 'the signing-key download and repository setup are in the same `WITH_TOOLCHAIN` branch as the JDK install'
+            instructions.findAll { it.startsWith('RUN ') && it.contains('api/gpg/key/public') } == [jdkInstall]
+            instructions.findAll { it.startsWith('RUN ') && it.contains('adoptium.list') } == [jdkInstall]
+            jdkInstall.startsWith('RUN if [ "${WITH_TOOLCHAIN}" = "true" ]; then')
+
+        and: 'the branch enables Adoptium before it refreshes the package indices and installs the JDK afterward'
+            jdkInstall.indexOf('adoptium.list') < jdkInstall.indexOf('apt-get update')
+            jdkInstall.indexOf('apt-get update') < jdkInstall.indexOf('${JDK_PACKAGE}')
+    }
+
+    def '`install-node.sh` rejects Node 20 when the image requests Node 24, and accepts `lts` and `current`'() {
+        reportInfo '''
+            NodeSource's setup script can exit zero after failing to configure its package repository.
+            `apt-get install nodejs` can then succeed using Debian's package. The image build must
+            reject that result if it does not provide the requested Node major version.
+            `image.node_version` may also name one of NodeSource's lines, `lts` or `current`. No
+            version number can be checked for those, so the installer accepts what it installed.
+        '''
+        given: 'a stubbed NodeSource setup and APT install that both exit zero, and `node --version` reporting a version'
+            var bin = Files.createDirectory(temp.resolve('bin'))
+            [curl: '''
+                while [ "$#" -gt 0 ] && [ "$1" != -o ]; do shift; done
+                [ "$#" -ge 2 ] || exit 1
+                printf 'exit 0\\n' > "$2"
+            ''', 'apt-get': 'exit 0', node: "printf '%s\\n' '${installed}'", rm: '''
+                # Do not touch the host's APT lists.
+                case "$2" in "$TMPDIR"/*) /bin/rm "$@" ;; esac
+            '''].each { name, script ->
+                Files.writeString(bin.resolve(name), '#!/bin/sh\n' + script).toFile().setExecutable(true)
+            }
+
+        when: '`install-node.sh` requests a Node version'
+            var install = new ProcessBuilder('bash', IMAGE.resolve('build/install-node.sh').toString(), requested)
+            install.environment().put('PATH', bin.toString() + ':/usr/bin:/bin')
+            install.environment().put('TMPDIR', temp.toString())
+            var process = install.redirectErrorStream(true).start()
+            var output = process.inputStream.text
+            var status = process.waitFor()
+
+        then: 'the installer rejects only a different major, naming the expected and installed versions'
+            status == expectedStatus
+            output.contains(expectedOutput)
+
+        where:
+            requested | installed  | expectedStatus | expectedOutput
+            '24'      | 'v24.2.0'  | 0              | 'v24.2.0'
+            '24'      | 'v20.19.2' | 1              | 'expected Node.js 24, got v20.19.2'
+            'lts'     | 'v24.2.0'  | 0              | 'v24.2.0'
+            'current' | 'v25.1.0'  | 0              | 'v25.1.0'
+    }
+
     def 'The image installs SearXNG, for `lamp search`, with the toolchain, at the commit `SEARXNG_COMMIT` pins'() {
         reportInfo """
             `lamp search` asks SearXNG, a meta search engine, which the image build installs into

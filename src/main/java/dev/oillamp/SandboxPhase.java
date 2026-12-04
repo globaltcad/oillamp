@@ -55,7 +55,8 @@ final class SandboxPhase {
         if (!imagePresent) {
             steps = steps.add(new Step.ExtractImageContext(layout.imageContext()));
             steps = steps.add(new Step.BuildImage(image, layout.imageContext(),
-                                                  asAssociation(buildArguments), false));
+                    asAssociation(buildArguments), false,
+                    host.podman().filter(PodmanFacts::supportsSlirp4netns).isPresent()));
         }
 
         StepRunner runner = new StepRunner(machine, context);

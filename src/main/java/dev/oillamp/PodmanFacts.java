@@ -16,6 +16,10 @@ record PodmanFacts(
 
     public boolean isAtLeastMinimum() { return compareVersions(version, MINIMUM_VERSION) >= 0; }
 
+    /// Podman 6 removed the slirp4netns network mode, even if the helper is installed.
+    // TODO: remove when Podman 5 is no longer in general use, with the build retry in StepRunner.
+    public boolean supportsSlirp4netns() { return compareVersions(version, "6.0") < 0; }
+
     /// Compares dotted numeric versions, ignoring any trailing suffix such as `-rc1`.
     public static int compareVersions(String left, String right) {
         String[] a = left.split("[.-]");

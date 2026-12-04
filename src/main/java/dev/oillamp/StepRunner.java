@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import dev.lamp.LampEvent;
 import dev.lamp.LampProblem;
@@ -24,6 +26,22 @@ import sprouts.Tuple;
 /// The `switch` in [#perform] has no `default` branch, so a new kind of
 /// [Step] does not compile until this class knows how to carry it out.
 final class StepRunner {
+
+    private static final Pattern BUILD_STEP_PATTERN = Pattern.compile("^STEP \\d+/\\d+: ");
+
+    // TODO: remove when Podman 5 is no longer in general use. Podman 6 has no slirp4netns, so
+    // this pattern, the retry in buildImage, BuildImage.supportsSlirp4netns,
+    // PodmanFacts.supportsSlirp4netns and the "oillamp required download" curl markers in the
+    // image's Containerfile and install-node.sh then all go together.
+    // Required curl downloads label their failures. Codes 5 and 6 mean DNS failure;
+    // 7 means curl could not connect (curl also uses it when there is no route).
+    private static final Pattern BUILD_NETWORK_FAILURE_PATTERN = Pattern.compile(
+            "^(?:[EW]: Failed to fetch .*?(?:Temporary failure resolving|Could not resolve|" +
+            "Could not connect to|Unable to connect to|Cannot initiate the connection to|" +
+            "Network is unreachable|No route to host)|oillamp required download: curl \\([567]\\))",
+            Pattern.MULTILINE
+    );
+
 
     private final Machine machine;
     private final Context context;
@@ -197,9 +215,55 @@ final class StepRunner {
         // Generous, because a first build downloads a desktop and a JDK. The build's output is
         // passed on line by line as it arrives, so the console can show what the build is doing
         // during the minutes it takes.
+        List<String> lines = new ArrayList<>();
         Machine.Outcome outcome = runStreaming("podman build", Duration.ofMinutes(45),
-                Tuple.of(String.class, argv.toArray(String[]::new)));
-        return outcomeToResult(step, outcome, "podman build");
+                Tuple.of(String.class, argv.toArray(String[]::new)), lines::add);
+        Result<Step> first = outcomeToResult(step, outcome, "podman build");
+        // Podman 5's pasta can fail on some hosts' networks where slirp4netns still works.
+        // TODO: remove when Podman 5 is no longer in general use (see BUILD_NETWORK_FAILURE_PATTERN).
+        if (
+            step.supportsSlirp4netns() &&
+            outcome instanceof Machine.Outcome.Finished finished && !finished.succeeded() &&
+            BUILD_NETWORK_FAILURE_PATTERN.matcher(failedStepOutput(lines)).find()
+        ) {
+            context.sink().accept(
+                new LampEvent.Info(
+                    "image",
+                    "could not resolve or connect to a package source — " +
+                    "retrying the build once with slirp4netns"
+                )
+            );
+            argv.add(2, "--network=slirp4netns");
+            Machine.Outcome retry = runStreaming(
+                                            "podman build", Duration.ofMinutes(45),
+                                            Tuple.of(String.class, argv.toArray(String[]::new))
+                                    );
+            if (retry.succeeded())
+                return Result.ok(step);
+            
+            String retryOutput = tail((retry.output() + "\n" + retry.errorOutput()).strip(), 40);
+            return Result.err(
+                first.problems().first().withEvidence(
+                    new LampProblem.Evidence.Excerpt(
+                        "build retry with slirp4netns (exit code " + retry.exitCode() + ")",
+                            retryOutput
+                    )
+                )
+            );
+        }
+        return first;
+    }
+
+    /// The build's output, in the order it was printed, from the last `STEP n/m:` line on: the
+    /// step the build stopped at. A step that succeeded may still have printed an APT warning
+    /// about a source it could do without.
+    private static String failedStepOutput(List<String> lines) {
+        int from = 0;
+        for (int i = 0; i < lines.size(); i++)
+            if (BUILD_STEP_PATTERN.matcher(lines.get(i)).find())
+                from = i;
+
+        return String.join("\n", lines.subList(from, lines.size()));
     }
 
     private Result<Step> runContainer(Step.RunContainer step) {
@@ -412,6 +476,12 @@ final class StepRunner {
 
     /// Like [#run(String,Duration,Tuple)], but reports each output line as it is printed.
     private Machine.Outcome runStreaming(String tag, Duration timeout, Tuple<String> argv) {
+        return runStreaming(tag, timeout, argv, line -> {});
+    }
+
+    /// Like [#runStreaming(String,Duration,Tuple)], and also passes each line to `alsoEachLine`.
+    private Machine.Outcome runStreaming(String tag, Duration timeout, Tuple<String> argv,
+                                         Consumer<String> alsoEachLine) {
         Machine.Command command = new Machine.Command(argv,
                 Association.between(String.class, String.class),
                 Optional.empty(), timeout, tag, false);
@@ -419,7 +489,10 @@ final class StepRunner {
         // Standard output and standard error arrive on two threads; report one line at a time.
         Object oneAtATime = new Object();
         return machine.run(command, line -> {
-            synchronized (oneAtATime) { context.sink().accept(new LampEvent.Output(tag, line)); }
+            synchronized (oneAtATime) {
+                context.sink().accept(new LampEvent.Output(tag, line));
+                alsoEachLine.accept(line);
+            }
         });
     }
 

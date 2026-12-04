@@ -1191,6 +1191,94 @@ class Setting_Up_A_Lamp_Spec extends Specification {
             !Files.exists(lamp)
     }
 
+    def '`oillamp at` retries an image build once with `slirp4netns` after a package-source network error'() {
+        reportInfo '''
+            When `oillamp at` fails an image build it generally tries to diagnose it and then retry.
+            On Podman 5, `oillamp at` starts the first image build with Podman's default network.
+            APT connection and DNS errors, or marked `curl` connection and DNS errors from required
+            downloads, trigger a retry. An HTTP 404, an unsigned repository, and a registry network
+            error while pulling the base image do not trigger this package-source fallback.
+            Only the step the build stopped at counts: `apt-get update` only warns about a source
+            it cannot reach, so an earlier step that warned and then succeeded is not the reason.
+        '''
+        given: 'a failed build using Podman defaults and a scripted outcome for the `slirp4netns` build'
+            host.machine {
+                it.commandFailing('podman build --tag', 100, firstError)
+                if (retrySucceeds)
+                    it.commandSucceeding('podman build --network=slirp4netns', '')
+                else
+                    it.commandFailing('podman build --network=slirp4netns', 100, firstError)
+            }
+
+        when: '`oillamp at --verbose` tries to start the lamp'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--verbose')
+            var builds = outcome.console().readLines().findAll { it.contains('$ podman build ') }
+
+        then: 'oillamp retries only the recognized network errors and changes only the build network'
+            builds.size() == (retry ? 2 : 1)
+            !builds.first().contains('--network=')
+            !retry || builds[1].replace(' --network=slirp4netns', '') == builds.first()
+            outcome.console().contains('retrying the build once with slirp4netns') == retry
+
+        and: 'a successful retry lets the lamp start; otherwise oillamp reports `OIL-IMAGE-001`'
+            (outcome.status() == LampExitStatus.SUCCESS) == (retry && retrySucceeds)
+            outcome.reported('OIL-IMAGE-001') == !(retry && retrySucceeds)
+
+        where:
+            firstError                                                                       | retry | retrySucceeds
+            "E: Failed to fetch http://deb.debian.org  Temporary failure resolving 'deb.debian.org'" | true  | true
+            'E: Failed to fetch http://deb.debian.org  Network is unreachable'                | true  | false
+            'E: Failed to fetch http://deb.debian.org/debian/dists/trixie/InRelease  Could not connect to deb.debian.org:80 (151.101.2.132). - connect (111: Connection refused)' | true | true
+            'curl: (5) Could not resolve proxy: proxy.example\noillamp required download: curl (5)' | true | true
+            'curl: (6) Could not resolve host: packages.adoptium.net\noillamp required download: curl (6)' | true | true
+            'curl: (7) Failed to connect to deb.nodesource.com\noillamp required download: curl (7)' | true | false
+            'curl: (22) The requested URL returned error: 404\noillamp required download: curl (22)' | false | true
+            'curl: (6) Could not resolve host: get.sdkman.io\nError: unrelated later build failure' | false | true
+            'E: Unable to locate package curl'                                                | false | true
+            'E: The repository http://deb.debian.org is not signed.'                          | false | true
+            'Error: pulling base image: lookup docker.io: no route to host'                   | false | true
+            "STEP 9/22: RUN apt-get update\nW: Failed to fetch http://deb.debian.org  Temporary failure resolving 'deb.debian.org'\nE: Unable to locate package curl" | true | true
+            "STEP 4/22: RUN apt-get update\nW: Failed to fetch http://deb.debian.org  Temporary failure resolving 'deb.debian.org'\nSTEP 9/22: RUN install-node.sh\nE: Unable to locate package nodejs" | false | true
+    }
+
+    def '`oillamp at` reports the first image-build failure when `slirp4netns` fails or is unavailable'() {
+        reportInfo '''
+            When `oillamp at` fails an image build it generally tries to diagnose the failure and then retry.
+            In this scenario the first build fails on both Podman versions because APT cannot resolve the Debian
+            mirror. With Podman 5.7, oillamp tries again with `slirp4netns`, but the network helper
+            fails to start. Podman 6.2 has no `slirp4netns` network mode, so oillamp reports the
+            APT failure after one build.
+        '''
+        given: 'Podman 5.7 or 6.2, an APT DNS failure on the first build, and a network setup error if a retry runs'
+            var firstError = "E: Failed to fetch http://deb.debian.org  Temporary failure resolving 'deb.debian.org'\n" +
+                    'Error: apt-get update exited with status 100'
+            var retryError = 'Error: setup network: slirp4netns failed to start'
+            host.machine {
+                it.podman(version, 'crun')
+                it.commandFailing('podman build --tag', 100, firstError)
+                it.commandFailing('podman build --network=slirp4netns', 125, retryError)
+            }
+
+        when: '`oillamp at --verbose` tries to start the lamp'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--verbose')
+            var builds = outcome.console().readLines().findAll { it.contains('$ podman build ') }
+            var problem = outcome.errors().find { it.code().value() == 'OIL-IMAGE-001' }
+
+        then: 'oillamp runs two builds on Podman 5.7 and one on Podman 6.2'
+            builds.size() == (retries ? 2 : 1)
+            builds.any { it.contains('--network=slirp4netns') } == retries
+
+        and: '`OIL-IMAGE-001` gives the first build exit code and keeps both errors when a retry ran'
+            problem.whatHappened() == 'podman build exited with code 100: apt-get update exited with status 100'
+            problem.evidence().any { it.toString().contains('Temporary failure resolving') }
+            problem.evidence().any { it.toString().contains(retryError) } == retries
+
+        where:
+            version | retries
+            '5.7.0' | true
+            '6.2.1' | false
+    }
+
     def 'When the image build fails, what happened in `OIL-IMAGE-001` ends with the error podman gave'() {
         reportInfo """
             Let's consider a first `oillamp at` on a laptop where rootless podman 5 cannot give

@@ -20,15 +20,10 @@ ARG WITH_TOOLCHAIN=true
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
-# ── base, locale, and the Adoptium repository ────────────────────────────────────────────────
+# ── base and locale ─────────────────────────────────────────────────────────────────────────
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg locales \
  && sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen \
- && install -d -m 0755 /etc/apt/keyrings \
- && curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public \
-      | gpg --dearmor -o /etc/apt/keyrings/adoptium.gpg \
- && echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb trixie main" \
-      > /etc/apt/sources.list.d/adoptium.list \
  && rm -rf /var/lib/apt/lists/*
 
 # ── the shell an agent (and a person over ssh) actually expects to find ──────────────────────
@@ -62,8 +57,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ── developer tooling, the part a user is most likely to want changed ────────────────────────
 # Firefox and poppler-utils (pdftotext) are also what `lamp fetch` reads pages and PDFs with.
+# Adoptium is enabled only here, so the layers before need only Debian's mirrors.
 RUN if [ "${WITH_TOOLCHAIN}" = "true" ]; then \
-      apt-get update && apt-get install -y --no-install-recommends \
+      install -d -m 0755 /etc/apt/keyrings \
+      && adoptium_key=$(mktemp) \
+      && curl -fsSL --write-out '%{stderr}%{onerror}oillamp required download: curl (%{exitcode})\n' \
+           -o "$adoptium_key" https://packages.adoptium.net/artifactory/api/gpg/key/public \
+      && gpg --dearmor -o /etc/apt/keyrings/adoptium.gpg "$adoptium_key" \
+      && rm -f "$adoptium_key" \
+      && echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb trixie main" \
+           > /etc/apt/sources.list.d/adoptium.list \
+      && apt-get update \
+      && apt-get install -y --no-install-recommends \
         git git-lfs wget unzip zip jq ripgrep fd-find build-essential cmake pkg-config gdb strace \
         python3 python3-venv python3-pip \
         firefox-esr libatk-wrapper-java poppler-utils \
