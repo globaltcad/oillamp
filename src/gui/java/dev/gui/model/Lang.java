@@ -292,6 +292,16 @@ public enum Lang {
             };
         }
 
+        public String CHECKING_THE_SANDBOX_IMAGE() {
+            return switch (lang) {
+                case ENGLISH -> "checking the sandbox image";
+                case GERMAN -> "prüft das Sandbox-Image";
+                case SPANISH -> "comprobando la imagen del sandbox";
+                case JAPANESE -> "サンドボックスのイメージを確認しています";
+                case CHINESE -> "正在检查沙箱镜像";
+            };
+        }
+
         public String MAKING_THE_SANDBOX_THE_FIRST_TIME_TAKES_SEVERAL_MINUTES() {
             return switch (lang) {
                 case ENGLISH -> "making the sandbox; the first time takes several minutes";
