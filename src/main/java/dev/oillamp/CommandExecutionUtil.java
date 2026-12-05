@@ -2373,7 +2373,7 @@ final class CommandExecutionUtil {
         Plan plan = ((Result.Ok<Plan>) planned).value();
         describe(context, facts);
 
-        if (plan.isEmpty())
+        if (plan.steps().isEmpty())
             return new HostCheckupOutcome(facts, planned);
 
         Result<Plan> executed = StepRunnerUtil.run(machine, context, plan);
