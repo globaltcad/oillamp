@@ -1,8 +1,9 @@
 package dev.lamp;
 
-/// A stage of the work oillamp does, as [LampEvent.PhaseStarted] and [LampEvent.PhaseFinished]
-/// report it. `oillamp at` and [LampDirectory#start] go through all four, in this order; other
-/// commands report the one their work belongs to, such as [#IMAGE] for `oillamp update`.
+/// A stage of starting a lamp, as [LampEvent.PhaseStarted] and [LampEvent.PhaseFinished] report
+/// it, once each, around all of the stage's work. `oillamp at` and [LampDirectory#start] go through
+/// all four, in this order. `oillamp update` reports [#HOST] and [#IMAGE], and `oillamp doctor`
+/// [#HOST]. Commands that start nothing, such as `oillamp remove`, report no phase.
 public enum LampStartupPhase {
     /// Check and repair the host itself: packages, subuid ranges, a working rootless podman.
     HOST,

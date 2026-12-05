@@ -2,7 +2,6 @@ package dev.oillamp;
 
 import java.util.Optional;
 
-import dev.lamp.LampStartupPhase;
 import dev.lamp.LampProblem;
 
 import sprouts.Association;
@@ -111,7 +110,7 @@ final class HostPlanUtil {
         Tuple<LampProblem> errors = problems.retainIf(LampProblem::isError);
         if (!errors.isEmpty())
             return Result.err(problems);
-        return Result.ok(Plan.of(LampStartupPhase.HOST, steps), problems);
+        return Result.ok(Plan.of(steps), problems);
     }
 
     private static Tuple<LampProblem> podmanProblems(HostFacts facts) {

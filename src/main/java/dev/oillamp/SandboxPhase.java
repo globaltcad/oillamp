@@ -42,6 +42,43 @@ final class SandboxPhase {
                 FilesystemUtil.readString(layout.toolRevision()).orElse("").strip());
         ImageTag image = ImageTag.ofHash(SandboxImageFilesUtil.hashOf(buildArguments));
 
+        // Two phases, because "the image could not be built" and "the sandbox would not start"
+        // are different problems.
+        Result<Boolean> imageReady = StartupPhaseUtil.report(
+                                        machine, context, LampStartupPhase.IMAGE,
+                                        () -> prepareImage(layout, container, image, buildArguments, host)
+                                    );
+        if (imageReady instanceof Result.Err<Boolean> failure) return Result.err(failure.problems());
+        boolean imagePresent = ((Result.Ok<Boolean>) imageReady).value();
+
+        Tuple<Step> session = Tuple.of(Step.class,
+                new Step.DeleteContainerOwnedFiles(staleSessionFiles(layout),
+                        "left behind by the previous session on this lamp"),
+                new Step.RunContainer(container, image, containerArgv(container, image, prepared, host)),
+                new Step.AwaitReady(container, layout.readyFile(), prepared.session(),
+                                    readyTimeout(prepared.config(), imagePresent)),
+                new Step.CheckEndpoints(container, Tuple.of(Step.Endpoint.class,
+                        new Step.Endpoint("the desktop (VNC)", layout.vncSocket()),
+                        new Step.Endpoint("the shell (SSH)", layout.agentSshSocket()))));
+
+        Result<Plan> started = StartupPhaseUtil.report(
+                                        machine, context, LampStartupPhase.SESSION,
+                                        () -> StepRunnerUtil.run(machine, context, Plan.of(session))
+                                );
+        if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
+        if (context.cliOptions().dryRun())
+            return Result.ok(new Running(container, image, "{}"), started.warnings());
+
+        String ready = FilesystemUtil.readString(layout.readyFile()).orElse("{}");
+        return Result.ok(new Running(container, image, ready), started.warnings());
+    }
+
+    /// Makes sure the image exists: removes a container left with the same name, and builds the
+    /// image unless one with this tag is already there.
+    ///
+    /// @return whether the image was already there
+    private Result<Boolean> prepareImage(LampLayout layout, ContainerName container, ImageTag image,
+                                         SortedMap<String, String> buildArguments, HostFacts host) {
         Tuple<Step> steps = Tuple.of(Step.class);
 
         // A container with the same name, left by a session that was killed, would make
@@ -59,10 +96,8 @@ final class SandboxPhase {
                     host.podman().filter(PodmanFacts::supportsSlirp4netns).isPresent()));
         }
 
-        // Two plans, reported as separate phases, because "the image could not be built" and
-        // "the sandbox would not start" are different problems.
         if (!steps.isEmpty()) {
-            Result<Plan> image_ = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.IMAGE, steps));
+            Result<Plan> image_ = StepRunnerUtil.run(machine, context, Plan.of(steps));
             if (image_ instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
             if (!imagePresent && !context.cliOptions().dryRun())
                 context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
@@ -73,24 +108,7 @@ final class SandboxPhase {
                     context.sink().accept(new LampEvent.Warning(
                             ProblemCatalogUtil.imageOld(layout.root(), image.value(), age.toDays()))));
         }
-
-        Tuple<Step> session = Tuple.of(Step.class,
-                new Step.DeleteContainerOwnedFiles(staleSessionFiles(layout),
-                        "left behind by the previous session on this lamp"),
-                new Step.RunContainer(container, image, containerArgv(container, image, prepared, host)),
-                new Step.AwaitReady(container, layout.readyFile(), prepared.session(),
-                                    readyTimeout(prepared.config(), imagePresent)),
-                new Step.CheckEndpoints(container, Tuple.of(Step.Endpoint.class,
-                        new Step.Endpoint("the desktop (VNC)", layout.vncSocket()),
-                        new Step.Endpoint("the shell (SSH)", layout.agentSshSocket()))));
-
-        Result<Plan> started = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.SESSION, session));
-        if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
-        if (context.cliOptions().dryRun())
-            return Result.ok(new Running(container, image, "{}"), started.warnings());
-
-        String ready = FilesystemUtil.readString(layout.readyFile()).orElse("{}");
-        return Result.ok(new Running(container, image, ready), started.warnings());
+        return Result.ok(imagePresent);
     }
 
     /// The `podman run` arguments that make the container a sandbox. The spike tests check

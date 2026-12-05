@@ -398,10 +398,15 @@ final class CommandExecutionUtil {
         HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath,
                 openShell || openViewer, install, facts, openShell, openViewer);
         context.sink().acceptProblems(checkup.result().problems());
-        if (!checkup.succeeded()) return hostNotReadyExitStatusFor(checkup.result().problems());
+
+        if (!checkup.succeeded())
+            return hostNotReadyExitStatusFor(checkup.result().problems());
         HostFacts host = checkup.facts();
-        Result<LampDirStartupSnapshot> lamp = LampDirSetupUtil.prepare(machine, context,
-                state, layout, host, loaded, workspace);
+        Result<LampDirStartupSnapshot> lamp = StartupPhaseUtil.report(
+                                                    machine, context, LampStartupPhase.LAMP,
+                                                    () -> LampDirSetupUtil.prepare(machine, context, state, layout, host, loaded, workspace)
+                                                );
+
         if (lamp instanceof Result.Err<LampDirStartupSnapshot>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
@@ -521,8 +526,8 @@ final class CommandExecutionUtil {
 
     private static Tuple<LampProblem> saveWorkspace(Machine machine, Context context, LampLayout layout, WorkspaceMount workspace) {
         if (!(workspace instanceof WorkspaceMount.SaveExternal(Path source))) return Tuple.of(LampProblem.class);
-        return StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.LAMP,
-                Tuple.of(Step.class, new Step.WriteFile(layout.workspaceSourceFile(), source.toString(),
+        return StepRunnerUtil.run(machine, context, Plan.of(Tuple.of(Step.class,
+                new Step.WriteFile(layout.workspaceSourceFile(), source.toString(),
                         PosixMode.PRIVATE_FILE, Step.WritePolicy.ALWAYS)))).problems();
     }
 
@@ -616,10 +621,20 @@ final class CommandExecutionUtil {
                             + " inside the sandbox; update does not change that copy"));
             }
             boolean supportsSlirp4netns = host.facts().podman().filter(PodmanFacts::supportsSlirp4netns).isPresent();
-            Result<Plan> built = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.IMAGE,
-                    Tuple.of(Step.class, new Step.ExtractImageContext(layout.imageContext()),
-                            new Step.BuildImage(image, layout.imageContext(),
-                                    SandboxPhase.asAssociation(arguments), system, supportsSlirp4netns))));
+            Result<Plan> built = StartupPhaseUtil.report(
+                                    machine, context, LampStartupPhase.IMAGE,
+                                    () -> StepRunnerUtil.run(
+                                            machine, context,
+                                            Plan.of(Tuple.of(Step.class,
+                                                        new Step.ExtractImageContext(layout.imageContext()),
+                                                        new Step.BuildImage(
+                                                                image, layout.imageContext(),
+                                                                SandboxPhase.asAssociation(arguments), system, supportsSlirp4netns
+                                                        )
+                                                )
+                                            )
+                                    )
+                                );
             if (built instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
                 context.sink().acceptProblems(problems);
                 context.sink().accept(new LampEvent.Info("tools",
@@ -693,7 +708,7 @@ final class CommandExecutionUtil {
                 .withTimeout(Duration.ofSeconds(20)).labelled("podman container exists")
                 .shieldedFromSignals()).succeeded();
         if (!exists) return;
-        Result<Plan> removed = StepRunnerUtil.run(machine, context, Plan.of(LampStartupPhase.SESSION,
+        Result<Plan> removed = StepRunnerUtil.run(machine, context, Plan.of(
                 Tuple.of(Step.class, new Step.RemoveContainer(container, why))));
         if (removed instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) context.sink().acceptProblems(problems);
         else context.sink().accept(new LampEvent.Info("session",
@@ -2361,6 +2376,16 @@ final class CommandExecutionUtil {
     private static HostCheckupOutcome performHostCompatibilityCheckup(Machine machine, Context context, Path lampPathHint,
                                                                       boolean requiresDisplay, Installing installing,
                                                                       HostFacts facts, boolean requiresTerminal, boolean requiresViewerPackage) {
+        return StartupPhaseUtil.report(
+                machine, context, LampStartupPhase.HOST,
+                () -> checkUpHost(machine, context, lampPathHint, requiresDisplay, installing, facts, requiresTerminal, requiresViewerPackage),
+                HostCheckupOutcome::succeeded
+        );
+    }
+
+    private static HostCheckupOutcome checkUpHost(Machine machine, Context context, Path lampPathHint,
+                                                  boolean requiresDisplay, Installing installing,
+                                                  HostFacts facts, boolean requiresTerminal, boolean requiresViewerPackage) {
         // A dry run is allowed to plan things it could not currently carry out: the user asked
         // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
         HostPlanUtil.Options options = new HostPlanUtil.Options(

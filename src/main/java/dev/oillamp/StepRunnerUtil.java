@@ -46,8 +46,6 @@ final class StepRunnerUtil {
 
     /// Runs every step, stopping at the first failure. Returns the problems it collected.
     public static Result<Plan> run(Machine machine, Context context, Plan plan) {
-        context.sink().accept(new LampEvent.PhaseStarted(plan.phase()));
-        Instant phaseStarted = machine.now();
         Tuple<LampProblem> warnings = Tuple.of(LampProblem.class);
 
         for (Step step : plan.steps()) {
@@ -74,8 +72,6 @@ final class StepRunnerUtil {
                 }
             }
         }
-        context.sink().accept(new LampEvent.PhaseFinished(plan.phase(),
-                Duration.between(phaseStarted, machine.now())));
         return Result.ok(plan, warnings);
     }
 

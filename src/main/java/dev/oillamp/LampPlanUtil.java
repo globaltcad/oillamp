@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.Optional;
 
 import dev.lamp.LampProblem;
-import dev.lamp.LampStartupPhase;
 
 import sprouts.Tuple;
 
@@ -176,7 +175,7 @@ final class LampPlanUtil {
         steps = steps.add(new Step.CreateDirectory(layout.runDir(), PosixMode.PRIVATE_DIR));
         steps = steps.add(new Step.CreateSymlink(layout.shortSockets(), layout.socketsDir()));
 
-        return Result.ok(Plan.of(LampStartupPhase.LAMP, steps), warnings);
+        return Result.ok(Plan.of(steps), warnings);
     }
 
     /// What `oillamp remove` found in a lamp directory.
@@ -193,10 +192,10 @@ final class LampPlanUtil {
     /// The plan for `oillamp recordings --prune`: delete the recordings [RecordingRetentionUtil]
     /// selected. It is the same decision the next session start would make, done now.
     public static Plan planPrune(Tuple<RecordingFile> doomed, LampTomlConfig.Recording policy) {
-        if (doomed.isEmpty()) return Plan.of(LampStartupPhase.LAMP, Tuple.of(Step.class));
+        if (doomed.isEmpty()) return Plan.of(Tuple.of(Step.class));
         Tuple<Path> paths = Tuple.of(Path.class);
         for (RecordingFile file : doomed) paths = paths.add(file.path());
-        return Plan.of(LampStartupPhase.LAMP, Tuple.of(Step.class,
+        return Plan.of(Tuple.of(Step.class,
                 new Step.DeleteContainerOwnedFiles(paths,
                         "beyond the configured retention of " + policy.maxAgeDays()
                       + " days / " + policy.maxTotalGb() + " GB")));
@@ -224,7 +223,7 @@ final class LampPlanUtil {
         for (Path agentDir : found.agentDirs())
             steps = steps.add(new Step.RemoveTree(agentDir,
                     "the agent's home, and everything it did here"));
-        return Plan.of(LampStartupPhase.LAMP, steps);
+        return Plan.of(steps);
     }
 
     /// What gives the harnesses the lamp's MCP servers: the text of the pi extension and of the
@@ -309,6 +308,6 @@ final class LampPlanUtil {
         steps = steps.add(new Step.WriteFile(layout.knownHosts(), SandboxSshUtil.renderKnownHosts(layout, hostPublicKey),
                 PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));
 
-        return Result.ok(Plan.of(LampStartupPhase.LAMP, steps));
+        return Result.ok(Plan.of(steps));
     }
 }

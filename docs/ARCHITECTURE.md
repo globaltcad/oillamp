@@ -1877,8 +1877,9 @@ and symlinks.
 ### Plans and steps
 
 A `Step` (in `Step.java`) is a record describing one change: `CreateDirectory`, `WriteFile`,
-`InstallPackages`, `ChownForContainer`, `RunContainer`, and so on. A `Plan` is the list of steps for
-one phase. Each step describes itself in one line (`describe()`) and in detail (`detail()`).
+`InstallPackages`, `ChownForContainer`, `RunContainer`, and so on. A `Plan` is an ordered list of
+steps. A startup phase may run several plans or none, so `StartupPhaseUtil` reports the phase around
+all of its work, not the plans. Each step describes itself in one line (`describe()`) and in detail (`detail()`).
 Adding a kind of step fails to compile in `describe()`, `detail()` and `StepRunner.perform()` until
 all three handle it; their `switch` statements have no `default` on purpose.
 
