@@ -216,9 +216,10 @@ public final class LampLighterImpl implements LampLighter {
             case LampEvent.PhaseStarted started -> Optional.of(switch (started.phase()) {
                 case HOST_CHECKUP -> new Genie.Activity.CheckingThisComputer();
                 case LAMP_DIR_PREPARATION -> new Genie.Activity.PreparingTheLamp();
-                case IMAGE_PREPARATION -> new Genie.Activity.MakingTheSandbox();
-                default -> new Genie.Activity.StartingTheSandbox();
+                case IMAGE_PREPARATION -> new Genie.Activity.CheckingTheSandboxImage();
+                case SANDBOX_LAUNCH -> new Genie.Activity.StartingTheSandbox();
             });
+            case LampEvent.StepStarted step when step.step().kind().equals("BuildImage") -> Optional.of(new Genie.Activity.MakingTheSandbox());
             case LampEvent.StepStarted step -> Optional.of(new Genie.Activity.LampSays(step.step().describe()));
             case LampEvent.Ok ok -> Optional.of(new Genie.Activity.LampSays(ok.text()));
             case LampEvent.Warning warning -> Optional.of(new Genie.Activity.LampSays(warning.problem().title()));
