@@ -27,10 +27,10 @@ that start no lamp, such as `oillamp remove`, report no phase.
 class Reporting_The_Phases_Of_A_Start_Spec extends Specification {
 
     static final List<String> FOUR_PHASES = [
-            'HOST started', 'HOST finished',
-            'LAMP started', 'LAMP finished',
-            'IMAGE started', 'IMAGE finished',
-            'SESSION started', 'SESSION finished']
+            'HOST_CHECKUP started', 'HOST_CHECKUP finished',
+            'LAMP_DIR_PREPARATION started', 'LAMP_DIR_PREPARATION finished',
+            'IMAGE_PREPARATION started', 'IMAGE_PREPARATION finished',
+            'SANDBOX_LAUNCH started', 'SANDBOX_LAUNCH finished']
 
     @TempDir Path tmp
     ScenarioHost host
@@ -54,9 +54,9 @@ class Reporting_The_Phases_Of_A_Start_Spec extends Specification {
             phases(outcome) == FOUR_PHASES
 
         and: 'the image was built within the image phase, and the container started within the session phase'
-            phaseOfStep(outcome, 'BuildImage') == 'IMAGE'
-            phaseOfStep(outcome, 'RunContainer') == 'SESSION'
-            phaseOfStep(outcome, 'GenerateSshKey') == 'LAMP'
+            phaseOfStep(outcome, 'BuildImage') == 'IMAGE_PREPARATION'
+            phaseOfStep(outcome, 'RunContainer') == 'SANDBOX_LAUNCH'
+            phaseOfStep(outcome, 'GenerateSshKey') == 'LAMP_DIR_PREPARATION'
     }
 
     def 'A start with nothing to install and an image already there still reports the host and image phases'() {
@@ -81,7 +81,7 @@ class Reporting_The_Phases_Of_A_Start_Spec extends Specification {
             phases(again) == FOUR_PHASES
 
         and: 'the message that the image is ready belongs to the image phase'
-            phaseOf(again, again.events().find { it instanceof LampEvent.Ok && it.text().startsWith('sandbox image ready') }) == 'IMAGE'
+            phaseOf(again, again.events().find { it instanceof LampEvent.Ok && it.text().startsWith('sandbox image ready') }) == 'IMAGE_PREPARATION'
     }
 
     def 'A dry run reports the same four phases as a real start'() {
@@ -135,8 +135,8 @@ class Reporting_The_Phases_Of_A_Start_Spec extends Specification {
 
         then: 'it reports the host phase, then the image phase in which it builds'
             update.status() == LampExitStatus.SUCCESS
-            phases(update) == ['HOST started', 'HOST finished', 'IMAGE started', 'IMAGE finished']
-            phaseOfStep(update, 'BuildImage') == 'IMAGE'
+            phases(update) == ['HOST_CHECKUP started', 'HOST_CHECKUP finished', 'IMAGE_PREPARATION started', 'IMAGE_PREPARATION finished']
+            phaseOfStep(update, 'BuildImage') == 'IMAGE_PREPARATION'
     }
 
     def '`oillamp doctor` reports the host phase only'() {
@@ -145,7 +145,7 @@ class Reporting_The_Phases_Of_A_Start_Spec extends Specification {
 
         then: 'the host phase is all it reports'
             outcome.status() == LampExitStatus.SUCCESS
-            phases(outcome) == ['HOST started', 'HOST finished']
+            phases(outcome) == ['HOST_CHECKUP started', 'HOST_CHECKUP finished']
     }
 
     def '`oillamp remove` and `oillamp recordings --prune` start no lamp, so they report no phase'() {

@@ -45,7 +45,7 @@ final class SandboxPhase {
         // Two phases, because "the image could not be built" and "the sandbox would not start"
         // are different problems.
         Result<Boolean> imageReady = StartupPhaseUtil.report(
-                                        machine, context, LampStartupPhase.IMAGE,
+                                        machine, context, LampStartupPhase.IMAGE_PREPARATION,
                                         () -> prepareImage(layout, container, image, buildArguments, host)
                                     );
         if (imageReady instanceof Result.Err<Boolean> failure) return Result.err(failure.problems());
@@ -62,7 +62,7 @@ final class SandboxPhase {
                         new Step.Endpoint("the shell (SSH)", layout.agentSshSocket()))));
 
         Result<Plan> started = StartupPhaseUtil.report(
-                                        machine, context, LampStartupPhase.SESSION,
+                                        machine, context, LampStartupPhase.SANDBOX_LAUNCH,
                                         () -> StepRunnerUtil.run(machine, context, Plan.of(session))
                                 );
         if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());

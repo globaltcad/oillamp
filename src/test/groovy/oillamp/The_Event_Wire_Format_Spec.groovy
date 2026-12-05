@@ -104,8 +104,8 @@ class The_Event_Wire_Format_Spec extends Specification {
 
     /** One of every kind of event, with every optional part both present and absent somewhere. */
     static final List<LampEvent> EXAMPLES = [
-            new LampEvent.PhaseStarted(LampStartupPhase.SESSION),
-            new LampEvent.PhaseFinished(LampStartupPhase.IMAGE, Duration.ofSeconds(3)),
+            new LampEvent.PhaseStarted(LampStartupPhase.SANDBOX_LAUNCH),
+            new LampEvent.PhaseFinished(LampStartupPhase.IMAGE_PREPARATION, Duration.ofSeconds(3)),
             new LampEvent.Ok('host', 'podman 4.9.3, rootless, crun'),
             new LampEvent.Info('network', 'denied 10.0.0.1:5432 — "block private"'),
             new LampEvent.StepPlanned(STEP),

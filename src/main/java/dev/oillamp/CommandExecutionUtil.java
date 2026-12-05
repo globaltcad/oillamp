@@ -403,7 +403,7 @@ final class CommandExecutionUtil {
             return hostNotReadyExitStatusFor(checkup.result().problems());
         HostFacts host = checkup.facts();
         Result<LampDirStartupSnapshot> lamp = StartupPhaseUtil.report(
-                                                    machine, context, LampStartupPhase.LAMP,
+                                                    machine, context, LampStartupPhase.LAMP_DIR_PREPARATION,
                                                     () -> LampDirSetupUtil.prepare(machine, context, state, layout, host, loaded, workspace)
                                                 );
 
@@ -622,7 +622,7 @@ final class CommandExecutionUtil {
             }
             boolean supportsSlirp4netns = host.facts().podman().filter(PodmanFacts::supportsSlirp4netns).isPresent();
             Result<Plan> built = StartupPhaseUtil.report(
-                                    machine, context, LampStartupPhase.IMAGE,
+                                    machine, context, LampStartupPhase.IMAGE_PREPARATION,
                                     () -> StepRunnerUtil.run(
                                             machine, context,
                                             Plan.of(Tuple.of(Step.class,
@@ -2377,7 +2377,7 @@ final class CommandExecutionUtil {
                                                                       boolean requiresDisplay, Installing installing,
                                                                       HostFacts facts, boolean requiresTerminal, boolean requiresViewerPackage) {
         return StartupPhaseUtil.report(
-                machine, context, LampStartupPhase.HOST,
+                machine, context, LampStartupPhase.HOST_CHECKUP,
                 () -> checkUpHost(machine, context, lampPathHint, requiresDisplay, installing, facts, requiresTerminal, requiresViewerPackage),
                 HostCheckupOutcome::succeeded
         );
