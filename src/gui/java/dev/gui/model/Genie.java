@@ -68,6 +68,8 @@ public record Genie(
         record CheckingThisComputer() implements Activity {}
         /// Its lamp prepares itself.
         record PreparingTheLamp() implements Activity {}
+        /// Its lamp checks whether the sandbox image is already available.
+        record CheckingTheSandboxImage() implements Activity {}
         /// Its lamp makes the sandbox image, which takes minutes the first time.
         record MakingTheSandbox() implements Activity {}
         /// Its lamp starts the sandbox.
@@ -103,6 +105,7 @@ public record Genie(
                 case JoiningLeftRunning _ -> words.JOINING_ITS_LAMP_WHICH_WAS_LEFT_RUNNING();
                 case CheckingThisComputer _ -> words.CHECKING_THIS_COMPUTER();
                 case PreparingTheLamp _ -> words.PREPARING_THE_LAMP();
+                case CheckingTheSandboxImage _ -> words.CHECKING_THE_SANDBOX_IMAGE();
                 case MakingTheSandbox _ -> words.MAKING_THE_SANDBOX_THE_FIRST_TIME_TAKES_SEVERAL_MINUTES();
                 case StartingTheSandbox _ -> words.STARTING_THE_SANDBOX();
                 case LampSays it -> it.said();
