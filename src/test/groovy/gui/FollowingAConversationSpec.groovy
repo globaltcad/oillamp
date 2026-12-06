@@ -309,8 +309,8 @@ class FollowingAConversationSpec extends Specification {
             A job's conversation is shown from pi's session file. Its answers say whether tools
             were used after them, and whether the model failed, so the chat shows the same as
             while the genie worked: what it said before using tools as such, and a failure as a
-            problem in plain words rather than as something the genie said. oillamp keeps a failed
-            answer's text and the error in one, as two paragraphs; they come apart again here.
+            problem in plain words rather than as something the genie said. A failed answer keeps
+            what the genie said before it failed apart from the error, and the chat shows both.
         """
         given:
             var at = Instant.parse('2026-10-05T20:09:48Z')
