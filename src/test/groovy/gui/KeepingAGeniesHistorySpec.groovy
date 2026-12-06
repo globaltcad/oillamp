@@ -380,7 +380,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'the lamp has it, at the newest moment, and Jafar still lives on main'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().branches().size() == 2 }
-            Lamp.at(app.lampOf(jafar)).branches().collect { [it.name(), it.current(), it.newest().get().id()] } ==
+            Lamp.at(app.lampOf(jafar)).branches().collect { [it.name(), it.current(), it.newest().get().id().value()] } ==
                     [['main', true, newest.id()], ['rust-rewrite', false, newest.id()]]
             app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'main'
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'main'
