@@ -37,7 +37,7 @@ public sealed interface LampMessage {
     /// Its constructor refuses an id a message cannot have, and a blank text.
     record Question(String id, String text) implements LampMessage {
         public Question {
-            InternalJsonTextUtil.requireId(id, "a message");
+            InternalEventJsonUtil.requireId(id, "a message");
             if (text.isBlank()) throw new IllegalArgumentException("a question needs something to ask");
         }
     }
@@ -52,7 +52,7 @@ public sealed interface LampMessage {
     record Answer(String id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
                   Optional<String> model, Optional<String> failure) implements LampMessage {
         public Answer {
-            InternalJsonTextUtil.requireId(id, "a message");
+            InternalEventJsonUtil.requireId(id, "a message");
         }
 
         /// An answer complete as written, of an unknown model and with no reasoning shown.
@@ -69,8 +69,8 @@ public sealed interface LampMessage {
     /// @param failed     the tool reported an error, which is the [#text()]
     record ToolResult(String id, String toolCallId, String text, boolean failed) implements LampMessage {
         public ToolResult {
-            InternalJsonTextUtil.requireId(id, "a message");
-            InternalJsonTextUtil.requireId(toolCallId, "a tool call");
+            InternalEventJsonUtil.requireId(id, "a message");
+            InternalEventJsonUtil.requireId(toolCallId, "a tool call");
         }
     }
 }

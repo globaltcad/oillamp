@@ -152,7 +152,7 @@ public final class LampPrompt {
     public LampPrompt withState(String stateJson) {
         if (stateJson.getBytes(StandardCharsets.UTF_8).length > LARGEST_STATE)
             throw new IllegalArgumentException("a shared state can be at most 1 MiB of UTF-8");
-        InternalJsonTextUtil.requireJson(stateJson, "the shared state");
+        InternalEventJsonUtil.requireJson(stateJson, "the shared state");
         return new LampPrompt(prompt, conversation, after, insteadOf, head, fork, history, Optional.of(stateJson),
                 messageId, conversationKey, context, clientTools, answerWithin);
     }
@@ -164,7 +164,7 @@ public final class LampPrompt {
     ///
     /// @throws IllegalArgumentException for an id a message cannot have
     public LampPrompt withMessageId(String messageId) {
-        InternalJsonTextUtil.requireId(messageId, "a message");
+        InternalEventJsonUtil.requireId(messageId, "a message");
         return new LampPrompt(prompt, conversation, after, insteadOf, head, fork, history, state,
                 Optional.of(messageId), conversationKey, context, clientTools, answerWithin);
     }
@@ -180,7 +180,7 @@ public final class LampPrompt {
     public LampPrompt withConversationKey(String key) {
         if (conversation.isPresent())
             throw new IllegalArgumentException("only a question that starts a conversation can give it a key");
-        InternalJsonTextUtil.requireId(key, "a conversation key");
+        InternalEventJsonUtil.requireId(key, "a conversation key");
         return new LampPrompt(prompt, conversation, after, insteadOf, head, fork, history, state,
                 messageId, Optional.of(key), context, clientTools, answerWithin);
     }

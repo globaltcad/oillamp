@@ -14,7 +14,7 @@ final class InternalToolSummaryUtil {
     /// The input of a call with these arguments: the first of the fields `command`, `path`,
     /// `file_path`, `pattern` and `url` that is text, otherwise the arguments as JSON.
     static String inputOf(String argumentsJson) {
-        JsonNode arguments = InternalJsonTextUtil.requireJson(argumentsJson, "the arguments of a tool call");
+        JsonNode arguments = InternalEventJsonUtil.requireJson(argumentsJson, "the arguments of a tool call");
         for (String field : new String[] {"command", "path", "file_path", "pattern", "url"})
             if (arguments.path(field).isTextual()) return arguments.path(field).asText();
         return argumentsJson;

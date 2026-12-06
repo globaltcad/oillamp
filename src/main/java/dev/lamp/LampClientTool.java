@@ -20,6 +20,6 @@ public record LampClientTool(String name, String description, String parametersJ
         if (!name.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}"))
             throw new IllegalArgumentException("not a name a tool can have: \"" + name + "\"");
         if (description.isBlank()) throw new IllegalArgumentException("a tool needs a description for the agent");
-        InternalJsonTextUtil.requireObject(parametersJson, "the parameters of a tool");
+        InternalEventJsonUtil.requireObject(parametersJson, "the parameters of a tool");
     }
 }

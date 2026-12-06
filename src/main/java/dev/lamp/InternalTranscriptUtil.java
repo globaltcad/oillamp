@@ -221,7 +221,7 @@ final class InternalTranscriptUtil {
 
     static boolean validId(String id) {
         try {
-            InternalJsonTextUtil.requireId(id, "a message");
+            InternalEventJsonUtil.requireId(id, "a message");
             return true;
         } catch (IllegalArgumentException invalid) {
             return false;

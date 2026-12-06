@@ -12,9 +12,9 @@ public record LampToolCall(String id, String name, String argumentsJson) {
     /// @throws IllegalArgumentException when `id` is not a [message id][LampMessage#id()],
     ///                                  `name` is blank, or `argumentsJson` is not a JSON object
     public LampToolCall {
-        InternalJsonTextUtil.requireId(id, "a tool call");
+        InternalEventJsonUtil.requireId(id, "a tool call");
         if (name.isBlank()) throw new IllegalArgumentException("a tool call needs the name of its tool");
-        InternalJsonTextUtil.requireObject(argumentsJson, "the arguments of a tool call");
+        InternalEventJsonUtil.requireObject(argumentsJson, "the arguments of a tool call");
     }
 
     /// What the tool was given, as a list of what the agent did shows it: the command for `bash`,
