@@ -2045,7 +2045,10 @@ configuration file into the new keys inside `ConfigLoadingUtil.loadAndParseTomlF
 `LampPhase.upgradeLampFile` rewrites the lamp's own file once with
 `HostAccessUpgradeUtil.upgradedText`, which changes only those lines, except in a dry run, and
 only while it holds the lamp's lock (`.oillamp/lock`): a rewrite of the old settings must not land
-after a change `oillamp host-access` made, and a running session holds the lock anyway. The
+after a change `oillamp host-access` made, and a running session holds the lock anyway. A file
+with nothing to convert is left without taking the lock, because every command that reads the
+configuration comes there, and an application such as Genies runs those while it starts the lamp,
+whose start the lock would then refuse as busy. The
 user's `~/.config/oillamp/config.toml` is never rewritten. The mapping is in the class's comment
 and in [HOST-ACCESS.md](HOST-ACCESS.md#configuration).
 

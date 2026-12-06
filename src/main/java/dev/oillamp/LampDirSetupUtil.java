@@ -361,9 +361,15 @@ final class LampDirSetupUtil {
     /// otherwise undo a change `oillamp host-access` made in between, and a running session holds
     /// the lock anyway. When someone else holds it, the file is left for the next time. A
     /// directory with no `.oillamp` yet has no lock to take, and nothing that changes the file.
+    ///
+    /// A file with nothing to convert, as almost every one is, is left without taking the lock.
+    /// Every command that reads the lamp's configuration comes here, such as `oillamp history`
+    /// and `oillamp web`, and an application runs them while it starts the lamp: holding the
+    /// lock for them, however briefly, refused that start as a busy lamp.
     static void upgradeLampFile(Path lampConfig) {
         Path root = lampConfig.toAbsolutePath().getParent();
         if (root == null) return;
+        if (FilesystemUtil.readString(lampConfig).flatMap(HostAccessUpgradeUtil::upgradedText).isEmpty()) return;
         Optional<LampLock> lock = Optional.empty();
         try {
             if (FilesystemUtil.exists(LampLayout.stateDirOf(root))) {
