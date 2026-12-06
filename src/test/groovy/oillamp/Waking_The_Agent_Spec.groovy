@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.LampJobAuthor
+import dev.lamp.LampId
 import dev.lamp.LampPrompt
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -105,7 +106,7 @@ class Waking_The_Agent_Spec extends Specification {
         then: 'the `JobAdded` event names `job-1`, added by the user, next due on Wednesday at 9:00 Berlin time, with no end'
             added.succeeded()
             var job = added.events().find { it instanceof LampEvent.JobAdded }.job()
-            job.id() == 'job-1'
+            job.id().value() == 'job-1'
             job.author() == LampJobAuthor.USER
             job.next() == Optional.of(Instant.parse('2026-09-23T07:00:00Z'))
             job.expires().isEmpty()
@@ -214,16 +215,16 @@ class Waking_The_Agent_Spec extends Specification {
 
         then: 'switched off, `job-1` had no next time; paused, the listing said `paused`; `job-2` was removed; `job-9` was refused with `OIL-SCHEDULE-003`'
             off.succeeded()
-            !switchedOff.find { it.id() == 'job-1' }.enabled()
-            switchedOff.find { it.id() == 'job-1' }.next().isEmpty()
+            !switchedOff.find { it.id().value() == 'job-1' }.enabled()
+            switchedOff.find { it.id().value() == 'job-1' }.next().isEmpty()
             paused.succeeded()
             pausedListing.contains('paused')
-            removed.events().any { it instanceof LampEvent.JobRemoved && it.job().id() == 'job-2' }
+            removed.events().any { it instanceof LampEvent.JobRemoved && it.job().id().value() == 'job-2' }
             missing.reported('OIL-SCHEDULE-003')
 
         and: 'only `job-1` is left, switched on again'
             var jobs = jobsOnTheSchedule()
-            jobs*.id() == ['job-1']
+            jobs*.id()*.value() == ['job-1']
             jobs.first().enabled()
     }
 
@@ -252,7 +253,7 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockAt(NOW.plus(Duration.ofDays(3))) }
             host.oillamp.run('schedule', lamp.toString(), 'enable', 'job-1')
             var listing = host.oillamp.run('schedule', lamp.toString())
-            var job = listing.events().find { it instanceof LampEvent.Schedule }.jobs().find { it.id() == 'job-1' }
+            var job = listing.events().find { it instanceof LampEvent.Schedule }.jobs().find { it.id().value() == 'job-1' }
 
         then: 'it runs next at the top of the coming hour, 17:00 in Berlin'
             job.enabled()
@@ -447,7 +448,7 @@ class Waking_The_Agent_Spec extends Specification {
             var after = host.oillamp.run('schedule', lamp.toString())
 
         then: 'the job ran, and finished'
-            finished.run().job() == Optional.of('job-1')
+            finished.run().job() == Optional.of(new LampId.Job('job-1'))
             finished.outcome() == LampRunOutcome.FINISHED
 
         and: 'the schedule was on while the session ran, and is off again after it'
@@ -497,7 +498,7 @@ class Waking_The_Agent_Spec extends Specification {
                     reported.findIndexOf { it instanceof LampEvent.RunQueued || it instanceof LampEvent.RunStarted }
 
         and: 'the agent was woken for `run-1` of `job-1`, with the job\'s prompt, word that it has no notes yet, and that this is the first run'
-            reported.find { it instanceof LampEvent.RunStarted }.run() == new LampRun('run-1', Optional.of('job-1'),
+            reported.find { it instanceof LampEvent.RunStarted }.run() == new LampRun(new LampId.Run('run-1'), Optional.of(new LampId.Job('job-1')),
                     'Write the weekly report into ~/workspace/report.md', Optional.empty())
             prompts.size() == 1
             prompts[0].contains('You were woken by job-1, a job the user added')
@@ -512,7 +513,7 @@ class Waking_The_Agent_Spec extends Specification {
         and: 'the run\'s snapshot is a `RUN` snapshot named `run-1`, holds the agent\'s words, and is the newest in `oillamp history`'
             var snapshot = finished.snapshot().orElseThrow()
             snapshot.kind() == LampSaveKind.RUN
-            snapshot.run() == Optional.of('run-1')
+            snapshot.run() == Optional.of(new LampId.Run('run-1'))
             snapshot.message().contains('I wrote the weekly report')
             var history = host.oillamp.run('history', lamp.toString())
             var newest = history.events().find { it instanceof LampEvent.History }.snapshots().first()
@@ -520,14 +521,14 @@ class Waking_The_Agent_Spec extends Specification {
 
         and: '`oillamp history` lists the snapshot with the job, the run\'s outcome and its pi conversation'
             with (newest) {
-                job() == Optional.of('job-1')
+                job() == Optional.of(new LampId.Job('job-1'))
                 outcome() == Optional.of(LampRunOutcome.FINISHED)
                 conversation().isPresent()
                 conversation() == finished.conversation()
             }
 
         and: '`job-1` was removed after its one run, and `oillamp schedule` lists no job'
-            reported.any { it instanceof LampEvent.JobRemoved && it.job().id() == 'job-1' }
+            reported.any { it instanceof LampEvent.JobRemoved && it.job().id().value() == 'job-1' }
             var listing = host.oillamp.run('schedule', lamp.toString())
             var jobs = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
             jobs.isEmpty()
@@ -560,7 +561,7 @@ class Waking_The_Agent_Spec extends Specification {
         when: 'a session starts once both are due, and ends after the second run'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
-            waitFor(LampEvent.RunFinished) { it.run().id() == 'run-2' }
+            waitFor(LampEvent.RunFinished) { it.run().id().value() == 'run-2' }
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
             session.join(30_000)
             assert !session.alive
@@ -598,7 +599,7 @@ class Waking_The_Agent_Spec extends Specification {
         when: 'a session runs once both are due'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
-            var finished = waitFor(LampEvent.RunFinished) { it.run().id() == 'run-2' }
+            var finished = waitFor(LampEvent.RunFinished) { it.run().id().value() == 'run-2' }
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
             session.join(30_000)
             assert !session.alive
@@ -635,7 +636,7 @@ class Waking_The_Agent_Spec extends Specification {
         when: 'a session starts once the job is due, and the job runs'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
-            waitFor(LampEvent.RunFinished) { it.run().id() == 'run-1' }
+            waitFor(LampEvent.RunFinished) { it.run().id().value() == 'run-1' }
 
         then: 'the prompt carries the notes from `~/workspace/NOTES.md` in `<notes>`, and says they belong in `~/.genie/HANDOVER.md` from now on'
             prompts.size() == 1
@@ -666,7 +667,7 @@ class Waking_The_Agent_Spec extends Specification {
         when: 'a session starts once the job is due, and the job runs'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
-            waitFor(LampEvent.RunFinished) { it.run().id() == 'run-1' }
+            waitFor(LampEvent.RunFinished) { it.run().id().value() == 'run-1' }
 
         then: 'the prompt does not contain the text of the user\'s file, and says the agent has no notes yet'
             prompts.size() == 1
@@ -692,7 +693,7 @@ class Waking_The_Agent_Spec extends Specification {
         when: 'a session starts once the job is due, and the job runs'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
-            waitFor(LampEvent.RunFinished) { it.run().id() == 'run-1' }
+            waitFor(LampEvent.RunFinished) { it.run().id().value() == 'run-1' }
 
         then: 'the prompt says oillamp could not read the notes, because `~/.genie/HANDOVER.md` is larger than 1024 KiB, and does not say the agent has none'
             prompts.size() == 1
@@ -746,7 +747,7 @@ class Waking_The_Agent_Spec extends Specification {
             var finished = reported.findAll { it instanceof LampEvent.RunFinished }
 
         then: 'neither run made a snapshot of its own'
-            finished*.run()*.id() == ['run-1', 'run-2']
+            finished*.run()*.id()*.value() == ['run-1', 'run-2']
             finished*.snapshot().every { it.isEmpty() }
             !reported.any { it instanceof LampEvent.Saved }
 
@@ -755,7 +756,7 @@ class Waking_The_Agent_Spec extends Specification {
 
         then: 'both questions are in one `CHAT` snapshot, named `run-2`, with the message `run-1 to run-2 (asked)`'
             saved.kind() == LampSaveKind.CHAT
-            saved.run() == Optional.of('run-2')
+            saved.run() == Optional.of(new LampId.Run('run-2'))
             saved.message() == 'run-1 to run-2 (asked)'
             reported.count { it instanceof LampEvent.Saved } == 1
 
@@ -800,7 +801,7 @@ class Waking_The_Agent_Spec extends Specification {
                     .find { it instanceof LampEvent.History }.snapshots()
             snapshots.take(kinds.size())*.kind() == kinds
             var chat = snapshots.find { it.kind() == LampSaveKind.CHAT }
-            chat.run() == Optional.of('run-1')
+            chat.run() == Optional.of(new LampId.Run('run-1'))
             chat.message() == 'run-1 (asked)'
             chat.conversation() == asked.conversation()
 
@@ -852,7 +853,7 @@ class Waking_The_Agent_Spec extends Specification {
         then: 'the question is in a `CHAT` snapshot named `run-1`'
             var snapshots = host.oillamp.run('history', lamp.toString()).events()
                     .find { it instanceof LampEvent.History }.snapshots()
-            snapshots.any { it.kind() == LampSaveKind.CHAT && it.run() == Optional.of('run-1') }
+            snapshots.any { it.kind() == LampSaveKind.CHAT && it.run() == Optional.of(new LampId.Run('run-1')) }
 
         cleanup:
             writable?.call()
@@ -879,7 +880,7 @@ class Waking_The_Agent_Spec extends Specification {
             var newest = host.oillamp.run('history', lamp.toString()).events()
                     .find { it instanceof LampEvent.History }.snapshots().first()
             newest.kind() == LampSaveKind.CHAT
-            newest.run() == Optional.of('run-1')
+            newest.run() == Optional.of(new LampId.Run('run-1'))
             newest.message() == 'run-1 (asked)'
     }
 
@@ -1163,12 +1164,12 @@ class Waking_The_Agent_Spec extends Specification {
         and: 'the agent\'s job ends after fourteen days, although it asked for no end'
             var listing = host.oillamp.run('schedule', lamp.toString())
             var jobs = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
-            var job = jobs.find { it.id() == 'job-2' }
+            var job = jobs.find { it.id().value() == 'job-2' }
             job.author() == LampJobAuthor.AGENT
             job.expires() == Optional.of(NOW.plus(Duration.ofDays(14)))
 
         and: 'the session reported the new job'
-            reported.any { it instanceof LampEvent.JobAdded && it.job().id() == 'job-2' }
+            reported.any { it instanceof LampEvent.JobAdded && it.job().id().value() == 'job-2' }
     }
 
     def 'Oillamp refuses the agent a job that runs too often, also when its frequent runs are days away'() {
@@ -1223,7 +1224,7 @@ class Waking_The_Agent_Spec extends Specification {
         then: 'the job is added, but it ends after fourteen days'
             daily.ok
             var listing = host.oillamp.run('schedule', lamp.toString())
-            var job = listing.events().find { it instanceof LampEvent.Schedule }.jobs().find { it.id() == 'job-1' }
+            var job = listing.events().find { it instanceof LampEvent.Schedule }.jobs().find { it.id().value() == 'job-1' }
             job.expires() == Optional.of(NOW.plus(Duration.ofDays(14)))
 
         when: 'the agent asks for one run in twenty days'
@@ -1270,7 +1271,7 @@ class Waking_The_Agent_Spec extends Specification {
 
         when: '`oillamp schedule resume` resumes the schedule'
             host.oillamp.run('schedule', lamp.toString(), 'resume')
-            var ran = waitFor(LampEvent.RunFinished) { it.run().job() == Optional.of('job-1') }
+            var ran = waitFor(LampEvent.RunFinished) { it.run().job() == Optional.of(new LampId.Job('job-1')) }
 
         then: 'the one-time job that waited runs now'
             ran.outcome() == LampRunOutcome.FINISHED
@@ -1467,8 +1468,8 @@ class Waking_The_Agent_Spec extends Specification {
         then: 'each call did what it names, and `ask` returned the agent\'s answer with a snapshot'
             job.when() == '0 8 * * *'
             once.prompt() == '- starts with a dash'
-            listed.jobs()*.id() == ['job-1', 'job-2']
-            lamps.schedule().jobs()*.id() == ['job-2']
+            listed.jobs()*.id()*.value() == ['job-1', 'job-2']
+            lamps.schedule().jobs()*.id()*.value() == ['job-2']
             ending.expires() == Optional.of(NOW.plus(Duration.ofDays(2)))
             atAnInstant.next() == Optional.of(NOW.plus(Duration.ofMinutes(90)))
             !switchedOff.enabled()
@@ -1524,13 +1525,13 @@ class Waking_The_Agent_Spec extends Specification {
             quick.join(20_000)
 
         then: 'the first is run-1, and the one that waits is run-2'
-            first.run().id() == 'run-1'
-            queued.run().id() == 'run-2'
+            first.run().id().value() == 'run-1'
+            queued.run().id().value() == 'run-2'
 
         and: 'the history has one `RUN` snapshot for each'
             var snapshots = host.oillamp.run('history', lamp.toString()).events()
                     .find { it instanceof LampEvent.History }.snapshots()
-            snapshots.findAll { it.kind() == LampSaveKind.RUN }*.run()*.get().sort() == ['run-1', 'run-2']
+            snapshots.findAll { it.kind() == LampSaveKind.RUN }*.run()*.get()*.value().sort() == ['run-1', 'run-2']
     }
 
     def 'Oillamp numbers the runs of a session one after another when it saves none of them'() {
@@ -1555,8 +1556,8 @@ class Waking_The_Agent_Spec extends Specification {
             var second = host.oillamp.run('prompt', lamp.toString(), 'Two?')
 
         then: 'they are run-1 and run-2'
-            first.events().find { it instanceof LampEvent.RunFinished }.run().id() == 'run-1'
-            second.events().find { it instanceof LampEvent.RunFinished }.run().id() == 'run-2'
+            first.events().find { it instanceof LampEvent.RunFinished }.run().id().value() == 'run-1'
+            second.events().find { it instanceof LampEvent.RunFinished }.run().id().value() == 'run-2'
 
         and: 'the history holds no snapshot to number them from'
             host.oillamp.run('history', lamp.toString()).events()
@@ -1594,20 +1595,20 @@ class Waking_The_Agent_Spec extends Specification {
         then: 'oillamp reads it without a warning'
             listed.succeeded()
             !listed.reported('OIL-SCHEDULE-002')
-            listed.events().find { it instanceof LampEvent.Schedule }.jobs()*.id() == ['job-1']
+            listed.events().find { it instanceof LampEvent.Schedule }.jobs()*.id()*.value() == ['job-1']
 
         when: '`oillamp prompt` sends a question in a session'
             startASession(lamp)
             var asked = host.oillamp.run('prompt', lamp.toString(), 'Hello?')
 
         then: 'the run is numbered from the history, which names no run yet'
-            asked.events().find { it instanceof LampEvent.RunFinished }.run().id() == 'run-1'
+            asked.events().find { it instanceof LampEvent.RunFinished }.run().id().value() == 'run-1'
 
         when: '`oillamp schedule add` adds a job'
             var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2h', 'Look again')
 
         then: 'the job gets the number the file kept for it, and the file no longer counts runs'
-            added.events().find { it instanceof LampEvent.JobAdded }.job().id() == 'job-2'
+            added.events().find { it instanceof LampEvent.JobAdded }.job().id().value() == 'job-2'
             !Files.readString(file).contains('next_run')
     }
 
@@ -1683,14 +1684,14 @@ class Waking_The_Agent_Spec extends Specification {
             var missed = waitFor(LampEvent.RunMissed)
 
         then: 'oillamp reports the run that was due on Tuesday at 17:00 as missed'
-            missed.job().id() == 'job-1'
+            missed.job().id().value() == 'job-1'
             missed.due() == Instant.parse('2026-09-22T15:00:00Z')
             missed.late() == Duration.between(Instant.parse('2026-09-22T15:00:00Z'), Instant.parse('2026-09-25T14:20:00Z'))
 
         and: 'the job runs next on Friday at 17:00 in Berlin'
             missed.job().next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
             host.oillamp.run('schedule', lamp.toString()).events().find { it instanceof LampEvent.Schedule }
-                    .jobs().find { it.id() == 'job-1' }.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
+                    .jobs().find { it.id().value() == 'job-1' }.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
 
         and: 'the agent was not woken'
             prompts.isEmpty()
@@ -1780,14 +1781,14 @@ class Waking_The_Agent_Spec extends Specification {
 
         then: 'oillamp reported the run as missed, 31 minutes late, with no next time'
             var missed = reported.find { it instanceof LampEvent.RunMissed }
-            missed.job().id() == 'job-1'
+            missed.job().id().value() == 'job-1'
             missed.due() == NOW.plus(Duration.ofMinutes(5))
             missed.late() == Duration.ofMinutes(31)
             missed.job().next().isEmpty()
 
         and: 'then took the job off the schedule, and said why'
             reported.indexOf(missed) < reported.indexOf(removed)
-            removed.job().id() == 'job-1'
+            removed.job().id().value() == 'job-1'
             removed.why().contains('was missed')
             removed.why().contains('schedule.max_delay_minutes')
 
@@ -1832,7 +1833,7 @@ class Waking_The_Agent_Spec extends Specification {
             var ran = waitFor(LampEvent.RunFinished)
 
         then: 'only the one-time job woke the agent'
-            ran.run().job() == Optional.of('job-2')
+            ran.run().job() == Optional.of(new LampId.Job('job-2'))
             prompts.size() == 1
 
         and: 'no run was reported as missed'
@@ -1876,13 +1877,13 @@ class Waking_The_Agent_Spec extends Specification {
             var ran = waitFor(LampEvent.RunFinished)
 
         then: 'only the one-time job woke the agent, and no run was reported as missed'
-            ran.run().job() == Optional.of('job-2')
+            ran.run().job() == Optional.of(new LampId.Job('job-2'))
             prompts.size() == 1
             !reported.any { it instanceof LampEvent.RunMissed }
 
         and: 'the hourly job runs next at 17:00 on Friday'
             host.oillamp.run('schedule', lamp.toString()).events().find { it instanceof LampEvent.Schedule }
-                    .jobs().find { it.id() == 'job-1' }.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
+                    .jobs().find { it.id().value() == 'job-1' }.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
     }
 
     def 'Oillamp reports no missed run for a job that waits in the queue while the agent is busy'() {
@@ -1931,7 +1932,7 @@ class Waking_The_Agent_Spec extends Specification {
             var asked = Thread.start { host.oillamp.run('prompt', lamp.toString(), 'A long question') }
             waitFor(LampEvent.RunStarted) { it.run().prompt() == 'A long question' }
             var deadline = System.currentTimeMillis() + 30_000
-            while (!reported.any { it instanceof LampEvent.RunQueued && it.run().job() == Optional.of('job-1') }) {
+            while (!reported.any { it instanceof LampEvent.RunQueued && it.run().job() == Optional.of(new LampId.Job('job-1')) }) {
                 assert System.currentTimeMillis() < deadline : 'the job was never queued'
                 lookAtTheScheduleNow()
                 Thread.sleep(500)
@@ -1941,12 +1942,12 @@ class Waking_The_Agent_Spec extends Specification {
             24.times { lookAtTheScheduleNow(); Thread.sleep(500) }
             release.countDown()
             asked.join(20_000)
-            var ran = waitFor(LampEvent.RunFinished) { it.run().job() == Optional.of('job-1') }
+            var ran = waitFor(LampEvent.RunFinished) { it.run().job() == Optional.of(new LampId.Job('job-1')) }
 
         then: 'the job ran once the agent was free, and no run was reported as missed'
             ran.outcome() == LampRunOutcome.FINISHED
             !reported.any { it instanceof LampEvent.RunMissed }
-            reported.count { it instanceof LampEvent.RunStarted && it.run().job() == Optional.of('job-1') } == 1
+            reported.count { it instanceof LampEvent.RunStarted && it.run().job() == Optional.of(new LampId.Job('job-1')) } == 1
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

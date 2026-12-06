@@ -19,7 +19,7 @@ final class InternalRunBinding {
     private final Consumer<LampEvent> observer;
     private final CompletableFuture<LampEvent.RunFinished> completion = new CompletableFuture<>();
     private final List<LampEvent> kept = new ArrayList<>();
-    private Optional<String> run = Optional.empty();
+    private Optional<LampId.Run> run = Optional.empty();
 
     InternalRunBinding(Consumer<LampEvent> observer) {
         this.observer = observer;
@@ -29,14 +29,14 @@ final class InternalRunBinding {
 
     /// Called with every event the lamp reads, on the thread that reads them.
     synchronized void offer(LampEvent event) {
-        Optional<String> of = runOf(event);
+        Optional<LampId.Run> of = runOf(event);
         if (of.isEmpty() || completion.isDone()) return;
         if (run.isEmpty()) kept.add(event);
         else if (run.get().equals(of.get())) pass(event);
     }
 
     /// The engine accepted the run as `id`: hands the observer what came of it so far.
-    synchronized void bind(String id) {
+    synchronized void bind(LampId.Run id) {
         run = Optional.of(id);
         for (LampEvent event : kept)
             if (runOf(event).filter(id::equals).isPresent() && !completion.isDone()) pass(event);
@@ -59,7 +59,7 @@ final class InternalRunBinding {
         if (event instanceof LampEvent.RunFinished finished) completion.complete(finished);
     }
 
-    private static Optional<String> runOf(LampEvent event) {
+    private static Optional<LampId.Run> runOf(LampEvent event) {
         return switch (event) {
             case LampEvent.RunQueued queued -> Optional.of(queued.run().id());
             case LampEvent.RunStarted started -> Optional.of(started.run().id());

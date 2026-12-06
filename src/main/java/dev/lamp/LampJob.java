@@ -22,7 +22,7 @@ import java.util.Optional;
 ///                switched off. A `next` at or before that moment is not among them: the job
 ///                came due, and runs as soon as a session can run it
 public record LampJob(
-        String id,
+        LampId.Job id,
         String when,
         Optional<Instant> next,
         String prompt,

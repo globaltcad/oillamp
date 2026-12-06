@@ -247,7 +247,7 @@ public sealed interface LampEvent {
     /// Something the agent did during a run, as pi reports it.
     ///
     /// @param run the run's id
-    record RunProgress(String run, LampAgentProgress progress) implements LampEvent {}
+    record RunProgress(LampId.Run run, LampAgentProgress progress) implements LampEvent {}
 
     /// What `oillamp status` and [Lamp#agentStatus] report about the agent.
     ///
@@ -291,25 +291,25 @@ public sealed interface LampEvent {
     ///
     /// @param tool the tool it named, such as `host_read_file`
     /// @param said the arguments as one line, with no secret in it (the tool decides what that is)
-    record HostAccessRequested(String run, String tool, String said) implements LampEvent {}
+    record HostAccessRequested(Optional<LampId.Run> run, String tool, String said) implements LampEvent {}
 
     /// The checker answered, and the request was then done or refused.
     ///
     /// @param verdict what it decided, its risk tier and its reason in its own words
     /// @param took    from the request arriving to this event
-    record HostAccessDecided(String run, String tool, LampHostVerdict verdict, Duration took) implements LampEvent {}
+    record HostAccessDecided(Optional<LampId.Run> run, String tool, LampHostVerdict verdict, Duration took) implements LampEvent {}
 
     /// A request was refused other than by the checker's own decision: before the checker was
     /// asked, because it broke a rule that needs no judgement (a path outside the lamp's allowlists, a
     /// closed tier, a tool it does not have); because the checker could not be asked or answered
     /// beyond the tool's tier; because the person said no; or because the host could not do it.
-    record HostAccessRefused(String run, String tool, String why) implements LampEvent {}
+    record HostAccessRefused(Optional<LampId.Run> run, String tool, String why) implements LampEvent {}
 
     /// The user is being asked about a request the checker allowed, and needs to look. The answer
     /// goes back on the session's control socket as `answer`, naming `what`; [Lamp#decidePermission] sends it.
     ///
     /// @param what what is about to happen, in words, and where
-    record HostAccessAsked(String run, String tool, String what) implements LampEvent {}
+    record HostAccessAsked(Optional<LampId.Run> run, String tool, String what) implements LampEvent {}
 
     /// The values a person decides on in the `[host_access]` table of a lamp's `oillamp.toml`.
     /// Reported by `oillamp host-access`, after reading them or after writing them.

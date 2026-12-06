@@ -64,9 +64,9 @@ public record LampConversation(
     /// The job whose run had this conversation, such as `job-3`, or nothing for one someone
     /// prompted. The engine names a job's conversation after the run and the job, `run-12 (job-3)`,
     /// and pi's file keeps nothing else that says so.
-    public Optional<String> job() {
+    public Optional<LampId.Job> job() {
         Matcher named = JOB_RUN_NAME.matcher(name);
-        return named.matches() ? Optional.of(named.group(1)) : Optional.empty();
+        return named.matches() ? Optional.of(new LampId.Job(named.group(1))) : Optional.empty();
     }
 
     /// The message it stands at: the last one written. Empty for a conversation with none.

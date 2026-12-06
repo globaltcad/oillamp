@@ -24,8 +24,8 @@ public record LampSave(
         LampSaveKind kind,
         String message,
         Optional<String> session,
-        Optional<String> run,
-        Optional<String> job,
+        Optional<LampId.Run> run,
+        Optional<LampId.Job> job,
         Optional<LampRunOutcome> outcome,
         Optional<LampId.Conversation> conversation
 ) {

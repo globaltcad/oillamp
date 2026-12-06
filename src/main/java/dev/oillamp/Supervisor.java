@@ -435,7 +435,7 @@ final class Supervisor {
     /// relays and an application renders.
     private static LampEvent shown(Question question) {
         return switch (question) {
-            case Question.HostRequest request -> new LampEvent.HostAccessAsked(request.run(), request.tool(), request.what());
+            case Question.HostRequest request -> new LampEvent.HostAccessAsked(HostAccess.runIdOf(request.run()), request.tool(), request.what());
             case Question.PublishPort publish -> new LampEvent.WebPortAsked(publish.sandboxPort(), publish.text(), publish.program());
         };
     }
@@ -1531,12 +1531,12 @@ final class Supervisor {
                 if (!(queued instanceof Result.Ok<AgentRunner.Queued>(AgentRunner.Queued taken, var _)))
                     yield Control.Reply.refused(queued.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.
-                if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id());
+                if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id().value());
                 try {
                     LampEvent.RunFinished finished = taken.done().get();
                     String answer = finished.answer();
                     Control.Reply reply = Control.Reply.ok()
-                            .with("run", finished.run().id())
+                            .with("run", finished.run().id().value())
                             .with("outcome", finished.outcome().name())
                             .with("answer", answer.length() <= ANSWER_SENT ? answer : answer.substring(0, ANSWER_SENT) + "\n[…]")
                             .with("seconds", String.valueOf(finished.took().toSeconds()));

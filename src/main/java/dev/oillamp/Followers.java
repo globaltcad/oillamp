@@ -45,7 +45,7 @@ final class Followers implements LampEventSink {
     private Optional<LampEvent.SessionOpened> opened = Optional.empty();
     private Optional<LampEvent.SessionStateChanged> state = Optional.empty();
     private final List<LampEvent> running = new ArrayList<>();
-    private final Map<String, LampRun> waiting = new LinkedHashMap<>();
+    private final Map<dev.lamp.LampId.Run, LampRun> waiting = new LinkedHashMap<>();
     private final List<BlockingQueue<LampEvent>> following = new ArrayList<>();
     private boolean ended;
 

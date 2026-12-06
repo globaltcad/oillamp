@@ -85,7 +85,7 @@ final class AgentRunner {
     /// The run someone cancelled while it was in progress. Kept by name, so that a cancel that comes
     /// before the harness has started the run still stops it, and one that comes late stops no
     /// other run.
-    private volatile Optional<String> cancelled = Optional.empty();
+    private volatile Optional<LampId.Run> cancelled = Optional.empty();
     private volatile boolean stopping;
     /// Whether the worker is saving a quiet chat, which an interrupt could break.
     private volatile boolean savingChat;
@@ -179,13 +179,13 @@ final class AgentRunner {
     /// @return what was cancelled, or why nothing was
     Result<String> cancel(Optional<String> run) {
         Optional<Pending> working = current;
-        if (working.isPresent() && run.map(id -> id.equals(working.get().run().id())).orElse(true)) {
+        if (working.isPresent() && run.map(id -> id.equals(working.get().run().id().value())).orElse(true)) {
             cancelled = Optional.of(working.get().run().id());
-            return Result.ok(working.get().run().id());
+            return Result.ok(working.get().run().id().value());
         }
         if (run.isEmpty()) return Result.err(ProblemCatalogUtil.runRefused("the agent is not working on anything"));
         for (Pending waiting : queue)
-            if (waiting.run().id().equals(run.get()) && queue.remove(waiting)) {
+            if (waiting.run().id().value().equals(run.get()) && queue.remove(waiting)) {
                 LampEvent.RunFinished finished = new LampEvent.RunFinished(waiting.run(), LampRunOutcome.CANCELLED,
                         "cancelled before the agent got to it", Optional.empty(), Duration.ZERO, waiting.run().conversation());
                 sink.accept(finished);
@@ -205,7 +205,7 @@ final class AgentRunner {
     /// Gives the agent the answer to the call `toolCallId` of a client's tool, which the run in
     /// progress waits for. With `run`, only a call of that run.
     Result<LampId.ToolCall> answerToolCall(LampId.ToolCall toolCallId, String text, boolean failed, Optional<String> run) {
-        if (run.isPresent() && !current.map(pending -> pending.run().id()).equals(run))
+        if (run.isPresent() && !current.map(pending -> pending.run().id().value()).equals(run))
             return Result.err(ProblemCatalogUtil.noToolCallWaiting(toolCallId, "the run " + run.get() + " is not in progress"));
         return harness.answerToolCall(toolCallId, text, failed);
     }
@@ -310,7 +310,7 @@ final class AgentRunner {
                         + "`schedule.max_agent_runs_per_day` allows"));
                 continue;
             }
-            enqueue(new Pending(new LampRun(numberRun(), Optional.of(due.id()), due.prompt(), Optional.empty()),
+            enqueue(new Pending(new LampRun(numberRun(), Optional.of(new LampId.Job(due.id())), due.prompt(), Optional.empty()),
                     Optional.of(due), Optional.empty(), new CompletableFuture<>()));
         }
     }
@@ -335,15 +335,16 @@ final class AgentRunner {
     /// Every branch, because each branch has its own runs, and a number must name one run of the
     /// lamp, whichever branch it was on. Not the history alone either, because the runs that wait or
     /// work now are not in it yet. A history that cannot be read counts as one without runs.
-    private synchronized String numberRun() {
+    private synchronized LampId.Run numberRun() {
         int saved = new History(layout).highestRun().orElseGet(problems -> 0);
         lastNumbered = Math.max(lastNumbered, saved) + 1;
-        return "run-" + lastNumbered;
+        return new LampId.Run("run-" + lastNumbered);
     }
 
     private boolean isQueued(String job) {
-        return current.flatMap(pending -> pending.run().job()).filter(job::equals).isPresent()
-            || queue.stream().anyMatch(pending -> pending.run().job().filter(job::equals).isPresent());
+        LampId.Job wanted = new LampId.Job(job);
+        return current.flatMap(pending -> pending.run().job()).filter(wanted::equals).isPresent()
+            || queue.stream().anyMatch(pending -> pending.run().job().filter(wanted::equals).isPresent());
     }
 
     /// How many runs of the agent's own jobs began in the last 24 hours: those in progress or
@@ -353,8 +354,8 @@ final class AgentRunner {
     /// that file was kept. Each run counts once, by its name.
     private int agentRunsInADay(Instant now) {
         Set<String> runs = new HashSet<>(agentRunsListed(now).keySet());
-        for (Pending pending : queue) if (isAgents(pending)) runs.add(pending.run().id());
-        current.filter(AgentRunner::isAgents).ifPresent(pending -> runs.add(pending.run().id()));
+        for (Pending pending : queue) if (isAgents(pending)) runs.add(pending.run().id().value());
+        current.filter(AgentRunner::isAgents).ifPresent(pending -> runs.add(pending.run().id().value()));
         runs.addAll(new History(layout).agentRunsInADay(now).orElseGet(_ -> Set.of()));
         return runs.size();
     }
@@ -437,7 +438,7 @@ final class AgentRunner {
             try {
                 if (crashed.isPresent())
                     sink.accept(new LampEvent.Warning(
-                            ProblemCatalogUtil.runFailed(next.run().id(), ProblemCatalogUtil.reason(crashed.get()))));
+                            ProblemCatalogUtil.runFailed(next.run().id().value(), ProblemCatalogUtil.reason(crashed.get()))));
                 sink.accept(finished);
             } finally {
                 next.done().complete(finished);
@@ -465,14 +466,14 @@ final class AgentRunner {
         Instant started = machine.now();
         ZoneId zone = machine.zone();
         pending.job().ifPresent(job -> startedJob(job, started, zone));
-        if (isAgents(pending)) listAgentRun(run.id(), started);
+        if (isAgents(pending)) listAgentRun(run.id().value(), started);
         sink.accept(new LampEvent.RunStarted(run));
-        post.accept(new SessionEvent.RunBegan(run.id(), run.prompt()));
+        post.accept(new SessionEvent.RunBegan(run.id().value(), run.prompt()));
 
         History history = new History(layout, historyPolicy, sink);
         try {
         Association<String, String> trailers = Association.between(String.class, String.class)
-                .put(GitObjectUtil.RUN_TRAILER, run.id());
+                .put(GitObjectUtil.RUN_TRAILER, run.id().value());
         Optional<String> base = Optional.empty();
         // A question is saved with the rest of its chat, unless each one is saved by itself.
         boolean savedByItself = pending.job().isPresent() || autosave.savesEachQuestion();
@@ -505,7 +506,7 @@ final class AgentRunner {
                 () -> cancelled.equals(Optional.of(run.id())),
                 progress -> remember(progress, run.id()));
         if (answer.outcome() == LampRunOutcome.FAILED && !answer.text().isBlank() && answer.text().startsWith("pi "))
-            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.runFailed(run.id(), answer.text())));
+            sink.accept(new LampEvent.Warning(ProblemCatalogUtil.runFailed(run.id().value(), answer.text())));
         Instant ended = machine.now();
 
         String outcome = answer.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' ');
@@ -575,11 +576,11 @@ final class AgentRunner {
     /// Puts what the run did on the session's queue first, and only then tells the application:
     /// whoever has heard of a tool call can count on a host request made after it being judged
     /// with that call among the run's activity.
-    private void remember(LampAgentProgress progress, String run) {
+    private void remember(LampAgentProgress progress, LampId.Run run) {
         if (progress instanceof LampAgentProgress.ToolCallEnded closed)
-            post.accept(new SessionEvent.RunToolCalled(run, closed.call().name(), closed.call().summary()));
+            post.accept(new SessionEvent.RunToolCalled(run.value(), closed.call().name(), closed.call().summary()));
         if (progress instanceof LampAgentProgress.ReasoningText thought)
-            post.accept(new SessionEvent.RunThought(run, thought.delta()));
+            post.accept(new SessionEvent.RunThought(run.value(), thought.delta()));
         sink.accept(new LampEvent.RunProgress(run, progress));
     }
 
@@ -610,7 +611,7 @@ final class AgentRunner {
         Answered last = unsavedQuestions.getLast();
         boolean one = unsavedQuestions.size() == 1;
         Association<String, String> trailers = Association.between(String.class, String.class)
-                .put(GitObjectUtil.RUN_TRAILER, last.run().id())
+                .put(GitObjectUtil.RUN_TRAILER, last.run().id().value())
                 .put(GitObjectUtil.AUTHOR_TRAILER, "user");
         if (last.conversation().isPresent()) trailers = trailers.put(GitObjectUtil.CONVERSATION_TRAILER, last.conversation().get().value());
         String message = one ? last.run().id() + " (asked)"

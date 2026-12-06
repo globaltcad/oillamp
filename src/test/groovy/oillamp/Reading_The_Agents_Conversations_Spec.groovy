@@ -81,7 +81,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             first.started() == Instant.parse('2026-09-28T10:00:00Z')
 
         and: 'the one of the job\'s run names the job, so that a program can show it apart'
-            found*.job() == [Optional.of('job-1'), Optional.empty()]
+            found*.job() == [Optional.of(new LampId.Job('job-1')), Optional.empty()]
 
         and: '`Lamp.conversation` finds one by its whole id, and none by only the start of it, which only the command line takes'
             Lamp.conversation(lamp, new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e')).map { it.title() } == Optional.of('How big is the repository?')

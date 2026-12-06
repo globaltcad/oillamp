@@ -1689,12 +1689,12 @@ final class History {
         Map<String, Instant> recent = prunedAgentRuns(now);
         for (LampSaveOnBranches listed : removed) {
             LampSave snapshot = listed.snapshot();
-            if (snapshot.run().isPresent() && snapshot.run().get().matches("run-[0-9]{1,9}"))
-                high = Math.max(high, Integer.parseInt(snapshot.run().get().substring(4)));
+            if (snapshot.run().isPresent() && snapshot.run().get().value().matches("run-[0-9]{1,9}"))
+                high = Math.max(high, Integer.parseInt(snapshot.run().get().value().substring(4)));
             if (snapshot.kind() == LampSaveKind.RUN && snapshot.run().isPresent()) {
                 GitObjectUtil.Commit commit = commitAt(snapshot.id());
                 if (commit.trailers().get(GitObjectUtil.AUTHOR_TRAILER).filter("agent"::equals).isPresent()
-                        && !snapshot.at().isBefore(now.minus(Duration.ofDays(1)))) recent.put(snapshot.run().get(), snapshot.at());
+                        && !snapshot.at().isBefore(now.minus(Duration.ofDays(1)))) recent.put(snapshot.run().get().value(), snapshot.at());
             }
         }
         StringBuilder text = new StringBuilder(high + "\n");
@@ -1732,7 +1732,7 @@ final class History {
             for (GitObjectUtil.Commit commit : allCommits())
                 if (!commit.snapshot().at().isBefore(now.minus(Duration.ofDays(1)))
                         && commit.trailers().get(GitObjectUtil.AUTHOR_TRAILER).filter("agent"::equals).isPresent()
-                        && commit.snapshot().kind() == LampSaveKind.RUN) commit.snapshot().run().ifPresent(runs::add);
+                        && commit.snapshot().kind() == LampSaveKind.RUN) commit.snapshot().run().map(dev.lamp.LampId.Run::value).ifPresent(runs::add);
             return Result.ok(runs);
         });
     }

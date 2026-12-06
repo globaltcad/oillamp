@@ -832,15 +832,15 @@ public final class LampDirectory {
     /// for each time it was off.
     ///
     /// @throws LampFailedException when there is no such job
-    public void enable(String job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "enable", job).orThrow();
+    public void enable(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
+        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "enable",job.value()).orThrow();
     }
 
     /// Switches a job off. It stays on the schedule, and does not run until it is switched on.
     ///
     /// @throws LampFailedException when there is no such job
-    public void disable(String job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "disable", job).orThrow();
+    public void disable(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
+        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "disable",job.value()).orThrow();
     }
 
     /// Pauses the whole schedule: no job runs until [#resume].
@@ -883,7 +883,7 @@ public final class LampDirectory {
     ///
     /// @param job such as `job-3`
     /// @throws LampFailedException when there is no such job
-    public void unschedule(String job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "remove", job).orThrow();
+    public void unschedule(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
+        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "remove",job.value()).orThrow();
     }
 }

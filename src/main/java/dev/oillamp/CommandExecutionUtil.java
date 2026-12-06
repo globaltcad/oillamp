@@ -1504,7 +1504,7 @@ final class CommandExecutionUtil {
                 return exitStatusFor(problems);
             }
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(
-                    ((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run"),
+                    new dev.lamp.LampId.Run(((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run")),
                     Optional.empty(), prompt.text(), prompt.conversation())));
             return LampExitStatus.SUCCESS;
         }
@@ -1522,7 +1522,7 @@ final class CommandExecutionUtil {
             snapshot = all.stream().filter(s -> s.id().equals(saved.get())).findFirst();
         Optional<dev.lamp.LampId.Conversation> conversation = answer.values().get("conversation").map(dev.lamp.LampId.Conversation::new);
         context.sink().accept(new LampEvent.RunFinished(
-                new LampRun(answer.values().get("run").orElse("run"), Optional.empty(), prompt.text(), conversation.or(prompt::conversation)),
+                new LampRun(new dev.lamp.LampId.Run(answer.values().get("run").orElse("run")), Optional.empty(), prompt.text(), conversation.or(prompt::conversation)),
                 outcome, answer.values().get("answer").orElse(""), snapshot,
                 Duration.ofSeconds(Long.parseLong(answer.values().get("seconds").orElse("0"))), conversation));
         return outcome == LampRunOutcome.FINISHED ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;

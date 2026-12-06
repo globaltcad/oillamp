@@ -209,7 +209,7 @@ class Following_A_Run_Spec extends Specification {
             var run = asked.events().find { it instanceof LampEvent.RunAccepted }.run()
             waitFor(LampEvent.RunStarted) { it.run().id() == run.id() }
             var status = host.oillamp.run('status', lamp.toString())
-            var cancelled = host.oillamp.run('cancel', lamp.toString(), run.id())
+            var cancelled = host.oillamp.run('cancel', lamp.toString(), run.id().value())
             waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
             var nothing = host.oillamp.run('cancel', lamp.toString())
 
@@ -224,7 +224,7 @@ class Following_A_Run_Spec extends Specification {
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
-    private List<LampAgentProgress> progressOf(String run) {
+    private List<LampAgentProgress> progressOf(LampId.Run run) {
         heard.findAll { it instanceof LampEvent.RunProgress && it.run() == run }*.progress()
     }
 

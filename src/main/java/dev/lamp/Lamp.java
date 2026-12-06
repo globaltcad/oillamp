@@ -632,8 +632,8 @@ public final class Lamp implements AutoCloseable {
     public void deleteConversation(LampId.Conversation id) throws IOException { deleteConversation(directory, id); }
 
     /// Takes a job off the schedule, as [LampDirectory#unschedule] does.
-    public void unschedule(String job) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "schedule", directory.toString(), "remove", job).orThrow();
+    public void unschedule(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
+        runToEnd(launcher, listeners, "schedule", directory.toString(), "remove", job.value()).orThrow();
     }
 
     /// Allows or refuses what the session asked the person about: a host request, with a
@@ -727,7 +727,7 @@ public final class Lamp implements AutoCloseable {
 
         @Override public void cancel() throws IOException, InterruptedException, LampFailedException {
             if (binding.completion().isDone()) return;
-            Ran ran = runToEnd(launcher, listeners, "cancel", directory.toString(), run.id());
+            Ran ran = runToEnd(launcher, listeners, "cancel", directory.toString(), run.id().value());
             if (ran.status() == LampExitStatus.SUCCESS) return;
             // The run may have ended while the engine was asked; then there was nothing to stop.
             try {
@@ -758,11 +758,11 @@ public final class Lamp implements AutoCloseable {
         answer(toolCallId, result, failed, Optional.empty());
     }
 
-    private void answer(LampId.ToolCall toolCallId, String result, boolean failed, Optional<String> run)
+    private void answer(LampId.ToolCall toolCallId, String result, boolean failed, Optional<LampId.Run> run)
             throws IOException, InterruptedException, LampFailedException {
         List<String> command = new ArrayList<>(List.of("answer", directory.toString()));
         if (failed) command.add("--failed");
-        run.ifPresent(id -> command.addAll(List.of("--run", id)));
+        run.ifPresent(id -> command.addAll(List.of("--run", id.value())));
         command.addAll(List.of("--", "tool", toolCallId.value()));
         InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(result), command.toArray(String[]::new)).orThrow();
     }
@@ -839,8 +839,8 @@ public final class Lamp implements AutoCloseable {
     /// Stops `run`: the one in progress, or one still waiting, which then never starts.
     ///
     /// @throws LampFailedException when no such run is in progress or waiting
-    public void cancel(String run) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "cancel", directory.toString(), run).orThrow();
+    public void cancel(LampId.Run run) throws IOException, InterruptedException, LampFailedException {
+        runToEnd(launcher, listeners, "cancel", directory.toString(), run.value()).orThrow();
     }
 
     /// What the agent is doing: the run in progress, if any, and the runs waiting.

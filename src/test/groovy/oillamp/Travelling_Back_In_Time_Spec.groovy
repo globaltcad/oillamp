@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.LampExitStatus
+import dev.lamp.LampId
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampSaveKind
@@ -698,7 +699,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
         then: '`job-1` is back, switched off, and so is the agent\'s `job-2`; `job-3` is gone'
             restored.succeeded()
             var jobs = jobsOf(lamp)
-            jobs*.id() == ['job-1', 'job-2']
+            jobs*.id()*.value() == ['job-1', 'job-2']
             !jobs[0].enabled()
             jobs[0].author() == LampJobAuthor.USER
             jobs[1].enabled()
@@ -709,7 +710,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
             var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2h', 'Send the summary')
 
         then: 'it is `job-3`, the number the next job had in the snapshot'
-            added.events().find { it instanceof LampEvent.JobAdded }.job().id() == 'job-3'
+            added.events().find { it instanceof LampEvent.JobAdded }.job().id().value() == 'job-3'
     }
 
     def '`oillamp history <dir> restore` brings back a schedule that was #state when the snapshot was made'() {
@@ -810,7 +811,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
             Files.readString(home(lamp).resolve('workspace/story.txt')) == 'chapter one\n'
 
         and: '`job-1` is still on the schedule'
-            jobsOf(lamp)*.id() == ['job-1']
+            jobsOf(lamp)*.id()*.value() == ['job-1']
 
         and: 'a save straight after makes no snapshot, because nothing changed'
             !host.oillamp.run('history', lamp.toString(), 'save').events().any { it instanceof LampEvent.Saved }
@@ -857,7 +858,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
         and: 'the history holds one run snapshot for each run'
             var snapshots = host.oillamp.run('history', lamp.toString()).events()
                     .find { it instanceof LampEvent.History }.snapshots()
-            snapshots.findAll { it.kind() == LampSaveKind.RUN }*.run()*.get().sort() == ['run-1', 'run-2', 'run-3']
+            snapshots.findAll { it.kind() == LampSaveKind.RUN }*.run()*.get()*.value().sort() == ['run-1', 'run-2', 'run-3']
     }
 
     @IgnoreIf({ !['/usr/bin/git', '/bin/git', '/usr/local/bin/git'].any { Files.isExecutable(Path.of(it)) } })
@@ -908,7 +909,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
     }
 
     private static String runOf(outcome) {
-        outcome.events().find { it instanceof LampEvent.RunFinished }.run().id()
+        outcome.events().find { it instanceof LampEvent.RunFinished }.run().id().value()
     }
 
     private void stopTheSession(Path lamp) {

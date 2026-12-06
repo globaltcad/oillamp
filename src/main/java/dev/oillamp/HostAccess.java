@@ -228,7 +228,7 @@ final class HostAccess implements AutoCloseable {
     Answer answer(HostTool tool, CompletableFuture<Void> withdrawn) {
         Instant started = machine.now();
         Optional<LampRun> working = currentRun.get();
-        String run = working.map(LampRun::id).orElse("");
+        String run = working.map(r -> r.id().value()).orElse("");
         Attempt attempt = new Attempt(started, run, HostTool.nameOf(tool),
                 HostTool.tierOf(tool).name().toLowerCase(Locale.ROOT), HostTool.argumentsOf(tool));
 
@@ -263,7 +263,7 @@ final class HostAccess implements AutoCloseable {
         // 3. What the tool itself rules out, whatever the checker would say.
         Optional<String> unfit = unfit(tool, resolved);
         if (unfit.isPresent()) return refuse(attempt, resolved, unfit.get());
-        sink.accept(new LampEvent.HostAccessRequested(run, attempt.tool(), HostTool.describe(tool)));
+        sink.accept(new LampEvent.HostAccessRequested(runIdOf(run), attempt.tool(), HostTool.describe(tool)));
         // The person decides after the checker for a command, and for a path outside the
         // allowlists, in a lamp whose guards end with the user. The checker is told so.
         boolean personDecides = HostTool.needsThePerson(tool, config.hostAccess()) || outside;
@@ -284,7 +284,7 @@ final class HostAccess implements AutoCloseable {
             risk = decided.risk().name().toLowerCase(Locale.ROOT);
             reason = decided.reason();
             // The checker's own refusal is reported once, as its decision; it is not a second event.
-            sink.accept(new LampEvent.HostAccessDecided(run, attempt.tool(), decided,
+            sink.accept(new LampEvent.HostAccessDecided(runIdOf(run), attempt.tool(), decided,
                     Duration.between(started, machine.now())));
             if (!decided.allowed()) {
                 log(attempt, resolved, "refused", risk, decided.reason(), 0);
@@ -321,7 +321,7 @@ final class HostAccess implements AutoCloseable {
         }
         if (done instanceof Result.Err<String> failed) {
             LampProblem problem = failed.problems().first();
-            sink.accept(new LampEvent.HostAccessRefused(run, attempt.tool(), problem.whatHappened()));
+            sink.accept(new LampEvent.HostAccessRefused(runIdOf(run), attempt.tool(), problem.whatHappened()));
             log(attempt, resolved, "failed", risk, problem.whatHappened(), 0);
             return new Answer.Failed(problem.whatHappened());
         }
@@ -340,14 +340,14 @@ final class HostAccess implements AutoCloseable {
     /// not or with arguments that do not fit. It is an event for the user, and not in the log:
     /// the log records requests, and this was none.
     void refusedUnread(String tool, String why) {
-        sink.accept(new LampEvent.HostAccessRefused(currentRun.get().map(LampRun::id).orElse(""), tool, why));
+        sink.accept(new LampEvent.HostAccessRefused(currentRun.get().map(LampRun::id), tool, why));
     }
 
     /// What the checker is told about the run in progress. The state may not have heard of a run
     /// that began a moment ago, so its instruction comes from the runner, which started it.
     private HostAccessChecker.Activity activityOf(Optional<LampRun> working) {
         if (working.isEmpty()) return RunLog.unknown("").activity();
-        RunLog log = activityNow.apply(working.get().id());
+        RunLog log = activityNow.apply(working.get().id().value());
         return log.instruction().isEmpty()
                 ? new RunLog(log.run(), working.get().prompt(), log.reasoning(), log.recentToolCalls()).activity()
                 : log.activity();
@@ -412,7 +412,7 @@ final class HostAccess implements AutoCloseable {
     }
 
     private Answer refuse(Attempt attempt, Tuple<HostPaths.ResolvedPath> resolved, String why) {
-        sink.accept(new LampEvent.HostAccessRefused(attempt.run(), attempt.tool(), why));
+        sink.accept(new LampEvent.HostAccessRefused(runIdOf(attempt.run()), attempt.tool(), why));
         log(attempt, resolved, "refused", "", why, 0);
         return new Answer.Refused(why);
     }
@@ -502,5 +502,11 @@ final class HostAccess implements AutoCloseable {
     @Override public void close() {
         // Nothing of its own to close: the socket and its connections belong to the session's
         // HostMcp.Server.
+    }
+
+    /// The run a request came from, for the events that tell programs about it: empty for one the
+    /// agent made outside a run, which the requests here know by an empty name.
+    static Optional<dev.lamp.LampId.Run> runIdOf(String run) {
+        return run.isEmpty() ? Optional.empty() : Optional.of(new dev.lamp.LampId.Run(run));
     }
 }

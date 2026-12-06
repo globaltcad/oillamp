@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.Lamp
+import dev.lamp.LampId
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
@@ -386,7 +387,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             assert directory.save('').isPresent()
 
         then: 'the old snapshots are deleted, the run\'s own among them'
-            ran.run().id() == 'run-1'
+            ran.run().id().value() == 'run-1'
             !directory.history()*.id().contains(first.id())
             !directory.history()*.id().contains(ran.snapshot().get().id())
 
@@ -396,7 +397,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def next = lamp.prompt(LampPrompt.fresh('Again'), { LampEvent event -> }).awaitEnd()
 
         then: 'its run is run-2, not run-1 again'
-            next.run().id() == 'run-2'
+            next.run().id().value() == 'run-2'
 
         cleanup: 'release the stand-in agent and close the session even if an assertion failed'
             finish?.countDown()

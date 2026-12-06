@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.LampExitStatus
+import dev.lamp.LampId
 import dev.lamp.Lamp
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
@@ -181,7 +182,7 @@ class Following_A_Session_Spec extends Specification {
         }
     }
 
-    private boolean finished(String run) {
+    private boolean finished(LampId.Run run) {
         followed.any { it instanceof LampEvent.RunFinished && it.run().id() == run }
     }
 

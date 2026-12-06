@@ -226,7 +226,7 @@ class Reaching_The_Host_Spec extends Specification {
         then: 'the checker saw this run, and what the user asked in it'
             answered.content && !answered.isError
             var seen = StandInChecker.judged(checker.checked.first())
-            seen.run.id == run.id()
+            seen.run.id == run.id().value()
             seen.run.instruction == 'Summarise my Q3 notes'
     }
 
@@ -275,7 +275,7 @@ class Reaching_The_Host_Spec extends Specification {
 
         and: 'the checker was shown the run\'s instruction, and its last 12 commands, oldest first'
             var seen = StandInChecker.judged(checker.checked.first())
-            seen.run.id == run.id()
+            seen.run.id == run.id().value()
             seen.run.instruction == 'Summarise my Q3 notes'
             seen.run.recent_tool_calls == (3..14).collect { "bash: ls step-${it}".toString() }
 

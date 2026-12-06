@@ -37,6 +37,22 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
+    /// The id of a [LampRun], such as `run-12`, unique within its session.
+    ///
+    /// @throws IllegalArgumentException for an id a run cannot have
+    record Run(String value) implements LampId {
+        public Run { InternalEventJsonUtil.requireId(value, "a run"); }
+        @Override public String toString() { return value; }
+    }
+
+    /// The id of a [LampJob], such as `job-3`, unique among the lamp's jobs.
+    ///
+    /// @throws IllegalArgumentException for an id a job cannot have
+    record Job(String value) implements LampId {
+        public Job { InternalEventJsonUtil.requireId(value, "a job"); }
+        @Override public String toString() { return value; }
+    }
+
     /// The id of a [LampToolCall], as the model service or the client chose it; the
     /// [result][LampMessage.ToolResult] that answers the call names it. Unique within its
     /// conversation, on all its branches.

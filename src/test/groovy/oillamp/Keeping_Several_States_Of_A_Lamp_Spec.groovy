@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.Lamp
+import dev.lamp.LampId
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
 import dev.lamp.LampFailedException
@@ -848,7 +849,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         and: 'the branches together hold one run snapshot for each of the three runs'
             host.oillamp.run('history', lamp.toString(), 'list', '--all').events()
                     .find { it instanceof LampEvent.HistoryOfAllBranches }.snapshots()*.snapshot()
-                    .findAll { it.kind() == LampSaveKind.RUN }*.run()*.get().sort() == ['run-1', 'run-2', 'run-3']
+                    .findAll { it.kind() == LampSaveKind.RUN }*.run()*.get()*.value().sort() == ['run-1', 'run-2', 'run-3']
     }
 
     def 'Oillamp counts the agent\'s runs on every branch against `schedule.max_agent_runs_per_day`, with `history.max_growth_gb = #budget`'() {
@@ -955,7 +956,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             var asked = agentAsks(op: 'history', run: 'run-1')
 
         then: 'the job\'s prompt knows no run before it'
-            ran.run().id() == 'run-2'
+            ran.run().id().value() == 'run-2'
             prompts.last().contains('This is the first run.')
             !prompts.last().contains('The answer is on main.')
 
@@ -1273,7 +1274,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
     }
 
     private static String runOf(outcome) {
-        outcome.events().find { it instanceof LampEvent.RunFinished }.run().id()
+        outcome.events().find { it instanceof LampEvent.RunFinished }.run().id().value()
     }
 
     private void anAgent(Closure<String> work) {
