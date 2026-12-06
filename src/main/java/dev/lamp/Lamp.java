@@ -447,8 +447,8 @@ public final class Lamp implements AutoCloseable {
 
     /// The head of the conversation `id` of the lamp at `directory` at its message `messageId`, as
     /// [#conversationHead(String, String)] reads it, whether or not the lamp is running.
-    public static Optional<LampConversationHead> conversationHead(Path directory, String id, String messageId) {
-        return treeOf(directory, id).flatMap(tree -> tree.message(messageId).map(message -> headOf(directory, tree, message)));
+    public static Optional<LampConversationHead> conversationHead(Path directory, String id, LampMessageId messageId) {
+        return treeOf(directory, id).flatMap(tree -> tree.message(messageId.value()).map(message -> headOf(directory, tree, message)));
     }
 
     /// The transcript of the conversation `id` of the lamp at `directory`, as
@@ -461,7 +461,7 @@ public final class Lamp implements AutoCloseable {
     /// [#transcript(LampConversationHead)] reads it, whether or not the lamp is running.
     public static Optional<LampTranscript> transcript(Path directory, LampConversationHead head) {
         return treeOf(directory, head.conversationId())
-                .flatMap(tree -> tree.message(head.messageId()).map(tree::transcriptTo));
+                .flatMap(tree -> tree.message(head.messageId().value()).map(tree::transcriptTo));
     }
 
     /// The conversation of the lamp at `directory` that a client started with the key `key`, as
@@ -476,7 +476,7 @@ public final class Lamp implements AutoCloseable {
 
     private static LampConversationHead headOf(Path directory, InternalTranscriptUtil.Tree tree, InternalTranscriptUtil.Node message) {
         String version = InternalTranscriptUtil.historyVersion(readSmallFile(directory.resolve(".oillamp").resolve("history-version")));
-        return new LampConversationHead(tree.conversationId(), message.messageId(), tree.stateAt(message),
+        return new LampConversationHead(tree.conversationId(), new LampMessageId(message.messageId()), tree.stateAt(message),
                 InternalTranscriptUtil.revision(version, tree.conversationId(), message.messageId()));
     }
 
@@ -805,7 +805,7 @@ public final class Lamp implements AutoCloseable {
             }
         }
 
-        @Override public void answerToolCall(String toolCallId, String result, boolean failed)
+        @Override public void answerToolCall(LampToolCallId toolCallId, String result, boolean failed)
                 throws IOException, InterruptedException, LampFailedException {
             answer(toolCallId, result, failed, Optional.of(run.id()));
         }
@@ -820,17 +820,17 @@ public final class Lamp implements AutoCloseable {
     /// @throws LampFailedException when no such call is waiting, because there never was one, it
     ///                             was answered already, its run was cancelled, or it stopped
     ///                             waiting (`OIL-RUN-001`)
-    public void answerToolCall(String toolCallId, String result, boolean failed)
+    public void answerToolCall(LampToolCallId toolCallId, String result, boolean failed)
             throws IOException, InterruptedException, LampFailedException {
         answer(toolCallId, result, failed, Optional.empty());
     }
 
-    private void answer(String toolCallId, String result, boolean failed, Optional<String> run)
+    private void answer(LampToolCallId toolCallId, String result, boolean failed, Optional<String> run)
             throws IOException, InterruptedException, LampFailedException {
         List<String> command = new ArrayList<>(List.of("answer", directory.toString()));
         if (failed) command.add("--failed");
         run.ifPresent(id -> command.addAll(List.of("--run", id)));
-        command.addAll(List.of("--", "tool", toolCallId));
+        command.addAll(List.of("--", "tool", toolCallId.value()));
         InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(result), command.toArray(String[]::new)).orThrow();
     }
 
@@ -847,7 +847,7 @@ public final class Lamp implements AutoCloseable {
 
     /// The head of the conversation `id` at its message `messageId`, on whatever branch that
     /// message is. Empty when there is no such conversation, or no such message in it.
-    public Optional<LampConversationHead> conversationHead(String id, String messageId) {
+    public Optional<LampConversationHead> conversationHead(String id, LampMessageId messageId) {
         return conversationHead(directory, id, messageId);
     }
 

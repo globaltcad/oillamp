@@ -1566,10 +1566,16 @@ final class Supervisor {
                 }
             }
             case "answer_tool" -> {
-                Result<String> answered = runs.answerToolCall(request.arguments().get("call").orElse(""),
+                dev.lamp.LampToolCallId call;
+                try {
+                    call = new dev.lamp.LampToolCallId(request.arguments().get("call").orElse(""));
+                } catch (IllegalArgumentException notAnId) {
+                    yield Control.Reply.failed(String.valueOf(notAnId.getMessage()));
+                }
+                Result<dev.lamp.LampToolCallId> answered = runs.answerToolCall(call,
                         request.arguments().get("result").orElse(""), request.flag("failed"), request.arguments().get("run"));
-                if (!(answered instanceof Result.Ok<String>(String call, var _))) yield Control.Reply.refused(answered.problems().first());
-                yield Control.Reply.ok().with("call", call);
+                if (answered instanceof Result.Err<dev.lamp.LampToolCallId> refused) yield Control.Reply.refused(refused.problems().first());
+                yield Control.Reply.ok().with("call", call.value());
             }
             // Applies from the next run on; the run in progress keeps its model.
             case "model" -> {

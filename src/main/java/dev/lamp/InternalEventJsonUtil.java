@@ -35,8 +35,8 @@ import sprouts.Tuple;
 ///   when it is one of the cases of a sealed interface, such as `{"type":"Ok","area":…,"text":…}`;
 /// - a `Tuple` becomes an array, an `Optional` its value or nothing, an enum its name;
 /// - a list missing from an object, as from an older engine, reads as empty;
-/// - a `Path` and a `URI` become their text, a `Duration` and an `Instant` their ISO-8601 text
-///   such as `"PT1.5S"`.
+/// - an id ([LampId]), a `Path` and a `URI` become their text, a `Duration` and an `Instant` their
+///   ISO-8601 text such as `"PT1.5S"`.
 ///
 /// Reading accepts only the types a [LampEvent] is made of, and anything it does not understand
 /// (for example an event kind from a newer oillamp) is read as nothing rather than as an error.
@@ -121,6 +121,7 @@ final class InternalEventJsonUtil {
             case URI uri              -> NODES.textNode(uri.toString());
             case Duration duration    -> NODES.textNode(duration.toString());
             case Instant instant      -> NODES.textNode(instant.toString());
+            case LampId id            -> NODES.textNode(id.value());
             case Tuple<?> tuple       -> {
                 ArrayNode array = NODES.arrayNode();
                 for (Object element : tuple) array.add(encode(element));
@@ -189,6 +190,7 @@ final class InternalEventJsonUtil {
         if (target == Duration.class) return Duration.parse(node.asText());
         if (target == Instant.class)  return Instant.parse(node.asText());
         if (target.isEnum())          return enumConstant(target, node.asText());
+        if (LampId.class.isAssignableFrom(target)) return idOf(target, node.asText());
         if (target.isSealed())        return decode(node, caseNamed(target, node.path("type").asText()));
         if (target.isRecord())        return decodeRecord(node, target);
         throw new IllegalArgumentException("no JSON form for " + target.getName());
@@ -225,6 +227,16 @@ final class InternalEventJsonUtil {
             return constructor.newInstance(values);
         } catch (InvocationTargetException invalid) {
             // The record's own constructor refused the values, as it would any invalid ones.
+            throw new IllegalArgumentException(invalid.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalArgumentException("cannot build a " + type.getSimpleName(), e);
+        }
+    }
+
+    private static LampId idOf(Class<?> type, String text) {
+        try {
+            return (LampId) type.getDeclaredConstructor(String.class).newInstance(text);
+        } catch (InvocationTargetException invalid) {
             throw new IllegalArgumentException(invalid.getCause());
         } catch (ReflectiveOperationException e) {
             throw new IllegalArgumentException("cannot build a " + type.getSimpleName(), e);

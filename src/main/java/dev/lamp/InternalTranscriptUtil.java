@@ -123,9 +123,9 @@ final class InternalTranscriptUtil {
         /// reads.
         LampTranscript transcriptTo(Node message) {
             List<LampMessage> messages = new ArrayList<>();
-            Set<String> ids = new HashSet<>();
-            Set<String> calls = new HashSet<>();
-            Set<String> answered = new HashSet<>();
+            Set<LampMessageId> ids = new HashSet<>();
+            Set<LampToolCallId> calls = new HashSet<>();
+            Set<LampToolCallId> answered = new HashSet<>();
             for (Node node : lineTo(message.entryId())) {
                 if (!node.isMessage()) continue;
                 Optional<LampMessage> read = messageOf(node);
@@ -174,10 +174,10 @@ final class InternalTranscriptUtil {
         JsonNode content = message.path("content");
         try {
             return Optional.of(switch (message.path("role").asText()) {
-                case "user" -> new LampMessage.ToAgent(node.messageId(), text(content));
-                case "assistant" -> new LampMessage.FromAgent(node.messageId(), text(content), thinking(content),
+                case "user" -> new LampMessage.ToAgent(new LampMessageId(node.messageId()), text(content));
+                case "assistant" -> new LampMessage.FromAgent(new LampMessageId(node.messageId()), text(content), thinking(content),
                         calls(content), modelOf(message), failureOf(message));
-                default -> new LampMessage.ToolResult(node.messageId(), message.path("toolCallId").asText(""), text(content),
+                default -> new LampMessage.ToolResult(new LampMessageId(node.messageId()), new LampToolCallId(message.path("toolCallId").asText("")), text(content),
                         message.path("isError").asBoolean(false));
             });
         } catch (IllegalArgumentException unusable) {
@@ -257,7 +257,7 @@ final class InternalTranscriptUtil {
         for (JsonNode block : content)
             if (block.path("type").asText().equals("toolCall")) {
                 JsonNode arguments = block.path("arguments");
-                calls.putIfAbsent(block.path("id").asText(""), new LampToolCall(block.path("id").asText(""), block.path("name").asText(""),
+                calls.putIfAbsent(block.path("id").asText(""), new LampToolCall(new LampToolCallId(block.path("id").asText("")), block.path("name").asText(""),
                         arguments.isObject() ? arguments.toString() : "{}"));
             }
         return Tuple.of(LampToolCall.class, List.copyOf(calls.values()));

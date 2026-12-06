@@ -21,6 +21,8 @@ import dev.lamp.LampEvent;
 import dev.lamp.LampRunOutcome;
 import dev.lamp.LampProblem;
 import dev.lamp.LampAgentProgress;
+import dev.lamp.LampMessageId;
+import dev.lamp.LampToolCallId;
 
 /// The agent, as a running session holds it: pi in RPC mode, in the sandbox, reached through ssh.
 ///
@@ -103,7 +105,7 @@ final class Harness implements AutoCloseable {
     /// imported one.
     ///
     /// @param answerWithin how long the agent waits for a client tool's answer
-    record Extras(Optional<String> messageId, Optional<String> state, sprouts.Tuple<dev.lamp.LampContext> context,
+    record Extras(Optional<LampMessageId> messageId, Optional<String> state, sprouts.Tuple<dev.lamp.LampContext> context,
                   sprouts.Tuple<dev.lamp.LampClientTool> clientTools, Duration answerWithin, Optional<String> key,
                   Optional<dev.lamp.LampTranscript> history) {
         static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.lamp.LampContext.class),
@@ -116,7 +118,7 @@ final class Harness implements AutoCloseable {
     }
 
     /// Gives the agent a client's answer to the call `toolCallId` it waits for.
-    Result<String> answerToolCall(String toolCallId, String text, boolean failed) {
+    Result<LampToolCallId> answerToolCall(LampToolCallId toolCallId, String text, boolean failed) {
         Optional<WaitingCall> now = waiting;
         if (now.isEmpty() || !now.get().call().toolCallId().equals(toolCallId))
             return Result.err(ProblemCatalogUtil.noToolCallWaiting(toolCallId, "the agent waits for no such call"));
@@ -333,7 +335,11 @@ final class Harness implements AutoCloseable {
             Optional<JsonNode> record = JsonUtil.parse(line.get());
             if (record.isEmpty()) continue;
             JsonNode event = record.get();
-            messages.heard(event);
+            try {
+                messages.heard(event);
+            } catch (IllegalArgumentException unusable) {
+                // An id pi gave that no message or tool call could have: the event is left out.
+            }
             switch (event.path("type").asText()) {
                 case "message_end" -> {
                     JsonNode message = event.path("message");
@@ -375,7 +381,7 @@ final class Harness implements AutoCloseable {
         Instant answerBy = machine.now().plus(extras.answerWithin().isZero() ? Duration.ofMinutes(10) : extras.answerWithin());
         if (answerBy.isAfter(deadline)) answerBy = deadline;
         LampAgentProgress.ClientToolWaiting waits = new LampAgentProgress.ClientToolWaiting(
-                call.path("toolCallId").asText(), call.path("toolName").asText(), answerBy);
+                new LampToolCallId(call.path("toolCallId").asText()), call.path("toolName").asText(), answerBy);
         waiting = Optional.of(new WaitingCall(waits, request.path("id").asText(), new java.util.concurrent.CompletableFuture<>()));
         progress.accept(waits);
     }
@@ -386,7 +392,7 @@ final class Harness implements AutoCloseable {
     /// @return why it could not, or empty once it has
     private Optional<String> begin(Machine.Conversation agent, String prefix, Extras extras) throws IOException, InterruptedException {
         ObjectNode begin = JsonUtil.object().put("prefix", prefix);
-        extras.messageId().ifPresent(id -> begin.put("questionId", id));
+        extras.messageId().ifPresent(id -> begin.put("questionId", id.value()));
         extras.state().ifPresent(state -> begin.put("state", state));
         extras.key().ifPresent(key -> begin.put("key", key));
         var context = begin.putArray("context");
@@ -448,15 +454,15 @@ final class Harness implements AutoCloseable {
     /// message as pi saves it.
     private static final class Messages {
         private final String prefix;
-        private final Optional<String> questionId;
+        private final Optional<LampMessageId> questionId;
         private final Consumer<LampAgentProgress> progress;
         private int count;
-        private String current = "";
+        private LampMessageId current = new LampMessageId("none");
         private String currentRole = "";
-        private final Map<Integer, String> callsByBlock = new java.util.HashMap<>();
-        private final Map<String, String> toolsByCall = new java.util.HashMap<>();
+        private final Map<Integer, LampToolCallId> callsByBlock = new java.util.HashMap<>();
+        private final Map<LampToolCallId, String> toolsByCall = new java.util.HashMap<>();
 
-        Messages(String prefix, Optional<String> questionId, Consumer<LampAgentProgress> progress) {
+        Messages(String prefix, Optional<LampMessageId> questionId, Consumer<LampAgentProgress> progress) {
             this.prefix = prefix;
             this.questionId = questionId;
             this.progress = progress;
@@ -469,7 +475,7 @@ final class Harness implements AutoCloseable {
                 case "message_start" -> {
                     if (!Set.of("user", "assistant", "toolResult").contains(role)) return;
                     count++;
-                    current = count == 1 && role.equals("user") && questionId.isPresent() ? questionId.get() : prefix + "-" + count;
+                    current = count == 1 && role.equals("user") && questionId.isPresent() ? questionId.get() : new LampMessageId(prefix + "-" + count);
                     currentRole = role;
                     callsByBlock.clear();
                     switch (role) {
@@ -486,20 +492,21 @@ final class Harness implements AutoCloseable {
                         case "text_delta" -> progress.accept(new LampAgentProgress.MessageFromAgentText(current, update.path("delta").asText()));
                         case "thinking_delta" -> progress.accept(new LampAgentProgress.ReasoningText(current, update.path("delta").asText()));
                         case "toolcall_start" -> {
-                            String call = update.path("id").asText();
+                            LampToolCallId call = new LampToolCallId(update.path("id").asText());
                             callsByBlock.put(block, call);
                             toolsByCall.put(call, update.path("toolName").asText());
                             progress.accept(new LampAgentProgress.ToolCallStarted(call, update.path("toolName").asText(), current));
                         }
                         case "toolcall_delta" -> {
-                            String call = callsByBlock.get(block);
+                            LampToolCallId call = callsByBlock.get(block);
                             if (call != null) progress.accept(new LampAgentProgress.ToolCallArguments(call, update.path("delta").asText()));
                         }
                         case "toolcall_end" -> {
                             JsonNode call = update.path("toolCall");
                             JsonNode arguments = call.path("arguments");
-                            progress.accept(new LampAgentProgress.ToolCallEnded(current, new dev.lamp.LampToolCall(call.path("id").asText(),
-                                    call.path("name").asText(toolsByCall.getOrDefault(call.path("id").asText(), "")),
+                            LampToolCallId id = new LampToolCallId(call.path("id").asText());
+                            progress.accept(new LampAgentProgress.ToolCallEnded(current, new dev.lamp.LampToolCall(id,
+                                    call.path("name").asText(toolsByCall.getOrDefault(id, "")),
                                     arguments.isObject() ? arguments.toString() : "{}")));
                         }
                         default -> { }
@@ -517,13 +524,13 @@ final class Harness implements AutoCloseable {
                                     Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank())));
                         }
                         case "toolResult" -> progress.accept(new LampAgentProgress.ToolResult(current,
-                                message.path("toolCallId").asText(), text(message.path("content")), message.path("isError").asBoolean(false)));
+                                new LampToolCallId(message.path("toolCallId").asText()), text(message.path("content")), message.path("isError").asBoolean(false)));
                         default -> { }
                     }
                     currentRole = "";
                 }
                 case "tool_execution_end" -> {
-                    String tool = event.path("toolName").asText(toolsByCall.getOrDefault(event.path("toolCallId").asText(), ""));
+                    String tool = event.path("toolName").asText("");
                     JsonNode state = event.path("result").path("details").path("state");
                     if (tool.equals("replace_shared_state") && !event.path("isError").asBoolean(false) && state.isTextual())
                         progress.accept(new LampAgentProgress.StateChanged(state.asText()));

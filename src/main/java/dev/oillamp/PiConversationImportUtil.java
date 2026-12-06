@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.lamp.LampMessage;
 import dev.lamp.LampToolCall;
+import dev.lamp.LampToolCallId;
 import dev.lamp.LampTranscript;
 
 /// Writes a transcript a program imports with `LampPrompt.importing` as a conversation file of
@@ -36,7 +37,7 @@ final class PiConversationImportUtil {
         StringBuilder lines = new StringBuilder();
         lines.append(JsonUtil.object().put("type", "session").put("version", 3).put("id", conversationId)
                 .put("timestamp", at.toString()).put("cwd", "/home/agent/workspace")).append('\n');
-        Map<String, String> tools = new HashMap<>();
+        Map<LampToolCallId, String> tools = new HashMap<>();
         Optional<String> parent = Optional.empty();
         int entries = 0;
         for (LampMessage message : history.messages()) {
@@ -55,7 +56,7 @@ final class PiConversationImportUtil {
                     if (!answer.text().isEmpty()) content.addObject().put("type", "text").put("text", answer.text());
                     for (LampToolCall call : answer.toolCalls()) {
                         tools.put(call.id(), call.name());
-                        content.addObject().put("type", "toolCall").put("id", call.id()).put("name", call.name())
+                        content.addObject().put("type", "toolCall").put("id", call.id().value()).put("name", call.name())
                                .set("arguments", JsonUtil.parse(call.argumentsJson()).orElse(JsonUtil.object()));
                     }
                     body.put("api", "openai-completions").put("provider", IMPORTED)
@@ -68,13 +69,13 @@ final class PiConversationImportUtil {
                     answer.failure().ifPresent(failure -> body.put("errorMessage", failure));
                 }
                 case LampMessage.ToolResult result -> {
-                    body.put("role", "toolResult").put("toolCallId", result.toolCallId())
+                    body.put("role", "toolResult").put("toolCallId", result.toolCallId().value())
                         .put("toolName", tools.getOrDefault(result.toolCallId(), ""));
                     body.putArray("content").addObject().put("type", "text").put("text", result.text());
                     body.put("isError", result.failed());
                 }
             }
-            body.put("timestamp", at.toEpochMilli()).put("oillampId", message.id());
+            body.put("timestamp", at.toEpochMilli()).put("oillampId", message.id().value());
             lines.append(written).append('\n');
             parent = Optional.of(entry);
         }

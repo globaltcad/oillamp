@@ -5,6 +5,7 @@ import dev.lamp.Lamp
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampClientTool
 import dev.lamp.LampEvent
+import dev.lamp.LampToolCallId
 import dev.lamp.LampMessage
 import dev.lamp.LampFailedException
 import dev.lamp.LampPrompt
@@ -127,7 +128,7 @@ class Calling_Client_Tools_Spec extends Specification {
             refused.problem().code().value() == 'OIL-RUN-001'
 
         when: 'the window answers a call id the agent never made'
-            lamp.answerToolCall('no-such-call', '2026-06-14', false)
+            lamp.answerToolCall(new LampToolCallId('no-such-call'), '2026-06-14', false)
 
         then: 'Lamp refuses that with `OIL-RUN-001` too'
             var refusedUnknown = thrown(LampFailedException)

@@ -41,6 +41,6 @@ public interface LampRunHandle {
     /// [Lamp#answerToolCall] does.
     ///
     /// @throws LampFailedException when this run has no such call waiting (`OIL-RUN-001`)
-    void answerToolCall(String toolCallId, String result, boolean failed)
+    void answerToolCall(LampToolCallId toolCallId, String result, boolean failed)
             throws IOException, InterruptedException, LampFailedException;
 }

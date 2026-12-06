@@ -41,7 +41,7 @@ final class QuestionCheckUtil {
         }
         if (prompt.messageId().isPresent() && prompt.conversation().isPresent()) {
             Optional<ConversationFile> file = ConversationFile.read(layout, prompt.conversation().get());
-            if (file.isPresent() && file.get().messageIds().contains(prompt.messageId().get()))
+            if (file.isPresent() && file.get().messageIds().contains(prompt.messageId().get().value()))
                 return Optional.of(ProblemCatalogUtil.messageIdTaken(file.get().conversation().id(), prompt.messageId().get()));
         }
         return Optional.empty();
@@ -58,7 +58,7 @@ final class QuestionCheckUtil {
         if (!now.get().revision().equals(head.revision()))
             return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
                     "the lamp was restored, reset or switched to another branch of its history since the head was read"));
-        if (!forks && ConversationFile.read(layout, head.conversationId()).filter(file -> file.hasMessageAfter(head.messageId())).isPresent())
+        if (!forks && ConversationFile.read(layout, head.conversationId()).filter(file -> file.hasMessageAfter(head.messageId().value())).isPresent())
             return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
                     "a message was added after '" + head.messageId() + "' since the head was read"));
         return Optional.empty();
@@ -70,11 +70,11 @@ final class QuestionCheckUtil {
     static Result<Harness.Target> target(LampLayout layout, LampConversationHead head) {
         Optional<ConversationFile> file = ConversationFile.read(layout, head.conversationId());
         if (file.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.conversationId(), layout.root()));
-        if (file.get().isQuestion(head.messageId()))
+        if (file.get().isQuestion(head.messageId().value()))
             return Result.err(ProblemCatalogUtil.usage("a question continues after an answer, not after the question '"
                     + head.messageId() + "'; read the head at the answer instead", "LampPrompt.continueFrom, LampPrompt.forkFrom"));
-        Optional<String> entry = file.get().entryOf(head.messageId());
-        if (entry.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.messageId(), layout.root()));
+        Optional<String> entry = file.get().entryOf(head.messageId().value());
+        if (entry.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.messageId().value(), layout.root()));
         return Result.ok(new Harness.Target(file.get().conversation().file(), entry));
     }
 }

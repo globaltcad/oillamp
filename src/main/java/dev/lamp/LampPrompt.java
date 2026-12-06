@@ -34,7 +34,7 @@ public final class LampPrompt {
     private final boolean fork;
     private final Optional<LampTranscript> history;
     private final Optional<String> state;
-    private final Optional<String> messageId;
+    private final Optional<LampMessageId> messageId;
     private final Optional<String> conversationKey;
     private final Tuple<LampContext> context;
     private final Tuple<LampClientTool> clientTools;
@@ -59,7 +59,7 @@ public final class LampPrompt {
 
     private LampPrompt(String prompt, Optional<String> conversation, Optional<String> after, Optional<String> insteadOf,
                        Optional<LampConversationHead> head, boolean fork, Optional<LampTranscript> history,
-                       Optional<String> state, Optional<String> messageId, Optional<String> conversationKey,
+                       Optional<String> state, Optional<LampMessageId> messageId, Optional<String> conversationKey,
                        Tuple<LampContext> context, Tuple<LampClientTool> clientTools, Optional<Duration> answerWithin) {
         if (prompt.isBlank()) throw new IllegalArgumentException("a question needs something to ask");
         if ((after.isPresent() || insteadOf.isPresent()) && conversation.isEmpty())
@@ -161,10 +161,7 @@ public final class LampPrompt {
     /// chooses. A client that keeps its own ids, as a chat protocol does, finds its question by it.
     /// [Lamp#submit] refuses an id the conversation has already, on any branch, imported ones
     /// among them, with `OIL-CONVERSATION-003`.
-    ///
-    /// @throws IllegalArgumentException for an id a message cannot have
-    public LampPrompt withMessageId(String messageId) {
-        InternalEventJsonUtil.requireId(messageId, "a message");
+    public LampPrompt withMessageId(LampMessageId messageId) {
         return new LampPrompt(prompt, conversation, after, insteadOf, head, fork, history, state,
                 Optional.of(messageId), conversationKey, context, clientTools, answerWithin);
     }
@@ -228,7 +225,7 @@ public final class LampPrompt {
     /// The shared state given with [#withState], as JSON text.
     public Optional<String> state() { return state; }
     /// The question's message id, given with [#withMessageId].
-    public Optional<String> messageId() { return messageId; }
+    public Optional<LampMessageId> messageId() { return messageId; }
     /// The new conversation's key, given with [#withConversationKey].
     public Optional<String> conversationKey() { return conversationKey; }
     /// What the agent is told besides the question, given with [#withContext], in order.
@@ -249,7 +246,7 @@ public final class LampPrompt {
     /// Rebuilds a prompt from all its parts, for [InternalPromptJsonUtil].
     static LampPrompt of(String prompt, Optional<String> conversation, Optional<String> after, Optional<String> insteadOf,
                          Optional<LampConversationHead> head, boolean fork, Optional<LampTranscript> history,
-                         Optional<String> state, Optional<String> messageId, Optional<String> conversationKey,
+                         Optional<String> state, Optional<LampMessageId> messageId, Optional<String> conversationKey,
                          List<LampContext> context, List<LampClientTool> clientTools, Optional<Duration> answerWithin) {
         LampPrompt prompted = new LampPrompt(prompt, conversation, after, insteadOf, head, fork, history, Optional.empty(),
                 Optional.empty(), Optional.empty(), Tuple.of(LampContext.class, context), Tuple.of(LampClientTool.class), Optional.empty());
