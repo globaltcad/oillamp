@@ -76,6 +76,11 @@ final class ProblemCatalogUtil {
     public static final Code AGENT_RUNS_NOT_LISTED = new Code("OIL-SCHEDULE-006");
     public static final Code MODEL_NAMED_OTHERWISE = new Code("OIL-MODEL-001");
     public static final Code NO_SUCH_CONVERSATION  = new Code("OIL-CONVERSATION-001");
+    public static final Code CONVERSATION_MOVED_ON = new Code("OIL-CONVERSATION-002");
+    public static final Code MESSAGE_ID_TAKEN      = new Code("OIL-CONVERSATION-003");
+    public static final Code CONVERSATION_KEY_TAKEN = new Code("OIL-CONVERSATION-004");
+    public static final Code NO_TOOL_CALL_WAITING  = new Code("OIL-RUN-001");
+    public static final Code CLIENT_TOOL_NAME_TAKEN = new Code("OIL-RUN-002");
     public static final Code LOCK_BUSY             = new Code("OIL-LOCK-001");
     public static final Code LOCK_RECOVERED        = new Code("OIL-LOCK-002");
     public static final Code CONFIG_UNPARSEABLE    = new Code("OIL-CONFIG-001");
@@ -823,6 +828,52 @@ final class ProblemCatalogUtil {
     // ─── conversations ─────────────────────────────────────────────────────────────────────
 
     /// A conversation, or an entry in one, that is not there, or a name that fits several.
+    /// A question was given a conversation head that no longer describes its conversation.
+    ///
+    /// @param why what changed since the head was read
+    public static LampProblem conversationMovedOn(String conversation, String why) {
+        return error(CONVERSATION_MOVED_ON, "The conversation is no longer where the question expected it",
+                "the question was to continue conversation " + conversation + " from a head that is out of date: " + why,
+                "the question was not asked, so that nothing another client added is overwritten")
+            .withFix(Fix.of("read the conversation's head again with `Lamp.conversationHead`, and decide what to ask "
+                    + "from there, or start a branch at the old head with `LampPrompt.forkFrom`"));
+    }
+
+    public static LampProblem messageIdTaken(String conversation, String messageId) {
+        return error(MESSAGE_ID_TAKEN, "The conversation already has a message with that id",
+                "conversation " + conversation + " already has a message with the id '" + messageId + "', on one of its branches",
+                "the question was not asked, as two messages with one id could not be told apart")
+            .withFix(Fix.of("give the question an id that is new to the conversation, or none, and Lamp chooses one"));
+    }
+
+    public static LampProblem conversationKeyTaken(String key, String conversation) {
+        return error(CONVERSATION_KEY_TAKEN, "Another conversation has that key",
+                "the key '" + key + "' already names conversation " + conversation,
+                "the question was not asked, as one key names one conversation")
+            .withFix(Fix.of("continue that conversation, which `Lamp.conversationWithKey` finds, or choose another key"));
+    }
+
+    public static LampProblem noToolCallWaiting(String toolCallId, String why) {
+        return error(NO_TOOL_CALL_WAITING, "No tool call waits for that answer",
+                "the agent does not wait for an answer to the tool call '" + toolCallId + "': " + why,
+                "the answer was not given to the agent")
+            .withFix(Fix.of("`Lamp.agentStatus().toolCallWaiting()` names the call the agent waits for, if any"));
+    }
+
+    public static LampProblem clientToolNameTaken(String name) {
+        return error(CLIENT_TOOL_NAME_TAKEN, "The agent has a tool of that name already",
+                "the client offered a tool called '" + name + "', which is the name of one of the agent's own tools",
+                "the question was not asked, as the agent could not tell the two tools apart")
+            .withFix(Fix.of("give the client's tool another name"));
+    }
+
+    public static LampProblem historyVersionNotWritten(Path file, String reason) {
+        return new LampProblem(CONVERSATION_MOVED_ON, Severity.WARNING, "A conversation head read before this change may still be taken",
+                file + " could not be written: " + reason,
+                "a program holding a conversation head from before this change is not told that it is out of date",
+                Tuple.of(Evidence.class), Tuple.of(Fix.class), Optional.empty());
+    }
+
     public static LampProblem noSuchConversation(String which, Path lamp) {
         return error(NO_SUCH_CONVERSATION, "There is no such conversation",
                 "the agent in " + lamp + " has no conversation, or no entry, that '" + which + "' names on its own",

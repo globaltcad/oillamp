@@ -88,6 +88,44 @@ final class Harness implements AutoCloseable {
     /// Told what the session should hear outside a run's answer, such as a model pi knows by
     /// another name.
     private final LampEventSink report;
+    /// The call of a client's tool the run in progress waits for, until it is answered.
+    private volatile Optional<WaitingCall> waiting = Optional.empty();
+
+    /// A call of a client's tool that the agent waits for: what the run reported, the request of
+    /// oillamp's extension that waits with it, and the answer, once a client gave one.
+    private record WaitingCall(LampAgentProgress.ClientToolWaiting call, String request,
+                               java.util.concurrent.CompletableFuture<ToolAnswer> answer) {}
+
+    /// A client's answer to a call of its tool.
+    private record ToolAnswer(String text, boolean failed) {}
+
+    /// What goes with a question besides its text, as a program sent it with
+    /// [dev.lamp.LampPrompt]: the question's message id, the shared state the agent starts with,
+    /// context, tools the client provides, the key of a new conversation, and the history of an
+    /// imported one.
+    ///
+    /// @param answerWithin how long the agent waits for a client tool's answer
+    record Extras(Optional<String> messageId, Optional<String> state, sprouts.Tuple<dev.lamp.LampContext> context,
+                  sprouts.Tuple<dev.lamp.LampClientTool> clientTools, Duration answerWithin, Optional<String> key,
+                  Optional<dev.lamp.LampTranscript> history) {
+        static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.lamp.LampContext.class),
+                sprouts.Tuple.of(dev.lamp.LampClientTool.class), Duration.ZERO, Optional.empty(), Optional.empty());
+    }
+
+    /// The call of a client's tool the run in progress waits for, if any.
+    Optional<LampAgentProgress.ClientToolWaiting> toolCallWaiting() {
+        return waiting.filter(call -> !call.answer().isDone()).map(WaitingCall::call);
+    }
+
+    /// Gives the agent a client's answer to the call `toolCallId` it waits for.
+    Result<String> answerToolCall(String toolCallId, String text, boolean failed) {
+        Optional<WaitingCall> now = waiting;
+        if (now.isEmpty() || !now.get().call().toolCallId().equals(toolCallId))
+            return Result.err(ProblemCatalogUtil.noToolCallWaiting(toolCallId, "the agent waits for no such call"));
+        if (!now.get().answer().complete(new ToolAnswer(text, failed)))
+            return Result.err(ProblemCatalogUtil.noToolCallWaiting(toolCallId, "it was answered already, or stopped waiting"));
+        return Result.ok(toolCallId);
+    }
 
     Harness(Machine machine, LampLayout layout, Optional<String> model, Optional<String> instructions,
             LampEventSink report) {
@@ -196,13 +234,19 @@ final class Harness implements AutoCloseable {
     ///
     /// @param name what a new conversation is called in pi's list, such as `run-12 (job-3)`; empty
     ///             to leave it to be known by its first question
+    /// @param extras    what goes with the question besides its text
     /// @param cancelled whether someone cancelled this run; asked again and again while it lasts
     /// @param progress told what the agent does, as it does it
-    Answer run(Optional<String> name, String prompt, Duration limit, Optional<Target> target,
+    Answer run(Optional<String> name, String prompt, Duration limit, Optional<Target> target, Extras extras,
                BooleanSupplier cancelled, Consumer<LampAgentProgress> progress) {
         if (stopping) return new Answer(LampRunOutcome.INTERRUPTED, "the session was ending, so the agent was not woken");
         try {
             Machine.Conversation agent = started();
+            if (extras.history().isPresent() && target.isEmpty()) {
+                Optional<String> imported = imported(extras.history().get());
+                if (imported.isEmpty()) return failed("the conversation to import could not be written into the agent's home");
+                target = Optional.of(new Target(imported.get(), Optional.empty()));
+            }
             if (target.isEmpty()) {
                 if (!accepted(answer(agent, command("new_session"))))
                     return failed("pi would not start a new conversation");
@@ -226,9 +270,12 @@ final class Harness implements AutoCloseable {
                     return failed("pi could not switch to the model " + wanted.get() + ": " + couldNot.get()).in(conversation);
             }
             if (cancelled.getAsBoolean()) return new Answer(LampRunOutcome.CANCELLED, "").in(conversation);
+            String prefix = "m" + java.util.HexFormat.of().toHexDigits(java.util.concurrent.ThreadLocalRandom.current().nextInt());
+            Optional<String> couldNotBegin = begin(agent, prefix, extras);
+            if (couldNotBegin.isPresent()) return failed("pi could not begin the run: " + couldNotBegin.get()).in(conversation);
             ObjectNode ask = command("prompt").put("message", prompt);
             if (!accepted(answer(agent, ask))) return failed("pi did not accept the prompt").in(conversation);
-            return follow(agent, machine.now().plus(limit), cancelled, progress).in(conversation);
+            return follow(agent, machine.now().plus(limit), cancelled, progress, prefix, extras).in(conversation);
         } catch (EOFException ended) {
             return failed("pi ended" + pi.map(p -> p.errorOutput().isBlank() ? "" : ": " + p.errorOutput().strip()).orElse(""));
         } catch (IOException e) {
@@ -242,7 +289,8 @@ final class Harness implements AutoCloseable {
     /// Reads what pi reports until it has settled: it has finished, including any retries and
     /// follow-ups of its own. Tells it to stop when the time is up or the session is ending.
     private Answer follow(Machine.Conversation agent, Instant deadline, BooleanSupplier cancelled,
-                          Consumer<LampAgentProgress> progress) throws IOException, InterruptedException {
+                          Consumer<LampAgentProgress> progress, String prefix, Extras extras) throws IOException, InterruptedException {
+        Messages messages = new Messages(prefix, extras.messageId(), progress);
         String said = "";
         String stopReason = "";
         String error = "";
@@ -256,6 +304,26 @@ final class Harness implements AutoCloseable {
                                            : cancel ? LampRunOutcome.CANCELLED : LampRunOutcome.TIMED_OUT);
                 send(agent, command("abort"));
                 giveUp = now.plus(ABORT_TIME);
+                // A client tool's call that waits would keep its tool from returning.
+                Optional<WaitingCall> unanswered = waiting;
+                waiting = Optional.empty();
+                if (unanswered.isPresent()) {
+                    unanswered.get().answer().complete(new ToolAnswer("the run was stopped", true));
+                    send(agent, JsonUtil.object().put("type", "extension_ui_response")
+                            .put("id", unanswered.get().request()).put("cancelled", true));
+                }
+            }
+            Optional<WaitingCall> call = waiting;
+            if (call.isPresent() && stoppedBecause.isEmpty()) {
+                if (!call.get().answer().isDone() && now.isAfter(call.get().call().answerBy()))
+                    call.get().answer().complete(new ToolAnswer("the client did not answer in time, by "
+                            + call.get().call().answerBy() + "; go on without its answer", true));
+                if (call.get().answer().isDone()) {
+                    waiting = Optional.empty();
+                    ToolAnswer given = call.get().answer().join();
+                    send(agent, JsonUtil.object().put("type", "extension_ui_response").put("id", call.get().request())
+                            .put("value", JsonUtil.object().put("text", given.text()).put("failed", given.failed()).toString()));
+                }
             }
             if (now.isAfter(giveUp)) {
                 // pi did not stop when asked, so it is ended; the next run starts a new one.
@@ -267,6 +335,7 @@ final class Harness implements AutoCloseable {
             Optional<JsonNode> record = JsonUtil.parse(line.get());
             if (record.isEmpty()) continue;
             JsonNode event = record.get();
+            messages.heard(event);
             switch (event.path("type").asText()) {
                 case "message_update" -> {
                     JsonNode update = event.path("assistantMessageEvent");
@@ -298,7 +367,11 @@ final class Harness implements AutoCloseable {
                 }
                 case "auto_retry_start" -> progress.accept(new LampAgentProgress.Retrying(
                         event.path("attempt").asInt(), event.path("maxAttempts").asInt(), event.path("errorMessage").asText()));
-                case "extension_ui_request" -> declineDialog(agent, event);
+                case "extension_ui_request" -> {
+                    if (event.path("method").asText().equals("input") && event.path("title").asText().startsWith(CLIENT_TOOL))
+                        clientToolCalled(event, deadline, extras, progress);
+                    else declineDialog(agent, event);
+                }
                 case "agent_settled" -> {
                     return answer(stoppedBecause, stopReason, said, error);
                 }
@@ -306,6 +379,183 @@ final class Harness implements AutoCloseable {
             }
         }
         return answer(stoppedBecause, stopReason, said, error);
+    }
+
+    /// oillamp's extension calls a client's tool by asking for input with this title, followed by
+    /// the call as JSON: `{"toolCallId":…,"toolName":…}`. The answer goes back as the input, as JSON:
+    /// `{"text":…,"failed":…}`.
+    private static final String CLIENT_TOOL = "oillamp-client-tool:";
+    /// The command of oillamp's extension that prepares pi for the next prompt, and what it says.
+    private static final String BEGIN = "oillamp-begin";
+    private static final String BEGAN = "oillamp: began";
+    private static final String COULD_NOT_BEGIN = "oillamp: could not begin: ";
+
+    /// The agent called a client's tool: the run says so, and waits for a client's answer.
+    private void clientToolCalled(JsonNode request, Instant deadline, Extras extras, Consumer<LampAgentProgress> progress) {
+        JsonNode call = JsonUtil.parse(request.path("title").asText().substring(CLIENT_TOOL.length())).orElse(JsonUtil.object());
+        Instant answerBy = machine.now().plus(extras.answerWithin().isZero() ? Duration.ofMinutes(10) : extras.answerWithin());
+        if (answerBy.isAfter(deadline)) answerBy = deadline;
+        LampAgentProgress.ClientToolWaiting waits = new LampAgentProgress.ClientToolWaiting(
+                call.path("toolCallId").asText(), call.path("toolName").asText(), answerBy);
+        waiting = Optional.of(new WaitingCall(waits, request.path("id").asText(), new java.util.concurrent.CompletableFuture<>()));
+        progress.accept(waits);
+    }
+
+    /// Prepares pi for the next prompt through oillamp's extension: the ids its messages get, and
+    /// what goes with the question.
+    ///
+    /// @return why it could not, or empty once it has
+    private Optional<String> begin(Machine.Conversation agent, String prefix, Extras extras) throws IOException, InterruptedException {
+        ObjectNode begin = JsonUtil.object().put("prefix", prefix);
+        extras.messageId().ifPresent(id -> begin.put("questionId", id));
+        extras.state().ifPresent(state -> begin.put("state", state));
+        extras.key().ifPresent(key -> begin.put("key", key));
+        var context = begin.putArray("context");
+        for (dev.lamp.LampContext one : extras.context()) context.addObject().put("description", one.description()).put("value", one.value());
+        var tools = begin.putArray("clientTools");
+        for (dev.lamp.LampClientTool tool : extras.clientTools())
+            tools.addObject().put("name", tool.name()).put("description", tool.description())
+                 .set("parameters", JsonUtil.parse(tool.parametersJson()).orElse(JsonUtil.object()));
+        return extensionCommand(agent, BEGIN, begin.toString(), BEGAN, COULD_NOT_BEGIN);
+    }
+
+    /// Runs a command of oillamp's extension, which says with a notification when it is done.
+    ///
+    /// @return why it could not, or empty once it is done
+    private Optional<String> extensionCommand(Machine.Conversation agent, String name, String argument, String done, String couldNot)
+            throws IOException, InterruptedException {
+        Optional<JsonNode> commands = answer(agent, command("get_commands"));
+        boolean known = false;
+        for (JsonNode command : commands.map(reply -> reply.path("data").path("commands")).orElse(JsonUtil.object()))
+            known |= command.path("name").asText().equals(name);
+        if (!known) return Optional.of("pi does not have oillamp's extension; start the session again to add it");
+        send(agent, command("prompt").put("message", "/" + name + " " + argument));
+        Instant deadline = machine.now().plus(ANSWER_TIME);
+        while (machine.now().isBefore(deadline) && !stopping) {
+            Optional<String> line = agent.receive(Duration.ofSeconds(1));
+            if (line.isEmpty()) continue;
+            Optional<JsonNode> record = JsonUtil.parse(line.get());
+            if (record.isEmpty() || !record.get().path("type").asText().equals("extension_ui_request")) continue;
+            String message = record.get().path("message").asText();
+            if (message.equals(done)) return Optional.empty();
+            if (message.startsWith(couldNot)) return Optional.of(message.substring(couldNot.length()));
+            declineDialog(agent, record.get());
+        }
+        return Optional.of("pi did not say it had done it");
+    }
+
+    /// Writes `history` into a new conversation file of pi's, as pi writes one, and returns where,
+    /// relative to the agent's home. Each message keeps its id as `oillampId`, so that the
+    /// transcript reads it back.
+    private Optional<String> imported(dev.lamp.LampTranscript history) {
+        String id = java.util.UUID.randomUUID().toString();
+        Instant now = machine.now();
+        String relative = PiConversationImportUtil.FOLDER + "/" + now.toString().replace(':', '-') + "_" + id + ".jsonl";
+        try {
+            FilesystemUtil.writeInAgentHome(layout.agentDir(), Path.of(relative),
+                    PiConversationImportUtil.lines(id, now, history), PosixMode.PUBLIC_FILE);
+            return Optional.of(relative);
+        } catch (IOException failed) {
+            report.accept(new LampEvent.Warning(ProblemCatalogUtil.agentFileNotWritten(layout.agentDir().resolve(relative),
+                    ProblemCatalogUtil.reason(failed), "the conversation was not imported")));
+            return Optional.empty();
+        }
+    }
+
+    /// Turns what pi reports about its messages into the run's message events, with the ids
+    /// oillamp's extension gives the same messages: each message, in the order pi starts them,
+    /// is `<prefix>-<n>` from 1 on, except that the run's question, the first message, has the id
+    /// the client gave it, if any. The extension counts the same way, and writes each id into the
+    /// message as pi saves it.
+    private static final class Messages {
+        private final String prefix;
+        private final Optional<String> questionId;
+        private final Consumer<LampAgentProgress> progress;
+        private int count;
+        private String current = "";
+        private String currentRole = "";
+        private final Map<Integer, String> callsByBlock = new java.util.HashMap<>();
+        private final Map<String, String> toolsByCall = new java.util.HashMap<>();
+
+        Messages(String prefix, Optional<String> questionId, Consumer<LampAgentProgress> progress) {
+            this.prefix = prefix;
+            this.questionId = questionId;
+            this.progress = progress;
+        }
+
+        void heard(JsonNode event) {
+            JsonNode message = event.path("message");
+            String role = message.path("role").asText();
+            switch (event.path("type").asText()) {
+                case "message_start" -> {
+                    if (!Set.of("user", "assistant", "toolResult").contains(role)) return;
+                    count++;
+                    current = count == 1 && role.equals("user") && questionId.isPresent() ? questionId.get() : prefix + "-" + count;
+                    currentRole = role;
+                    callsByBlock.clear();
+                    switch (role) {
+                        case "user" -> {
+                            progress.accept(new LampAgentProgress.MessageOpened(current, dev.lamp.LampMessageRole.USER));
+                            String asked = text(message.path("content"));
+                            if (!asked.isEmpty()) progress.accept(new LampAgentProgress.MessageText(current, asked));
+                        }
+                        case "assistant" -> progress.accept(new LampAgentProgress.MessageOpened(current, dev.lamp.LampMessageRole.ASSISTANT));
+                        default -> { }
+                    }
+                }
+                case "message_update" -> {
+                    if (!currentRole.equals("assistant")) return;
+                    JsonNode update = event.path("assistantMessageEvent");
+                    int block = update.path("contentIndex").asInt(-1);
+                    switch (update.path("type").asText()) {
+                        case "text_delta" -> progress.accept(new LampAgentProgress.MessageText(current, update.path("delta").asText()));
+                        case "thinking_delta" -> progress.accept(new LampAgentProgress.ReasoningText(current, update.path("delta").asText()));
+                        case "toolcall_start" -> {
+                            String call = update.path("id").asText();
+                            callsByBlock.put(block, call);
+                            toolsByCall.put(call, update.path("toolName").asText());
+                            progress.accept(new LampAgentProgress.ToolCallOpened(call, update.path("toolName").asText(), current));
+                        }
+                        case "toolcall_delta" -> {
+                            String call = callsByBlock.get(block);
+                            if (call != null) progress.accept(new LampAgentProgress.ToolCallArguments(call, update.path("delta").asText()));
+                        }
+                        case "toolcall_end" -> {
+                            JsonNode call = update.path("toolCall");
+                            JsonNode arguments = call.path("arguments");
+                            progress.accept(new LampAgentProgress.ToolCallClosed(call.path("id").asText(),
+                                    arguments.isObject() ? arguments.toString() : "{}"));
+                        }
+                        default -> { }
+                    }
+                }
+                case "message_end" -> {
+                    switch (role) {
+                        case "user" -> progress.accept(new LampAgentProgress.MessageClosed(current, Optional.empty(), Optional.empty()));
+                        case "assistant" -> {
+                            String stop = message.path("stopReason").asText();
+                            boolean failed = stop.equals("error") || stop.equals("aborted");
+                            String error = message.path("errorMessage").asText("");
+                            progress.accept(new LampAgentProgress.MessageClosed(current,
+                                    failed ? Optional.of(error.isBlank() ? (stop.equals("aborted") ? "the answer was stopped" : "the model failed") : error)
+                                           : Optional.empty(),
+                                    Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank())));
+                        }
+                        case "toolResult" -> progress.accept(new LampAgentProgress.ToolResult(current,
+                                message.path("toolCallId").asText(), text(message.path("content")), message.path("isError").asBoolean(false)));
+                        default -> { }
+                    }
+                    currentRole = "";
+                }
+                case "tool_execution_end" -> {
+                    String tool = event.path("toolName").asText(toolsByCall.getOrDefault(event.path("toolCallId").asText(), ""));
+                    JsonNode state = event.path("result").path("details").path("state");
+                    if (tool.equals("replace_shared_state") && !event.path("isError").asBoolean(false) && state.isTextual())
+                        progress.accept(new LampAgentProgress.StateChanged(state.asText()));
+                }
+                default -> { }
+            }
+        }
     }
 
     private static Answer answer(Optional<LampRunOutcome> stoppedBecause, String stopReason, String said, String error) {

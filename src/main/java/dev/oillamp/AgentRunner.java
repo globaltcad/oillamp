@@ -28,6 +28,8 @@ import dev.lamp.LampSaveKind;
 import dev.lamp.LampSave;
 import dev.lamp.LampRun;
 import dev.lamp.LampAgentProgress;
+import dev.lamp.LampProblem;
+import dev.lamp.LampPrompt;
 import sprouts.Association;
 import sprouts.Tuple;
 
@@ -104,8 +106,10 @@ final class AgentRunner {
     /// A run waiting its turn, and whoever waits for its end.
     ///
     /// @param where where the question goes, or empty for a new conversation
+    /// @param whole the whole question a program sent, with what goes with it; empty for a job, and
+    ///              for a question asked from a terminal
     private record Pending(LampRun run, Optional<ScheduledJob> job, Optional<Harness.Target> where,
-                           CompletableFuture<LampEvent.RunFinished> done) {}
+                           Optional<LampPrompt> whole, CompletableFuture<LampEvent.RunFinished> done) {}
 
     /// A question's run that ended, and the conversation it answered in, until its chat is saved.
     private record Answered(LampRun run, Optional<String> conversation) {}
@@ -150,12 +154,13 @@ final class AgentRunner {
     ///
     /// @param conversation the conversation it continues, or empty for a new one
     /// @param where        where in that conversation the question goes
+    /// @param whole        the whole question, as a program sent it, with what goes with it
     /// @return the queued run; an error when the session is ending
-    Result<Asked> ask(String prompt, Optional<String> conversation, Optional<Harness.Target> where) {
+    Result<Asked> ask(String prompt, Optional<String> conversation, Optional<Harness.Target> where, Optional<LampPrompt> whole) {
         if (stopping) return Result.err(ProblemCatalogUtil.runRefused("the session is ending"));
         CompletableFuture<LampEvent.RunFinished> done = new CompletableFuture<>();
         LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.strip(), conversation);
-        enqueue(new Pending(run, Optional.empty(), where, done));
+        enqueue(new Pending(run, Optional.empty(), where, whole, done));
         return Result.ok(new Asked(run, done));
     }
 
@@ -197,7 +202,15 @@ final class AgentRunner {
     LampEvent.AgentStatus status() {
         Tuple<LampRun> waiting = Tuple.of(LampRun.class);
         for (Pending pending : queue) waiting = waiting.add(pending.run());
-        return new LampEvent.AgentStatus(current.map(Pending::run), waiting, Optional.empty());
+        return new LampEvent.AgentStatus(current.map(Pending::run), waiting, harness.toolCallWaiting());
+    }
+
+    /// Gives the agent the answer to the call `toolCallId` of a client's tool, which the run in
+    /// progress waits for. With `run`, only a call of that run.
+    Result<String> answerToolCall(String toolCallId, String text, boolean failed, Optional<String> run) {
+        if (run.isPresent() && !current.map(pending -> pending.run().id()).equals(run))
+            return Result.err(ProblemCatalogUtil.noToolCallWaiting(toolCallId, "the run " + run.get() + " is not in progress"));
+        return harness.answerToolCall(toolCallId, text, failed);
     }
 
     /// Looks at the schedule now, because it changed.
@@ -301,7 +314,7 @@ final class AgentRunner {
                 continue;
             }
             enqueue(new Pending(new LampRun(numberRun(), Optional.of(due.id()), due.prompt(), Optional.empty()),
-                    Optional.of(due), Optional.empty(), new CompletableFuture<>()));
+                    Optional.of(due), Optional.empty(), Optional.empty(), new CompletableFuture<>()));
         }
     }
 
@@ -438,6 +451,11 @@ final class AgentRunner {
 
     private LampEvent.RunFinished perform(Pending pending) {
         LampRun run = pending.run();
+        // A question that waited may no longer fit its conversation; then it never starts.
+        Optional<LampProblem> conflict = pending.whole().flatMap(whole -> QuestionCheckUtil.problem(layout, whole));
+        if (conflict.isPresent())
+            return new LampEvent.RunFinished(run, LampRunOutcome.CONFLICT, conflict.get().whatHappened(), Optional.empty(),
+                    Duration.ZERO, run.conversation());
         // The questions a job interrupts keep a snapshot of their own, rather than going into the
         // job's: there they would lose their conversation, and count as what the job changed.
         // Before the job is marked as run, so that the schedule's change is the job's. When the
@@ -482,7 +500,7 @@ final class AgentRunner {
         // A job's conversation is named after its run; a question someone asked is known by itself.
         // LampConversation#job reads the job back from this name, so the two change together.
         Optional<String> name = run.job().map(job -> run.id() + " (" + job + ")");
-        Harness.Answer answer = harness.run(name, prompt, config.maxRun(), pending.where(),
+        Harness.Answer answer = harness.run(name, prompt, config.maxRun(), pending.where(), extrasOf(pending),
                 () -> cancelled.equals(Optional.of(run.id())),
                 progress -> remember(progress, run.id()));
         if (answer.outcome() == LampRunOutcome.FAILED && !answer.text().isBlank() && answer.text().startsWith("pi "))
@@ -527,6 +545,19 @@ final class AgentRunner {
         } finally {
             history.releaseBase();
         }
+    }
+
+    /// What goes with a question besides its text, from the whole question a program sent. A
+    /// question from a head that brings no state of its own starts with the head's state, as the
+    /// conversation holds it now.
+    private Harness.Extras extrasOf(Pending pending) {
+        if (pending.whole().isEmpty()) return Harness.Extras.NONE;
+        LampPrompt whole = pending.whole().get();
+        Optional<String> state = whole.state().or(() -> whole.head()
+                .flatMap(head -> dev.lamp.Lamp.conversationHead(layout.root(), head.conversationId(), head.messageId()))
+                .flatMap(dev.lamp.LampConversationHead::state));
+        return new Harness.Extras(whole.messageId(), state, whole.context(), whole.clientTools(),
+                whole.answerWithin().orElse(Duration.ZERO), whole.conversationKey(), whole.history());
     }
 
     /// Puts what the run did on the session's queue first, and only then tells the application:

@@ -430,12 +430,10 @@ against stand-in servers in `Giving_The_Harnesses_Mcp_Servers_Spec`.
 Places where the code does less than the configuration, the help text or the original design
 suggests. Each is a decision for the team: implement it, or remove the option.
 
-### Runs, messages and shared state for chat protocols (specified, not implemented)
+### Runs, messages and shared state for chat protocols
 
 The `Lamp` API describes what a chat protocol such as AG-UI needs, in words of its own, so that a
-server for such a protocol can be built on `dev.lamp` alone. The types and methods are in place and
-documented; the methods throw `UnsupportedOperationException` until they are implemented, so these
-specs fail:
+server for such a protocol can be built on `dev.lamp` alone. These specs pin it down:
 
 - `Submitting_A_Run_Spec`: `Lamp.submit` with an observer bound to the run before it starts, a
   `LampRunHandle` whose `completion()` and `cancel()` concern that run only, the session's listeners
@@ -479,13 +477,21 @@ Decisions, with what an AG-UI server does with them:
   answer keeps what the model wrote as its text and carries its error apart (`MessageClosed.error`,
   `LampMessage.error`).
 
-Implementation notes: pi's RPC events do not carry its session entry ids, and pi chooses those ids
-itself, so the live message ids and the ids clients choose need a mapping that the conversation file
-keeps (oillamp's pi extension can write it as custom entries, or into each message at
-`message_end`). The shared state belongs in the same place, one custom entry per change, so that it
-follows the conversation's branches and is stored before a run ends. `LampPrompt` becomes a class
-with private fields, keeping its four-argument constructor and accessors, so that new parts do not
-change its public constructor again.
+How it works: a program sends the whole question as JSON (`LampPrompt.toJson`) on the standard
+input of `oillamp ask --prompt-stdin`, which hands it to the session; the session checks it when it
+takes it and again when its turn comes (`QuestionCheckUtil`). Before each prompt the harness sends
+`/oillamp-begin` to oillamp's pi extension (`oillamp-conversations.js`), which gives each message an
+id that it saves as `oillampId`, saves the key and each state change as custom entries, puts the
+state and the run's context into the system prompt, and offers the client's tools; the harness counts
+the same ids from pi's events. A client tool's call reaches the session as an extension input
+request, and `oillamp answer <dir> tool <call>` answers it. `Lamp.submit` binds its observer before
+the question leaves, and keeps the run's early events until the engine names the run. A restore, reset
+or switch writes a new `.oillamp/history-version`, which the revisions are made from.
+
+The extension was tried by hand against pi 0.86.1 with a stand-in model service: the ids, the custom
+entries, the client tool's input request, the system prompt sections and an imported conversation
+behave as the stand-in pi in the specs assumes. A spike that checks this against the pi in the image
+is still to be written.
 
 Not covered yet, and needed for AG-UI later:
 

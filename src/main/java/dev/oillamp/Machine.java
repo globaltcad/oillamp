@@ -218,9 +218,44 @@ public sealed interface Machine permits RealMachine, SimulatedMachine {
         /// Reports a tool the agent ran, such as `bash` with the command `ls`, started and done.
         void toolCall(String tool, String command);
 
-        /// Reports a piece of the agent's thinking.
+        /// Reports a piece of the agent's thinking, in the message the agent writes next.
         void think(String text);
+
+        /// Calls a tool as pi does: a message of the agent's that calls `tool` with the arguments
+        /// `argumentsJson`, a JSON object, and then the tool's result, `output`, each saved in the
+        /// conversation.
+        void callTool(String tool, String argumentsJson, String output);
+
+        /// Calls a tool that fails with `error`, as [#callTool] calls one that succeeds.
+        void callFailingTool(String tool, String argumentsJson, String error);
+
+        /// Calls a tool the client provides for this run, and waits for the client's answer, as
+        /// oillamp's extension in pi does.
+        ///
+        /// @throws InterruptedException when the run is stopped while it waits
+        ClientAnswer callClientTool(String tool, String argumentsJson) throws InterruptedException;
+
+        /// The tools the client provides for this run.
+        java.util.List<dev.lamp.LampClientTool> clientTools();
+
+        /// The messages of the conversation before this run's question, as the agent is given them.
+        java.util.List<dev.lamp.LampMessage> priorMessages();
+
+        /// What the client gave the agent to know during this run, besides the question.
+        java.util.List<dev.lamp.LampContext> context();
+
+        /// The conversation's shared state as it is now, as JSON text; empty when it has none.
+        Optional<String> sharedState();
+
+        /// Replaces the conversation's shared state with `json`, as the agent does with its tool
+        /// `replace_shared_state`.
+        void replaceSharedState(String json);
     }
+
+    /// A client's answer to a call of its tool.
+    ///
+    /// @param failed the client gave it as the tool's error, or did not answer in time
+    record ClientAnswer(String text, boolean failed) {}
 
     /// Reads a system file such as `/etc/os-release`, `/etc/subuid` or a
     /// `/proc/sys` entry. Empty when it does not exist or cannot be read.

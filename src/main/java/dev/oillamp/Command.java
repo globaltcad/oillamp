@@ -109,6 +109,9 @@ sealed interface Command {
     /// instead of.
     record Ask(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
                Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements Command {}
+    /// `oillamp ask <dir> --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
+    /// writes it, comes on standard input. What a program built on oillamp sends.
+    record AskFromInput(Path lamp, boolean waitForAnswer, CliOptions options) implements Command {}
     record Cancel(Path lamp, Optional<String> run, CliOptions options) implements Command {}
     /// `model` is the model the running session's agent answers with from its next run on, as
     /// the service names it.
@@ -160,6 +163,9 @@ sealed interface Command {
     }
     /// The person's answer to a host-access question, named by its text as the event gave it.
     record Answer(Path lamp, boolean yes, String question, CliOptions options) implements Command {}
+    /// The answer to a client tool's call that the run in progress waits for; the answer itself
+    /// comes on standard input. `run` limits it to the call of that run.
+    record AnswerTool(Path lamp, String toolCallId, boolean failed, Optional<String> run, CliOptions options) implements Command {}
 
 
     /// Reads the command line into a [Command], or says what is wrong with it.
@@ -174,6 +180,8 @@ sealed interface Command {
         boolean system = false;
         boolean all = false;
         boolean delete = false;
+        boolean promptFromInput = false;
+        boolean failed = false;
         // The value of each option in VALUE_OPTIONS that was given, given either as `--open=x` or
         // as the argument after it; pending is the option still waiting for its value.
         Association<String, String> values = Association.between(String.class, String.class);
@@ -229,6 +237,8 @@ sealed interface Command {
                 case "--system"        -> system = true;
                 case "--all"           -> all = true;
                 case "--delete"        -> delete = true;
+                case "--prompt-stdin"  -> promptFromInput = true;
+                case "--failed"        -> failed = true;
                 default -> {
                     if (VALUE_OPTIONS.contains(option))
                         pending = Optional.of(option);
@@ -533,6 +543,13 @@ sealed interface Command {
                     rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
             case "ask" -> {
                 Optional<String> in = values.get("--in");
+                if (promptFromInput) {
+                    if (rest.size() > 1 || in.isPresent() || values.get("--after").isPresent() || values.get("--instead-of").isPresent())
+                        yield Result.err(ProblemCatalogUtil.usage(
+                                "with --prompt-stdin, the whole question comes on standard input, and nothing else is given",
+                                usageOf("ask")));
+                    yield Result.ok(new AskFromInput(Path.of(rest.first()), wait, options));
+                }
                 Optional<String> after = values.get("--after");
                 Optional<String> insteadOf = values.get("--instead-of");
                 if (rest.size() < 2)
@@ -645,6 +662,8 @@ sealed interface Command {
                 };
             }
             case "answer" -> {
+                if (rest.size() == 3 && rest.get(1).equals("tool"))
+                    yield Result.ok(new AnswerTool(Path.of(rest.first()), rest.get(2), failed, values.get("--run"), options));
                 if (rest.size() < 3 || !(rest.get(1).equals("yes") || rest.get(1).equals("no")))
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp answer` needs yes or no, and the question as the session asked it", usageOf("answer")));
@@ -720,7 +739,7 @@ sealed interface Command {
                 .put("config",     ValueSet.of("--dry-run", "--no-install"))
                 .put("history",    ValueSet.of("--message", "--all", "--delete", "--yes", "--embedded"))
                 .put("schedule",   ValueSet.of("--cron", "--at", "--expires", "--embedded"))
-                .put("ask",        ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--embedded"))
+                .put("ask",        ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
                 .put("cancel",     ValueSet.of("--embedded"))
                 .put("model",      ValueSet.of("--embedded"))
                 .put("instructions", ValueSet.of("--instructions-env", "--embedded"))
@@ -728,7 +747,7 @@ sealed interface Command {
                                                 "--checker-instructions-env", "--embedded"))
                 .put("web",        ValueSet.of("--publish", "--ports", "--embedded"))
                 .put("mcp",        ValueSet.of("--bearer-token-env", "--description", "--embedded"))
-                .put("answer",     ValueSet.of("--embedded"))
+                .put("answer",     ValueSet.of("--failed", "--run", "--embedded"))
                 .put("conversations", ValueSet.of("--embedded"))
                 .put("shell",      ValueSet.of("--window", "--embedded"))
                 .put("stop",       ValueSet.of("--embedded"))
@@ -746,7 +765,7 @@ sealed interface Command {
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
             "--checker-instructions-env", "--may", "--guards", "--read-allowlist", "--change-allowlist",
             "--in", "--after", "--instead-of", "--publish", "--ports", "--bearer-token-env", "--description",
-            "--apply-config", "--apply-config-toml", "--mount-workspace-to");
+            "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
     ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore", "autosave",
@@ -995,6 +1014,8 @@ sealed interface Command {
                       --instead-of    ask this instead of that question, leaving the old one
                                       and its answers as a branch of their own
                       --no-wait       say which run answers it, and return at once
+                      --prompt-stdin  read the whole question from standard input, as a
+                                      program built on oillamp writes it (LampPrompt.toJson)
               cancel <dir> [<run>]
                     Stop the run the agent is working on, or a run that is still waiting.
               model <dir> <id>
@@ -1051,6 +1072,10 @@ sealed interface Command {
                       --description   what the server offers, in a sentence, for the agent
               answer <dir> (yes | no) "<question>"
                     Answer a running session's host-access question, as it asked it.
+              answer <dir> tool <call> [--failed] [--run <run>]
+                    Answer the call of a tool a client provides, which the agent waits for,
+                    with the text on standard input. --failed gives it as the tool's error;
+                    --run answers only a call of that run.
               recordings <dir> [--open <session>] [--prune]
                     List this lamp's screen recordings. --open plays one, --prune
                     applies the configured retention now instead of at the next start.

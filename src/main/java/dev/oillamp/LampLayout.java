@@ -118,6 +118,10 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     /// The lamp's schedule: the jobs that wake the agent while a session runs. Never mounted
     /// into the container; the agent asks the session to change it.
     public Path scheduleFile()  { return stateDir().resolve("schedule.json"); }
+    /// Which version of the lamp's history its conversations are from: written anew whenever a
+    /// restore, a reset or a switch brings back another state of them. Read by `dev.lamp` for the
+    /// revision of a conversation head, which is why it is outside the snapshots.
+    public Path historyVersion() { return stateDir().resolve("history-version"); }
     /// Held for the moment a change to the schedule takes.
     public Path scheduleLock()  { return stateDir().resolve("schedule.lock"); }
 

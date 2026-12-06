@@ -1,0 +1,83 @@
+package dev.oillamp;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import dev.lamp.LampMessage;
+import dev.lamp.LampToolCall;
+import dev.lamp.LampTranscript;
+
+/// Writes a transcript a program imports with `LampPrompt.importing` as a conversation file of
+/// pi's, in the form pi writes one (`docs/session-format.md` in pi's package): a header, then one
+/// `message` entry per message, each after the one before. pi opens it as it opens any of its
+/// conversations, and gives the messages to the model as what was said before.
+///
+/// Each message keeps the id the transcript gave it as `oillampId`, so that the transcript reads
+/// back with the same ids. pi needs a provider and a model for every answer: an imported answer
+/// names the provider `oillamp-imported`, and keeps the model the transcript gave, if any, as
+/// `oillampModel`, which is what the transcript reads back. pi passes it to the model as an
+/// earlier answer like any other.
+final class PiConversationImportUtil {
+
+    /// Where pi keeps the conversations of the agent's workspace, relative to the agent's home.
+    static final String FOLDER = ".pi/agent/sessions/--home-agent-workspace--";
+    /// The provider of an imported answer, as pi needs one; the model it names is `oillampModel`,
+    /// the model the transcript gave, if any.
+    static final String IMPORTED = "oillamp-imported";
+
+    private PiConversationImportUtil() {}
+
+    static String lines(String conversationId, Instant at, LampTranscript history) {
+        StringBuilder lines = new StringBuilder();
+        lines.append(JsonUtil.object().put("type", "session").put("version", 3).put("id", conversationId)
+                .put("timestamp", at.toString()).put("cwd", "/home/agent/workspace")).append('\n');
+        Map<String, String> tools = new HashMap<>();
+        Optional<String> parent = Optional.empty();
+        int entries = 0;
+        for (LampMessage message : history.messages()) {
+            entries++;
+            String entry = String.format("%08x", 0x2000_0000 + entries);
+            ObjectNode written = JsonUtil.object().put("type", "message").put("id", entry);
+            if (parent.isPresent()) written.put("parentId", parent.get()); else written.putNull("parentId");
+            written.put("timestamp", at.toString());
+            ObjectNode body = written.putObject("message");
+            switch (message.role()) {
+                case USER -> body.put("role", "user").put("content", message.text());
+                case ASSISTANT -> {
+                    body.put("role", "assistant");
+                    ArrayNode content = body.putArray("content");
+                    if (!message.reasoning().isEmpty()) content.addObject().put("type", "thinking").put("thinking", message.reasoning());
+                    if (!message.text().isEmpty()) content.addObject().put("type", "text").put("text", message.text());
+                    for (LampToolCall call : message.toolCalls()) {
+                        tools.put(call.id(), call.name());
+                        content.addObject().put("type", "toolCall").put("id", call.id()).put("name", call.name())
+                               .set("arguments", JsonUtil.parse(call.argumentsJson()).orElse(JsonUtil.object()));
+                    }
+                    body.put("api", "openai-completions").put("provider", IMPORTED)
+                        .put("model", message.model().orElse(IMPORTED));
+                    message.model().ifPresent(model -> body.put("oillampModel", model));
+                    ObjectNode usage = body.putObject("usage").put("input", 0).put("output", 0).put("cacheRead", 0)
+                                           .put("cacheWrite", 0).put("totalTokens", 0);
+                    usage.putObject("cost").put("input", 0).put("output", 0).put("cacheRead", 0).put("cacheWrite", 0).put("total", 0);
+                    body.put("stopReason", message.failed() ? "error" : message.toolCalls().isEmpty() ? "stop" : "toolUse");
+                    message.error().ifPresent(error -> body.put("errorMessage", error));
+                }
+                case TOOL -> {
+                    String call = message.toolCallId().orElse("");
+                    body.put("role", "toolResult").put("toolCallId", call).put("toolName", tools.getOrDefault(call, ""));
+                    body.putArray("content").addObject().put("type", "text").put("text", message.text());
+                    body.put("isError", message.failed());
+                }
+            }
+            body.put("timestamp", at.toEpochMilli()).put("oillampId", message.id());
+            lines.append(written).append('\n');
+            parent = Optional.of(entry);
+        }
+        return lines.toString();
+    }
+}

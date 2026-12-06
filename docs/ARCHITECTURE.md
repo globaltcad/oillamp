@@ -2251,6 +2251,11 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-SCHEDULE-003` | No job has that name. |
 | `OIL-SCHEDULE-004` | Warning: the schedule is changed, but `schedule.enabled` is off, so no job runs. |
 | `OIL-CONVERSATION-001` | No conversation, or no entry in one, has that name. |
+| `OIL-CONVERSATION-002` | A question continues from a conversation head that is out of date: a message was added after it, or the lamp's history was restored, reset or switched since it was read. |
+| `OIL-CONVERSATION-003` | A question's message id is already used in its conversation. |
+| `OIL-CONVERSATION-004` | A new conversation's key already names another conversation. |
+| `OIL-RUN-001` | No client tool call waits for that answer. |
+| `OIL-RUN-002` | A client tool has the name of one of the agent's own tools. |
 | `OIL-SCHEDULE-005` | Warning: the agent could not be woken for a run, or pi stopped in the middle of one. |
 | `OIL-SCHEDULE-006` | Warning: the file listing the agent's runs, `.oillamp/agent-runs`, could not be written, so a run without a snapshot after it does not count against `schedule.max_agent_runs_per_day`. |
 | `OIL-MODEL-001` | Warning: pi offers the session's model only under another name, such as `mistral-small-latest` for `mistral/mistral-small-latest`; every run uses pi's name. |

@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 import dev.lamp.LampEvent;
+import dev.lamp.LampPrompt;
 import dev.lamp.LampExitStatus;
 import dev.lamp.LampProblem;
 import dev.lamp.LampSaveKind;
@@ -1523,10 +1524,28 @@ final class Supervisor {
                 } catch (IllegalArgumentException wrong) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
                 }
+                // A program sends the whole question, with what goes with it, which is checked now,
+                // and again when its turn comes.
+                Optional<LampPrompt> whole = Optional.empty();
+                if (request.arguments().get("prompt_json").isPresent()) {
+                    try {
+                        whole = Optional.of(LampPrompt.fromJson(request.arguments().get("prompt_json").get()));
+                    } catch (IllegalArgumentException wrong) {
+                        yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
+                    }
+                    Optional<LampProblem> refused = QuestionCheckUtil.problem(lampStartupSnapshot.layout(), whole.get());
+                    if (refused.isPresent()) yield Control.Reply.refused(refused.get());
+                    if (whole.get().head().isPresent()) {
+                        Result<Harness.Target> target = QuestionCheckUtil.target(lampStartupSnapshot.layout(), whole.get().head().get());
+                        if (!(target instanceof Result.Ok<Harness.Target>(Harness.Target found, var _)))
+                            yield Control.Reply.refused(target.problems().first());
+                        where = Optional.of(found);
+                    }
+                }
                 Result<AgentRunner.Asked> asked = runs.ask(request.arguments().get("prompt").orElse(""),
-                        request.arguments().get("conversation"), where);
+                        request.arguments().get("conversation"), where, whole);
                 if (!(asked instanceof Result.Ok<AgentRunner.Asked>(AgentRunner.Asked taken, var _)))
-                    yield Control.Reply.failed(asked.problems().first().whatHappened());
+                    yield Control.Reply.refused(asked.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.
                 if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id());
                 try {
@@ -1545,6 +1564,12 @@ final class Supervisor {
                     Thread.currentThread().interrupt();
                     yield Control.Reply.failed("the session is ending");
                 }
+            }
+            case "answer_tool" -> {
+                Result<String> answered = runs.answerToolCall(request.arguments().get("call").orElse(""),
+                        request.arguments().get("result").orElse(""), request.flag("failed"), request.arguments().get("run"));
+                if (!(answered instanceof Result.Ok<String>(String call, var _))) yield Control.Reply.refused(answered.problems().first());
+                yield Control.Reply.ok().with("call", call);
             }
             // Applies from the next run on; the run in progress keeps its model.
             case "model" -> {

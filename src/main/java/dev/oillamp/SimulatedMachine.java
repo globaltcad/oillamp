@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -716,8 +717,14 @@ final class SimulatedMachine implements Machine {
                 }
                 case "get_commands" -> {
                     com.fasterxml.jackson.databind.node.ObjectNode data = JSON.createObjectNode();
-                    data.putArray("commands").addObject().put("name", "oillamp-goto").put("source", "extension");
+                    var commands = data.putArray("commands");
+                    commands.addObject().put("name", "oillamp-goto").put("source", "extension");
+                    commands.addObject().put("name", "oillamp-begin").put("source", "extension");
                     say(response(id, type, true).set("data", data));
+                }
+                case "extension_ui_response" -> {
+                    var waiting = uiRequests.remove(command.path("id").asText());
+                    if (waiting != null) waiting.complete(command);
                 }
                 case "abort" -> {
                     say(response(id, type, true));
@@ -730,6 +737,12 @@ final class SimulatedMachine implements Machine {
                         moveTo(prompt.substring("/oillamp-goto ".length()).strip());
                         return;
                     }
+                    if (prompt.startsWith("/oillamp-begin ")) {
+                        say(response(id, type, true));
+                        if (file.isEmpty()) start();
+                        begin(prompt.substring("/oillamp-begin ".length()).strip());
+                        return;
+                    }
                     if (working.filter(Thread::isAlive).isPresent()) {
                         say(response(id, type, false).put("error", "the agent is busy"));
                         return;
@@ -737,14 +750,122 @@ final class SimulatedMachine implements Machine {
                     if (file.isEmpty()) start();
                     say(response(id, type, true));
                     writeTheStartingModel();
-                    write(message("user", prompt, "stop", ""));
-                    String answeringProvider = provider;
-                    String answering = model;
-                    working = Optional.of(Thread.ofVirtual().name("simulated-pi").start(() -> work(prompt, answeringProvider, answering)));
+                    Begun run = begun;
+                    begun = Begun.NONE;
+                    Optional<String> question = run.nextId("user");
+                    com.fasterxml.jackson.databind.node.ObjectNode asked = message("user", prompt, "stop", "");
+                    question.ifPresent(given -> ((com.fasterxml.jackson.databind.node.ObjectNode) asked.path("message")).put("oillampId", given));
+                    com.fasterxml.jackson.databind.node.ObjectNode started = JSON.createObjectNode().put("type", "message_start");
+                    started.set("message", asked.path("message"));
+                    say(started);
+                    write(asked);
+                    com.fasterxml.jackson.databind.node.ObjectNode ended = JSON.createObjectNode().put("type", "message_end");
+                    ended.set("message", asked.path("message"));
+                    say(ended);
+                    questionEntry = leaf;
+                    working = Optional.of(Thread.ofVirtual().name("simulated-pi").start(() -> work(prompt, provider, model, run)));
+                    return;
                 }
                 default -> say(response(id, type, false).put("error", "not simulated: " + type));
             }
         }
+
+        /// The tools pi has whatever the lamp, which a client's tool must not be called like.
+        private static final Set<String> OWN_TOOLS = Set.of("read", "bash", "edit", "write", "grep", "find", "ls",
+                "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state");
+
+        /// What oillamp's extension does with `/oillamp-begin`: remembers the run's ids, context and
+        /// client tools, and saves the key and the state.
+        private void begin(String json) throws IOException {
+            com.fasterxml.jackson.databind.JsonNode given = JSON.readTree(json);
+            List<dev.lamp.LampClientTool> tools = new ArrayList<>();
+            for (com.fasterxml.jackson.databind.JsonNode tool : given.path("clientTools")) {
+                if (OWN_TOOLS.contains(tool.path("name").asText())) {
+                    notify("oillamp: could not begin: the agent has a tool called " + tool.path("name").asText() + " already");
+                    return;
+                }
+                tools.add(new dev.lamp.LampClientTool(tool.path("name").asText(), tool.path("description").asText(),
+                        tool.path("parameters").toString()));
+            }
+            List<dev.lamp.LampContext> context = new ArrayList<>();
+            for (com.fasterxml.jackson.databind.JsonNode one : given.path("context"))
+                context.add(new dev.lamp.LampContext(one.path("description").asText(), one.path("value").asText()));
+            if (given.path("key").isTextual() && !hasKey()) {
+                com.fasterxml.jackson.databind.node.ObjectNode key = JSON.createObjectNode().put("type", "custom").put("customType", "oillamp-key");
+                key.putObject("data").put("key", given.path("key").asText());
+                write(key);
+            }
+            if (given.path("state").isTextual() && !sharedStateHere().equals(Optional.of(given.path("state").asText())))
+                writeState(given.path("state").asText());
+            begun = new Begun(given.path("prefix").asText("m"),
+                    given.path("questionId").isTextual() ? Optional.of(given.path("questionId").asText()) : Optional.empty(),
+                    List.copyOf(context), List.copyOf(tools), new java.util.concurrent.atomic.AtomicInteger());
+            notify("oillamp: began");
+        }
+
+        /// The run that `/oillamp-begin` prepared: the ids its messages get, as the extension
+        /// gives them, its context and its client tools.
+        private record Begun(String prefix, Optional<String> questionId, List<dev.lamp.LampContext> context,
+                             List<dev.lamp.LampClientTool> clientTools, java.util.concurrent.atomic.AtomicInteger count) {
+            static final Begun NONE = new Begun("", Optional.empty(), List.of(), List.of(), new java.util.concurrent.atomic.AtomicInteger());
+
+            /// The id the next message gets; empty when no run was begun, as the extension then gives none.
+            Optional<String> nextId(String role) {
+                if (prefix.isEmpty()) return Optional.empty();
+                int n = count.incrementAndGet();
+                return Optional.of(n == 1 && role.equals("user") && questionId.isPresent() ? questionId.get() : prefix + "-" + n);
+            }
+        }
+
+        private boolean hasKey() {
+            if (file.isEmpty()) return false;
+            try {
+                for (String line : Files.readAllLines(file.get()))
+                    if (JSON.readTree(line).path("customType").asText().equals("oillamp-key")) return true;
+            } catch (IOException unreadable) {
+                return false;
+            }
+            return false;
+        }
+
+        /// The entries from the first to the one the conversation stands at.
+        private synchronized List<com.fasterxml.jackson.databind.JsonNode> branch() {
+            if (file.isEmpty() || leaf.isEmpty()) return List.of();
+            Map<String, com.fasterxml.jackson.databind.JsonNode> byId = new HashMap<>();
+            try {
+                for (String line : Files.readAllLines(file.get())) {
+                    com.fasterxml.jackson.databind.JsonNode record = JSON.readTree(line);
+                    if (record.path("id").isTextual()) byId.put(record.path("id").asText(), record);
+                }
+            } catch (IOException unreadable) {
+                return List.of();
+            }
+            List<com.fasterxml.jackson.databind.JsonNode> line = new ArrayList<>();
+            for (var at = byId.get(leaf.get()); at != null; at = byId.get(at.path("parentId").asText(""))) line.add(at);
+            return line.reversed();
+        }
+
+        private Optional<String> sharedStateHere() {
+            Optional<String> state = Optional.empty();
+            for (var entry : branch())
+                if (entry.path("customType").asText().equals("oillamp-state") && entry.path("data").path("state").isTextual())
+                    state = Optional.of(entry.path("data").path("state").asText());
+            return state;
+        }
+
+        private void writeState(String state) {
+            com.fasterxml.jackson.databind.node.ObjectNode entry = JSON.createObjectNode().put("type", "custom").put("customType", "oillamp-state");
+            entry.putObject("data").put("state", state);
+            write(entry);
+        }
+
+        /// The extension's questions to the session that wait for an answer, by their id.
+        private final Map<String, java.util.concurrent.CompletableFuture<com.fasterxml.jackson.databind.JsonNode>> uiRequests =
+                new java.util.concurrent.ConcurrentHashMap<>();
+        /// The run's question, once it is written.
+        private Optional<String> questionEntry = Optional.empty();
+        /// The run prepared by `/oillamp-begin`, until the next prompt takes it.
+        private Begun begun = Begun.NONE;
 
         /// A new conversation, in a file of its own, as pi names them, on pi's default model.
         private void start() {
@@ -838,18 +959,20 @@ final class SimulatedMachine implements Machine {
                     .put("method", "notify").put("message", message));
         }
 
-        /// Hands `prompt` to the scenario's agent, and reports its answer as given by the model
-        /// pi was on when the prompt came: `answeringProvider` and `answering`.
-        private void work(String prompt, String answeringProvider, String answering) {
+        /// Hands `prompt` to the scenario's agent, and reports what it does as pi does: each message
+        /// of the agent's as it is written, from `message_start` through its pieces to
+        /// `message_end`, the tools it calls, and each tool's result as a message of its own. Each
+        /// message is saved in the conversation, with the id oillamp's extension gives it, when the
+        /// run was begun with `/oillamp-begin`. The answer is given by the model pi was on when the
+        /// prompt came: `answeringProvider` and `answering`.
+        private void work(String prompt, String answeringProvider, String answering, Begun run) {
             say(JSON.createObjectNode().put("type", "agent_start"));
+            Writing writing = new Writing(run, answeringProvider, answering);
             String stop = "stop";
             String text = "";
             String error = "";
             try {
-                text = agent.work(prompt, new StandInPi() {
-                    @Override public void toolCall(String tool, String command) { reportToolCall(tool, command); }
-                    @Override public void think(String thought) { say(delta("thinking_delta", thought)); }
-                });
+                text = agent.work(prompt, writing);
             } catch (InterruptedException aborted) {
                 stop = "aborted";
                 error = "Request was aborted";
@@ -864,21 +987,217 @@ final class SimulatedMachine implements Machine {
                 reportToolCall(call.substring(0, call.indexOf(": ")), call.substring(call.indexOf(": ") + 2));
             }
             text = String.join("\n", lines);
-            if (stop.equals("stop")) {
-                say(delta("thinking_delta", "Thinking it over."));
-                for (String word : text.split("(?<= )"))
-                    say(delta("text_delta", word));
-            }
-            com.fasterxml.jackson.databind.node.ObjectNode message = message("assistant", text, stop, error);
-            ((com.fasterxml.jackson.databind.node.ObjectNode) message.path("message")).put("provider", answeringProvider).put("model", answering);
-            synchronized (this) {
-                write(message);
-            }
-            com.fasterxml.jackson.databind.node.ObjectNode end = JSON.createObjectNode().put("type", "message_end");
-            end.set("message", message.path("message"));
-            say(end);
+            writing.answer(text, stop, error);
             say(JSON.createObjectNode().put("type", "agent_end"));
             say(JSON.createObjectNode().put("type", "agent_settled"));
+        }
+
+        /// The stand-in pi's side of a run: what the scenario's agent does, reported and saved as
+        /// pi reports and saves it.
+        private final class Writing implements StandInPi {
+            private final Begun run;
+            private final String answeringProvider;
+            private final String answering;
+            /// The message of the agent's that is being written, if any: its record, its content
+            /// blocks so far, and whether it has thought anything yet.
+            private Optional<com.fasterxml.jackson.databind.node.ObjectNode> open = Optional.empty();
+            private boolean thought;
+
+            Writing(Begun run, String answeringProvider, String answering) {
+                this.run = run;
+                this.answeringProvider = answeringProvider;
+                this.answering = answering;
+            }
+
+            @Override public void toolCall(String tool, String command) { reportToolCall(tool, command); }
+
+            @Override public void think(String thinking) {
+                com.fasterxml.jackson.databind.node.ObjectNode message = opened();
+                int index = message.withArray("content").size();
+                message.withArray("content").addObject().put("type", "thinking").put("thinking", thinking);
+                say(update("thinking_delta", index, "delta", thinking));
+                thought = true;
+            }
+
+            @Override public void callTool(String tool, String argumentsJson, String output) {
+                call(tool, argumentsJson, output, false, Optional.empty());
+            }
+
+            @Override public void callFailingTool(String tool, String argumentsJson, String error) {
+                call(tool, argumentsJson, error, true, Optional.empty());
+            }
+
+            @Override public ClientAnswer callClientTool(String tool, String argumentsJson) throws InterruptedException {
+                String id = "call-" + toolCalls.incrementAndGet();
+                callingMessage(id, tool, argumentsJson);
+                com.fasterxml.jackson.databind.node.ObjectNode start = JSON.createObjectNode()
+                        .put("type", "tool_execution_start").put("toolCallId", id).put("toolName", tool);
+                start.set("args", JSON.valueToTree(parsed(argumentsJson)));
+                say(start);
+                String request = UUID.randomUUID().toString();
+                var answered = new java.util.concurrent.CompletableFuture<com.fasterxml.jackson.databind.JsonNode>();
+                uiRequests.put(request, answered);
+                say(JSON.createObjectNode().put("type", "extension_ui_request").put("id", request).put("method", "input")
+                        .put("title", "oillamp-client-tool:" + JSON.createObjectNode().put("toolCallId", id).put("toolName", tool))
+                        .put("placeholder", ""));
+                com.fasterxml.jackson.databind.JsonNode response;
+                try {
+                    response = answered.get();
+                } catch (java.util.concurrent.ExecutionException never) {
+                    throw new IllegalStateException(never);
+                }
+                if (response.path("cancelled").asBoolean(false)) throw new InterruptedException("the run was stopped");
+                com.fasterxml.jackson.databind.JsonNode answer = parsed(response.path("value").asText("{}"));
+                ClientAnswer given = new ClientAnswer(answer.path("text").asText(), answer.path("failed").asBoolean(false));
+                result(id, tool, given.text(), given.failed(), Optional.empty());
+                return given;
+            }
+
+            @Override public List<dev.lamp.LampClientTool> clientTools() { return run.clientTools(); }
+
+            @Override public List<dev.lamp.LampContext> context() { return run.context(); }
+
+            @Override public Optional<String> sharedState() { return sharedStateHere(); }
+
+            @Override public void replaceSharedState(String json) {
+                call("replace_shared_state", JSON.createObjectNode().put("state", json).toString(),
+                        "The shared state is replaced.", false, Optional.of(json));
+            }
+
+            @Override public List<dev.lamp.LampMessage> priorMessages() {
+                Optional<String> before = Optional.empty();
+                Map<String, com.fasterxml.jackson.databind.JsonNode> byId = new HashMap<>();
+                List<com.fasterxml.jackson.databind.JsonNode> line = branch();
+                for (var entry : line) byId.put(entry.path("id").asText(), entry);
+                // The question's line, up to the last message before it.
+                Optional<String> at = questionEntry.map(byId::get).map(entry -> entry.path("parentId").asText(""));
+                while (at.isPresent() && byId.containsKey(at.get())) {
+                    var entry = byId.get(at.get());
+                    if (entry.path("type").asText().equals("message")) {
+                        before = Optional.of(entry.path("message").path("oillampId").asText(entry.path("id").asText()));
+                        break;
+                    }
+                    at = Optional.of(entry.path("parentId").asText(""));
+                }
+                Optional<Path> lamp = home.map(Path::getParent);
+                if (before.isEmpty() || lamp.isEmpty()) return List.of();
+                return dev.lamp.Lamp.transcript(lamp.get(),
+                        new dev.lamp.LampConversationHead(sessionId, before.get(), Optional.empty(), ""))
+                        .map(transcript -> transcript.messages().toList()).orElse(List.of());
+            }
+
+            /// A message of the agent's that calls `tool`, and the tool's result after it.
+            private void call(String tool, String argumentsJson, String output, boolean failed, Optional<String> state) {
+                String id = "call-" + toolCalls.incrementAndGet();
+                callingMessage(id, tool, argumentsJson);
+                com.fasterxml.jackson.databind.node.ObjectNode start = JSON.createObjectNode()
+                        .put("type", "tool_execution_start").put("toolCallId", id).put("toolName", tool);
+                start.set("args", JSON.valueToTree(parsed(argumentsJson)));
+                say(start);
+                result(id, tool, output, failed, state);
+            }
+
+            /// Writes a message of the agent's that calls `tool`, its arguments in two pieces, as a
+            /// model streams them, and ends it.
+            private void callingMessage(String id, String tool, String argumentsJson) {
+                com.fasterxml.jackson.databind.node.ObjectNode message = opened();
+                var content = message.withArray("content");
+                int index = content.size();
+                content.addObject().put("type", "toolCall").put("id", id).put("name", tool)
+                       .set("arguments", JSON.valueToTree(parsed(argumentsJson)));
+                say(update("toolcall_start", index, "id", id, "toolName", tool));
+                int half = argumentsJson.length() / 2;
+                say(update("toolcall_delta", index, "delta", argumentsJson.substring(0, half)));
+                say(update("toolcall_delta", index, "delta", argumentsJson.substring(half)));
+                com.fasterxml.jackson.databind.node.ObjectNode end = update("toolcall_end", index);
+                ((com.fasterxml.jackson.databind.node.ObjectNode) end.path("assistantMessageEvent")).set("toolCall", content.get(index));
+                say(end);
+                close("toolUse", "");
+            }
+
+            /// The tool's end, and its result as a message of its own. A change of the shared state
+            /// is saved before the result, as the extension's tool saves it.
+            private void result(String id, String tool, String output, boolean failed, Optional<String> state) {
+                state.ifPresent(SimulatedPi.this::writeState);
+                com.fasterxml.jackson.databind.node.ObjectNode end = JSON.createObjectNode()
+                        .put("type", "tool_execution_end").put("toolCallId", id).put("toolName", tool).put("isError", failed);
+                var result = end.putObject("result");
+                result.putArray("content").addObject().put("type", "text").put("text", output);
+                state.ifPresent(json -> result.putObject("details").put("state", json));
+                say(end);
+                com.fasterxml.jackson.databind.node.ObjectNode message = JSON.createObjectNode().put("role", "toolResult")
+                        .put("toolCallId", id).put("toolName", tool).put("isError", failed);
+                message.putArray("content").addObject().put("type", "text").put("text", output);
+                run.nextId("toolResult").ifPresent(given -> message.put("oillampId", given));
+                say(JSON.createObjectNode().put("type", "message_start").set("message", message));
+                com.fasterxml.jackson.databind.node.ObjectNode entry = JSON.createObjectNode().put("type", "message");
+                entry.set("message", message);
+                synchronized (SimulatedPi.this) {
+                    write(entry);
+                }
+                say(JSON.createObjectNode().put("type", "message_end").set("message", message));
+            }
+
+            /// The agent's last message: its text, after a moment's thought if it had none, or the
+            /// error it failed with.
+            void answer(String text, String stop, String error) {
+                if (stop.equals("stop")) {
+                    com.fasterxml.jackson.databind.node.ObjectNode message = opened();
+                    if (!thought) think("Thinking it over.");
+                    var content = message.withArray("content");
+                    int index = content.size();
+                    content.addObject().put("type", "text").put("text", text);
+                    for (String word : text.split("(?<= )"))
+                        if (!word.isEmpty()) say(update("text_delta", index, "delta", word));
+                } else {
+                    opened();
+                }
+                close(stop, error);
+            }
+
+            /// The message of the agent's being written, started now if none is.
+            private com.fasterxml.jackson.databind.node.ObjectNode opened() {
+                if (open.isPresent()) return open.get();
+                com.fasterxml.jackson.databind.node.ObjectNode message = JSON.createObjectNode().put("role", "assistant");
+                message.putArray("content");
+                run.nextId("assistant").ifPresent(given -> message.put("oillampId", given));
+                say(JSON.createObjectNode().put("type", "message_start").set("message", message.deepCopy()));
+                thought = false;
+                open = Optional.of(message);
+                return message;
+            }
+
+            /// Ends the message being written, and saves it.
+            private void close(String stop, String error) {
+                com.fasterxml.jackson.databind.node.ObjectNode message = opened();
+                message.put("stopReason", stop).put("provider", answeringProvider).put("model", answering);
+                if (!error.isEmpty()) message.put("errorMessage", error);
+                com.fasterxml.jackson.databind.node.ObjectNode entry = JSON.createObjectNode().put("type", "message");
+                entry.set("message", message);
+                synchronized (SimulatedPi.this) {
+                    write(entry);
+                }
+                say(JSON.createObjectNode().put("type", "message_end").set("message", message));
+                open = Optional.empty();
+            }
+
+            /// A `message_update` of the kind `type` for the content block `index`, with the
+            /// fields `named` of its `assistantMessageEvent`, given as name and value in turn.
+            private com.fasterxml.jackson.databind.node.ObjectNode update(String type, int index, String... named) {
+                com.fasterxml.jackson.databind.node.ObjectNode update = JSON.createObjectNode().put("type", "message_update");
+                com.fasterxml.jackson.databind.node.ObjectNode event = update.putObject("assistantMessageEvent")
+                        .put("type", type).put("contentIndex", index);
+                for (int i = 0; i + 1 < named.length; i += 2) event.put(named[i], named[i + 1]);
+                return update;
+            }
+        }
+
+        private static com.fasterxml.jackson.databind.JsonNode parsed(String json) {
+            try {
+                return JSON.readTree(json);
+            } catch (IOException notJson) {
+                return JSON.createObjectNode();
+            }
         }
 
         /// How many tool calls this pi has reported, for their ids.
@@ -895,12 +1214,6 @@ final class SimulatedMachine implements Machine {
                     .put("type", "tool_execution_end").put("toolCallId", id).put("isError", false);
             end.putObject("result").putArray("content").addObject().put("type", "text").put("text", "done");
             say(end);
-        }
-
-        private static com.fasterxml.jackson.databind.node.ObjectNode delta(String type, String text) {
-            com.fasterxml.jackson.databind.node.ObjectNode update = JSON.createObjectNode().put("type", "message_update");
-            update.putObject("assistantMessageEvent").put("type", type).put("delta", text);
-            return update;
         }
 
         private static com.fasterxml.jackson.databind.node.ObjectNode message(String role, String text, String stop, String error) {

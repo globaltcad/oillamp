@@ -109,13 +109,12 @@ class InternalLampUtil {
         }
     }
 
-    static String[] askCommand(Path directory, LampPrompt question, String... options) {
-        List<String> command = new ArrayList<>(List.of("ask", directory.toString()));
-        question.conversation().ifPresent(id -> command.addAll(List.of("--in", id)));
-        question.after().ifPresent(id -> command.addAll(List.of("--after", id)));
-        question.insteadOf().ifPresent(id -> command.addAll(List.of("--instead-of", id)));
+    /// `oillamp ask` for `question`, whole: the engine reads the prompt, as [LampPrompt#toJson]
+    /// writes it, from its standard input, which [#runToEnd(LampLauncher, List, Map, Optional, String...)]
+    /// writes it to. That keeps a long state or history off the command line.
+    static String[] askFromInput(Path directory, String... options) {
+        List<String> command = new ArrayList<>(List.of("ask", directory.toString(), "--prompt-stdin"));
         command.addAll(List.of(options));
-        command.addAll(List.of("--", question.prompt()));
         return command.toArray(String[]::new);
     }
 
@@ -129,13 +128,29 @@ class InternalLampUtil {
         final Map<String, String> environment,
         final String... command
     ) throws IOException, InterruptedException {
+        return runToEnd(launcher, listeners, environment, Optional.empty(), command);
+    }
+
+    /// Like [#runToEnd(LampLauncher, List, Map, String...)], and writes `input` to the engine's
+    /// standard input first, then closes it.
+    static Lamp.Ran runToEnd(
+        final LampLauncher launcher,
+        final List<Consumer<LampEvent>> listeners,
+        final Map<String, String> environment,
+        final Optional<String> input,
+        final String... command
+    ) throws IOException, InterruptedException {
         List<String> arguments = new ArrayList<>(List.of(command));
         // Before `--`, after which the engine takes every argument as text, such as a prompt.
         int literal = arguments.indexOf("--");
         arguments.add(literal < 0 ? arguments.size() : literal, "--embedded");
         Process engine = launcher.launch(List.copyOf(arguments), environment);
         ErrorOutput errors = new ErrorOutput(engine, "lamp-engine-errors");
-        engine.getOutputStream().close();
+        try (var toEngine = engine.getOutputStream()) {
+            if (input.isPresent()) toEngine.write(input.get().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException gone) {
+            // The engine ended before it read it all; what it reported says why.
+        }
         List<LampEvent> events = new ArrayList<>();
         try (
             var output = new BufferedReader(new InputStreamReader(engine.getInputStream(), StandardCharsets.UTF_8))

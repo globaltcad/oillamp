@@ -103,6 +103,8 @@ public final class Lamp implements AutoCloseable {
     private final InternalLampUtil.ErrorOutput errors;
     /// Whether the engine reported a [LampEvent.Failure], which then says why it ended.
     private volatile boolean failureReported;
+    /// The runs [#submit] handed over whose observers wait for their events.
+    private final List<InternalRunBinding> bindings = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final CountDownLatch runningOrEnded = new CountDownLatch(1);
     private final CountDownLatch ended = new CountDownLatch(1);
     /// How to run a command in the sandbox, once the engine has said so. Present means running.
@@ -437,6 +439,77 @@ public final class Lamp implements AutoCloseable {
         return matching.size() == 1 ? Optional.of(matching.getFirst()) : Optional.empty();
     }
 
+    /// The head of the conversation `id` of the lamp at `directory`, as [#conversationHead(String)]
+    /// reads it, whether or not the lamp is running.
+    public static Optional<LampConversationHead> conversationHead(Path directory, String id) {
+        return treeOf(directory, id).flatMap(tree -> tree.lastMessage().map(last -> headOf(directory, tree, last)));
+    }
+
+    /// The head of the conversation `id` of the lamp at `directory` at its message `messageId`, as
+    /// [#conversationHead(String, String)] reads it, whether or not the lamp is running.
+    public static Optional<LampConversationHead> conversationHead(Path directory, String id, String messageId) {
+        return treeOf(directory, id).flatMap(tree -> tree.message(messageId).map(message -> headOf(directory, tree, message)));
+    }
+
+    /// The transcript of the conversation `id` of the lamp at `directory`, as
+    /// [#transcript(String)] reads it, whether or not the lamp is running.
+    public static Optional<LampTranscript> transcript(Path directory, String id) {
+        return treeOf(directory, id).flatMap(tree -> tree.lastMessage().map(tree::transcriptTo));
+    }
+
+    /// The transcript of the conversation of `head` up to its message, as
+    /// [#transcript(LampConversationHead)] reads it, whether or not the lamp is running.
+    public static Optional<LampTranscript> transcript(Path directory, LampConversationHead head) {
+        return treeOf(directory, head.conversationId())
+                .flatMap(tree -> tree.message(head.messageId()).map(tree::transcriptTo));
+    }
+
+    /// The conversation of the lamp at `directory` that a client started with the key `key`, as
+    /// [#conversationWithKey(String)] finds it, whether or not the lamp is running.
+    public static Optional<LampConversation> conversationWithKey(Path directory, String key) {
+        for (LampConversation conversation : conversations(directory))
+            if (linesOf(directory, conversation).flatMap(InternalTranscriptUtil::tree)
+                    .flatMap(InternalTranscriptUtil.Tree::key).filter(key::equals).isPresent())
+                return Optional.of(conversation);
+        return Optional.empty();
+    }
+
+    private static LampConversationHead headOf(Path directory, InternalTranscriptUtil.Tree tree, InternalTranscriptUtil.Node message) {
+        String version = InternalTranscriptUtil.historyVersion(readSmallFile(directory.resolve(".oillamp").resolve("history-version")));
+        return new LampConversationHead(tree.conversationId(), message.messageId(), tree.stateAt(message),
+                InternalTranscriptUtil.revision(version, tree.conversationId(), message.messageId()));
+    }
+
+    private static Optional<InternalTranscriptUtil.Tree> treeOf(Path directory, String id) {
+        return conversation(directory, id).flatMap(found -> linesOf(directory, found)).flatMap(InternalTranscriptUtil::tree);
+    }
+
+    /// The lines of `conversation`'s file, read as [#conversations] reads them: without following
+    /// a link on the way.
+    static Optional<List<String>> linesOf(Path directory, LampConversation conversation) {
+        Optional<Path> home = agentHome(directory);
+        Path relative = Path.of(conversation.file());
+        if (home.isEmpty() || relative.getParent() == null) return Optional.empty();
+        Optional<Path> folder = directoryWithoutLinks(home.get(), relative.getParent().toString());
+        if (folder.isEmpty()) return Optional.empty();
+        Path file = folder.get().resolve(relative.getFileName());
+        try {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > LARGEST_CONVERSATION) return Optional.empty();
+            return Optional.of(Files.readAllLines(file, StandardCharsets.UTF_8));
+        } catch (IOException | UncheckedIOException unreadable) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> readSmallFile(Path file) {
+        try {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 4096) return Optional.empty();
+            return Optional.of(Files.readString(file, StandardCharsets.UTF_8));
+        } catch (IOException unreadable) {
+            return Optional.empty();
+        }
+    }
+
     /// Deletes the conversation named `id` from the lamp at `directory`, for good.
     ///
     /// Deleting the conversation the agent is working in makes that run fail; the next one starts
@@ -647,8 +720,8 @@ public final class Lamp implements AutoCloseable {
     ///
     /// @throws LampFailedException when the conversation or the entry is not there, or the session is ending
     public LampRun send(LampPrompt question) throws IOException, InterruptedException, LampFailedException {
-        var command = InternalLampUtil.askCommand(directory, question, "--no-wait");
-        Ran ran = runToEnd(launcher, listeners, command);
+        Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(question.toJson()),
+                InternalLampUtil.askFromInput(directory, "--no-wait"));
         for ( LampEvent event : ran.events() )
             if (event instanceof LampEvent.RunAccepted(LampRun run))
                 return run;
@@ -684,7 +757,58 @@ public final class Lamp implements AutoCloseable {
     ///                                  event reaches `observer` then
     public LampRunHandle submit(LampPrompt question, Consumer<LampEvent> observer)
             throws IOException, InterruptedException, LampFailedException {
-        throw notYet();
+        InternalRunBinding binding = new InternalRunBinding(observer);
+        bindings.add(binding);
+        try {
+            Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(question.toJson()),
+                    InternalLampUtil.askFromInput(directory, "--no-wait"));
+            for (LampEvent event : ran.events())
+                if (event instanceof LampEvent.RunAccepted(LampRun run)) {
+                    binding.bind(run.id());
+                    binding.completion().whenComplete((finished, failed) -> bindings.remove(binding));
+                    return new Handle(run, binding);
+                }
+            ran.orThrow();
+            throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no run"));
+        } catch (IOException | InterruptedException | LampFailedException | RuntimeException failed) {
+            bindings.remove(binding);
+            throw failed;
+        }
+    }
+
+    /// What [#submit] returns.
+    private final class Handle implements LampRunHandle {
+        private final LampRun run;
+        private final InternalRunBinding binding;
+
+        Handle(LampRun run, InternalRunBinding binding) {
+            this.run = run;
+            this.binding = binding;
+        }
+
+        @Override public LampRun run() { return run; }
+
+        @Override public java.util.concurrent.CompletionStage<LampEvent.RunFinished> completion() {
+            return binding.completion().minimalCompletionStage();
+        }
+
+        @Override public void cancel() throws IOException, InterruptedException, LampFailedException {
+            if (binding.completion().isDone()) return;
+            Ran ran = runToEnd(launcher, listeners, "cancel", directory.toString(), run.id());
+            if (ran.status() == LampExitStatus.SUCCESS) return;
+            // The run may have ended while the engine was asked; then there was nothing to stop.
+            try {
+                binding.completion().get(5, TimeUnit.SECONDS);
+                return;
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException notEnded) {
+                ran.orThrow();
+            }
+        }
+
+        @Override public void answerToolCall(String toolCallId, String result, boolean failed)
+                throws IOException, InterruptedException, LampFailedException {
+            answer(toolCallId, result, failed, Optional.of(run.id()));
+        }
     }
 
     /// Answers the call `toolCallId` of a [client tool][LampClientTool], which the run in progress
@@ -698,7 +822,16 @@ public final class Lamp implements AutoCloseable {
     ///                             waiting (`OIL-RUN-001`)
     public void answerToolCall(String toolCallId, String result, boolean failed)
             throws IOException, InterruptedException, LampFailedException {
-        throw notYet();
+        answer(toolCallId, result, failed, Optional.empty());
+    }
+
+    private void answer(String toolCallId, String result, boolean failed, Optional<String> run)
+            throws IOException, InterruptedException, LampFailedException {
+        List<String> command = new ArrayList<>(List.of("answer", directory.toString()));
+        if (failed) command.add("--failed");
+        run.ifPresent(id -> command.addAll(List.of("--run", id)));
+        command.addAll(List.of("--", "tool", toolCallId));
+        InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(result), command.toArray(String[]::new)).orThrow();
     }
 
     /// The head of the conversation named by `id`, or a unique beginning of it, as the other
@@ -709,13 +842,13 @@ public final class Lamp implements AutoCloseable {
     /// moment; a question continued from it waits for the run, and conflicts when the run added a
     /// message after it.
     public Optional<LampConversationHead> conversationHead(String id) {
-        throw notYet();
+        return conversationHead(directory, id);
     }
 
     /// The head of the conversation `id` at its message `messageId`, on whatever branch that
     /// message is. Empty when there is no such conversation, or no such message in it.
     public Optional<LampConversationHead> conversationHead(String id, String messageId) {
-        throw notYet();
+        return conversationHead(directory, id, messageId);
     }
 
     /// The messages of the conversation `id` from its first one to the one written last, on that
@@ -724,24 +857,20 @@ public final class Lamp implements AutoCloseable {
     /// Every message is there, also those the agent's harness no longer gives the model because
     /// it summed them up to save room; the summary is not a message.
     public Optional<LampTranscript> transcript(String id) {
-        throw notYet();
+        return transcript(directory, id);
     }
 
     /// The messages of `head`'s conversation from the first one to `head`'s message, on that
     /// message's branch, as [#transcript(String)] reads them. Empty when there is no such
     /// conversation or message.
     public Optional<LampTranscript> transcript(LampConversationHead head) {
-        throw notYet();
+        return transcript(directory, head);
     }
 
     /// The conversation a client started with [LampPrompt#withConversationKey] `key`. Empty when
     /// none has it.
     public Optional<LampConversation> conversationWithKey(String key) {
-        throw notYet();
-    }
-
-    private static UnsupportedOperationException notYet() {
-        return new UnsupportedOperationException("specified, but not implemented yet");
+        return conversationWithKey(directory, key);
     }
 
     /// Has the agent answer with `id`, a model as the service names it, from its next run on, as
@@ -997,6 +1126,7 @@ public final class Lamp implements AutoCloseable {
             if (code >= 0 && InternalLampUtil.endedUnexplained(code, failureReported))
                 deliver(new LampEvent.Failure(InternalLampUtil.engineEnded(code, errors.text())));
             exit = Optional.of(LampExitStatus.ofCode(code).orElse(LampExitStatus.ERROR));
+            for (InternalRunBinding binding : bindings) binding.abandon();
             runningOrEnded.countDown();
             ended.countDown();
         }
@@ -1010,6 +1140,7 @@ public final class Lamp implements AutoCloseable {
         }
         if (event instanceof LampEvent.Failure) failureReported = true;
         InternalLampUtil.passToListeners(listeners, event);
+        for (InternalRunBinding binding : bindings) binding.offer(event);
     }
 
     static LampEvent.RunFinished ask(
@@ -1019,7 +1150,8 @@ public final class Lamp implements AutoCloseable {
             final LampPrompt question
     ) throws IOException, InterruptedException, LampFailedException
     {
-        Ran ran = runToEnd(launcher, listeners, InternalLampUtil.askCommand(directory, question));
+        Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(question.toJson()),
+                InternalLampUtil.askFromInput(directory));
         for (LampEvent event : ran.events())
             if (event instanceof LampEvent.RunFinished finished) return finished;
         ran.orThrow();

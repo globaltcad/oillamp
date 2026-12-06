@@ -189,7 +189,9 @@ final class CommandExecutionUtil {
             case Command.Schedule schedule -> schedule(machine, context, schedule.lamp(), schedule.action());
             case Command.Conversations conversations ->
                     conversations(machine, context, conversations.lamp(), conversations.conversation());
-            case Command.Ask ask       -> ask(machine, context, ask);
+            case Command.Ask ask       -> ask(machine, context, ask, Optional.empty());
+            case Command.AskFromInput ask -> askFromInput(machine, context, ask);
+            case Command.AnswerTool answer -> answerTool(machine, context, answer);
             case Command.Cancel cancel -> cancel(machine, context, cancel.lamp(), cancel.run());
             case Command.Model model   -> model(machine, context, model.lamp(), model.model());
             case Command.Instructions instructions -> instructions(machine, context, instructions.lamp());
@@ -1187,12 +1189,26 @@ final class CommandExecutionUtil {
             }
             History.Switching done = ((Result.Ok<History.Switching>) switched).value();
             done.safety().ifPresent(safety -> context.sink().accept(new LampEvent.Saved(safety, 0)));
+            if (!done.from().equals(done.to().name())) renewHistoryVersion(context, layout);
             context.sink().accept(new LampEvent.Switched(done.from(), done.to()));
             if (!done.from().equals(done.to().name()))
                 context.sink().accept(new LampEvent.Info("history", "to go back, run: oillamp history "
                         + layout.root() + " switch " + done.from()));
             return LampExitStatus.SUCCESS;
         });
+    }
+
+    /// Gives the lamp a new history version, after a restore, a reset or a switch brought back
+    /// another state of its conversations: the revisions of the conversation heads read before then
+    /// no longer match, so that a client holding one reads the head again before it asks.
+    private static void renewHistoryVersion(Context context, LampLayout layout) {
+        try {
+            FilesystemUtil.writeBytes(layout.historyVersion(), (java.util.UUID.randomUUID() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    PosixMode.PRIVATE_FILE);
+        } catch (IOException unwritable) {
+            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.historyVersionNotWritten(layout.historyVersion(),
+                    ProblemCatalogUtil.reason(unwritable))));
+        }
     }
 
     /// `oillamp history <dir> reset <snapshot> [--yes]`: bring the lamp and its current branch back
@@ -1211,6 +1227,7 @@ final class CommandExecutionUtil {
             }
             History.Resetting done = ((Result.Ok<History.Resetting>) reset).value();
             if (confirmed) {
+                renewHistoryVersion(context, layout);
                 context.sink().accept(new LampEvent.ResetDone(done.target(), done.dropped(), done.unsaved()));
                 return LampExitStatus.SUCCESS;
             }
@@ -1237,6 +1254,7 @@ final class CommandExecutionUtil {
             }
             History.Restoring done = ((Result.Ok<History.Restoring>) restored).value();
             done.safety().ifPresent(safety -> context.sink().accept(new LampEvent.Saved(safety, 0)));
+            if (done.result().isPresent()) renewHistoryVersion(context, layout);
             context.sink().accept(new LampEvent.Restored(done.target(), done.result().orElse(done.target())));
             if (done.result().isEmpty()) return LampExitStatus.SUCCESS;
             done.safety().ifPresent(safety -> context.sink().accept(new LampEvent.Info("history",
@@ -1431,7 +1449,7 @@ final class CommandExecutionUtil {
     /// The question goes into a new conversation, unless `--in` names one; `--after` or
     /// `--instead-of` then name an entry in it. Without waiting, the run's id is reported, and the
     /// answer comes on the session's own events.
-    private static LampExitStatus ask(Machine machine, Context context, Command.Ask ask) {
+    private static LampExitStatus ask(Machine machine, Context context, Command.Ask ask, Optional<String> promptJson) {
         String prompt = ask.prompt();
         if (prompt.isBlank()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
@@ -1451,6 +1469,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems1);
         }
         Control.Request toSend = ((Result.Ok<Control.Request>) request).value();
+        if (promptJson.isPresent()) toSend = toSend.with("prompt_json", promptJson.get());
         if (!ask.waitForAnswer()) {
             Result<Control.Reply> taken = Control.ask(layout.controlSocket(), layout.root(),
                     toSend.with("no_wait", "true"), "ask");
@@ -1494,6 +1513,50 @@ final class CommandExecutionUtil {
         );
 
         return outcome == LampRunOutcome.FINISHED ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;
+    }
+
+    /// `oillamp ask <dir> --prompt-stdin`: as `oillamp ask`, for the whole question a program
+    /// built on oillamp wrote to standard input: where it goes, and what goes with it. The session
+    /// checks the rest, such as a head that is out of date, when it takes the question.
+    private static LampExitStatus askFromInput(Machine machine, Context context, Command.AskFromInput ask) {
+        String json;
+        dev.lamp.LampPrompt prompt;
+        try {
+            byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
+            if (read.length > LONGEST_PROMPT) throw new IllegalArgumentException("the question is larger than 32 MiB");
+            json = new String(read, java.nio.charset.StandardCharsets.UTF_8);
+            prompt = dev.lamp.LampPrompt.fromJson(json);
+        } catch (IOException | IllegalArgumentException unreadable) {
+            Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
+                    "`oillamp ask --prompt-stdin` could not read the question on standard input: "
+                    + ProblemCatalogUtil.reason(unreadable), Command.usageOf("ask")));
+            context.sink().acceptProblems(refused);
+            return LampExitStatus.USAGE;
+        }
+        return ask(machine, context, new Command.Ask(ask.lamp(), prompt.prompt(), prompt.conversation(), prompt.after(),
+                prompt.insteadOf(), ask.waitForAnswer(), ask.options()), Optional.of(json));
+    }
+
+    /// The largest question `oillamp ask --prompt-stdin` reads, in bytes.
+    private static final int LONGEST_PROMPT = 32 * 1024 * 1024 - 64 * 1024;
+
+    /// `oillamp answer <dir> tool <call>`: the answer, on standard input, to the call of a client's
+    /// tool that the run in progress waits for.
+    private static LampExitStatus answerTool(Machine machine, Context context, Command.AnswerTool answer) {
+        String result;
+        try {
+            result = new String(machine.standardInput().readNBytes(LONGEST_PROMPT), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
+                    "`oillamp answer tool` could not read the answer on standard input: " + ProblemCatalogUtil.reason(unreadable),
+                    Command.usageOf("answer"))));
+            return LampExitStatus.USAGE;
+        }
+        Control.Request request = Control.Request.of("answer_tool").with("call", answer.toolCallId())
+                .with("result", result).with("failed", String.valueOf(answer.failed()));
+        if (answer.run().isPresent()) request = request.with("run", answer.run().get());
+        return askTheSession(machine, context, answer.lamp(), "answer", request,
+                _ -> context.sink().accept(new LampEvent.Ok("run", "answered the tool call " + answer.toolCallId())));
     }
 
     /// The request to the session, with the conversation found and the entry checked, so that a

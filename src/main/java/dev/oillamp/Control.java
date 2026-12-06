@@ -24,6 +24,9 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import dev.lamp.LampEvent;
+import dev.lamp.LampProblem;
+
 import sprouts.Association;
 import sprouts.Pair;
 import sprouts.Tuple;
@@ -63,6 +66,10 @@ final class Control {
     private static final Logger LOG = LoggerFactory.getLogger(Control.class);
 
     private Control() {}
+
+    /// The longest line either end reads, in bytes. A question can carry a shared state of 1 MiB
+    /// and a whole conversation to import; only this user's processes can reach the socket.
+    private static final int LONGEST_LINE = 32 * 1024 * 1024;
 
     /// What a second oillamp is asking for.
     record Request(String op, Association<String, String> arguments) {
@@ -115,6 +122,18 @@ final class Control {
         }
 
         public static Reply failed(String why) { return Reply.ok().with("error", why).asFailure(); }
+
+        /// A refusal that says exactly what went wrong, so that the asking process reports
+        /// `problem` itself, with its code, rather than a refusal in general.
+        public static Reply refused(LampProblem problem) {
+            return failed(problem.whatHappened()).with("problem", new LampEvent.Failure(problem).toJson());
+        }
+
+        /// The problem a [#refused] reply carries.
+        public Optional<LampProblem> problem() {
+            return values.get("problem").flatMap(LampEvent::fromJson)
+                         .filter(LampEvent.Failure.class::isInstance).map(event -> ((LampEvent.Failure) event).problem());
+        }
 
         public Reply with(String key, String value) {
             return new Reply(succeeded, values.put(key, value), argv, stream);
@@ -261,8 +280,8 @@ final class Control {
             write(channel, request.render() + "\n");
             channel.shutdownOutput();
             Reply reply = Reply.parse(within(patience, channel, () -> readLine(channel)));
-            return reply.succeeded() ? Result.ok(reply)
-                              : Result.err(ProblemCatalogUtil.sessionRefused(lamp, command, reply.error()));
+            if (reply.succeeded()) return Result.ok(reply);
+            return Result.err(reply.problem().orElseGet(() -> ProblemCatalogUtil.sessionRefused(lamp, command, reply.error())));
         } catch (IOException e) {
             return Result.err(ProblemCatalogUtil.supervisorUnreachable(socket, ProblemCatalogUtil.reason(e)));
         }
@@ -367,7 +386,7 @@ final class Control {
                 out.write(next);
             }
             buffer.clear();
-            if (out.size() > 256 * 1024) return "";
+            if (out.size() > LONGEST_LINE) return "";
         }
         return out.toString(StandardCharsets.UTF_8);
     }

@@ -378,7 +378,8 @@ final class GeneratedFileTextUtil {
                             remove)        options="$options --yes --dry-run" ;;
                             history)       options="$options --message --all --delete --yes" ;;
                             schedule)      options="$options --cron --at --expires" ;;
-                            ask)           options="$options --in --after --instead-of --no-wait" ;;
+                            ask)           options="$options --in --after --instead-of --no-wait --prompt-stdin" ;;
+                            answer)        options="$options --failed --run" ;;
                             instructions)  options="$options --instructions-env" ;;
                             host-access)   options="$options --may --guards --read-allowlist --change-allowlist --checker-instructions-env" ;;
                             web)           options="$options --publish --ports" ;;
