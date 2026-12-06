@@ -105,10 +105,10 @@ final class Harness implements AutoCloseable {
     ///
     /// @param answerWithin how long the agent waits for a client tool's answer
     record Extras(Optional<LampId.Message> messageId, Optional<String> state, sprouts.Tuple<dev.lamp.LampContext> context,
-                  sprouts.Tuple<dev.lamp.LampClientTool> clientTools, Duration answerWithin, Optional<String> key,
+                  Optional<dev.lamp.LampPrompt.ClientTools> clientTools, Optional<LampId.ConversationKey> key,
                   Optional<dev.lamp.LampTranscript> history) {
         static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.lamp.LampContext.class),
-                sprouts.Tuple.of(dev.lamp.LampClientTool.class), Duration.ZERO, Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /// The call of a client's tool the run in progress waits for, if any.
@@ -375,7 +375,7 @@ final class Harness implements AutoCloseable {
     /// The agent called a client's tool: the run says so, and waits for a client's answer.
     private void clientToolCalled(JsonNode request, Instant deadline, Extras extras, Consumer<LampAgentProgress> progress) {
         JsonNode call = JsonUtil.parse(request.path("title").asText().substring(CLIENT_TOOL.length())).orElse(JsonUtil.object());
-        Instant answerBy = machine.now().plus(extras.answerWithin().isZero() ? Duration.ofMinutes(10) : extras.answerWithin());
+        Instant answerBy = machine.now().plus(extras.clientTools().map(dev.lamp.LampPrompt.ClientTools::answerWithin).orElse(Duration.ofMinutes(10)));
         if (answerBy.isAfter(deadline)) answerBy = deadline;
         LampAgentProgress.ClientToolWaiting waits = new LampAgentProgress.ClientToolWaiting(
                 new LampId.ToolCall(call.path("toolCallId").asText()), call.path("toolName").asText(), answerBy);
@@ -391,11 +391,11 @@ final class Harness implements AutoCloseable {
         ObjectNode begin = JsonUtil.object().put("prefix", prefix);
         extras.messageId().ifPresent(id -> begin.put("questionId", id.value()));
         extras.state().ifPresent(state -> begin.put("state", state));
-        extras.key().ifPresent(key -> begin.put("key", key));
+        extras.key().ifPresent(key -> begin.put("key", key.value()));
         var context = begin.putArray("context");
         for (dev.lamp.LampContext one : extras.context()) context.addObject().put("description", one.description()).put("value", one.value());
         var tools = begin.putArray("clientTools");
-        for (dev.lamp.LampClientTool tool : extras.clientTools())
+        for (dev.lamp.LampClientTool tool : extras.clientTools().map(dev.lamp.LampPrompt.ClientTools::tools).orElse(sprouts.Tuple.of(dev.lamp.LampClientTool.class)))
             tools.addObject().put("name", tool.name()).put("description", tool.description())
                  .set("parameters", JsonUtil.parse(tool.parametersJson()).orElse(JsonUtil.object()));
         return extensionCommand(agent, BEGIN, begin.toString(), BEGAN, COULD_NOT_BEGIN);

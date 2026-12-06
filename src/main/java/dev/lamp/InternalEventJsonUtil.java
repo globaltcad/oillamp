@@ -97,6 +97,27 @@ final class InternalEventJsonUtil {
         return encode(event).toString();
     }
 
+    /// Any other value of this package in the same form, such as a [LampPrompt] on its way to the
+    /// engine.
+    static String writeValue(Record value) {
+        return encode(value).toString();
+    }
+
+    /// Reads a value [#writeValue] wrote, checked as its constructors check it.
+    ///
+    /// @throws IllegalArgumentException when `json` is not such a value
+    static <T extends Record> T readValue(String json, Class<T> type) {
+        try {
+            JsonNode node = STRICT.readTree(json);
+            if (node == null || !node.isObject()) throw new IllegalArgumentException("not a JSON object");
+            return type.cast(decode(node, type));
+        } catch (JacksonException notJson) {
+            throw new IllegalArgumentException("not a " + type.getSimpleName() + ": " + notJson.getOriginalMessage(), notJson);
+        } catch (ClassCastException | NullPointerException | IllegalArgumentException wrong) {
+            throw new IllegalArgumentException("not a " + type.getSimpleName() + ": " + wrong.getMessage(), wrong);
+        }
+    }
+
     static Optional<LampEvent> read(String line) {
         try {
             JsonNode node = MAPPER.readTree(line);

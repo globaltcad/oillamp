@@ -481,7 +481,7 @@ Decisions, with what an AG-UI server does with them:
 
 How it works: a program sends the whole question as JSON (`LampPrompt.toJson`) on the standard
 input of `oillamp ask --prompt-stdin`, which hands it to the session; the session checks it when it
-takes it and again when its turn comes (`QuestionCheckUtil`). Before each prompt the harness sends
+takes it and again when its turn comes (`PromptCheckUtil`). Before each prompt the harness sends
 `/oillamp-begin` to oillamp's pi extension (`oillamp-conversations.js`), which gives each message an
 id that it saves as `oillampId`, saves the key and each state change as custom entries, puts the
 state and the run's context into the system prompt, and offers the client's tools; the harness counts

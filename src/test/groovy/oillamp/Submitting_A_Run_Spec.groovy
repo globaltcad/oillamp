@@ -438,7 +438,7 @@ class Submitting_A_Run_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the client starts a conversation with the key `thread-7`'
-            var greeting = lamp.submit(LampPrompt.fresh('Say hello').withConversationKey('thread-7'), { LampEvent event -> })
+            var greeting = lamp.submit(LampPrompt.fresh('Say hello').withConversationKey(new LampId.ConversationKey('thread-7')), { LampEvent event -> })
             var greetingEnd = greeting.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         and: 'the lamp is stopped and started again, and the client looks the key up'
@@ -455,7 +455,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the client submits another new conversation with the key `thread-7`'
             var observed = new CopyOnWriteArrayList<LampEvent>()
-            lamp.submit(LampPrompt.fresh('Say hello again').withConversationKey('thread-7'), { LampEvent event -> observed << event })
+            lamp.submit(LampPrompt.fresh('Say hello again').withConversationKey(new LampId.ConversationKey('thread-7')), { LampEvent event -> observed << event })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-004`, the observer received nothing, and the agent never saw the question'
             var refused = thrown(LampFailedException)
@@ -465,7 +465,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the client gives the key `thread-9` to a prompt that continues the keyed conversation'
             var head = lamp.conversationHead(greetingEnd.conversation().orElseThrow()).orElseThrow()
-            LampPrompt.continueFrom(head, 'Say goodbye').withConversationKey('thread-9')
+            LampPrompt.continueFrom(head, 'Say goodbye').withConversationKey(new LampId.ConversationKey('thread-9'))
 
         then: 'an `IllegalArgumentException` is thrown'
             thrown(IllegalArgumentException)

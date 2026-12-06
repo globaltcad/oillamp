@@ -130,8 +130,8 @@ class Asking_In_A_Conversation_Spec extends Specification {
     def '`LampPrompt.insteadOf` asks in place of an earlier question, and keeps the old one on a branch of its own'() {
         reportInfo """
             Let's consider someone who regrets a question and asks something else in its place, here
-            through the Java API: `LampDirectory.ask` with `LampPrompt.insteadOf`, which names the
-            conversation and the question to replace. Nothing is lost. The old question and
+            through the Java API: `LampDirectory.ask` with `LampPrompt.insteadOf`, given the head
+            at the question to replace, which `Lamp.conversationHead` reads. Nothing is lost. The old question and
             everything after it stay on a branch of their own, and the conversation's current line
             now runs through the new question.
         """
@@ -144,7 +144,8 @@ class Asking_In_A_Conversation_Spec extends Specification {
             var fruit = question(conversation, 'Name a fruit')
 
         when: '`LampDirectory.ask` asks "Name an animal" instead of "Name a fruit"'
-            var asked = running().ask(LampPrompt.insteadOf(conversation.value(), fruit.id().value(), 'Name an animal'))
+            var atFruit = Lamp.conversationHead(lamp, conversation, fruit.id()).orElseThrow()
+            var asked = running().ask(LampPrompt.insteadOf(atFruit, 'Name an animal'))
 
         then: 'the run finished, and the conversation\'s current line runs through the new question'
             asked.outcome() == LampRunOutcome.FINISHED
@@ -233,20 +234,22 @@ class Asking_In_A_Conversation_Spec extends Specification {
             snapshotsInTheHistory() == snapshots
     }
 
-    def 'A `LampPrompt` that could never be asked cannot be made'() {
+    def 'A `LampPrompt` that could never be sent cannot be made'() {
         reportInfo """
-            An application built on oillamp's Java API builds its questions in code, as `LampPrompt`
-            values. The constructor throws `IllegalArgumentException` for one that could never be
-            asked, such as one that names an entry but no conversation to find it in, or a blank
-            question, so that the mistake shows where it is made, not later in the session.
+            An application built on oillamp's Java API builds its prompts in code, as `LampPrompt`
+            values. Where a prompt goes is one of its `Placement`s, so a prompt cannot name a
+            message without the conversation it is in. What is still left to check, such as a
+            blank message, or a conversation key on a prompt that continues a conversation, throws
+            `IllegalArgumentException` where the prompt is made, not later in the session.
         """
-        when: 'a `LampPrompt` names an entry but no conversation'
-            new LampPrompt('x', Optional.empty(), Optional.of('a1'), Optional.empty())
+        when: '`LampPrompt.in` is given a key, which only a prompt that starts a conversation can give'
+            LampPrompt.in(new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e'), 'x')
+                    .withConversationKey(new LampId.ConversationKey('chat-1'))
 
         then:
             thrown(IllegalArgumentException)
 
-        when: '`LampPrompt.fresh` is given a blank question'
+        when: '`LampPrompt.fresh` is given a blank message'
             LampPrompt.fresh('  ')
 
         then:

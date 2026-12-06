@@ -1514,38 +1514,22 @@ final class Supervisor {
                         ? openExtraWindow("an extra shell, in a new terminal window", shell)
                         : Control.Reply.ok().withArgv(shell);
             }
-            // Answered once the run has ended, which is what `oillamp ask` waits for.
-            case "ask" -> {
+            // Answered once the run has ended, which is what `oillamp prompt` waits for. Checked now,
+            // so that the program that sent it learns at once, and again when its turn comes.
+            case "prompt" -> {
                 if (!state.isLive()) yield Control.Reply.failed("this session is already ending");
-                Optional<Harness.Target> where;
+                LampPrompt prompt;
                 try {
-                    where = request.arguments().get("file").map(file -> new Harness.Target(file,
-                            request.arguments().get("move_to").filter(message -> !message.isBlank()).map(dev.lamp.LampId.Message::new)));
+                    prompt = LampPrompt.fromJson(request.arguments().get("prompt_json").orElse(""));
                 } catch (IllegalArgumentException wrong) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
                 }
-                // A program sends the whole question, with what goes with it, which is checked now,
-                // and again when its turn comes.
-                Optional<LampPrompt> whole = Optional.empty();
-                if (request.arguments().get("prompt_json").isPresent()) {
-                    try {
-                        whole = Optional.of(LampPrompt.fromJson(request.arguments().get("prompt_json").get()));
-                    } catch (IllegalArgumentException wrong) {
-                        yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
-                    }
-                    Optional<LampProblem> refused = QuestionCheckUtil.problem(lampStartupSnapshot.layout(), whole.get());
-                    if (refused.isPresent()) yield Control.Reply.refused(refused.get());
-                    if (whole.get().head().isPresent()) {
-                        Result<Harness.Target> target = QuestionCheckUtil.target(lampStartupSnapshot.layout(), whole.get().head().get());
-                        if (!(target instanceof Result.Ok<Harness.Target>(Harness.Target found, var _)))
-                            yield Control.Reply.refused(target.problems().first());
-                        where = Optional.of(found);
-                    }
-                }
-                Result<AgentRunner.Asked> asked = runs.ask(request.arguments().get("prompt").orElse(""),
-                        request.arguments().get("conversation").map(dev.lamp.LampId.Conversation::new), where, whole);
-                if (!(asked instanceof Result.Ok<AgentRunner.Asked>(AgentRunner.Asked taken, var _)))
-                    yield Control.Reply.refused(asked.problems().first());
+                Optional<LampProblem> refused = PromptCheckUtil.problem(lampStartupSnapshot.layout(), prompt)
+                        .or(() -> PromptCheckUtil.target(lampStartupSnapshot.layout(), prompt).problems().stream().findFirst());
+                if (refused.isPresent()) yield Control.Reply.refused(refused.get());
+                Result<AgentRunner.Queued> queued = runs.queue(prompt);
+                if (!(queued instanceof Result.Ok<AgentRunner.Queued>(AgentRunner.Queued taken, var _)))
+                    yield Control.Reply.refused(queued.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.
                 if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id());
                 try {
