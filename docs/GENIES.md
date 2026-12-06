@@ -167,7 +167,7 @@ composer instead. Animation continues while the awake picture is shown and pause
 conversation or another page takes its place.
 
 Genies does not start pi. The lamp's session holds the genie's one pi, as it does for any lamp,
-and every message, scheduled job and `oillamp ask` goes through it, one run at a time.
+and every message, scheduled job and `oillamp prompt` goes through it, one run at a time.
 
 **A message** goes to the session with `Lamp.send` and a `LampPrompt` that says where it goes:
 a new conversation, after the entry the chat shows, or instead of a question. `send` returns the
