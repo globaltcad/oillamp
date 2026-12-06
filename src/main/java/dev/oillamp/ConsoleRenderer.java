@@ -396,17 +396,12 @@ final class ConsoleRenderer {
             // once it is complete. Its tools are printed as they run, which says what it is doing.
             case LampEvent.RunProgress progress -> {
                 switch (progress.progress()) {
-                    case LampAgentProgress.ToolStarted tool -> printLine(area("run") + dim("· " + progress.run() + " "
-                            + shortened(tool.tool(), 20) + ": " + shortened(tool.summary(), 100)));
+                    case LampAgentProgress.ToolCallClosed closed -> printLine(area("run") + dim("· " + progress.run() + " "
+                            + shortened(closed.call().name(), 20) + ": " + shortened(closed.call().summary(), 100)));
                     case LampAgentProgress.Retrying retrying -> printLine(area("run") + dim("· " + progress.run()
                             + ": the model service failed (" + shortened(retrying.why(), 80) + "); trying again, "
                             + retrying.attempt() + " of " + retrying.most()));
                     case LampAgentProgress.Opened ignored -> { }
-                    case LampAgentProgress.Said ignored -> { }
-                    case LampAgentProgress.Thought ignored -> { }
-                    case LampAgentProgress.Answered ignored -> { }
-                    case LampAgentProgress.ToolFinished ignored -> { }
-                    // The same run once more, message by message, for applications.
                     case LampAgentProgress.QuestionAsked ignored -> { }
                     case LampAgentProgress.AnswerOpened ignored -> { }
                     case LampAgentProgress.AnswerText ignored -> { }
@@ -414,7 +409,6 @@ final class ConsoleRenderer {
                     case LampAgentProgress.AnswerClosed ignored -> { }
                     case LampAgentProgress.ToolCallOpened ignored -> { }
                     case LampAgentProgress.ToolCallArguments ignored -> { }
-                    case LampAgentProgress.ToolCallClosed ignored -> { }
                     case LampAgentProgress.ClientToolWaiting ignored -> { }
                     case LampAgentProgress.ToolResult ignored -> { }
                     case LampAgentProgress.StateChanged ignored -> { }

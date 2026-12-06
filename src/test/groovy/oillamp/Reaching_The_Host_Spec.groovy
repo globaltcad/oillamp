@@ -259,8 +259,8 @@ class Reaching_The_Host_Spec extends Specification {
                 (1..14).each { pi.toolCall('bash', "ls step-${it}") }
                 pi.think('The user wants the Q3 summary. ')
                 pi.think('The notes are in ~/Documents/q3.md on their computer.')
-                waitFor(LampEvent.RunProgress) { it.progress() instanceof dev.lamp.LampAgentProgress.Thought
-                                                 && it.progress().text().contains('on their computer') }
+                waitFor(LampEvent.RunProgress) { it.progress() instanceof dev.lamp.LampAgentProgress.ReasoningText
+                                                 && it.progress().delta().contains('on their computer') }
                 answered.putAll(ask('host_read_file', [path: '~/Documents/q3.md']))
                 'I read it.'
             } }

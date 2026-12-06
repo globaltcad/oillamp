@@ -65,8 +65,6 @@ final class Harness implements AutoCloseable {
     private static final Duration ANSWER_TIME = Duration.ofMinutes(2);
     /// How long pi gets to wind down after it was told to stop.
     private static final Duration ABORT_TIME = Duration.ofSeconds(30);
-    /// How much of a tool's output is passed on as progress. The agent saw all of it.
-    private static final int OUTPUT_SHOWN = 4_000;
     /// The command of oillamp's extension that moves within a conversation, and how it says it could not.
     private static final String MOVE = "oillamp-goto";
     private static final String COULD_NOT_MOVE = "oillamp: could not move: ";
@@ -337,14 +335,6 @@ final class Harness implements AutoCloseable {
             JsonNode event = record.get();
             messages.heard(event);
             switch (event.path("type").asText()) {
-                case "message_update" -> {
-                    JsonNode update = event.path("assistantMessageEvent");
-                    switch (update.path("type").asText()) {
-                        case "text_delta" -> progress.accept(new LampAgentProgress.Said(update.path("delta").asText()));
-                        case "thinking_delta" -> progress.accept(new LampAgentProgress.Thought(update.path("delta").asText()));
-                        default -> { }
-                    }
-                }
                 case "message_end" -> {
                     JsonNode message = event.path("message");
                     if (message.path("role").asText().equals("assistant")) {
@@ -352,18 +342,7 @@ final class Harness implements AutoCloseable {
                         if (!text.isBlank()) said = text;
                         stopReason = message.path("stopReason").asText();
                         error = message.path("errorMessage").asText("");
-                        boolean failed = stopReason.equals("error") || stopReason.equals("aborted");
-                        progress.accept(new LampAgentProgress.Answered(failed && !error.isBlank() ? error : text, failed,
-                                Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank())));
                     }
-                }
-                case "tool_execution_start" -> progress.accept(new LampAgentProgress.ToolStarted(
-                        event.path("toolCallId").asText(), event.path("toolName").asText(), input(event.path("args"))));
-                case "tool_execution_end" -> {
-                    String output = text(event.path("result").path("content"));
-                    progress.accept(new LampAgentProgress.ToolFinished(event.path("toolCallId").asText(),
-                            event.path("isError").asBoolean(false),
-                            output.length() <= OUTPUT_SHOWN ? output : output.substring(0, OUTPUT_SHOWN) + "\n[…]"));
                 }
                 case "auto_retry_start" -> progress.accept(new LampAgentProgress.Retrying(
                         event.path("attempt").asInt(), event.path("maxAttempts").asInt(), event.path("errorMessage").asText()));
@@ -519,8 +498,9 @@ final class Harness implements AutoCloseable {
                         case "toolcall_end" -> {
                             JsonNode call = update.path("toolCall");
                             JsonNode arguments = call.path("arguments");
-                            progress.accept(new LampAgentProgress.ToolCallClosed(call.path("id").asText(),
-                                    arguments.isObject() ? arguments.toString() : "{}"));
+                            progress.accept(new LampAgentProgress.ToolCallClosed(current, new dev.lamp.LampToolCall(call.path("id").asText(),
+                                    call.path("name").asText(toolsByCall.getOrDefault(call.path("id").asText(), "")),
+                                    arguments.isObject() ? arguments.toString() : "{}")));
                         }
                         default -> { }
                     }
@@ -636,13 +616,6 @@ final class Harness implements AutoCloseable {
     /// Asks the current run to stop, and every later one not to start: the session is ending.
     void stop() { stopping = true; }
 
-    /// What a tool call was given, as the agent wrote it: the command for `bash`, the file for
-    /// the file tools, and the arguments as JSON for anything else.
-    private static String input(JsonNode arguments) {
-        for (String field : new String[] {"command", "path", "file_path", "pattern", "url"})
-            if (arguments.path(field).isTextual()) return arguments.path(field).asText();
-        return arguments.isMissingNode() || arguments.isNull() ? "" : arguments.toString();
-    }
 
     /// Ends pi, if it runs.
     @Override public void close() {

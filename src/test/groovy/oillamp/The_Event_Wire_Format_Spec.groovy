@@ -4,6 +4,7 @@ import dev.lamp.LampJobAuthor
 import dev.lamp.LampEvent
 import dev.lamp.LampStartupPhase
 import dev.lamp.LampSave
+import dev.lamp.LampToolCall
 import dev.lamp.LampBranch
 import dev.lamp.LampSaveOnBranches
 import dev.lamp.LampSandbox
@@ -172,12 +173,6 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunFinished(RUN, LampRunOutcome.CONFLICT, 'the conversation went on since', Optional.empty(), Duration.ZERO, Optional.of('01a0ec69-de1c')),
             new LampEvent.RunAccepted(RUN),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Opened('01a0ec69-de1c')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.Said('Hel')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.Thought('hmm\n"quoted"')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.Answered('Hello.', false, Optional.of('azure/gpt-6.1-sol'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.Answered('', true, Optional.empty())),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolStarted('call-1', 'bash', 'ls -la')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolFinished('call-1', true, 'no such file')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Retrying(2, 3, '529 overloaded')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.QuestionAsked('m-6', 'Say "hi"\nplease')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.AnswerOpened('m-7')),
@@ -187,7 +182,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunProgress('run-12', new LampAgentProgress.AnswerClosed('m-9', Optional.of('529 overloaded'), Optional.empty())),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallOpened('call-1', 'pick_date', 'm-7')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallArguments('call-1', '{"month":')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallClosed('call-1', '{"month":"June"}')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallClosed('m-7', new LampToolCall('call-1', 'pick_date', '{"month":"June"}'))),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ClientToolWaiting('call-1', 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolResult('m-8', 'call-1', '2026-06-14', false)),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.StateChanged('{"servings":6}')),
@@ -315,14 +310,4 @@ class The_Event_Wire_Format_Spec extends Specification {
                     new LampEvent.WebPortAsked(5173, 'Publish port 5173?', '')
     }
 
-    def 'An answer from an engine that did not yet say which model wrote it reads with no model'() {
-        reportInfo """
-            A program built on oillamp may join a session that an older oillamp started, and read
-            its events with `LampEvent.fromJson`. Its answers then come without the model that
-            wrote them. They read as answers whose model is not known, rather than not at all.
-        """
-        expect: 'an `Answered` progress event without a model reads back with an empty model'
-            LampEvent.fromJson('{"type":"RunProgress","run":"run-3","progress":{"type":"Answered","text":"Hi.","failed":false}}') ==
-                    Optional.of(new LampEvent.RunProgress('run-3', new LampAgentProgress.Answered('Hi.', false, Optional.empty())))
-    }
 }

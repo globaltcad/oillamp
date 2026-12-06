@@ -606,7 +606,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             warnings('OIL-MODEL-001').isEmpty()
     }
 
-    def '`Lamp.conversation` names the model of each answer, and so does each `Answered` progress event'() {
+    def '`Lamp.conversation` names the model of each answer, and so does each `AnswerClosed` progress event'() {
         reportInfo """
             pi records the model with every answer. A program built on oillamp can show it, for
             instance when someone points at an answer. That matters most in a conversation that
@@ -628,7 +628,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             entries.findAll { it.kind() != LampConversation.Kind.MESSAGE_FROM_AGENT }.every { it.model().isEmpty() }
 
         and: 'each answer, as the session reported it, named its model'
-            reported.findAll { it instanceof LampEvent.RunProgress && it.progress() instanceof LampAgentProgress.Answered }
+            reported.findAll { it instanceof LampEvent.RunProgress && it.progress() instanceof LampAgentProgress.AnswerClosed }
                     *.progress()*.model() == [Optional.of(DEEPSEEK), Optional.of(GPT)]
     }
 

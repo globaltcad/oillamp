@@ -93,8 +93,8 @@ class Calling_Client_Tools_Spec extends Specification {
             var closed = progress.find { it instanceof LampAgentProgress.ToolCallClosed }
             var waitingCall = progress.find { it instanceof LampAgentProgress.ClientToolWaiting }
             call.toolName() == 'pick_date'
-            closed.toolCallId() == call.toolCallId()
-            JSON.readTree(closed.argumentsJson()) == JSON.readTree('{"month":"June"}')
+            closed.call().id() == call.toolCallId()
+            JSON.readTree(closed.call().argumentsJson()) == JSON.readTree('{"month":"June"}')
             waitingCall.toolCallId() == call.toolCallId()
             waitingCall.toolName() == 'pick_date'
             progress.indexOf(closed) < progress.indexOf(waitingCall)

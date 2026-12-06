@@ -984,7 +984,7 @@ final class SimulatedMachine implements Machine {
             List<String> lines = new ArrayList<>(text.lines().toList());
             while (!lines.isEmpty() && lines.getFirst().startsWith("⚙ ") && lines.getFirst().contains(": ")) {
                 String call = lines.removeFirst().substring(2);
-                reportToolCall(call.substring(0, call.indexOf(": ")), call.substring(call.indexOf(": ") + 2));
+                writing.toolCall(call.substring(0, call.indexOf(": ")), call.substring(call.indexOf(": ") + 2));
             }
             text = String.join("\n", lines);
             writing.answer(text, stop, error);
@@ -1009,7 +1009,9 @@ final class SimulatedMachine implements Machine {
                 this.answering = answering;
             }
 
-            @Override public void toolCall(String tool, String command) { reportToolCall(tool, command); }
+            @Override public void toolCall(String tool, String command) {
+                call(tool, JSON.createObjectNode().put("command", command).toString(), "done", false, Optional.empty());
+            }
 
             @Override public void think(String thinking) {
                 com.fasterxml.jackson.databind.node.ObjectNode message = opened();
@@ -1203,18 +1205,6 @@ final class SimulatedMachine implements Machine {
         /// How many tool calls this pi has reported, for their ids.
         private final java.util.concurrent.atomic.AtomicInteger toolCalls = new java.util.concurrent.atomic.AtomicInteger();
 
-        /// Says that a tool ran, as pi does: its start, with the command as its argument, and its end.
-        private void reportToolCall(String tool, String command) {
-            String id = "call-" + toolCalls.incrementAndGet();
-            com.fasterxml.jackson.databind.node.ObjectNode start = JSON.createObjectNode()
-                    .put("type", "tool_execution_start").put("toolCallId", id).put("toolName", tool);
-            start.putObject("args").put("command", command);
-            say(start);
-            com.fasterxml.jackson.databind.node.ObjectNode end = JSON.createObjectNode()
-                    .put("type", "tool_execution_end").put("toolCallId", id).put("isError", false);
-            end.putObject("result").putArray("content").addObject().put("type", "text").put("text", "done");
-            say(end);
-        }
 
         private static com.fasterxml.jackson.databind.node.ObjectNode message(String role, String text, String stop, String error) {
             com.fasterxml.jackson.databind.node.ObjectNode message = JSON.createObjectNode().put("role", role);

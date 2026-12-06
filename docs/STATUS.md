@@ -449,8 +449,8 @@ server for such a protocol can be built on `dev.lamp` alone. These specs pin it 
 - `Calling_Client_Tools_Spec`: tools a client offers for one run, the agent waiting for any program
   of the session to answer (`answerToolCall`), a time limit, cancellation, and refused names.
 
-The message events replace `Said`, `Thought`, `Answered`, `ToolStarted` and `ToolFinished`. The engine
-reports both sets until Genies uses the new one; then the old set goes.
+The message events replaced `Said`, `Thought`, `Answered`, `ToolStarted` and `ToolFinished`, which are
+gone: a run reports each message and tool call once, under its id.
 
 Decisions, with what an AG-UI server does with them:
 

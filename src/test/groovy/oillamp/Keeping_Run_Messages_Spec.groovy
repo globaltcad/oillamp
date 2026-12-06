@@ -210,11 +210,11 @@ class Keeping_Run_Messages_Spec extends Specification {
             calls.every { answerIds.contains(it.messageId()) }
 
         and: 'each call’s `ToolCallArguments` pieces join to the arguments in its `ToolCallClosed`, which are the path and the floor'
-            closed*.toolCallId() == calls*.toolCallId()
+            closed*.call()*.id() == calls*.toolCallId()
             closed.every { close ->
-                progress.findAll { it instanceof LampAgentProgress.ToolCallArguments && it.toolCallId() == close.toolCallId() }*.delta().join('') == close.argumentsJson()
+                progress.findAll { it instanceof LampAgentProgress.ToolCallArguments && it.toolCallId() == close.call().id() }*.delta().join('') == close.call().argumentsJson()
             }
-            closed.every { JSON.readTree(it.argumentsJson()) == JSON.readTree('{"path":"rooms.json","floor":2}') }
+            closed.every { JSON.readTree(it.call().argumentsJson()) == JSON.readTree('{"path":"rooms.json","floor":2}') }
 
         and: 'the two results have ids of their own, answer the first and the second call, and read "Available." and "Booked."'
             results*.toolCallId() == calls*.toolCallId()

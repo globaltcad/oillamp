@@ -85,9 +85,8 @@ class Following_A_Run_Spec extends Specification {
             API, `Lamp`. It hands over a question with `Lamp.send`, which at once returns the run
             that will answer it. The events of that run reach every listener the lamp was given
             with `onEvent`, whoever asked: which conversation the run is in, each tool the agent
-            runs and what the tool put out, what the model thinks, the answer piece by piece, and
-            the complete message. Put together, the pieces are exactly the answer the run ends
-            with.
+            calls and what the tool put out, what the model thinks, and the answer piece by piece
+            until it is closed. Put together, the pieces are exactly the answer the run ends with.
         """
         when: '`Lamp.send` hands over "files, please", and the run finishes'
             var run = held.send(LampPrompt.fresh('files, please'))
@@ -96,18 +95,18 @@ class Following_A_Run_Spec extends Specification {
         then: 'the send came back with the run, before the run was done'
             run.prompt() == 'files, please'
 
-        and: 'the `RunProgress` events came in the order it happened: opened, the tool, the thought, the pieces of the answer, the answer'
+        and: 'the `RunProgress` events came in the order it happened: opened, the tool, the thought, the pieces of the answer, its closing'
             var steps = progressOf(run.id())
             steps.first() instanceof LampAgentProgress.Opened
             steps.first().conversation() == finished.conversation().orElseThrow()
-            var tool = steps.find { it instanceof LampAgentProgress.ToolStarted }
-            tool.tool() == 'bash'
+            var tool = steps.find { it instanceof LampAgentProgress.ToolCallClosed }.call()
+            tool.name() == 'bash'
             tool.summary() == 'ls ~/workspace'
-            steps.find { it instanceof LampAgentProgress.ToolFinished }.call() == tool.call()
-            steps.find { it instanceof LampAgentProgress.Thought }.text() == 'Thinking it over.'
-            steps.findAll { it instanceof LampAgentProgress.Said }*.text().join('') == 'There are two files here.'
-            steps.last() instanceof LampAgentProgress.Answered
-            steps.last().text() == 'There are two files here.'
+            steps.find { it instanceof LampAgentProgress.ToolResult }.toolCallId() == tool.id()
+            steps.findAll { it instanceof LampAgentProgress.ReasoningText }*.delta().join('') == 'Thinking it over.'
+            steps.findAll { it instanceof LampAgentProgress.AnswerText }*.delta().join('').endsWith('There are two files here.')
+            steps.last() instanceof LampAgentProgress.AnswerClosed
+            steps.last().failure().isEmpty()
 
         and: 'the run ends with the same answer, and with a snapshot'
             finished.outcome() == LampRunOutcome.FINISHED
@@ -115,12 +114,12 @@ class Following_A_Run_Spec extends Specification {
             finished.snapshot().isPresent()
     }
 
-    def '`ToolStarted` carries a long command whole as its `input`, and shortened as its `summary`'() {
+    def 'A tool call carries a long command whole as its `input`, and shortened as its `summary`'() {
         reportInfo """
             Let's consider a chat app built on oillamp that shows each tool the agent runs: one
             short line per tool in a list, and the whole command for a user who wants to read
-            it before trusting what it printed. The `ToolStarted` progress, which oillamp sends
-            while the run goes on, carries both. Its `input` is the command as the agent wrote
+            it before trusting what it printed. The `LampToolCall` of the `ToolCallClosed`
+            progress, which oillamp sends while the run goes on, carries both. Its `input` is the command as the agent wrote
             it, however long. Its `summary` is worked out from the input: one line of at most
             160 characters, cut short with "…".
         """
@@ -128,10 +127,10 @@ class Following_A_Run_Spec extends Specification {
             var run = held.send(LampPrompt.fresh('todos, please'))
             waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
 
-        then: 'the `input` of the `ToolStarted` progress is the whole command'
+        then: 'the `input` of the closed tool call is the whole command'
             LONG_COMMAND.length() == 267
-            var tool = progressOf(run.id()).find { it instanceof LampAgentProgress.ToolStarted }
-            tool.tool() == 'bash'
+            var tool = progressOf(run.id()).find { it instanceof LampAgentProgress.ToolCallClosed }.call()
+            tool.name() == 'bash'
             tool.input() == LONG_COMMAND
 
         and: 'its `summary` is the command\'s first 159 characters and "…"'

@@ -19,6 +19,9 @@ import sprouts.Tuple;
 /// There is no kind for instructions: what the agent is told to follow comes from the lamp
 /// ([Lamp#useInstructions]), not from a conversation, and the model's thinking is part of the
 /// [Answer] it led to.
+///
+/// Each kind's constructor throws [IllegalArgumentException] for an id a message, or a tool call,
+/// cannot have.
 public sealed interface LampMessage {
 
     /// 1 to 256 characters, without spaces or control characters. Lamp gives each message one,
@@ -31,8 +34,7 @@ public sealed interface LampMessage {
     String text();
 
     /// A question or other message to the agent, from a person, a job or a client.
-    ///
-    /// @throws IllegalArgumentException for an id a message cannot have, or a blank text
+    /// Its constructor refuses an id a message cannot have, and a blank text.
     record Question(String id, String text) implements LampMessage {
         public Question {
             InternalJsonTextUtil.requireId(id, "a message");
@@ -47,7 +49,6 @@ public sealed interface LampMessage {
     /// @param model     the model that wrote it, as the service names it; empty when not known
     /// @param failure   why the model failed or the answer was stopped, such as the model
     ///                  service's error; empty for an answer complete as written
-    /// @throws IllegalArgumentException for an id a message cannot have
     record Answer(String id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
                   Optional<String> model, Optional<String> failure) implements LampMessage {
         public Answer {
@@ -66,7 +67,6 @@ public sealed interface LampMessage {
     ///
     /// @param toolCallId the [LampToolCall#id()] it answers
     /// @param failed     the tool reported an error, which is the [#text()]
-    /// @throws IllegalArgumentException for an id a message or a tool call cannot have
     record ToolResult(String id, String toolCallId, String text, boolean failed) implements LampMessage {
         public ToolResult {
             InternalJsonTextUtil.requireId(id, "a message");

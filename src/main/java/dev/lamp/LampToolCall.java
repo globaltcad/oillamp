@@ -16,4 +16,11 @@ public record LampToolCall(String id, String name, String argumentsJson) {
         if (name.isBlank()) throw new IllegalArgumentException("a tool call needs the name of its tool");
         InternalJsonTextUtil.requireObject(argumentsJson, "the arguments of a tool call");
     }
+
+    /// What the tool was given, as a list of what the agent did shows it: the command for `bash`,
+    /// the path for the file tools, otherwise the arguments as JSON.
+    public String input() { return InternalToolSummaryUtil.inputOf(argumentsJson); }
+
+    /// [#input()] on one line, its line breaks shown as " ⏎ ", at most 160 characters.
+    public String summary() { return InternalToolSummaryUtil.summaryOf(input()); }
 }

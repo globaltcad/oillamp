@@ -111,19 +111,19 @@ final class Followers implements LampEventSink {
     }
 
     /// Adds `progress` to the run in progress, joined to the piece before when both are text of
-    /// the same kind.
+    /// the same kind and the same answer.
     private void joinOrAdd(LampEvent.RunProgress progress) {
         if (running.getLast() instanceof LampEvent.RunProgress last && last.run().equals(progress.run())) {
-            if (last.progress() instanceof LampAgentProgress.Said before
-                    && progress.progress() instanceof LampAgentProgress.Said now) {
+            if (last.progress() instanceof LampAgentProgress.AnswerText before
+                    && progress.progress() instanceof LampAgentProgress.AnswerText now && before.messageId().equals(now.messageId())) {
                 running.set(running.size() - 1, new LampEvent.RunProgress(last.run(),
-                        new LampAgentProgress.Said(before.text() + now.text())));
+                        new LampAgentProgress.AnswerText(before.messageId(), before.delta() + now.delta())));
                 return;
             }
-            if (last.progress() instanceof LampAgentProgress.Thought before
-                    && progress.progress() instanceof LampAgentProgress.Thought now) {
+            if (last.progress() instanceof LampAgentProgress.ReasoningText before
+                    && progress.progress() instanceof LampAgentProgress.ReasoningText now && before.messageId().equals(now.messageId())) {
                 running.set(running.size() - 1, new LampEvent.RunProgress(last.run(),
-                        new LampAgentProgress.Thought(before.text() + now.text())));
+                        new LampAgentProgress.ReasoningText(before.messageId(), before.delta() + now.delta())));
                 return;
             }
         }
