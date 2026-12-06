@@ -213,7 +213,8 @@ public record Transcript(Tuple<Entry> entries) {
     /// @param model the model that was asked, or empty when not known
     private Transcript failed(String error, String model) {
         String stripped = error.strip().toLowerCase(Locale.ROOT);
-        return stripped.endsWith("aborted") || stripped.endsWith("aborted.")
+        // pi says "aborted"; oillamp says "the answer was stopped" when pi said nothing.
+        return stripped.endsWith("aborted") || stripped.endsWith("aborted.") || stripped.equals("the answer was stopped")
             ? notice(new Notice.Stopped())
             : problem(explained(error, model));
     }
