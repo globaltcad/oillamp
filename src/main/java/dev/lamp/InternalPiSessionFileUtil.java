@@ -3,8 +3,13 @@ package dev.lamp;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,15 +17,27 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import sprouts.Tuple;
 
-/// Reads one of pi's session files into a [LampConversation].
+/// Reads one of pi's session files into a [LampConversation]: the one reader of these files, for
+/// programs and for the engine alike.
 ///
 /// pi keeps each conversation in a file of its own, one JSON object per line: a header with the
 /// conversation's id, then every entry as it happened. Each entry names the one before it, which
 /// makes the conversation a tree. The format is described in pi's documentation, in the sandbox at
 /// `/usr/lib/node_modules/@earendil-works/pi-coding-agent/docs/session-format.md`.
 ///
-/// The agent writes these files, so they are read as the agent's work: a line that is not JSON,
-/// or is not an entry, is passed over, and nothing in them is trusted to be well formed.
+/// Of pi's entries, the messages become the conversation's entries, each under the message before
+/// it; the rest, such as a change of model, only link them. What oillamp's extension in the
+/// sandbox (`oillamp-conversations.js`) adds to the file:
+///
+/// - each message's id as `oillampId` in the message. A message without one, such as in a
+///   conversation from before, has pi's entry id;
+/// - a `custom` entry `oillamp-state` with `data.state`, the shared state as JSON text, for each
+///   change, on the line where it happened;
+/// - a `custom` entry `oillamp-key` with `data.key`, the key a client gave the conversation.
+///
+/// The agent writes these files, so they are read as the agent's work: a line that is not an entry
+/// is passed over, and so is a message that could not be a [LampMessage], or that has the id of
+/// one before it.
 ///
 /// Pure: it is given the lines, and [Lamp] reads the files.
 final class InternalPiSessionFileUtil {
@@ -28,6 +45,17 @@ final class InternalPiSessionFileUtil {
     private InternalPiSessionFileUtil() {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String STATE = "oillamp-state";
+    private static final String KEY = "oillamp-key";
+
+    /// One line of the file that is an entry.
+    private record Line(String id, Optional<String> parent, JsonNode record) {
+        String type() { return record.path("type").asText(); }
+        Optional<String> state() {
+            return type().equals("custom") && record.path("customType").asText().equals(STATE) && record.path("data").path("state").isTextual()
+                    ? Optional.of(record.path("data").path("state").asText()) : Optional.empty();
+        }
+    }
 
     /// Reads the lines of one session file.
     ///
@@ -36,11 +64,12 @@ final class InternalPiSessionFileUtil {
     static Optional<LampConversation> parse(String file, Iterable<String> lines) {
         String id = "";
         String name = "";
+        Optional<String> key = Optional.empty();
         Instant started = Instant.EPOCH;
         Instant modified = Instant.EPOCH;
-        List<LampConversation.Entry> entries = new ArrayList<>();
-        for (String line : lines) {
-            Optional<JsonNode> read = readLine(line);
+        List<Line> entries = new ArrayList<>();
+        for (String text : lines) {
+            Optional<JsonNode> read = readLine(text);
             if (read.isEmpty()) continue;
             JsonNode record = read.get();
             String type = record.path("type").asText();
@@ -54,50 +83,113 @@ final class InternalPiSessionFileUtil {
             }
             if (!record.path("id").isTextual()) continue;
             if (type.equals("session_info")) name = record.path("name").asText("");
+            if (key.isEmpty() && type.equals("custom") && record.path("customType").asText().equals(KEY) && record.path("data").path("key").isTextual())
+                key = Optional.of(record.path("data").path("key").asText());
             modified = at.isAfter(modified) ? at : modified;
-            entries.add(entry(record, type, at));
+            entries.add(new Line(record.path("id").asText(),
+                    record.path("parentId").isTextual() ? Optional.of(record.path("parentId").asText()) : Optional.empty(), record));
         }
         if (id.isBlank()) return Optional.empty();
-        return Optional.of(new LampConversation(id, name, file, started, modified,
-                Tuple.of(LampConversation.Entry.class, entries)));
+        return Optional.of(new LampConversation(id, name, file, started, modified, key, messages(entries)));
     }
 
-    private static LampConversation.Entry entry(JsonNode record, String type, Instant at) {
-        String id = record.path("id").asText();
-        Optional<String> parent = record.path("parentId").isTextual()
-                ? Optional.of(record.path("parentId").asText()) : Optional.empty();
-        JsonNode message = record.path("message");
-        Tuple<LampConversation.ToolCall> none = Tuple.of(LampConversation.ToolCall.class);
-        return switch (type) {
-            case "message" -> switch (message.path("role").asText()) {
-                case "user" -> new LampConversation.Entry(id, parent, at, LampConversation.Kind.MESSAGE_TO_AGENT,
-                        text(message.path("content")), "", none, Optional.empty(), false, Optional.empty());
-                case "assistant" -> {
-                    String stop = message.path("stopReason").asText();
-                    boolean failed = stop.equals("error") || stop.equals("aborted");
-                    String said = text(message.path("content"));
-                    String error = message.path("errorMessage").asText("");
-                    yield new LampConversation.Entry(id, parent, at, LampConversation.Kind.MESSAGE_FROM_AGENT,
-                            failed && !error.isBlank() ? (said.isBlank() ? error : said + "\n\n" + error) : said,
-                            thinking(message.path("content")), calls(message.path("content")), Optional.empty(), failed,
-                            Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank()));
-                }
-                case "toolResult" -> new LampConversation.Entry(id, parent, at, LampConversation.Kind.TOOL_OUTPUT,
-                        text(message.path("content")), "", none,
-                        Optional.of(message.path("toolName").asText("")), message.path("isError").asBoolean(false), Optional.empty());
-                default -> other(id, parent, at, "");
+    /// The messages among `lines`, each under the message before it, with the shared state there.
+    private static Tuple<LampConversation.Entry> messages(List<Line> lines) {
+        Map<String, Line> byId = new HashMap<>();
+        Map<String, List<Line>> children = new HashMap<>();
+        for (Line line : lines) {
+            byId.put(line.id(), line);
+            line.parent().ifPresent(parent -> children.computeIfAbsent(parent, _ -> new ArrayList<>()).add(line));
+        }
+        Map<String, LampMessage> messages = new LinkedHashMap<>();
+        Set<LampMessageId> ids = new HashSet<>();
+        for (Line line : lines)
+            messageOf(line).filter(message -> ids.add(message.id())).ifPresent(message -> messages.put(line.id(), message));
+        Tuple<LampConversation.Entry> entries = Tuple.of(LampConversation.Entry.class);
+        for (Line line : lines) {
+            LampMessage message = messages.get(line.id());
+            if (message == null) continue;
+            Optional<LampMessageId> parent = Optional.empty();
+            Set<String> seen = new HashSet<>();
+            for (Line at = line.parent().map(byId::get).orElse(null); at != null && parent.isEmpty() && seen.add(at.id());
+                 at = at.parent().map(byId::get).orElse(null))
+                if (messages.containsKey(at.id())) parent = Optional.of(messages.get(at.id()).id());
+            entries = entries.add(new LampConversation.Entry(message, parent,
+                    time(line.record().path("timestamp").asText(), Instant.EPOCH), trailingState(line, children).or(() -> stateBefore(line, byId))));
+        }
+        return entries;
+    }
+
+    /// The last change of the state on the way to `line`, itself included.
+    private static Optional<String> stateBefore(Line line, Map<String, Line> byId) {
+        Set<String> seen = new HashSet<>();
+        for (Line at = line; at != null && seen.add(at.id()); at = at.parent().map(byId::get).orElse(null))
+            if (at.state().isPresent()) return at.state();
+        return Optional.empty();
+    }
+
+    /// A change of the state after `line` that still belongs to it: on the single way on from it,
+    /// up to the next message or fork.
+    private static Optional<String> trailingState(Line line, Map<String, List<Line>> children) {
+        Optional<String> trailing = Optional.empty();
+        Set<String> seen = new HashSet<>();
+        Line at = line;
+        while (seen.add(at.id())) {
+            List<Line> next = children.getOrDefault(at.id(), List.of());
+            if (next.size() != 1 || next.getFirst().type().equals("message")) return next.isEmpty() ? trailing : Optional.empty();
+            at = next.getFirst();
+            if (at.state().isPresent()) trailing = at.state();
+        }
+        return Optional.empty();
+    }
+
+    /// The message an entry holds; empty for any other entry, and for a message that could not be
+    /// a [LampMessage].
+    private static Optional<LampMessage> messageOf(Line line) {
+        if (!line.type().equals("message")) return Optional.empty();
+        JsonNode message = line.record().path("message");
+        JsonNode content = message.path("content");
+        JsonNode given = message.path("oillampId");
+        try {
+            LampMessageId id = new LampMessageId(given.isTextual() && isId(given.asText()) ? given.asText() : line.id());
+            return switch (message.path("role").asText()) {
+                case "user" -> Optional.of(new LampMessage.ToAgent(id, text(content)));
+                case "assistant" -> Optional.of(new LampMessage.FromAgent(id, text(content), thinking(content), calls(content),
+                        modelOf(message), failureOf(message)));
+                case "toolResult" -> Optional.of(new LampMessage.ToolResult(id, new LampToolCallId(message.path("toolCallId").asText("")),
+                        text(content), message.path("isError").asBoolean(false)));
+                default -> Optional.empty();
             };
-            case "compaction", "branch_summary" -> new LampConversation.Entry(id, parent, at,
-                    LampConversation.Kind.SUMMARY, record.path("summary").asText(""), "", none, Optional.empty(), false, Optional.empty());
-            case "custom_message" -> other(id, parent, at,
-                    record.path("display").asBoolean(false) ? text(record.path("content")) : "");
-            default -> other(id, parent, at, "");
-        };
+        } catch (IllegalArgumentException unusable) {
+            return Optional.empty();
+        }
     }
 
-    private static LampConversation.Entry other(String id, Optional<String> parent, Instant at, String text) {
-        return new LampConversation.Entry(id, parent, at, LampConversation.Kind.OTHER, text, "",
-                Tuple.of(LampConversation.ToolCall.class), Optional.empty(), false, Optional.empty());
+    private static boolean isId(String text) {
+        try {
+            InternalEventJsonUtil.requireId(text, "a message");
+            return true;
+        } catch (IllegalArgumentException notAnId) {
+            return false;
+        }
+    }
+
+    /// Why an answer pi recorded failed or was stopped; empty for one complete as written. The
+    /// engine says the same while the answer is written, in its
+    /// [LampAgentProgress.MessageFromAgentEnded].
+    private static Optional<String> failureOf(JsonNode message) {
+        String stop = message.path("stopReason").asText();
+        if (!stop.equals("error") && !stop.equals("aborted")) return Optional.empty();
+        String error = message.path("errorMessage").asText("");
+        return Optional.of(!error.isBlank() ? error : stop.equals("aborted") ? "the answer was stopped" : "the model failed");
+    }
+
+    /// The model of an answer: as pi recorded it, or, for an answer imported from a transcript,
+    /// the model the transcript gave, if any.
+    private static Optional<String> modelOf(JsonNode message) {
+        String model = message.path("provider").asText().equals("oillamp-imported")
+                ? message.path("oillampModel").asText("") : message.path("model").asText("");
+        return Optional.of(model).filter(given -> !given.isBlank());
     }
 
     private static Optional<JsonNode> readLine(String line) {
@@ -133,20 +225,14 @@ final class InternalPiSessionFileUtil {
         return text.toString();
     }
 
-    private static Tuple<LampConversation.ToolCall> calls(JsonNode content) {
-        Tuple<LampConversation.ToolCall> calls = Tuple.of(LampConversation.ToolCall.class);
+    private static Tuple<LampToolCall> calls(JsonNode content) {
+        Map<String, LampToolCall> calls = new LinkedHashMap<>();
         for (JsonNode block : content)
-            if (block.path("type").asText().equals("toolCall"))
-                calls = calls.add(new LampConversation.ToolCall(block.path("id").asText(""),
-                        block.path("name").asText(""), input(block.path("arguments"))));
-        return calls;
-    }
-
-    /// What a tool call was given, as the agent wrote it: the command for `bash`, the file for
-    /// the file tools, and the arguments as JSON for anything else.
-    static String input(JsonNode arguments) {
-        for (String field : new String[] {"command", "path", "file_path", "pattern", "url"})
-            if (arguments.path(field).isTextual()) return arguments.path(field).asText();
-        return arguments.isMissingNode() || arguments.isNull() ? "" : arguments.toString();
+            if (block.path("type").asText().equals("toolCall")) {
+                JsonNode arguments = block.path("arguments");
+                calls.putIfAbsent(block.path("id").asText(""), new LampToolCall(new LampToolCallId(block.path("id").asText("")),
+                        block.path("name").asText(""), arguments.isObject() ? arguments.toString() : "{}"));
+            }
+        return Tuple.of(LampToolCall.class, List.copyOf(calls.values()));
     }
 }

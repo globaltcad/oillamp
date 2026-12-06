@@ -217,15 +217,13 @@ final class Harness implements AutoCloseable {
     /// Where a question goes, when it is not a new conversation.
     ///
     /// @param file   the conversation's file, relative to the agent's home
-    /// @param moveTo the entry to move to first: after an answer, the question continues after it;
-    ///               at a question, it is asked instead of that question. Empty to continue where
-    ///               the conversation stands
-    record Target(String file, Optional<String> moveTo) {
+    /// @param moveTo the message to move to first: after a message of the agent's, the message to
+    ///               the agent continues after it; at a message to the agent, it is sent instead
+    ///               of that one. Empty to continue where the conversation stands
+    record Target(String file, Optional<LampMessageId> moveTo) {
         Target {
             if (!file.startsWith(".pi/agent/sessions/") || file.contains("..") || file.contains("\n"))
                 throw new IllegalArgumentException("not one of pi's conversations: " + file);
-            if (moveTo.filter(id -> !id.matches("[A-Za-z0-9-]{1,64}")).isPresent())
-                throw new IllegalArgumentException("not an entry: " + moveTo.get());
         }
     }
 
@@ -256,7 +254,7 @@ final class Harness implements AutoCloseable {
                     return failed("pi could not open the conversation " + target.get().file());
                 if (target.get().moveTo().isPresent()) {
                     Optional<String> couldNot = moveTo(agent, target.get().moveTo().get());
-                    if (couldNot.isPresent()) return failed("pi could not go to entry " + target.get().moveTo().get() + ": " + couldNot.get());
+                    if (couldNot.isPresent()) return failed("pi could not go to message " + target.get().moveTo().get() + ": " + couldNot.get());
                 }
             }
             Optional<JsonNode> state = answer(agent, command("get_state"));
@@ -680,13 +678,13 @@ final class Harness implements AutoCloseable {
     /// send it to the model.
     ///
     /// @return why it could not, or empty once it has moved
-    private Optional<String> moveTo(Machine.Conversation agent, String entry) throws IOException, InterruptedException {
+    private Optional<String> moveTo(Machine.Conversation agent, LampMessageId to) throws IOException, InterruptedException {
         Optional<JsonNode> commands = answer(agent, command("get_commands"));
         boolean known = false;
         for (JsonNode command : commands.map(reply -> reply.path("data").path("commands")).orElse(JsonUtil.object()))
             known |= command.path("name").asText().equals(MOVE);
         if (!known) return Optional.of("pi does not have oillamp's extension; start the session again to add it");
-        send(agent, command("prompt").put("message", "/" + MOVE + " " + entry));
+        send(agent, command("prompt").put("message", "/" + MOVE + " " + to.value()));
         Instant deadline = machine.now().plus(ANSWER_TIME);
         while (machine.now().isBefore(deadline) && !stopping) {
             Optional<String> line = agent.receive(Duration.ofSeconds(1));

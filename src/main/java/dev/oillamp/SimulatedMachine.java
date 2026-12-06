@@ -935,16 +935,20 @@ final class SimulatedMachine implements Machine {
             startingModel = Optional.empty();
         }
 
-        /// What oillamp's extension does: at a question, stand just before it; anywhere else, stand there.
-        private void moveTo(String entry) throws IOException {
+        /// What oillamp's extension does: find the message, by its `oillampId` or else its entry's
+        /// id; at a message to the agent, stand just before it; at any other, stand there.
+        private void moveTo(String message) throws IOException {
             Optional<com.fasterxml.jackson.databind.JsonNode> target = Optional.empty();
             if (file.isPresent())
                 for (String line : Files.readAllLines(file.get())) {
                     com.fasterxml.jackson.databind.JsonNode record = JSON.readTree(line);
-                    if (record.path("id").asText().equals(entry)) target = Optional.of(record);
+                    if (record.path("type").asText().equals("message")
+                            && record.path("message").path("oillampId").asText(record.path("id").asText()).equals(message))
+                        target = Optional.of(record);
                 }
+            String entry = target.map(found -> found.path("id").asText()).orElse(message);
             if (target.isEmpty()) {
-                notify("oillamp: could not move: Entry " + entry + " not found");
+                notify("oillamp: could not move: no message " + message);
                 return;
             }
             com.fasterxml.jackson.databind.JsonNode found = target.get();
@@ -1083,9 +1087,9 @@ final class SimulatedMachine implements Machine {
                 }
                 Optional<Path> lamp = home.map(Path::getParent);
                 if (before.isEmpty() || lamp.isEmpty()) return List.of();
-                return dev.lamp.Lamp.transcript(lamp.get(),
-                        new dev.lamp.LampConversationHead(sessionId, new dev.lamp.LampMessageId(before.get()), Optional.empty(), ""))
-                        .map(transcript -> transcript.messages().toList()).orElse(List.of());
+                dev.lamp.LampMessageId last = new dev.lamp.LampMessageId(before.get());
+                return dev.lamp.Lamp.conversation(lamp.get(), sessionId)
+                        .map(conversation -> conversation.transcriptTo(last).messages().toList()).orElse(List.of());
             }
 
             /// A message of the agent's that calls `tool`, and the tool's result after it.

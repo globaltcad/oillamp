@@ -2,7 +2,7 @@ package oillamp
 
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
-import dev.lamp.LampConversation.Kind
+import dev.lamp.LampMessage
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampRunOutcome
@@ -143,7 +143,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
             var fruit = question(conversation, 'Name a fruit')
 
         when: '`LampDirectory.ask` asks "Name an animal" instead of "Name a fruit"'
-            var asked = running().ask(LampPrompt.insteadOf(conversation, fruit.id(), 'Name an animal'))
+            var asked = running().ask(LampPrompt.insteadOf(conversation, fruit.id().value(), 'Name an animal'))
 
         then: 'the run finished, and the conversation\'s current line runs through the new question'
             asked.outcome() == LampRunOutcome.FINISHED
@@ -151,7 +151,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
             questionsAndAnswers(tree.line()) == ['Name a colour', 'Blue.', 'Name an animal', 'A fox.']
 
         and: 'the conversation forks where "Name a fruit" was: both questions follow "Blue."'
-            tree.children(fruit.parent().orElseThrow())*.text() == ['Name a fruit', 'Name an animal']
+            tree.children(fruit.parent().orElseThrow())*.message()*.text() == ['Name a fruit', 'Name an animal']
     }
 
     def '`oillamp ask --after` an earlier answer starts a branch there'() {
@@ -172,13 +172,13 @@ class Asking_In_A_Conversation_Spec extends Specification {
             var blue = answerTo(conversation, 'Name a colour')
 
         when: '`oillamp ask --in <conversation> --after <id of "Blue."> "Name a tree"` is run'
-            var asked = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', blue.id(), 'Name a tree')
+            var asked = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', blue.id().value(), 'Name a tree')
 
         then: 'the current line runs through "Name a tree", and both questions follow "Blue."'
             asked.succeeded()
             var tree = Lamp.conversation(lamp, conversation).orElseThrow()
             questionsAndAnswers(tree.line()) == ['Name a colour', 'Blue.', 'Name a tree', 'An oak.']
-            tree.children(blue.id())*.text() == ['Name a fruit', 'Name a tree']
+            tree.children(blue.id())*.message()*.text() == ['Name a fruit', 'Name a tree']
     }
 
     def '`oillamp ask` refuses a place in a conversation that does not exist, or where a question does not fit'() {
@@ -213,9 +213,9 @@ class Asking_In_A_Conversation_Spec extends Specification {
         when: 'each of the five wrong places is given to `oillamp ask`'
             var noConversation = host.oillamp.run('ask', lamp.toString(), '--in', 'ffffffff', 'x')
             var noEntry = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', 'deadbeef', 'x')
-            var afterAQuestion = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', colour.id(), 'x')
-            var insteadOfAnAnswer = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--instead-of', blue.id(), 'x')
-            var entryWithoutConversation = host.oillamp.run('ask', lamp.toString(), '--after', blue.id(), 'x')
+            var afterAQuestion = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', colour.id().value(), 'x')
+            var insteadOfAnAnswer = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--instead-of', blue.id().value(), 'x')
+            var entryWithoutConversation = host.oillamp.run('ask', lamp.toString(), '--after', blue.id().value(), 'x')
 
         then: 'each is refused: the two that do not fit name the option to give instead, and the entry without `--in` is a usage error'
             noConversation.reported('OIL-CONVERSATION-001')
@@ -260,7 +260,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
     }
 
     private LampConversation.Entry question(String conversation, String text) {
-        Lamp.conversation(lamp, conversation).orElseThrow().entries().find { it.kind() == Kind.MESSAGE_TO_AGENT && it.text() == text }
+        Lamp.conversation(lamp, conversation).orElseThrow().entries().find { it.message() instanceof LampMessage.ToAgent && it.message().text() == text }
     }
 
     private LampConversation.Entry answerTo(String conversation, String text) {
@@ -269,7 +269,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
     }
 
     private static List<String> questionsAndAnswers(Iterable<LampConversation.Entry> line) {
-        line.findAll { it.kind() in [Kind.MESSAGE_TO_AGENT, Kind.MESSAGE_FROM_AGENT] }*.text()
+        line.findAll { !(it.message() instanceof LampMessage.ToolResult) }*.message()*.text()
     }
 
     private void startASession() {

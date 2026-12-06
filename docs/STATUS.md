@@ -440,7 +440,7 @@ server for such a protocol can be built on `dev.lamp` alone. These specs pin it 
   still hearing it, context for one run (`withContext`), and a key the client gives a new
   conversation (`withConversationKey`, `Lamp.conversationWithKey`).
 - `Keeping_Run_Messages_Spec`: message ids shared by the `MessageToAgent`, `MessageFromAgentStarted`,
-  `MessageFromAgentText`, `ReasoningText` and `MessageFromAgentEnded` events and `Lamp.transcript`, ids a client gives its questions
+  `MessageFromAgentText`, `ReasoningText` and `MessageFromAgentEnded` events and `LampConversation.transcript()`, ids a client gives its questions
   (`withMessageId`), tool calls with their arguments streamed and whole and their results as messages
   of their own, transcripts per branch, and importing a transcript, also one the client built.
 - `Sharing_Conversation_State_Spec`: JSON state at each entry, `LampConversationHead` with a revision

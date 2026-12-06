@@ -3,6 +3,7 @@ package oillamp
 import dev.lamp.Lamp
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
+import dev.lamp.LampMessage
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampConversation
@@ -624,8 +625,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         then: 'the conversation names the model of each answer, and of nothing else'
             var entries = Lamp.conversation(lamp, conversation).orElseThrow().entries()
-            entries.findAll { it.kind() == LampConversation.Kind.MESSAGE_FROM_AGENT }*.model() == [Optional.of(DEEPSEEK), Optional.of(GPT)]
-            entries.findAll { it.kind() != LampConversation.Kind.MESSAGE_FROM_AGENT }.every { it.model().isEmpty() }
+            entries*.message().findAll { it instanceof LampMessage.FromAgent }*.model() == [Optional.of(DEEPSEEK), Optional.of(GPT)]
 
         and: 'each answer, as the session reported it, named its model'
             reported.findAll { it instanceof LampEvent.RunProgress && it.progress() instanceof LampAgentProgress.MessageFromAgentEnded }

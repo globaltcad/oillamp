@@ -113,7 +113,7 @@ class Calling_Client_Tools_Spec extends Specification {
             bookingEnd.answer() == 'Booked for 2026-06-14.'
 
         and: 'the conversation stores the call in the agent’s message, and the answer as its `ToolResult` message'
-            var messages = lamp.transcript(bookingEnd.conversation().orElseThrow()).orElseThrow().messages()
+            var messages = lamp.conversation(bookingEnd.conversation().orElseThrow()).orElseThrow().transcript().messages()
             messages.find { it.id() == call.messageId() }.toolCalls()*.id() == [call.toolCallId()]
             var stored = messages.find { it instanceof LampMessage.ToolResult }
             stored.id() == result.messageId()
@@ -189,7 +189,7 @@ class Calling_Client_Tools_Spec extends Specification {
             joined.agentStatus().toolCallWaiting().isEmpty()
 
         and: 'the conversation stores the result as failed'
-            var stored = lamp.transcript(shippingEnd.conversation().orElseThrow()).orElseThrow().messages().find { it instanceof LampMessage.ToolResult }
+            var stored = lamp.conversation(shippingEnd.conversation().orElseThrow()).orElseThrow().transcript().messages().find { it instanceof LampMessage.ToolResult }
             stored.text() == 'The person declined.'
             stored.failed()
 

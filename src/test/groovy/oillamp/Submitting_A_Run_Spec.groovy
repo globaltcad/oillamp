@@ -269,7 +269,7 @@ class Submitting_A_Run_Spec extends Specification {
         and: 'the run finished with "Oak.", and the conversation ends with that answer'
             treeEnd.outcome() == LampRunOutcome.FINISHED
             treeEnd.answer() == 'Oak.'
-            lamp.conversation(treeEnd.conversation().orElseThrow()).orElseThrow().line().last().text() == 'Oak.'
+            lamp.conversation(treeEnd.conversation().orElseThrow()).orElseThrow().line().last().message().text() == 'Oak.'
 
         cleanup:
             lamp?.close()
@@ -402,7 +402,7 @@ class Submitting_A_Run_Spec extends Specification {
                                     new LampContext('the country the person shops in', 'Austria')], []]
 
         and: 'the conversation stores both questions with the text the page wrote, and no message for the context'
-            var transcript = lamp.transcript(stockEnd.conversation().orElseThrow()).orElseThrow()
+            var transcript = lamp.conversation(stockEnd.conversation().orElseThrow()).orElseThrow().transcript()
             transcript.messages().findAll { it instanceof LampMessage.ToAgent }*.text() == ['Is this in stock?', 'How fast is delivery?']
             !transcript.messages().any { it.text().contains('/products/1042') || it.text().contains('Austria') }
 

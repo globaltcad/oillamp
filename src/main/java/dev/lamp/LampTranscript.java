@@ -5,7 +5,7 @@ import java.util.Set;
 
 import sprouts.Tuple;
 
-/// The messages of one line of a conversation, in order: what [Lamp#transcript] reads, and what a
+/// The messages of one line of a conversation, in order: what [LampConversation#transcript()] reads, and what a
 /// client hands to [LampPrompt#importing] as the history of a new conversation.
 ///
 /// A client may build one itself, such as from a chat it kept in another program. It is checked

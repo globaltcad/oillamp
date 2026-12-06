@@ -3,7 +3,7 @@ package dev.lamp;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /// How a tool call is summed up for a list of what the agent did: the `summary()` of
-/// [LampToolCall] and of [LampConversation.ToolCall], worked out from their input.
+/// [LampToolCall], worked out from its input.
 final class InternalToolSummaryUtil {
 
     private InternalToolSummaryUtil() {}

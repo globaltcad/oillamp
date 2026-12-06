@@ -2,6 +2,7 @@ package oillamp
 
 import dev.lamp.LampJobAuthor
 import dev.lamp.LampEvent
+import dev.lamp.LampMessage
 import dev.lamp.LampToolCallId
 import dev.lamp.LampMessageId
 import dev.lamp.LampStartupPhase
@@ -84,15 +85,16 @@ class The_Event_Wire_Format_Spec extends Specification {
 
     static final dev.lamp.LampConversation CONVERSATION = new dev.lamp.LampConversation(
             '01a0ec69-de1c-7234-914c-b970a862c13e', 'run-12 (job-3)', '.pi/agent/sessions/--home-agent--/x.jsonl',
-            Instant.parse('2026-09-29T18:14:03Z'), Instant.parse('2026-09-29T18:15:00Z'),
+            Instant.parse('2026-09-29T18:14:03Z'), Instant.parse('2026-09-29T18:15:00Z'), Optional.of('chat-7'),
             Tuple.of(dev.lamp.LampConversation.Entry,
-                new dev.lamp.LampConversation.Entry('q1', Optional.empty(), Instant.parse('2026-09-29T18:14:03Z'),
-                        dev.lamp.LampConversation.Kind.MESSAGE_TO_AGENT, 'What "now"?\nTell me.', '',
-                        Tuple.of(dev.lamp.LampConversation.ToolCall), Optional.empty(), false, Optional.empty()),
-                new dev.lamp.LampConversation.Entry('a1', Optional.of('q1'), Instant.parse('2026-09-29T18:15:00Z'),
-                        dev.lamp.LampConversation.Kind.MESSAGE_FROM_AGENT, '', 'thinking…',
-                        Tuple.of(dev.lamp.LampConversation.ToolCall, new dev.lamp.LampConversation.ToolCall('c1', 'bash', 'ls')),
-                        Optional.of('bash'), true, Optional.of('azure/gpt-6.1-sol'))))
+                new dev.lamp.LampConversation.Entry(new LampMessage.ToAgent(new LampMessageId('q1'), 'What "now"?\nTell me.'),
+                        Optional.empty(), Instant.parse('2026-09-29T18:14:03Z'), Optional.of('{"plan":null}')),
+                new dev.lamp.LampConversation.Entry(new LampMessage.FromAgent(new LampMessageId('a1'), '', 'thinking…',
+                        Tuple.of(LampToolCall, new LampToolCall(new LampToolCallId('c1'), 'bash', '{"command":"ls"}')),
+                        Optional.of('azure/gpt-6.1-sol'), Optional.of('529 overloaded')),
+                        Optional.of(new LampMessageId('q1')), Instant.parse('2026-09-29T18:15:00Z'), Optional.empty()),
+                new dev.lamp.LampConversation.Entry(new LampMessage.ToolResult(new LampMessageId('t1'), new LampToolCallId('c1'), 'a\nb', true),
+                        Optional.of(new LampMessageId('a1')), Instant.parse('2026-09-29T18:15:01Z'), Optional.empty())))
 
     static final LampWebPort WEB_PORT = new LampWebPort('opencode', 4096, 41237,
             URI.create('http://k3v7x2ab.localhost:41237/'), '')

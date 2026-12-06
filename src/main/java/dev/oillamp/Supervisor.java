@@ -1520,7 +1520,7 @@ final class Supervisor {
                 Optional<Harness.Target> where;
                 try {
                     where = request.arguments().get("file").map(file -> new Harness.Target(file,
-                            request.arguments().get("move_to").filter(entry -> !entry.isBlank())));
+                            request.arguments().get("move_to").filter(message -> !message.isBlank()).map(dev.lamp.LampMessageId::new)));
                 } catch (IllegalArgumentException wrong) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
                 }

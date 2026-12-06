@@ -442,62 +442,36 @@ public final class Lamp implements AutoCloseable {
     /// The head of the conversation `id` of the lamp at `directory`, as [#conversationHead(String)]
     /// reads it, whether or not the lamp is running.
     public static Optional<LampConversationHead> conversationHead(Path directory, String id) {
-        return treeOf(directory, id).flatMap(tree -> tree.lastMessage().map(last -> headOf(directory, tree, last)));
+        return conversation(directory, id).flatMap(found -> found.leaf().flatMap(found::entry).map(entry -> headOf(directory, found, entry)));
     }
 
     /// The head of the conversation `id` of the lamp at `directory` at its message `messageId`, as
-    /// [#conversationHead(String, String)] reads it, whether or not the lamp is running.
+    /// [#conversationHead(String, LampMessageId)] reads it, whether or not the lamp is running.
     public static Optional<LampConversationHead> conversationHead(Path directory, String id, LampMessageId messageId) {
-        return treeOf(directory, id).flatMap(tree -> tree.message(messageId.value()).map(message -> headOf(directory, tree, message)));
-    }
-
-    /// The transcript of the conversation `id` of the lamp at `directory`, as
-    /// [#transcript(String)] reads it, whether or not the lamp is running.
-    public static Optional<LampTranscript> transcript(Path directory, String id) {
-        return treeOf(directory, id).flatMap(tree -> tree.lastMessage().map(tree::transcriptTo));
-    }
-
-    /// The transcript of the conversation of `head` up to its message, as
-    /// [#transcript(LampConversationHead)] reads it, whether or not the lamp is running.
-    public static Optional<LampTranscript> transcript(Path directory, LampConversationHead head) {
-        return treeOf(directory, head.conversationId())
-                .flatMap(tree -> tree.message(head.messageId().value()).map(tree::transcriptTo));
+        return conversation(directory, id).flatMap(found -> found.entry(messageId).map(entry -> headOf(directory, found, entry)));
     }
 
     /// The conversation of the lamp at `directory` that a client started with the key `key`, as
     /// [#conversationWithKey(String)] finds it, whether or not the lamp is running.
     public static Optional<LampConversation> conversationWithKey(Path directory, String key) {
-        for (LampConversation conversation : conversations(directory))
-            if (linesOf(directory, conversation).flatMap(InternalTranscriptUtil::tree)
-                    .flatMap(InternalTranscriptUtil.Tree::key).filter(key::equals).isPresent())
-                return Optional.of(conversation);
-        return Optional.empty();
+        return conversations(directory).stream().filter(conversation -> conversation.key().filter(key::equals).isPresent()).findFirst();
     }
 
-    private static LampConversationHead headOf(Path directory, InternalTranscriptUtil.Tree tree, InternalTranscriptUtil.Node message) {
-        String version = InternalTranscriptUtil.historyVersion(readSmallFile(directory.resolve(".oillamp").resolve("history-version")));
-        return new LampConversationHead(tree.conversationId(), new LampMessageId(message.messageId()), tree.stateAt(message),
-                InternalTranscriptUtil.revision(version, tree.conversationId(), message.messageId()));
-    }
+    /// What the history version is when a lamp was never restored, reset or switched.
+    private static final String FIRST_HISTORY_VERSION = "first";
 
-    private static Optional<InternalTranscriptUtil.Tree> treeOf(Path directory, String id) {
-        return conversation(directory, id).flatMap(found -> linesOf(directory, found)).flatMap(InternalTranscriptUtil::tree);
-    }
-
-    /// The lines of `conversation`'s file, read as [#conversations] reads them: without following
-    /// a link on the way.
-    static Optional<List<String>> linesOf(Path directory, LampConversation conversation) {
-        Optional<Path> home = agentHome(directory);
-        Path relative = Path.of(conversation.file());
-        if (home.isEmpty() || relative.getParent() == null) return Optional.empty();
-        Optional<Path> folder = directoryWithoutLinks(home.get(), relative.getParent().toString());
-        if (folder.isEmpty()) return Optional.empty();
-        Path file = folder.get().resolve(relative.getFileName());
+    /// The head at `entry`. Its revision is read from the lamp's history version, in
+    /// `.oillamp/history-version`, which the engine renews whenever the lamp is restored, reset or
+    /// switched to another branch of its history.
+    private static LampConversationHead headOf(Path directory, LampConversation conversation, LampConversation.Entry entry) {
+        String version = readSmallFile(directory.resolve(".oillamp").resolve("history-version"))
+                .map(String::strip).filter(text -> !text.isEmpty()).orElse(FIRST_HISTORY_VERSION);
         try {
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > LARGEST_CONVERSATION) return Optional.empty();
-            return Optional.of(Files.readAllLines(file, StandardCharsets.UTF_8));
-        } catch (IOException | UncheckedIOException unreadable) {
-            return Optional.empty();
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(
+                    (version + "\n" + conversation.id() + "\n" + entry.id().value()).getBytes(StandardCharsets.UTF_8));
+            return new LampConversationHead(conversation.id(), entry.id(), entry.state(), java.util.HexFormat.of().formatHex(digest, 0, 12));
+        } catch (java.security.NoSuchAlgorithmException never) {
+            throw new IllegalStateException("every Java runtime has SHA-256", never);
         }
     }
 
@@ -849,22 +823,6 @@ public final class Lamp implements AutoCloseable {
     /// message is. Empty when there is no such conversation, or no such message in it.
     public Optional<LampConversationHead> conversationHead(String id, LampMessageId messageId) {
         return conversationHead(directory, id, messageId);
-    }
-
-    /// The messages of the conversation `id` from its first one to the one written last, on that
-    /// message's branch. Empty when there is no such conversation.
-    ///
-    /// Every message is there, also those the agent's harness no longer gives the model because
-    /// it summed them up to save room; the summary is not a message.
-    public Optional<LampTranscript> transcript(String id) {
-        return transcript(directory, id);
-    }
-
-    /// The messages of `head`'s conversation from the first one to `head`'s message, on that
-    /// message's branch, as [#transcript(String)] reads them. Empty when there is no such
-    /// conversation or message.
-    public Optional<LampTranscript> transcript(LampConversationHead head) {
-        return transcript(directory, head);
     }
 
     /// The conversation a client started with [LampPrompt#withConversationKey] `key`. Empty when

@@ -521,8 +521,7 @@ final class ConsoleRenderer {
             return "no conversations yet — they appear once the agent is asked something";
         StringBuilder out = new StringBuilder(String.format("%-20s %-19s %-9s %s", "CONVERSATION", "LAST (UTC)", "QUESTIONS", "TITLE"));
         for (dev.lamp.LampConversation conversation : conversations) {
-            long questions = conversation.entries().stream()
-                    .filter(entry -> entry.kind() == dev.lamp.LampConversation.Kind.MESSAGE_TO_AGENT).count();
+            long questions = conversation.entries().stream().filter(entry -> entry.message() instanceof LampMessage.ToAgent).count();
             out.append('\n').append(String.format("%-20s %-19s %-9d %s", conversation.shortId(),
                     when(conversation.modified()), questions, shortened(conversation.title(), 60)));
         }
@@ -536,25 +535,25 @@ final class ConsoleRenderer {
         StringBuilder out = new StringBuilder(printable(conversation.title())).append("  (")
                 .append(conversation.id()).append(")\n");
         for (dev.lamp.LampConversation.Entry entry : conversation.line()) {
-            String text = UntrustedTextUtil.printable(entry.text().strip());
-            switch (entry.kind()) {
-                case MESSAGE_TO_AGENT ->
+            String text = UntrustedTextUtil.printable(entry.message().text().strip());
+            switch (entry.message()) {
+                case LampMessage.ToAgent _ ->
                         out.append('\n').append(entry.id()).append("  you:   ")
                         .append(text.replace("\n", "\n" + " ".repeat(18)))
                         .append('\n');
-                case MESSAGE_FROM_AGENT -> {
-                    if (!text.isEmpty())
-                        out.append(entry.id()).append("  agent: ").append(entry.failed() ? "(failed) " : "")
+                case LampMessage.FromAgent fromAgent -> {
+                    String failure = fromAgent.failure().map(UntrustedTextUtil::printable).orElse("");
+                    if (!text.isEmpty() || fromAgent.failed())
+                        out.append(entry.id()).append("  agent: ").append(fromAgent.failed() ? "(failed: " + failure + ") " : "")
                            .append(text.replace("\n", "\n" + " ".repeat(18))).append('\n');
-                    for (dev.lamp.LampConversation.ToolCall call : entry.calls())
+                    for (dev.lamp.LampToolCall call : fromAgent.toolCalls())
                         out.append(" ".repeat(18)).append("⚙ ").append(printable(call.name())).append(": ")
                            .append(printable(call.summary())).append('\n');
                 }
-                case SUMMARY -> out.append(" ".repeat(18)).append("(summary of earlier entries)\n");
-                case TOOL_OUTPUT, OTHER -> { }
+                case LampMessage.ToolResult _ -> { }
             }
-            int others = conversation.children(entry.parent().orElse("")).size();
-            if (entry.parent().isPresent() && others > 1 && entry.kind() == dev.lamp.LampConversation.Kind.MESSAGE_TO_AGENT)
+            int others = entry.parent().map(parent -> conversation.children(parent).size()).orElse(conversation.roots().size());
+            if (others > 1 && entry.message() instanceof LampMessage.ToAgent)
                 out.append(" ".repeat(18)).append("(").append(others - 1).append(others == 2 ? " other question was" : " other questions were")
                    .append(" asked here instead)\n");
         }

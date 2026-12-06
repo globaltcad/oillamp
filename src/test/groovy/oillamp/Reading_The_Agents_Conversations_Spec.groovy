@@ -1,7 +1,9 @@
 package oillamp
 
 import dev.lamp.Lamp
-import dev.lamp.LampConversation.Kind
+import dev.lamp.LampMessage
+import dev.lamp.LampMessageId
+import dev.lamp.LampToolCallId
 import dev.lamp.LampDirectory
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
@@ -20,8 +22,9 @@ import java.util.concurrent.TimeUnit
 @Title('Reading the agent\'s conversations')
 @Narrative('''
 pi, the agent in the sandbox, keeps every conversation in a file of its own in the agent's home:
-one JSON object per line, each entry naming the one before it. That makes a conversation a tree,
-which forks wherever someone asked something else instead of an earlier question. A program built
+one JSON object per line, each entry naming the one before it. `Lamp.conversations` reads the
+messages among those entries, each under the message before it. That makes a conversation a tree of
+messages, which forks wherever someone sent something else instead of an earlier message. A program built
 on oillamp shows these conversations with `Lamp.conversations`, and moves around in them, without
 starting pi, and whether or not the lamp is running. On the command line, `oillamp conversations`
 does the same.
@@ -52,7 +55,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             list is quick enough to read again whenever something may have changed. Oillamp names
             the conversation of a scheduled job's run after the run and the job, and the
             conversation says which job it was. Each conversation's `line()` is the path of
-            entries from its start to where it stands now.
+            messages from its start to where it stands now.
         """
         given: 'two conversations: one someone had, and a newer one of `run-3`, a run of `job-1`'
             conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
@@ -72,10 +75,10 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             found*.title() == ['run-3 (job-1)', 'How big is the repository?']
             found*.id() == ['01a0ed10-aaaa-7234-914c-b970a862c13e', '01a0ec69-de1c-7234-914c-b970a862c13e']
 
-        and: 'each holds its line: the entries from its start to where it stands, question and answer'
+        and: 'each holds its line: the messages from its start to where it stands, the message to the agent and the agent\'s answer'
             var first = found[1]
-            first.line()*.kind() == [Kind.OTHER, Kind.MESSAGE_TO_AGENT, Kind.MESSAGE_FROM_AGENT]
-            first.line()*.text().takeRight(2) == ['How big is the repository?', 'About 12,000 lines.']
+            first.line()*.message()*.getClass() == [LampMessage.ToAgent, LampMessage.FromAgent]
+            first.line()*.message()*.text() == ['How big is the repository?', 'About 12,000 lines.']
             first.started() == Instant.parse('2026-09-28T10:00:00Z')
 
         and: 'the one of the job\'s run names the job, so that a program can show it apart'
@@ -88,11 +91,12 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
 
     def 'A conversation that forks keeps both branches, and stands where it was written last'() {
         reportInfo """
-            Asking something else instead of an earlier question does not throw the first answer
+            Sending something else instead of an earlier message does not throw the first answer
             away: pi starts a second branch from the same point, and the conversation forks there.
-            The conversation stands at the entry written last, its leaf, which is where the next
-            question goes unless it says otherwise; its `line()` is the path from the start to
-            that entry. Every other branch can still be read with `lineTo`.
+            The conversation stands at the message written last, its leaf, which is where the next
+            message goes unless it says otherwise; its `line()` is the path from the first message
+            to that one. Every other branch can still be read with `lineTo`. pi's entries that are
+            not messages, such as the model the conversation started with, are not part of it.
         """
         given: 'a conversation that forks after "Blue.": "Name a fruit", then, instead, "Name an animal"'
             conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
@@ -108,21 +112,21 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var found = Lamp.conversations(lamp).first()
 
         then: 'it stands on the branch written last'
-            found.leaf() == Optional.of('a2b')
-            found.line()*.id() == ['s0', 'q1', 'a1', 'q2b', 'a2b']
+            found.leaf() == Optional.of(new LampMessageId('a2b'))
+            found.line()*.id()*.value() == ['q1', 'a1', 'q2b', 'a2b']
 
         and: 'it forks after the first answer'
-            found.children('a1')*.id() == ['q2', 'q2b']
+            found.children(new LampMessageId('a1'))*.id()*.value() == ['q2', 'q2b']
 
         and: 'the other branch is still there to walk to'
-            found.lineTo('a2')*.text().findAll() == ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
+            found.lineTo(new LampMessageId('a2'))*.message()*.text() == ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
     }
 
     def 'An answer carries what the agent thought, the tools it called, and whether it failed'() {
         reportInfo """
             A chat shows more than words: what the model thought before it answered, each tool it
-            ran, with one line that says what the call did, the tool's output, and answers that
-            failed, with the reason the model service gave.
+            ran, with one line that says what the call did, the tool's result, and answers that
+            failed, with the reason the model service gave as their `failure`, apart from their text.
         """
         given: 'an answer that thinks and runs `ls`, the tool\'s failed output, and an answer the model service refused'
             conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
@@ -140,28 +144,28 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var line = Lamp.conversations(lamp).first().line()
 
         then: 'the answer carries its thinking, and its call of bash, summed up on one line'
-            var call = line.find { it.id() == 'a1' }
-            call.thinking() == 'I will use ls.'
-            call.calls()*.name() == ['bash']
-            call.calls().first().summary() == 'ls -la ⏎ ~/workspace'
+            var call = line.find { it.id() == new LampMessageId('a1') }.message()
+            call.reasoning() == 'I will use ls.'
+            call.toolCalls()*.name() == ['bash']
+            call.toolCalls().first().summary() == 'ls -la ⏎ ~/workspace'
 
-        and: 'the tool\'s output names bash, and failed'
-            var output = line.find { it.id() == 't1' }
-            output.kind() == Kind.TOOL_OUTPUT
-            output.tool() == Optional.of('bash')
-            output.failed()
+        and: 'the tool\'s result answers that call, and failed'
+            var result = line.find { it.id() == new LampMessageId('t1') }.message()
+            result instanceof LampMessage.ToolResult
+            result.toolCallId() == new LampToolCallId('call-1')
+            result.failed()
 
-        and: 'the refused answer failed, with the service\'s reason'
-            var failed = line.find { it.id() == 'a2' }
-            failed.failed()
-            failed.text() == '403: model not allowed'
+        and: 'the refused answer failed, with the service\'s reason as its failure and no text'
+            var failed = line.find { it.id() == new LampMessageId('a2') }.message()
+            failed.failure() == Optional.of('403: model not allowed')
+            failed.text() == ''
     }
 
     def 'A tool call in a conversation carries its command whole as its `input`, and shortened as its `summary`'() {
         reportInfo """
             Let's consider a chat app that shows a conversation the agent had earlier, with each
             tool it ran, and a user who wants to read a long `bash` command in it. The answer's
-            `ToolCall`, read with `Lamp.conversations`, carries the command as the agent wrote
+            `LampToolCall`, read with `Lamp.conversations`, carries the command as the agent wrote
             it, line breaks and all, as its `input`. Its `summary` is worked out from the
             input: one line, the line breaks shown as " ⏎ ", of at most 160 characters, cut
             short with "…".
@@ -180,7 +184,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
 
         then: 'the `input` of the call is the whole command, on its two lines'
             (first + ' |\n' + second).length() == 209
-            var call = line.find { it.id() == 'a1' }.calls().first()
+            var call = line.find { it.id() == new LampMessageId('a1') }.message().toolCalls().first()
             call.input() == first + ' |\n' + second
 
         and: 'its `summary` is the command on one line, cut short after 159 characters'
@@ -216,7 +220,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
 
         then: 'it finds only the real conversation, and reads it'
             found*.id() == ['01a0ec69-de1c-7234-914c-b970a862c13e']
-            found.first().line()*.text().contains('Hello')
+            found.first().line()*.message()*.text().contains('Hello')
     }
 
     def '`oillamp conversations` lists the conversations, and shows one with the ids that `oillamp ask` takes'() {

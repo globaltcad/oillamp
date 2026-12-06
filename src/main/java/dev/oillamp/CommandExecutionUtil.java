@@ -1573,8 +1573,13 @@ final class CommandExecutionUtil {
         request = request.with("conversation", found.get().id()).with("file", found.get().file());
         Optional<String> entry = ask.after().or(ask::insteadOf);
         if (entry.isEmpty()) return Result.ok(request);
-        Optional<dev.lamp.LampConversation.Entry> at = found.get().entry(entry.get());
-        boolean question = at.filter(e -> e.kind() == dev.lamp.LampConversation.Kind.MESSAGE_TO_AGENT).isPresent();
+        Optional<dev.lamp.LampConversation.Entry> at;
+        try {
+            at = found.get().entry(new dev.lamp.LampMessageId(entry.get()));
+        } catch (IllegalArgumentException notAnId) {
+            at = Optional.empty();
+        }
+        boolean question = at.filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
         if (at.isEmpty())
             return Result.err(ProblemCatalogUtil.noSuchConversation(entry.get(), lamp));
 

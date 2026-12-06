@@ -40,9 +40,9 @@ final class QuestionCheckUtil {
             if (stale.isPresent()) return stale;
         }
         if (prompt.messageId().isPresent() && prompt.conversation().isPresent()) {
-            Optional<ConversationFile> file = ConversationFile.read(layout, prompt.conversation().get());
-            if (file.isPresent() && file.get().messageIds().contains(prompt.messageId().get().value()))
-                return Optional.of(ProblemCatalogUtil.messageIdTaken(file.get().conversation().id(), prompt.messageId().get()));
+            Optional<LampConversation> conversation = Lamp.conversation(layout.root(), prompt.conversation().get());
+            if (conversation.flatMap(found -> found.entry(prompt.messageId().get())).isPresent())
+                return Optional.of(ProblemCatalogUtil.messageIdTaken(conversation.get().id(), prompt.messageId().get()));
         }
         return Optional.empty();
     }
@@ -58,23 +58,24 @@ final class QuestionCheckUtil {
         if (!now.get().revision().equals(head.revision()))
             return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
                     "the lamp was restored, reset or switched to another branch of its history since the head was read"));
-        if (!forks && ConversationFile.read(layout, head.conversationId()).filter(file -> file.hasMessageAfter(head.messageId().value())).isPresent())
+        if (!forks && Lamp.conversation(layout.root(), head.conversationId())
+                .filter(conversation -> !conversation.children(head.messageId()).isEmpty()).isPresent())
             return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
                     "a message was added after '" + head.messageId() + "' since the head was read"));
         return Optional.empty();
     }
 
-    /// Where a question with a head goes: the conversation's file, at the entry of the head's
-    /// message. A head at a question cannot be continued from, as pi goes before a question
+    /// Where a question with a head goes: the conversation's file, at the head's message. A head
+    /// at a message to the agent cannot be continued from, as pi goes before such a message
     /// rather than after it.
     static Result<Harness.Target> target(LampLayout layout, LampConversationHead head) {
-        Optional<ConversationFile> file = ConversationFile.read(layout, head.conversationId());
-        if (file.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.conversationId(), layout.root()));
-        if (file.get().isQuestion(head.messageId().value()))
-            return Result.err(ProblemCatalogUtil.usage("a question continues after an answer, not after the question '"
-                    + head.messageId() + "'; read the head at the answer instead", "LampPrompt.continueFrom, LampPrompt.forkFrom"));
-        Optional<String> entry = file.get().entryOf(head.messageId().value());
-        if (entry.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.messageId().value(), layout.root()));
-        return Result.ok(new Harness.Target(file.get().conversation().file(), entry));
+        Optional<LampConversation> conversation = Lamp.conversation(layout.root(), head.conversationId());
+        if (conversation.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.conversationId(), layout.root()));
+        Optional<LampConversation.Entry> at = conversation.get().entry(head.messageId());
+        if (at.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.messageId().value(), layout.root()));
+        if (at.get().message() instanceof LampMessage.ToAgent)
+            return Result.err(ProblemCatalogUtil.usage("a message continues after the agent's, not after the message to the agent '"
+                    + head.messageId() + "'; read the head at the agent's message instead", "LampPrompt.continueFrom, LampPrompt.forkFrom"));
+        return Result.ok(new Harness.Target(conversation.get().file(), Optional.of(head.messageId())));
     }
 }

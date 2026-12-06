@@ -7,7 +7,7 @@ import java.util.Optional;
 ///
 /// The events give every message and tool call the id it keeps in the conversation
 /// ([LampMessage#id()], [LampToolCall#id()]), so that a client can draw each one as it is written,
-/// and find it again in [Lamp#transcript].
+/// and find it again in [LampConversation#transcript()].
 ///
 /// In one run: [ConversationOpened] once; then the question, whole, as [MessageToAgent]; then per answer of
 /// the agent's, [MessageFromAgentStarted], [ReasoningText] and [MessageFromAgentText] pieces, a [ToolCallStarted],
@@ -55,7 +55,7 @@ public sealed interface LampAgentProgress {
     /// A tool call is complete, and the tool is carried out next.
     ///
     /// @param messageId the answer that calls it
-    /// @param call      the call, whole, as the answer keeps it in [Lamp#transcript]
+    /// @param call      the call, whole, as the answer keeps it in [LampConversation#transcript()]
     record ToolCallEnded(LampMessageId messageId, LampToolCall call) implements LampAgentProgress {}
     /// The agent called a tool the client provides ([LampClientTool]), and waits for a client to
     /// answer with [LampRunHandle#answerToolCall] or [Lamp#answerToolCall]. The run goes on while

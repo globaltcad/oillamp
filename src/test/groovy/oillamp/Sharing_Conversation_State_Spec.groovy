@@ -178,7 +178,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             sameJson(head.state().orElseThrow(), '{"deliveryAddress":"8 Pine Street"}')
             head.messageId() != base.messageId()
             questions == ['Open the order', 'Answer another customer', 'Correct the delivery address']
-            !assistantWindow.transcript(base.conversationId()).orElseThrow().messages().any { it.text() == 'Use 5 Birch Lane' }
+            !assistantWindow.conversation(base.conversationId()).orElseThrow().transcript().messages().any { it.text() == 'Use 5 Birch Lane' }
 
         cleanup:
             releaseOtherAnswer?.countDown()
@@ -240,11 +240,11 @@ class Sharing_Conversation_State_Spec extends Specification {
         then: 'the run finished in the same conversation, on a branch that follows "Name a cat" with "Make it longer"'
             longerEnd.outcome() == LampRunOutcome.FINISHED
             longerEnd.conversation().orElseThrow() == conversationId
-            lamp.transcript(conversationId).orElseThrow().messages()*.text() ==
+            lamp.conversation(conversationId).orElseThrow().transcript().messages()*.text() ==
                     ['Name a cat', 'Answered: Name a cat', 'Make it longer', 'Answered: Make it longer']
 
         and: 'the branch that follows "Name a cat" with "Make it shorter" is still there'
-            lamp.transcript(afterShorter).orElseThrow().messages()*.text() ==
+            lamp.conversation(afterShorter.conversationId()).orElseThrow().transcriptTo(afterShorter.messageId()).messages()*.text() ==
                     ['Name a cat', 'Answered: Name a cat', 'Make it shorter', 'Answered: Make it shorter']
 
         cleanup:
@@ -383,7 +383,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             sameJson(forkHead.state().orElseThrow(), '{"servings":2}')
 
         and: 'the fork’s messages are the opening and its answer, then the new question and its answer, without the scaling'
-            lamp.transcript(forkHead).orElseThrow().messages()*.text() ==
+            lamp.conversation(forkHead.conversationId()).orElseThrow().transcriptTo(forkHead.messageId()).messages()*.text() ==
                     ['Open the soup recipe', 'I have the recipe.', 'Try a different serving size', 'I have the recipe.']
 
         when: 'the cook submits four servings on the fork, and reads the head of each branch'

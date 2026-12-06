@@ -4,7 +4,7 @@ import java.util.Optional;
 
 import sprouts.Tuple;
 
-/// One message of a conversation, as [Lamp#transcript] reads it and as a client hands it to
+/// One message of a conversation, as [LampConversation#transcript()] reads it and as a client hands it to
 /// [LampPrompt#importing] in a [LampTranscript]: a [ToAgent] to the agent, an [FromAgent] of the
 /// agent's, or the [ToolResult] of a tool an answer called. Each kind holds what that kind of
 /// message has, and nothing else.

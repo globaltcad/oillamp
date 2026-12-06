@@ -4,13 +4,13 @@
 // ~/.pi/agent/extensions/oillamp-conversations.js, at the start of every session. The session sends
 // its commands as prompts, while pi is idle, and each says with a notification when it is done.
 //
-//   /oillamp-goto <entry id>
+//   /oillamp-goto <message id>
 //
-// Continues the conversation from any entry in it: pi's RPC mode can open a conversation
-// (switch_session), but only an extension's command may move within one. Moving to one of the
-// user's questions leaves pi just before it, so the question asked next is asked instead of it.
-// Moving to any other entry, such as an answer, continues after it. It says `oillamp: moved`, or
-// `oillamp: could not move: <why>`.
+// Continues the conversation from any message in it, found by the id oillamp gave it (`oillampId`),
+// or else by its entry's id: pi's RPC mode can open a conversation (switch_session), but only an
+// extension's command may move within one. Moving to a message to the agent leaves pi just before
+// it, so the message sent next is sent instead of it. Moving to any other message, such as one of
+// the agent's, continues after it. It says `oillamp: moved`, or `oillamp: could not move: <why>`.
 //
 //   /oillamp-begin <json>
 //
@@ -63,7 +63,10 @@ export default function (pi) {
             const id = args.trim();
             try {
                 await ctx.waitForIdle();
-                const result = await ctx.navigateTree(id, { summarize: false });
+                const found = ctx.sessionManager.getEntries().find((entry) => entry.type === "message"
+                    && (entry.message?.oillampId ?? entry.id) === id);
+                if (!found) throw new Error("no message " + id);
+                const result = await ctx.navigateTree(found.id, { summarize: false });
                 if (result.cancelled) ctx.ui.notify("oillamp: could not move: an extension said no", "error");
                 else ctx.ui.notify("oillamp: moved", "info");
             } catch (failed) {
