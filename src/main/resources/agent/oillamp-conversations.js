@@ -27,7 +27,11 @@
 //   prompt, and saved nowhere.
 // - `clientTools`: tools the client carries out, offered for this run only. A call of one asks
 //   for input titled `oillamp-client-tool:{"toolCallId":…,"toolName":…}`; the session answers
-//   with `{"text":…,"failed":…}`, once a client did, and with no value when the run stops.
+//   with `{"text":…,"failed":…}`, once a client did, and with no value when the run stops. They
+//   run one after another, never at once, so that the session waits for one call at a time.
+//
+// What `/oillamp-begin` prepares lasts until pi has settled: also through the turns pi adds after
+// the agent ended, such as when it tries a failed request to the model again.
 //
 // It says `oillamp: began`, or `oillamp: could not begin: <why>`.
 //
@@ -96,6 +100,7 @@ export default function (pi) {
                         label: tool.name,
                         description: tool.description,
                         parameters: Type.Unsafe(tool.parameters ?? { type: "object" }),
+                        executionMode: "sequential",
                         async execute(toolCallId, params, signal, onUpdate, toolCtx) {
                             const value = await toolCtx.ui.input(CLIENT_TOOL + JSON.stringify({ toolCallId, toolName: tool.name }), "");
                             if (value === undefined || value === null) throw new Error("the run was stopped before the client answered");
@@ -160,7 +165,7 @@ export default function (pi) {
         return { message: { ...event.message, oillampId: run.current } };
     });
 
-    pi.on("agent_end", async () => {
+    pi.on("agent_settled", async () => {
         if (offered.length > 0) pi.setActiveTools(pi.getActiveTools().filter((name) => !offered.includes(name)));
         offered = [];
         run = null;

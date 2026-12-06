@@ -21,6 +21,7 @@ import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 @Title('Calling tools the client provides')
@@ -146,6 +147,7 @@ class Calling_Client_Tools_Spec extends Specification {
             server was restarted. That program joins the session after the `ClientToolWaiting`
             event was reported, so it never received it. It finds the waiting call in
             the `current` run of `Lamp.agentStatus()`, and answers it with `Lamp.answerToolCall`.
+            The `AgentStatus` event the session sends a program as it joins names the call too.
 
             Here the agent asks the client to confirm order 1042 with `confirm_order`, and the
             person declines. The second program answers "The person declined." with `failed` set,
@@ -170,14 +172,20 @@ class Calling_Client_Tools_Spec extends Specification {
             })
             assert waiting.await(10, TimeUnit.SECONDS)
 
-        and: 'a second program joins the session and reads the agent’s status'
-            var joined = Lamp.at(host.lampPath()).launchedBy(host.launcher).join()
+        and: 'a second program joins the session, hearing the session’s events, and reads the agent’s status'
+            var heard = new LinkedBlockingQueue<LampEvent>()
+            var joined = Lamp.at(host.lampPath()).launchedBy(host.launcher).onEvent { heard << it }.join()
             assert joined.awaitRunning(Duration.ofSeconds(10))
             var status = joined.agentStatus()
+            LampEvent caughtUp = null
+            while (!(caughtUp instanceof LampEvent.AgentStatus) && (caughtUp = heard.poll(10, TimeUnit.SECONDS)) != null) { }
 
         then: 'the status names the submitted run as current, and its call of `confirm_order` as waiting'
             status.current().orElseThrow().run().id() == shipping.run().id()
             status.current().orElseThrow().toolCallWaiting().orElseThrow().toolName() == 'confirm_order'
+
+        and: 'so does the status the session sent the second program as it joined'
+            caughtUp.current().orElseThrow().toolCallWaiting().orElseThrow().toolName() == 'confirm_order'
 
         when: 'the second program answers the call with "The person declined." as a failed result'
             joined.answerToolCall(status.current().orElseThrow().toolCallWaiting().orElseThrow().toolCallId(), 'The person declined.', true)

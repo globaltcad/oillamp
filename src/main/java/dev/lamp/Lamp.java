@@ -691,6 +691,9 @@ public final class Lamp implements AutoCloseable {
                 if (event instanceof LampEvent.RunAccepted(LampRun run)) {
                     binding.bind(run.id());
                     binding.completion().whenComplete((finished, failed) -> bindings.remove(binding));
+                    // This program may have stopped reading the session's events meanwhile; then no
+                    // event of the run reaches it, and waiting for its end would wait for ever.
+                    if (exit.isPresent()) binding.abandon();
                     return new Handle(run, binding);
                 }
             ran.orThrow();

@@ -276,8 +276,12 @@ final class Control {
     /// the agent is done.
     static Result<Reply> ask(Path socket, Path lamp, Request request, String command, Duration patience) {
         if (!Files.exists(socket)) return Result.err(ProblemCatalogUtil.noSessionRunning(lamp, command));
+        String line = request.render() + "\n";
+        if (line.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > LONGEST_LINE)
+            return Result.err(ProblemCatalogUtil.usage("what `oillamp " + command + "` would hand the session is larger than the "
+                    + LONGEST_LINE / (1024 * 1024) + " MiB the session reads", Command.usageOf(command)));
         try (SocketChannel channel = SocketChannel.open(UnixDomainSocketAddress.of(socket))) {
-            write(channel, request.render() + "\n");
+            write(channel, line);
             channel.shutdownOutput();
             Reply reply = Reply.parse(within(patience, channel, () -> readLine(channel)));
             if (reply.succeeded()) return Result.ok(reply);

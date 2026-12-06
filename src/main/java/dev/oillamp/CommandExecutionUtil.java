@@ -1536,7 +1536,9 @@ final class CommandExecutionUtil {
     private static LampExitStatus answerTool(Machine machine, Context context, Command.AnswerTool answer) {
         String result;
         try {
-            result = new String(machine.standardInput().readNBytes(LONGEST_PROMPT), java.nio.charset.StandardCharsets.UTF_8);
+            byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
+            if (read.length > LONGEST_PROMPT) throw new IOException("the answer is larger than 32 MiB");
+            result = new String(read, java.nio.charset.StandardCharsets.UTF_8);
         } catch (IOException unreadable) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp answer tool` could not read the answer on standard input: " + ProblemCatalogUtil.reason(unreadable),

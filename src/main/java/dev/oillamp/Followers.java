@@ -46,6 +46,8 @@ final class Followers implements LampEventSink {
     private Optional<LampEvent.SessionStateChanged> state = Optional.empty();
     private final List<LampEvent> running = new ArrayList<>();
     private final Map<dev.lamp.LampId.Run, LampRun> waiting = new LinkedHashMap<>();
+    /// The client tool's call the run in progress waits for a client to answer, if any.
+    private Optional<LampAgentProgress.ClientToolWaiting> toolCallWaiting = Optional.empty();
     private final List<BlockingQueue<LampEvent>> following = new ArrayList<>();
     private boolean ended;
 
@@ -72,7 +74,7 @@ final class Followers implements LampEventSink {
             int ahead = 0;
             for (LampRun run : waiting.values()) queue.add(new LampEvent.RunQueued(run, ahead++));
             Optional<LampEvent.AgentStatus.Current> current = running.isEmpty() ? Optional.empty()
-                    : Optional.of(new LampEvent.AgentStatus.Current(((LampEvent.RunStarted) running.getFirst()).run(), Optional.empty()));
+                    : Optional.of(new LampEvent.AgentStatus.Current(((LampEvent.RunStarted) running.getFirst()).run(), toolCallWaiting));
             queue.add(new LampEvent.AgentStatus(current, Tuple.of(LampRun.class, List.copyOf(waiting.values()))));
             if (ended) queue.add(END);
             else following.add(queue);
@@ -98,10 +100,20 @@ final class Followers implements LampEventSink {
                 waiting.remove(started.run().id());
                 running.clear();
                 running.add(started);
+                toolCallWaiting = Optional.empty();
             }
-            case LampEvent.RunProgress progress when !running.isEmpty() -> joinOrAdd(progress);
+            case LampEvent.RunProgress progress when !running.isEmpty() -> {
+                switch (progress.progress()) {
+                    case LampAgentProgress.ClientToolWaiting call -> toolCallWaiting = Optional.of(call);
+                    case LampAgentProgress.ToolResult result when toolCallWaiting.filter(call -> call.toolCallId().equals(result.toolCallId())).isPresent() ->
+                        toolCallWaiting = Optional.empty();
+                    default -> { }
+                }
+                joinOrAdd(progress);
+            }
             case LampEvent.RunFinished finished -> {
                 waiting.remove(finished.run().id());
+                toolCallWaiting = Optional.empty();
                 if (!running.isEmpty() && running.getFirst() instanceof LampEvent.RunStarted started
                         && started.run().id().equals(finished.run().id()))
                     running.clear();
@@ -110,24 +122,33 @@ final class Followers implements LampEventSink {
         }
     }
 
-    /// Adds `progress` to the run in progress, joined to the piece before when both are text of
-    /// the same kind and the same answer.
+    /// Adds `progress` to the run in progress, joined to the piece before when both are pieces of
+    /// the same kind of the same message or tool call, so that a follower who joins late gets
+    /// what was written so far in a few events rather than in every piece.
     private void joinOrAdd(LampEvent.RunProgress progress) {
         if (running.getLast() instanceof LampEvent.RunProgress last && last.run().equals(progress.run())) {
-            if (last.progress() instanceof LampAgentProgress.MessageFromAgentText before
-                    && progress.progress() instanceof LampAgentProgress.MessageFromAgentText now && before.messageId().equals(now.messageId())) {
-                running.set(running.size() - 1, new LampEvent.RunProgress(last.run(),
-                        new LampAgentProgress.MessageFromAgentText(before.messageId(), before.delta() + now.delta())));
-                return;
-            }
-            if (last.progress() instanceof LampAgentProgress.ReasoningText before
-                    && progress.progress() instanceof LampAgentProgress.ReasoningText now && before.messageId().equals(now.messageId())) {
-                running.set(running.size() - 1, new LampEvent.RunProgress(last.run(),
-                        new LampAgentProgress.ReasoningText(before.messageId(), before.delta() + now.delta())));
+            Optional<LampAgentProgress> joined = joined(last.progress(), progress.progress());
+            if (joined.isPresent()) {
+                running.set(running.size() - 1, new LampEvent.RunProgress(last.run(), joined.get()));
                 return;
             }
         }
         running.add(progress);
+    }
+
+    private static Optional<LampAgentProgress> joined(LampAgentProgress before, LampAgentProgress now) {
+        return switch (before) {
+            case LampAgentProgress.MessageFromAgentText text when now instanceof LampAgentProgress.MessageFromAgentText next
+                    && text.messageId().equals(next.messageId()) ->
+                Optional.of(new LampAgentProgress.MessageFromAgentText(text.messageId(), text.delta() + next.delta()));
+            case LampAgentProgress.ReasoningText text when now instanceof LampAgentProgress.ReasoningText next
+                    && text.messageId().equals(next.messageId()) ->
+                Optional.of(new LampAgentProgress.ReasoningText(text.messageId(), text.delta() + next.delta()));
+            case LampAgentProgress.ToolCallArguments arguments when now instanceof LampAgentProgress.ToolCallArguments next
+                    && arguments.toolCallId().equals(next.toolCallId()) ->
+                Optional.of(new LampAgentProgress.ToolCallArguments(arguments.toolCallId(), arguments.delta() + next.delta()));
+            default -> Optional.empty();
+        };
     }
 
     private void leave(BlockingQueue<LampEvent> queue) {

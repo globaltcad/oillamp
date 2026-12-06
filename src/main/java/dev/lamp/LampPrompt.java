@@ -83,8 +83,8 @@ public record LampPrompt(
         record ForkFrom(LampConversationHead head) implements Placement {}
 
         /// In `head`'s conversation, instead of the message to the agent that `head` stands at:
-        /// on a new branch from the message before it, with the shared state there. The old
-        /// message and what followed it stay, as a branch of their own. Refused as [ForkFrom] is,
+        /// on a new branch from the message before it, with the shared state the old message was
+        /// sent with. The old message and what followed it stay, as a branch of their own. Refused as [ForkFrom] is,
         /// and when `head` stands at a message of the agent's.
         record InsteadOf(LampConversationHead head) implements Placement {}
     }

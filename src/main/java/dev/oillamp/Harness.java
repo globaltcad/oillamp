@@ -237,6 +237,8 @@ final class Harness implements AutoCloseable {
     Answer run(Optional<String> name, String prompt, Duration limit, Optional<Target> target, Extras extras,
                BooleanSupplier cancelled, Consumer<LampAgentProgress> progress) {
         if (stopping) return new Answer(LampRunOutcome.INTERRUPTED, "the session was ending, so the agent was not woken");
+        // A call an earlier run waited for, whose pi ended before it was answered, is gone with it.
+        waiting = Optional.empty();
         try {
             Machine.Conversation agent = started();
             if (extras.history().isPresent() && target.isEmpty()) {
@@ -351,7 +353,7 @@ final class Harness implements AutoCloseable {
                         event.path("attempt").asInt(), event.path("maxAttempts").asInt(), event.path("errorMessage").asText()));
                 case "extension_ui_request" -> {
                     if (event.path("method").asText().equals("input") && event.path("title").asText().startsWith(CLIENT_TOOL))
-                        clientToolCalled(event, deadline, extras, progress);
+                        clientToolCalled(agent, event, deadline, extras, progress);
                     else declineDialog(agent, event);
                 }
                 case "agent_settled" -> {
@@ -373,12 +375,20 @@ final class Harness implements AutoCloseable {
     private static final String COULD_NOT_BEGIN = "oillamp: could not begin: ";
 
     /// The agent called a client's tool: the run says so, and waits for a client's answer.
-    private void clientToolCalled(JsonNode request, Instant deadline, Extras extras, Consumer<LampAgentProgress> progress) {
+    private void clientToolCalled(Machine.Conversation agent, JsonNode request, Instant deadline, Extras extras,
+                                  Consumer<LampAgentProgress> progress) throws IOException {
         JsonNode call = JsonUtil.parse(request.path("title").asText().substring(CLIENT_TOOL.length())).orElse(JsonUtil.object());
         Instant answerBy = machine.now().plus(extras.clientTools().map(dev.lamp.LampPrompt.ClientTools::answerWithin).orElse(Duration.ofMinutes(10)));
         if (answerBy.isAfter(deadline)) answerBy = deadline;
-        LampAgentProgress.ClientToolWaiting waits = new LampAgentProgress.ClientToolWaiting(
-                new LampId.ToolCall(call.path("toolCallId").asText()), call.path("toolName").asText(), answerBy);
+        LampId.ToolCall id;
+        try {
+            id = new LampId.ToolCall(call.path("toolCallId").asText());
+        } catch (IllegalArgumentException notAnId) {
+            // No client could name this call, so none can answer it: the tool fails at once.
+            declineDialog(agent, request);
+            return;
+        }
+        LampAgentProgress.ClientToolWaiting waits = new LampAgentProgress.ClientToolWaiting(id, call.path("toolName").asText(), answerBy);
         waiting = Optional.of(new WaitingCall(waits, request.path("id").asText(), new java.util.concurrent.CompletableFuture<>()));
         progress.accept(waits);
     }
