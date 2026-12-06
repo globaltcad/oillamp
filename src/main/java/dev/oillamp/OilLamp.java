@@ -28,23 +28,40 @@ public final class OilLamp {
 
     private final Machine machine;
     private final List<LampEventSink> listeners;
-    /// Whether [Outcome] carries every event and the console text. Only `main` turns it off: it
-    /// needs nothing but the exit code, and a session can run for days.
-    private final boolean rememberTextPrintedToConsole;
+    private final Printing printing;
 
-    private OilLamp(Machine machine, List<LampEventSink> listeners, boolean rememberTextPrintedToConsole) {
+    /// Where what oillamp prints goes.
+    private enum Printing {
+        /// To the terminal, and into [Outcome], which also carries every event: for callers of
+        /// [#on], such as tests.
+        TERMINAL_AND_OUTCOME,
+        /// To the terminal only. `main` needs nothing but the exit code, and a session can run
+        /// for days, so keeping what it printed would only fill the memory.
+        TERMINAL,
+        /// Nowhere, and nothing is kept: a command that [InProcessLauncher] runs on a thread of
+        /// a session's own process, for a program inside it. The program hears its events
+        /// through [#observedBy], and the session's standard output stays the session's own.
+        NOWHERE
+    }
+
+    private OilLamp(Machine machine, List<LampEventSink> listeners, Printing printing) {
         this.machine = machine;
         this.listeners = listeners;
-        this.rememberTextPrintedToConsole = rememberTextPrintedToConsole;
+        this.printing = printing;
     }
 
     public static OilLamp on(Machine machine) {
-        return new OilLamp(machine, List.of(), true);
+        return new OilLamp(machine, List.of(), Printing.TERMINAL_AND_OUTCOME);
+    }
+
+    /// Like [#on], but printing nothing and keeping nothing: see [Printing#NOWHERE].
+    static OilLamp printingNothingOn(Machine machine) {
+        return new OilLamp(machine, List.of(), Printing.NOWHERE);
     }
 
     /// The command-line entry point.
     public static void main(String[] argv) {
-        System.exit(new OilLamp(Machine.real(), List.of(), false).run(argv).status().code());
+        System.exit(new OilLamp(Machine.real(), List.of(), Printing.TERMINAL).run(argv).status().code());
     }
 
     /// Watches everything oillamp does, as it happens.
@@ -54,7 +71,7 @@ public final class OilLamp {
     public OilLamp observedBy(Consumer<LampEvent> listener) {
         List<LampEventSink> extended = new ArrayList<>(listeners);
         extended.add(listener::accept);
-        return new OilLamp(machine, List.copyOf(extended), rememberTextPrintedToConsole);
+        return new OilLamp(machine, List.copyOf(extended), printing);
     }
 
     /// Runs one command, exactly as it would be typed.
@@ -66,11 +83,14 @@ public final class OilLamp {
         // under a lock, and each event is recorded, printed and passed on in one piece.
         List<LampEvent> recorded = new ArrayList<>();
         ConsoleRenderer console = ConsoleRenderer.forMachine(machine);
-        if (!rememberTextPrintedToConsole)
-            console.turnOffPrintRecording();
+        switch (printing) {
+            case TERMINAL_AND_OUTCOME -> { }
+            case TERMINAL -> console.turnOffPrintRecording();
+            case NOWHERE -> console.quiet().turnOffPrintRecording();
+        }
         LampEventSink sink = event -> {
             synchronized (recorded) {
-                if (rememberTextPrintedToConsole) recorded.add(event);
+                if (printing == Printing.TERMINAL_AND_OUTCOME) recorded.add(event);
                 console.render(event);
                 for (LampEventSink listener : listeners) listener.accept(event);
             }

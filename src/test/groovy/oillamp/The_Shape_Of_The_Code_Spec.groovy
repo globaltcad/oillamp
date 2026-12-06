@@ -227,6 +227,12 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                            // LampLauncher is how it starts that process, and the commands
                            // it runs in the sandbox, and can be replaced.
                            'Lamp', 'LampLauncher',
+                           // Runs the engine commands of a program inside the session, such as
+                           // the AG-UI server, on threads of the session's process, behind
+                           // pipes, each against a RedirectedMachine: the session's Machine with
+                           // the command's own standard input. What a command does is decided as
+                           // for any other command.
+                           'InProcessLauncher', 'RedirectedMachine',
                            // Supervised host access. HostMcp binds the socket the sandbox asks
                            // on and keeps its connections, as Control does; what to do with one
                            // message is its pure HostMcp.decide. HostAccess touches the host once a
