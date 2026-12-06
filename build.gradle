@@ -45,6 +45,28 @@ def imageManifest = tasks.register('imageManifest') {
 }
 
 sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated-resources'))
+
+// The AG-UI server (package dev.agui, docs/AGUI.md), which a lamp's session runs when `[agui]` in
+// oillamp.toml turns it on. A source set of its own, compiled against the engine's classes, of
+// which it uses the public `dev.lamp` API only (The_Shape_Of_The_Code_Spec checks that). The
+// engine never compiles against it: the session loads its one public class by name, so the
+// engine's classpath only needs its jar at run time.
+sourceSets {
+    agui {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    aguiImplementation.extendsFrom(implementation)
+    aguiRuntimeOnly.extendsFrom(runtimeOnly)
+}
+def aguiJar = tasks.register('aguiJar', Jar) {
+    group = 'build'
+    description = "Packs the AG-UI server's classes into a jar, which oillamp loads at run time."
+    archiveBaseName = 'oillamp-agui'
+    from(sourceSets.agui.output)
+}
 tasks.named('processResources') { dependsOn(imageManifest) }
 
 dependencies {
@@ -91,6 +113,9 @@ dependencies {
 
     // Used by The_Shape_Of_The_Code_Spec to check the public types and which classes may do I/O.
     testImplementation group: 'com.tngtech.archunit', name: 'archunit', version: '1.5.1'
+
+    // The AG-UI server, on the engine's classpath at run time only; see `sourceSets.agui`.
+    runtimeOnly files(aguiJar)
 }
 
 // The license goes inside every jar, so it goes along wherever the jar does.
@@ -101,7 +126,7 @@ tasks.withType(Jar).configureEach {
 tasks.withType(JavaCompile) {
     options.errorprone { // list of bug patterns https://errorprone.info/bugpatterns
         check("NullAway", name.toLowerCase(Locale.ROOT).contains("test") ? net.ltgt.gradle.errorprone.CheckSeverity.WARN : net.ltgt.gradle.errorprone.CheckSeverity.ERROR)  // remove the if condition if you want to run NullAway on test code
-        option("NullAway:AnnotatedPackages", "dev.oillamp,dev.lamp")
+        option("NullAway:AnnotatedPackages", "dev.oillamp,dev.lamp,dev.agui")
         // Ids have types of their own (dev.lamp.LampId), and an id compared with the text of
         // one is never equal: an error, not a warning.
         check("EqualsIncompatibleType", net.ltgt.gradle.errorprone.CheckSeverity.ERROR)
@@ -176,8 +201,9 @@ interface PackagingServices {
 // grows whenever a dependency changes is a runtime nobody can reason about. java.desktop arrives
 // through Sprouts, java.sql through Jackson. jdk.charsets is added by hand: jdeps cannot see it,
 // because character sets are loaded by name at run time, and without it a lamp path containing a
-// character outside the default set would fail to read.
-def runtimeModules = 'java.base,java.desktop,java.sql,jdk.charsets'
+// character outside the default set would fail to read. jdk.httpserver is the AG-UI server's HTTP
+// server, which jdeps does not see either: the engine loads that server by name.
+def runtimeModules = 'java.base,java.desktop,java.sql,jdk.charsets,jdk.httpserver'
 
 def jdkHome = providers.provider {
     extensions.getByType(JavaToolchainService)

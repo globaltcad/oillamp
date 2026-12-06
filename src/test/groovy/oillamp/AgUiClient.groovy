@@ -1,0 +1,105 @@
+package oillamp
+
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+
+/**
+ * An AG-UI client, as a scenario needs one: it sends a run to a lamp's AG-UI server on this
+ * machine, `POST /` with a `RunAgentInput`, and reads the Server-Sent Events the server streams
+ * back, as a chat app would.
+ */
+class AgUiClient {
+
+    /** The server's answer to one request. */
+    static class Answer {
+        /** The HTTP status. */
+        int status
+        /** The response's headers, by lowercase name. */
+        Map<String, List<String>> headers
+        /** The text of a refusal; empty for a stream of events. */
+        String text = ''
+        /** Every event the server sent, each as the JSON object it wrote, in order. */
+        List<Map> events = []
+
+        List<String> types() { events*.type }
+        /** The events of one type. */
+        List<Map> all(String type) { events.findAll { it.type == type } }
+        Map first(String type) { events.find { it.type == type } }
+        /** The agent's text, all its `TEXT_MESSAGE_CONTENT` pieces joined. */
+        String text() { all('TEXT_MESSAGE_CONTENT')*.delta.join() }
+    }
+
+    final int port
+    final String token
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+
+    AgUiClient(int port, String token) {
+        this.port = port
+        this.token = token
+    }
+
+    /** Sends a run with the client's token, and reads the whole answer. */
+    Answer run(Map input) { send(input, ['Authorization': 'Bearer ' + token]) { true } }
+
+    /**
+     * Sends a run with `headers` (and no token unless they hold one), and hands each event to
+     * `goOn` as it arrives, until the stream ends or `goOn` returns false; then the client closes
+     * the connection, as a chat app does when the person presses stop.
+     */
+    Answer send(Map input, Map<String, String> headers, Closure<Boolean> goOn) {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))
+                .timeout(Duration.ofSeconds(60))
+                .header('Content-Type', 'application/json')
+                .header('Accept', 'text/event-stream')
+        headers.each { name, value -> request.header(name, value) }
+        var response = http.send(request.POST(HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(input))).build(),
+                HttpResponse.BodyHandlers.ofInputStream())
+        var answer = new Answer(status: response.statusCode(), headers: response.headers().map())
+        var reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))
+        try {
+            if (answer.status != 200) {
+                answer.text = reader.text
+                return answer
+            }
+            String line
+            while ((line = reader.readLine()) != null) {
+                if (!line.startsWith('data: ')) continue
+                Map event = new JsonSlurper().parseText(line.substring(6)) as Map
+                answer.events << event
+                if (!goOn(event)) break
+            }
+            return answer
+        } finally {
+            reader.close()
+        }
+    }
+
+    /** The browser's preflight for a web page from `origin`: `OPTIONS /`, without a token. */
+    HttpResponse<String> preflight(String origin) {
+        http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))
+                .method('OPTIONS', HttpRequest.BodyPublishers.noBody())
+                .header('Origin', origin)
+                .header('Access-Control-Request-Method', 'POST')
+                .header('Access-Control-Request-Headers', 'authorization, content-type')
+                .build(), HttpResponse.BodyHandlers.ofString())
+    }
+
+    /**
+     * The status line of a request addressed to `host`, sent over a plain socket, because Java's
+     * HTTP client always writes the address it connects to as the `Host` header.
+     */
+    String statusLineAddressedTo(String host) {
+        new Socket('127.0.0.1', port).withCloseable { socket ->
+            socket.outputStream.write(("POST / HTTP/1.1\r\nHost: ${host}\r\nAuthorization: Bearer ${token}\r\n"
+                    + "Content-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").getBytes(StandardCharsets.US_ASCII))
+            socket.outputStream.flush()
+            new BufferedReader(new InputStreamReader(socket.inputStream, StandardCharsets.US_ASCII)).readLine()
+        }
+    }
+}

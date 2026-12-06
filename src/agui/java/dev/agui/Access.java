@@ -1,0 +1,103 @@
+package dev.agui;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+
+/// Who may use the server: a request must be addressed to one of its host names, come from no web
+/// page or from one of the allowed origins, and carry one of the tokens. Pure: it is given a
+/// request's method and headers, and says what to do with it.
+///
+/// The order of the checks follows what each protects against:
+///
+/// 1. `Host`, against DNS rebinding: a web page whose own host name was made to point at this
+///    machine would otherwise reach the server as if it were its own site. Requests addressed
+///    to `localhost`, `127.0.0.1` or `[::1]` are answered, and those to `hosts`, the names a
+///    reverse proxy serves it under.
+/// 2. `Origin`, which browsers add to every request a web page makes, and which the page cannot
+///    change: a page from anywhere but `webOrigins` is refused, even with a token. Apps and
+///    scripts send no origin.
+/// 3. The browser's preflight (`OPTIONS`), which carries no token, for an allowed origin.
+/// 4. `Authorization: Bearer <token>`, whose SHA-256 must be one of `tokenHashes`.
+///
+/// @param hosts       the host names the server answers to besides the loopback names, in lowercase
+/// @param webOrigins  the origins of the web pages that may use it
+/// @param tokenHashes the SHA-256 of each token, as lowercase hex
+record Access(Set<String> hosts, Set<String> webOrigins, Set<String> tokenHashes) {
+
+    private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
+
+    Access {
+        hosts = Set.copyOf(hosts);
+        webOrigins = Set.copyOf(webOrigins);
+        tokenHashes = Set.copyOf(tokenHashes);
+    }
+
+    /// What to do with a request.
+    sealed interface Verdict {
+        /// Serve it. `origin` is the web page's, which the response names so that the browser
+        /// lets the page read it; empty for an app or a script.
+        record Serve(Optional<String> origin) implements Verdict {}
+
+        /// Answer the browser's preflight for `origin`: it may send the request itself next.
+        record Preflight(String origin) implements Verdict {}
+
+        /// Refuse it with an HTTP status, and why, for the client. `origin` as for [Serve], so
+        /// that an allowed web page can read why.
+        record Refuse(int status, String why, Optional<String> origin) implements Verdict {}
+    }
+
+    /// @param host          the `Host` header, if any
+    /// @param origin        the `Origin` header, if any
+    /// @param authorization the `Authorization` header, if any
+    Verdict judge(String method, Optional<String> host, Optional<String> origin, Optional<String> authorization) {
+        Optional<String> name = host.map(Access::hostName);
+        if (name.isEmpty() || !(LOOPBACK.contains(name.get()) || hosts.contains(name.get())))
+            return new Verdict.Refuse(421, "this server does not answer requests addressed to \"" + host.orElse("") + "\"", Optional.empty());
+        if (origin.isPresent() && !webOrigins.contains(origin.get()))
+            return new Verdict.Refuse(403, "web pages from " + origin.get() + " may not use this server", Optional.empty());
+        if (method.equals("OPTIONS") && origin.isPresent()) return new Verdict.Preflight(origin.get());
+        Optional<String> token = authorization.filter(value -> value.regionMatches(true, 0, "Bearer ", 0, 7))
+                .map(value -> value.substring(7).strip());
+        if (token.isEmpty() || !knows(token.get()))
+            return new Verdict.Refuse(401, "the request carries no token this server accepts", origin);
+        return new Verdict.Serve(origin);
+    }
+
+    /// Whether `token`'s SHA-256 is one of the hashes. Each comparison takes as long as any other,
+    /// so that how long a refusal takes tells nothing about the hashes.
+    private boolean knows(String token) {
+        byte[] hash = sha256(token);
+        boolean known = false;
+        for (String expected : tokenHashes) known |= MessageDigest.isEqual(hash, HexFormat.of().parseHex(expected));
+        return known;
+    }
+
+    /// The host name of a `Host` header, without its port, in lowercase.
+    static String hostName(String header) {
+        String host = header.strip().toLowerCase(Locale.ROOT);
+        if (host.startsWith("[")) {
+            int end = host.indexOf(']');
+            return end < 0 ? host : host.substring(0, end + 1);
+        }
+        int colon = host.indexOf(':');
+        return colon < 0 ? host : host.substring(0, colon);
+    }
+
+    private static byte[] sha256(String token) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("every Java runtime has SHA-256", impossible);
+        }
+    }
+
+    /// The methods and headers a preflight allows.
+    static final List<String> ALLOWED_METHODS = List.of("POST", "OPTIONS");
+    static final List<String> ALLOWED_HEADERS = List.of("authorization", "content-type", "accept");
+}

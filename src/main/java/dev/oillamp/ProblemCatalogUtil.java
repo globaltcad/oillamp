@@ -102,6 +102,7 @@ final class ProblemCatalogUtil {
     public static final Code NET_WEB_NOT_PUBLISHED = new Code("OIL-NET-012");
     public static final Code NET_WEB_NOT_ANSWERING = new Code("OIL-NET-013");
     public static final Code NET_WEB_TOO_MANY      = new Code("OIL-NET-014");
+    public static final Code AGUI_NOT_STARTED      = new Code("OIL-AGUI-001");
     public static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
     public static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
     public static final Code OPENCODE_BROWSER_NOT_OPENED = new Code("OIL-WEB-003");
@@ -155,6 +156,16 @@ final class ProblemCatalogUtil {
                 "there is no link to open it in your browser this session; everything else works")
             .withEvidence(new Evidence.Value("cause", cause.code() + " " + cause.title()))
             .withFix(Fix.of("start the session again; it picks a new port each time"));
+    }
+
+    /// The AG-UI server that `[agui]` turns on could not start, so the session does not start
+    /// either: a client the user set up would otherwise find nothing there, and not know why.
+    public static LampProblem aguiNotStarted(int port, String why) {
+        return error(AGUI_NOT_STARTED, "The AG-UI server could not be started",
+                "the session could not serve the agent over AG-UI on port " + port + " of this machine: " + why,
+                "`[agui]` in oillamp.toml asks for the server, and a session without it would leave its clients unanswered")
+            .withFix(Fix.of("choose another `port` in `[agui]`, or stop the program that listens on " + port))
+            .withFix(Fix.of("or set `serve = \"off\"` in `[agui]` to start the session without the server"));
     }
 
     /// The session published as many ports during the session as it will, and publishes no more.

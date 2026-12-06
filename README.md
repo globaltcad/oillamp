@@ -521,6 +521,21 @@ link named `port-<number>`, and oillamp names the program that listens there, su
 `[web]` has, and `--publish ask --ports "opencode=4096,site=8080"` writes it there, changing nothing
 else in the file, with the session stopped; applications use `LampDirectory.web`.
 
+`[agui]` lets chat clients talk to your agent over [AG-UI](https://docs.ag-ui.com), such as a chat
+page in your browser or an app on your phone, while the session runs:
+
+```toml
+[agui]
+serve = "local"               # "off"; "local": this machine only; "open": also other machines,
+                              # such as a reverse proxy that serves it over HTTPS
+port = 7700
+tokens_as_sha256 = ["…"]      # token=$(openssl rand -hex 32); printf %s "$token" | sha256sum
+allowed_web_origins = ["https://chat.example.com"]   # web pages that may use it
+```
+
+Every request carries `Authorization: Bearer <token>`. Whoever has a token can do what the agent
+can do; `docs/AGUI.md` says more.
+
 The shipped rules block your local network and this machine's loopback, and send Eden AI traffic
 only to its EU endpoint. Your local network is blocked also where its addresses are public, as IPv6
 addresses at home usually are: oillamp adds the networks this machine is on to the rule. When the agent hits a blocked address, it gets a clear refusal naming the

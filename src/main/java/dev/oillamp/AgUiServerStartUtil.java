@@ -1,0 +1,57 @@
+package dev.oillamp;
+
+import java.lang.reflect.InvocationTargetException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.file.Path;
+import java.util.List;
+
+import dev.lamp.Lamp;
+import dev.lamp.LampDirectory;
+
+/// Starts the AG-UI server (`docs/AGUI.md`) for a session whose `[agui]` turns it on.
+///
+/// The server lives in a source set of its own, `src/agui`, and uses nothing of the engine but
+/// the public `dev.lamp` API. The engine does not compile against it either: it loads its one
+/// public class by name, [#SERVER], and calls `start` with JDK and `dev.lamp` types only. The
+/// server reaches the session as any program does, through a [LampDirectory]; its engine
+/// commands run on threads of this process ([InProcessLauncher]), against this session's
+/// [Machine], rather than in Java processes of their own.
+final class AgUiServerStartUtil {
+
+    private AgUiServerStartUtil() {}
+
+    /// The server's class, named and never imported.
+    static final String SERVER = "dev.agui.AgUiServer";
+
+    /// Starts the server, and returns once it listens.
+    ///
+    /// @return what stops it, or the problem `OIL-AGUI-001` when it cannot start, such as on a
+    ///         port that is taken
+    static Result<AutoCloseable> start(Machine machine, Path lamp, LampTomlConfig.AgUi.Serving serving) {
+        InetSocketAddress address = switch (serving.reach()) {
+            case LampTomlConfig.AgUi.Reach.Local _ -> new InetSocketAddress(InetAddress.getLoopbackAddress(), serving.port());
+            case LampTomlConfig.AgUi.Reach.Open _ -> new InetSocketAddress(serving.port());
+        };
+        List<String> hosts = switch (serving.reach()) {
+            case LampTomlConfig.AgUi.Reach.Local _ -> List.of();
+            case LampTomlConfig.AgUi.Reach.Open open -> open.hosts().stream().toList();
+        };
+        LampDirectory directory = Lamp.at(lamp).launchedBy(new InProcessLauncher(machine));
+        try {
+            Object server = Class.forName(SERVER)
+                    .getMethod("start", LampDirectory.class, InetSocketAddress.class, List.class, List.class, List.class)
+                    .invoke(null, directory, address,
+                            serving.tokens().stream().map(LampTomlConfig.AgUi.TokenSha256::hex).toList(),
+                            serving.webOrigins().stream().map(LampTomlConfig.AgUi.WebOrigin::value).toList(),
+                            hosts);
+            return Result.ok((AutoCloseable) server);
+        } catch (InvocationTargetException failed) {
+            Throwable cause = failed.getCause() == null ? failed : failed.getCause();
+            return Result.err(ProblemCatalogUtil.aguiNotStarted(serving.port(), ProblemCatalogUtil.reason(cause)));
+        } catch (ReflectiveOperationException | ClassCastException missing) {
+            return Result.err(ProblemCatalogUtil.aguiNotStarted(serving.port(),
+                    "this oillamp was built without its AG-UI server (" + SERVER + " is missing: " + missing + ")"));
+        }
+    }
+}

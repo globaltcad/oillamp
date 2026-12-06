@@ -594,7 +594,8 @@ final class Supervisor {
     private record Served(Relay<OnUnixSocket> primary, Relay<OnUnixSocket> extras,
                           Control.Server control, Egress egress,
                           Optional<Control.Server> scheduleDesk, Optional<Control.Server> desktopDesk,
-                          Optional<HostMcp.Server> hostAccessDesk, Tuple<Published> published) {
+                          Optional<HostMcp.Server> hostAccessDesk, Tuple<Published> published,
+                          Optional<AutoCloseable> agui) {
 
         /// Step 0 of the shutdown: the agent's own sockets, so it cannot start anything new.
         void closeTheAgentsDesks() {
@@ -606,6 +607,7 @@ final class Supervisor {
         /// Step 1 of the shutdown: no new shells or web connections, and the open ones dropped,
         /// while the sandbox still runs.
         void closeTheWaysIn() {
+            agui.ifPresent(Supervisor::closeQuietly);
             primary.close();
             extras.close();
             for (Published web : published) web.relay().close();
@@ -760,6 +762,17 @@ final class Supervisor {
                 }
             }
 
+            // The AG-UI server that `[agui]` asks for. Its clients would find nothing without it,
+            // so failing to start it fails the session.
+            Optional<AutoCloseable> agui = Optional.empty();
+            if (lampStartupSnapshot.config().agui() instanceof LampTomlConfig.AgUi.Serving serving) {
+                Result<AutoCloseable> started = AgUiServerStartUtil.start(machine, layout.root(), serving);
+                if (started instanceof Result.Err<AutoCloseable>(Tuple<LampProblem> problems)) return abandon(problems, opened);
+                AutoCloseable aguiServer = ((Result.Ok<AutoCloseable>) started).value();
+                opened = opened.add(() -> closeQuietly(aguiServer));
+                agui = Optional.of(aguiServer);
+            }
+
             try {
                 FilesystemUtil.writeFile(layout.sessionMeta(), sessionJson(), PosixMode.PRIVATE_FILE);
             } catch (IOException e) {
@@ -767,10 +780,19 @@ final class Supervisor {
                 warnings = warnings.add(ProblemCatalogUtil.internal("session.json", ProblemCatalogUtil.reason(e)));
             }
             return Result.ok(new Opened(new Served(primary, extras, control, egress,
-                    scheduleDesk, desktopDesk, hostAccessDesk, published), warnings));
+                    scheduleDesk, desktopDesk, hostAccessDesk, published, agui), warnings));
         } catch (RuntimeException bug) {
             closeNewestFirst(opened);
             throw bug;
+        }
+    }
+
+    /// Closes the AG-UI server, which says nothing about how that went: the session ends either way.
+    private static void closeQuietly(AutoCloseable server) {
+        try {
+            server.close();
+        } catch (Exception alreadyClosed) {
+            // Nothing is left to stop.
         }
     }
 
@@ -1204,7 +1226,7 @@ final class Supervisor {
                     "look inside     `oillamp shell " + layout.root() + "`, `oillamp view "
                             + layout.root() + "`",
                     "network log     " + layout.networkLog(lampStartupSnapshot.session()),
-                    "to finish early `oillamp stop " + layout.root() + "`")));
+                    "to finish early `oillamp stop " + layout.root() + "`").addAll(aguiLine("agui            "))));
             return;
         }
         if (!cliOptions.openWindows()) {
@@ -1221,10 +1243,10 @@ final class Supervisor {
                     "               then point a VNC viewer there at localhost:5901",
                     agentFiles,
                     "network log    " + layout.networkLog(lampStartupSnapshot.session()),
-                    scheduleLine(),
+                    scheduleLine()).addAll(aguiLine("agui           ")).addAll(Tuple.of(String.class,
                     "this terminal  keeps reporting the sandbox's health until the session ends",
                     "to finish      press Ctrl-C here, close this terminal, "
-                            + "or run `oillamp stop " + layout.root() + "`")));
+                            + "or run `oillamp stop " + layout.root() + "`"))));
             return;
         }
         Tuple<String> lines = Tuple.of(String.class,
@@ -1246,7 +1268,7 @@ final class Supervisor {
                 "               the host's own loopback and private ranges stay out of reach"
                         + (config.network().consoleDenied() ? "; denials are printed here" : ""),
                 "network log    " + layout.networkLog(lampStartupSnapshot.session()),
-                scheduleLine());
+                scheduleLine()).addAll(aguiLine("agui           "));
         // Recording is off by default, so say whether it is on, and how to turn it on if not.
         lines = config.recording().enabled()
                 ? lines.add("recording      " + layout.recording(lampStartupSnapshot.session()))
@@ -1257,6 +1279,21 @@ final class Supervisor {
                         + "or run `oillamp stop " + layout.root() + "`");
         lines = lines.add("               closing the shell or viewer windows leaves the session running");
         sink.accept(new LampEvent.Summary("your session is up", lines));
+    }
+
+    /// Where the AG-UI server listens, for the briefing; nothing when `[agui]` has it off.
+    ///
+    /// @param label the line's label, padded to the briefing's column
+    private Tuple<String> aguiLine(String label) {
+        return switch (lampStartupSnapshot.config().agui()) {
+            case LampTomlConfig.AgUi.Off _ -> Tuple.of(String.class);
+            case LampTomlConfig.AgUi.Serving serving -> Tuple.of(String.class, label + switch (serving.reach()) {
+                case LampTomlConfig.AgUi.Reach.Local _ -> "http://127.0.0.1:" + serving.port() + "/ for AG-UI clients on this machine";
+                case LampTomlConfig.AgUi.Reach.Open open -> "port " + serving.port() + " on every address, for AG-UI clients"
+                        + (open.hosts().isEmpty() ? "" : " reaching it as " + String.join(", ", open.hosts()))
+                        + " — put HTTPS in front of it";
+            } + ", with a token");
+        };
     }
 
     private void startOpenCodeWeb(Consumer<String> printLink) {

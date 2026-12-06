@@ -1580,7 +1580,11 @@ publishes whatever the agent starts, which is the most convenient and the most o
 ### The AG-UI server
 
 `[agui]` turns on a server through which chat clients talk to the agent over AG-UI; the design,
-and the parts not built yet, are in `docs/AGUI.md`. `serve` is `off` (the default, and without the
+and how it was built, are in `docs/AGUI.md`. The session starts it while it opens, after the web
+ports and before `session.json`, by name (`AgUiServerStartUtil`, `dev.agui.AgUiServer`), and a port
+it cannot listen on fails the start with `OIL-AGUI-001`; it closes it first of the ways in as it
+ends. The server is a client of the session through `dev.lamp`, whose engine commands
+`InProcessLauncher` runs on threads of the session's process. `serve` is `off` (the default, and without the
 table), `local` or `open`. With `off`, the other keys are not read. Otherwise
 `ConfigLoadingUtil.readAgUi` requires a `port` (1024–65535) and at least one hash in
 `tokens_as_sha256`, and refuses a malformed hash, web origin or host name, and `hosts` with

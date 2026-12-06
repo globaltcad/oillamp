@@ -1036,6 +1036,27 @@ final class SimulatedMachine implements Machine {
             @Override public ClientAnswer callClientTool(String tool, String argumentsJson) throws InterruptedException {
                 String id = "call-" + toolCalls.incrementAndGet();
                 callingMessage(id, tool, argumentsJson);
+                return awaitClient(id, tool, argumentsJson);
+            }
+
+            @Override public List<ClientAnswer> callClientTools(Map<String, String> argumentsByTool) throws InterruptedException {
+                List<String> ids = new ArrayList<>();
+                for (Map.Entry<String, String> call : argumentsByTool.entrySet()) {
+                    String id = "call-" + toolCalls.incrementAndGet();
+                    ids.add(id);
+                    writeCall(id, call.getKey(), call.getValue());
+                }
+                close("toolUse", "");
+                List<ClientAnswer> answers = new ArrayList<>();
+                int next = 0;
+                for (Map.Entry<String, String> call : argumentsByTool.entrySet())
+                    answers.add(awaitClient(ids.get(next++), call.getKey(), call.getValue()));
+                return answers;
+            }
+
+            /// Carries out a client tool's call that the agent's message made: asks the client, as
+            /// the extension does, and waits for its answer.
+            private ClientAnswer awaitClient(String id, String tool, String argumentsJson) throws InterruptedException {
                 com.fasterxml.jackson.databind.node.ObjectNode start = JSON.createObjectNode()
                         .put("type", "tool_execution_start").put("toolCallId", id).put("toolName", tool);
                 start.set("args", JSON.valueToTree(parsed(argumentsJson)));
@@ -1106,6 +1127,12 @@ final class SimulatedMachine implements Machine {
             /// Writes a message of the agent's that calls `tool`, its arguments in two pieces, as a
             /// model streams them, and ends it.
             private void callingMessage(String id, String tool, String argumentsJson) {
+                writeCall(id, tool, argumentsJson);
+                close("toolUse", "");
+            }
+
+            /// Writes a call of `tool` into the message being written, its arguments in two pieces.
+            private void writeCall(String id, String tool, String argumentsJson) {
                 com.fasterxml.jackson.databind.node.ObjectNode message = opened();
                 var content = message.withArray("content");
                 int index = content.size();
@@ -1118,7 +1145,6 @@ final class SimulatedMachine implements Machine {
                 com.fasterxml.jackson.databind.node.ObjectNode end = update("toolcall_end", index);
                 ((com.fasterxml.jackson.databind.node.ObjectNode) end.path("assistantMessageEvent")).set("toolCall", content.get(index));
                 say(end);
-                close("toolUse", "");
             }
 
             /// The tool's end, and its result as a message of its own. A change of the shared state

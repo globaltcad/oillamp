@@ -146,6 +146,46 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             reaching.isEmpty()
     }
 
+    def 'The AG-UI server, `dev.agui`, exposes one type, and uses nothing of the engine but the client API in `dev.lamp`'() {
+        reportInfo """
+            The AG-UI server lets chat clients talk to a lamp's agent. It runs inside the lamp's
+            session, but it is a client of the session like any other program: it reaches the agent
+            through `dev.lamp`, the API that other programs use too. Were it to import the engine,
+            `dev.oillamp`, it could bypass that API, and the API would no longer be proven
+            sufficient for a chat protocol.
+
+            The engine, in turn, does not compile against the server: the session loads its one
+            public class, `AgUiServer`, by name. So neither side can come to depend on the other's
+            internals by accident. Everything else in `dev.agui` is package-private, so nothing
+            outside it can rely on it either.
+        """
+        given: 'the classes of the AG-UI server'
+            var server = new ClassFileImporter().importPackages('dev.agui').findAll { it.packageName == 'dev.agui' }
+            assert !server.isEmpty()
+
+        when: 'every dependency of a class in `dev.agui` on the engine, and of the engine on `dev.agui`, is collected'
+            var reaching = [] as Set
+            server.each { type ->
+                type.directDependenciesFromSelf.each { dependency ->
+                    if (dependency.targetClass.packageName == 'dev.oillamp')
+                        reaching << "\${type.simpleName} -> \${dependency.targetClass.simpleName}"
+                }
+            }
+            code.findAll { it.packageName == 'dev.oillamp' }.each { type ->
+                type.directDependenciesFromSelf.each { dependency ->
+                    if (dependency.targetClass.packageName == 'dev.agui')
+                        reaching << "\${type.simpleName} -> \${dependency.targetClass.simpleName}"
+                }
+            }
+
+        and: 'the public top-level types of `dev.agui` are listed'
+            var exposed = server.findAll { it.enclosingClass.empty && it.modifiers.contains(JavaModifier.PUBLIC) }*.simpleName
+
+        then: 'there is no such dependency either way, and the only public type is `AgUiServer`'
+            reaching.isEmpty()
+            exposed == ['AgUiServer']
+    }
+
     def 'No public method takes or returns a type that is not public'() {
         reportInfo """
             A small public API is not small if one of its methods returns an internal type: the

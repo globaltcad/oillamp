@@ -235,6 +235,14 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         /// @throws InterruptedException when the run is stopped while it waits
         ClientAnswer callClientTool(String tool, String argumentsJson) throws InterruptedException;
 
+        /// Calls several tools the client provides in one message, each with its arguments, in
+        /// the order given, and waits for the client's answer to each in turn, as pi does with the
+        /// extension's tools, which run one after the other.
+        ///
+        /// @param argumentsByTool the arguments of each call, as JSON, by the tool's name
+        /// @throws InterruptedException when the run is stopped while it waits
+        java.util.List<ClientAnswer> callClientTools(java.util.Map<String, String> argumentsByTool) throws InterruptedException;
+
         /// The tools the client provides for this run.
         java.util.List<dev.lamp.LampClientTool> clientTools();
 

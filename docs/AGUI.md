@@ -1,6 +1,8 @@
 # The AG-UI server
 
-Agreed design (2026-12-06). Built so far: step 1 of the order of work below, the `[agui]` section.
+Agreed design (2026-12-06), built: the `[agui]` section, the server in `src/agui`, and the session
+starting and stopping it. `Serving_The_Agent_Over_AG_UI_Spec` describes what it does; "As built"
+below says what the design left open.
 
 A lamp can serve its agent over [AG-UI](https://docs.ag-ui.com), so that a chat client anywhere,
 a web page, a phone app, a script, can talk to the agent. The server is part of the lamp's session:
@@ -60,7 +62,8 @@ hosts = []             # serve = "open": the host names the server answers to be
 
 ## Protocol mapping
 
-- `POST` a `RunAgentInput` → an SSE stream of AG-UI events.
+- `POST` a `RunAgentInput`, on any path, so that a reverse proxy may pass its own prefix on → an
+  SSE stream of AG-UI events.
 - `threadId` → the conversation with that key (`LampId.ConversationKey`, `withConversationKey`,
   `Lamp.conversationWithKey`).
 - The client sends the whole history each time. The server compares it with the conversation, by
@@ -77,6 +80,56 @@ hosts = []             # serve = "open": the host names the server answers to be
   cases, each with a scenario: the client never returns (the deadline, `answerWithin`, tells the
   agent there was no answer); it returns after the deadline or after the lamp restarted (treated as
   a new message); another client wrote into the conversation meanwhile (the history comparison).
+
+## As built
+
+- **Classes.** `AgUiServer` (public: `start`, `close`) binds the JDK HTTP server; `RunEndpoint`
+  serves `POST` on any path. The session's summary names the server's address (`agui` line). The decisions are pure: `Access` (host, origin, token), `RunInput` (the
+  request), `RunPlan` (what the request asks: answer the waiting calls, a message and where it
+  goes, or a refusal), `Translation` (a value: what is open of a lamp run, and the step from a
+  `LampEvent` to AG-UI events). `Threads` keeps one sealed state per thread (`Streaming`,
+  `AwaitingClient(feed)`); `RunFeed` queues one lamp run's events for whichever AG-UI run streams
+  them; `LampConnection` joins the session when the first request needs it.
+- **In one process.** The session starts the server by name (`AgUiServerStartUtil`), with a
+  `LampDirectory` whose launcher, `InProcessLauncher`, runs each engine command (`follow`,
+  `prompt`, …) on a thread of the session's own process, against its `Machine`, behind pipes.
+  Such a command prints nothing: the session's own standard output stays its own.
+- **Refusals before the stream** are HTTP errors with a line of text: `401` (no accepted token, with
+  `WWW-Authenticate: Bearer`), `403` (origin), `421` (host), `400` (the input), `409` (a history the
+  conversation does not have, a thread that streams already, the agent waiting for a tool's result,
+  or a conflict the lamp reports), `503` (the session is not running).
+- **The client's history** is mapped to the conversation by message id; a client's `tool` message
+  for a call of its own tools is found by its `toolCallId`, since the conversation keeps the result
+  under an id of its own. Every message of the history must be on the conversation's line to the
+  last one. Only the newest message new: a user message, or tool results.
+- **Client tools** wait up to 10 minutes (`RunPlan.ANSWER_WITHIN`). The AG-UI run ends with
+  `RUN_FINISHED` and `outcome.pendingToolCallIds`; the next run's `tool` messages answer the calls,
+  and its stream continues the same lamp run without a `TOOL_CALL_RESULT` for them. pi carries out
+  the calls of one message one after the other, so the server keeps the client's results
+  (`Translation.resultsInHand`) and gives each to the agent when it waits for that call. Results
+  that come after the agent stopped waiting: when its run has ended, they reach it as a new message
+  that says so; when it went on, the client's run streams what it did since, starting with its own
+  failed result for the call.
+- **Hand-over between AG-UI runs.** A thread records that the agent waits for the client before the
+  lamp run's feed is left alone, so that a run ending in between is forgotten all the same. When the
+  server stops following the session, each open run's feed ends it as `INTERRUPTED` (`RUN_ERROR`).
+- **Reasoning** is a message of its own in AG-UI, with the id `<message id>-reasoning`.
+- **State.** A run's `state` is given to the agent (`withState`), except an empty object, which
+  clients send when they do not use the state. A change the agent makes comes back whole as
+  `STATE_SNAPSHOT`.
+- **Stop.** A client that closes its connection cancels the lamp run; a comment line every
+  10 seconds of quiet keeps proxies from closing the stream and finds a client that has gone.
+
+Known limits:
+
+- Regenerating an answer by sending the same user message (same id) again is refused with `409`:
+  a conversation keeps each message id once, on all its branches. A client sends the message with a
+  new id instead.
+- After pi retries a request mid-answer, the text streamed before the retry is not taken back (no
+  `MESSAGES_SNAPSHOT`).
+- A run whose history ends with tool results for a thread the agent waits for nothing in, and
+  whose conversation has no result for those calls (such as after the session stopped mid-wait),
+  is refused with `409`.
 
 ## Left out for now
 
