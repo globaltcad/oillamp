@@ -11,7 +11,7 @@ import dev.gui.model.Notice
 import dev.gui.model.Settings
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
-import dev.lamp.LampConversation
+import dev.lamp.LampMessage
 import dev.lamp.LampPrompt
 import dev.lamp.LampId
 import dev.lamp.LampRunHandle
@@ -154,8 +154,8 @@ class KeepingAGenieAliveSpec extends Specification {
             said() == ['hello', 'You said: hello', 'and again', 'You said: and again']
             var conversations = Lamp.conversations(lamp)
             conversations.size() == 1
-            waitUntil { genie.conversations().all()*.id() == [conversations.first().id()] }
-            genie.conversations().here() == new Conversations.Here(conversations.first().file(), conversations.first().leaf().orElseThrow())
+            waitUntil { genie.conversations().all()*.id() == [conversations.first().id().value()] }
+            genie.conversations().here() == new Conversations.Here(conversations.first().file(), conversations.first().leaf().orElseThrow().value())
     }
 
     def 'Going back to an earlier answer and asking from there forks the conversation'() {
@@ -171,17 +171,17 @@ class KeepingAGenieAliveSpec extends Specification {
             say('and again')
             waitUntil { genie.phase() == Genie.Phase.READY && said().size() == 4 }
             var conversation = Lamp.conversations(lamp).first()
-            var firstAnswer = conversation.entries().find { it.text() == 'You said: hello' }
+            var firstAnswer = conversation.entries().find { it.message().text() == 'You said: hello' }
 
         when:
-            runner.goToConversation(conversation.file(), firstAnswer.id())
+            runner.goToConversation(conversation.file(), firstAnswer.id().value())
             waitUntil { said() == ['hello', 'You said: hello'] }
             say('something else')
 
         then:
             waitUntil { genie.phase() == Genie.Phase.READY && said().size() == 4 }
             said() == ['hello', 'You said: hello', 'something else', 'You said: something else']
-            Lamp.conversation(lamp, conversation.id()).orElseThrow().children(firstAnswer.id())*.text() == ['and again', 'something else']
+            Lamp.conversation(lamp, conversation.id()).orElseThrow().children(firstAnswer.id())*.message()*.text() == ['and again', 'something else']
     }
 
     def 'A question asked differently leaves the old one as a branch'() {
@@ -193,16 +193,16 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            var question = Lamp.conversations(lamp).first().entries().find { it.text() == 'hello' }
+            var question = Lamp.conversations(lamp).first().entries().find { it.message().text() == 'hello' }
 
         when:
-            synchronized (this) { genie = genie.askInstead(question.id(), 'good morning') }
-            runner.askInstead(question.id(), 'good morning')
+            synchronized (this) { genie = genie.askInstead(question.id().value(), 'good morning') }
+            runner.askInstead(question.id().value(), 'good morning')
 
         then:
             waitUntil { genie.phase() == Genie.Phase.READY && said() == ['good morning', 'You said: good morning'] }
             var tree = Lamp.conversations(lamp).first()
-            tree.entries().findAll { it.kind() == LampConversation.Kind.MESSAGE_TO_AGENT }*.text() == ['hello', 'good morning']
+            tree.entries().findAll { it.message() instanceof LampMessage.ToAgent }*.message()*.text() == ['hello', 'good morning']
     }
 
     def 'A sleeping genie\'s conversations can be read and gone through without waking it'() {
@@ -214,7 +214,7 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            assert host.oillamp.run('ask', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
             runner.sleep()
             waitUntil { genie.phase() == Genie.Phase.ASLEEP }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
@@ -240,7 +240,7 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            assert host.oillamp.run('ask', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
             var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
 
@@ -280,7 +280,7 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            assert host.oillamp.run('ask', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
             var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
             say('take your time')
@@ -393,7 +393,7 @@ class KeepingAGenieAliveSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
-            assert host.oillamp.run('ask', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
 
         then:
             waitUntil { genie.conversations().all().size() == 2 }
