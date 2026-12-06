@@ -260,7 +260,7 @@ final class Harness implements AutoCloseable {
             Optional<JsonNode> state = answer(agent, command("get_state"));
             Optional<String> conversation = state
                     .map(s -> s.path("data").path("sessionId").asText("")).filter(id -> !id.isEmpty());
-            conversation.ifPresent(id -> progress.accept(new LampAgentProgress.Opened(id)));
+            conversation.ifPresent(id -> progress.accept(new LampAgentProgress.ConversationOpened(id)));
             Optional<String> wanted = model;
             if (wanted.isPresent()) {
                 Optional<String> couldNot = switchModel(agent, state, wanted.get());
@@ -473,8 +473,8 @@ final class Harness implements AutoCloseable {
                     currentRole = role;
                     callsByBlock.clear();
                     switch (role) {
-                        case "user" -> progress.accept(new LampAgentProgress.QuestionAsked(current, text(message.path("content"))));
-                        case "assistant" -> progress.accept(new LampAgentProgress.AnswerOpened(current));
+                        case "user" -> progress.accept(new LampAgentProgress.MessageToAgent(current, text(message.path("content"))));
+                        case "assistant" -> progress.accept(new LampAgentProgress.MessageFromAgentStarted(current));
                         default -> { }
                     }
                 }
@@ -483,13 +483,13 @@ final class Harness implements AutoCloseable {
                     JsonNode update = event.path("assistantMessageEvent");
                     int block = update.path("contentIndex").asInt(-1);
                     switch (update.path("type").asText()) {
-                        case "text_delta" -> progress.accept(new LampAgentProgress.AnswerText(current, update.path("delta").asText()));
+                        case "text_delta" -> progress.accept(new LampAgentProgress.MessageFromAgentText(current, update.path("delta").asText()));
                         case "thinking_delta" -> progress.accept(new LampAgentProgress.ReasoningText(current, update.path("delta").asText()));
                         case "toolcall_start" -> {
                             String call = update.path("id").asText();
                             callsByBlock.put(block, call);
                             toolsByCall.put(call, update.path("toolName").asText());
-                            progress.accept(new LampAgentProgress.ToolCallOpened(call, update.path("toolName").asText(), current));
+                            progress.accept(new LampAgentProgress.ToolCallStarted(call, update.path("toolName").asText(), current));
                         }
                         case "toolcall_delta" -> {
                             String call = callsByBlock.get(block);
@@ -498,7 +498,7 @@ final class Harness implements AutoCloseable {
                         case "toolcall_end" -> {
                             JsonNode call = update.path("toolCall");
                             JsonNode arguments = call.path("arguments");
-                            progress.accept(new LampAgentProgress.ToolCallClosed(current, new dev.lamp.LampToolCall(call.path("id").asText(),
+                            progress.accept(new LampAgentProgress.ToolCallEnded(current, new dev.lamp.LampToolCall(call.path("id").asText(),
                                     call.path("name").asText(toolsByCall.getOrDefault(call.path("id").asText(), "")),
                                     arguments.isObject() ? arguments.toString() : "{}")));
                         }
@@ -511,7 +511,7 @@ final class Harness implements AutoCloseable {
                             String stop = message.path("stopReason").asText();
                             boolean failed = stop.equals("error") || stop.equals("aborted");
                             String error = message.path("errorMessage").asText("");
-                            progress.accept(new LampAgentProgress.AnswerClosed(current,
+                            progress.accept(new LampAgentProgress.MessageFromAgentEnded(current,
                                     failed ? Optional.of(error.isBlank() ? (stop.equals("aborted") ? "the answer was stopped" : "the model failed") : error)
                                            : Optional.empty(),
                                     Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank())));

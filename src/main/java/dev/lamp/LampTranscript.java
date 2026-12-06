@@ -26,8 +26,8 @@ public record LampTranscript(Tuple<LampMessage> messages) {
             if (!messageIds.add(message.id()))
                 throw new IllegalArgumentException("two messages have the id \"" + message.id() + "\"");
             switch (message) {
-                case LampMessage.Question _ -> { }
-                case LampMessage.Answer answer -> {
+                case LampMessage.ToAgent _ -> { }
+                case LampMessage.FromAgent answer -> {
                     for (LampToolCall call : answer.toolCalls())
                         if (!calls.add(call.id()))
                             throw new IllegalArgumentException("two tool calls have the id \"" + call.id() + "\"");

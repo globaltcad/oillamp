@@ -648,7 +648,7 @@ everything running on the agent's desktop. The service and the key cannot be cha
 relay holds them from the start of the session, and changing them needs a new session.
 
 pi records the model with every answer, so `LampConversation.Entry.model` says which model wrote
-each answer, and `LampAgentProgress.AnswerClosed.model` says it as the answer ends.
+each answer, and `LampAgentProgress.MessageFromAgentEnded.model` says it as the answer ends.
 
 *Given up:* a model that is not in the service's list fails every run until the session is given
 another one. Only pi's runs are covered: opencode keeps its own model, and a pi started by hand in

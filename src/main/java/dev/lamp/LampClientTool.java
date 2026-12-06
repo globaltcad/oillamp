@@ -4,8 +4,8 @@ package dev.lamp;
 /// not the sandbox, carries it out. A chat window may offer `pick_date`, which shows the person a
 /// calendar, or `confirm_order`, which asks them to approve.
 ///
-/// When the agent calls it, the run reports the call ([LampAgentProgress.ToolCallOpened] to
-/// [LampAgentProgress.ToolCallClosed]) and then [LampAgentProgress.ClientToolWaiting]. The agent
+/// When the agent calls it, the run reports the call ([LampAgentProgress.ToolCallStarted] to
+/// [LampAgentProgress.ToolCallEnded]) and then [LampAgentProgress.ClientToolWaiting]. The agent
 /// waits until a client answers with [LampRunHandle#answerToolCall] or [Lamp#answerToolCall], or
 /// until the time given with the tools has passed.
 ///

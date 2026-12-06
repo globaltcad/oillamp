@@ -131,8 +131,8 @@ final class InternalTranscriptUtil {
                 Optional<LampMessage> read = messageOf(node);
                 if (read.isEmpty() || ids.contains(read.get().id())) continue;
                 switch (read.get()) {
-                    case LampMessage.Question _ -> { }
-                    case LampMessage.Answer answer -> {
+                    case LampMessage.ToAgent _ -> { }
+                    case LampMessage.FromAgent answer -> {
                         if (answer.toolCalls().stream().anyMatch(call -> calls.contains(call.id()))) continue;
                         answer.toolCalls().forEach(call -> calls.add(call.id()));
                     }
@@ -174,8 +174,8 @@ final class InternalTranscriptUtil {
         JsonNode content = message.path("content");
         try {
             return Optional.of(switch (message.path("role").asText()) {
-                case "user" -> new LampMessage.Question(node.messageId(), text(content));
-                case "assistant" -> new LampMessage.Answer(node.messageId(), text(content), thinking(content),
+                case "user" -> new LampMessage.ToAgent(node.messageId(), text(content));
+                case "assistant" -> new LampMessage.FromAgent(node.messageId(), text(content), thinking(content),
                         calls(content), modelOf(message), failureOf(message));
                 default -> new LampMessage.ToolResult(node.messageId(), message.path("toolCallId").asText(""), text(content),
                         message.path("isError").asBoolean(false));
@@ -186,7 +186,7 @@ final class InternalTranscriptUtil {
     }
 
     /// Why an answer pi recorded failed or was stopped; empty for an answer complete as written.
-    /// The engine says the same while the answer is written, in its [LampAgentProgress.AnswerClosed].
+    /// The engine says the same while the answer is written, in its [LampAgentProgress.MessageFromAgentEnded].
     static Optional<String> failureOf(JsonNode message) {
         String stop = message.path("stopReason").asText();
         if (!stop.equals("error") && !stop.equals("aborted")) return Optional.empty();

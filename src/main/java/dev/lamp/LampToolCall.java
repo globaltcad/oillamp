@@ -1,6 +1,6 @@
 package dev.lamp;
 
-/// A tool an [answer][LampMessage.Answer] called.
+/// A tool an [answer][LampMessage.FromAgent] called.
 ///
 /// @param id            unique within the conversation, on all its branches, as the model service or
 ///                      the client chose it: 1 to 256 characters without spaces or control

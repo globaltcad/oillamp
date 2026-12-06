@@ -564,7 +564,7 @@ final class AgentRunner {
     /// whoever has heard of a tool call can count on a host request made after it being judged
     /// with that call among the run's activity.
     private void remember(LampAgentProgress progress, String run) {
-        if (progress instanceof LampAgentProgress.ToolCallClosed closed)
+        if (progress instanceof LampAgentProgress.ToolCallEnded closed)
             post.accept(new SessionEvent.RunToolCalled(run, closed.call().name(), closed.call().summary()));
         if (progress instanceof LampAgentProgress.ReasoningText thought)
             post.accept(new SessionEvent.RunThought(run, thought.delta()));

@@ -47,8 +47,8 @@ final class PiConversationImportUtil {
             written.put("timestamp", at.toString());
             ObjectNode body = written.putObject("message");
             switch (message) {
-                case LampMessage.Question question -> body.put("role", "user").put("content", question.text());
-                case LampMessage.Answer answer -> {
+                case LampMessage.ToAgent question -> body.put("role", "user").put("content", question.text());
+                case LampMessage.FromAgent answer -> {
                     body.put("role", "assistant");
                     ArrayNode content = body.putArray("content");
                     if (!answer.reasoning().isEmpty()) content.addObject().put("type", "thinking").put("thinking", answer.reasoning());

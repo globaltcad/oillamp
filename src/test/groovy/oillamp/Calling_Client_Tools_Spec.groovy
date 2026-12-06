@@ -31,7 +31,7 @@ protocols such as AG-UI let the client offer such tools to the agent with each r
 A client offers them with `LampPrompt.withClientTools(answerWithin, tools…)`, each a
 `LampClientTool` with a name, a description for the agent, and the JSON Schema of its arguments.
 The agent can call them during that run, as it calls its own tools. When it does, the run reports
-the call with `ToolCallOpened`, `ToolCallArguments` and `ToolCallClosed`, and then
+the call with `ToolCallStarted`, `ToolCallArguments` and `ToolCallEnded`, and then
 `ClientToolWaiting`, and the agent waits, within its run: other runs wait behind it. Any program
 connected to the session can answer the call, with `LampRunHandle.answerToolCall` or
 `Lamp.answerToolCall`. The agent receives the answer as the tool's output, and the run reports it
@@ -89,8 +89,8 @@ class Calling_Client_Tools_Spec extends Specification {
 
         then: 'the run reports a call of `pick_date` with the month June, and then that the agent waits for its answer'
             waiting.await(10, TimeUnit.SECONDS)
-            var call = progress.find { it instanceof LampAgentProgress.ToolCallOpened }
-            var closed = progress.find { it instanceof LampAgentProgress.ToolCallClosed }
+            var call = progress.find { it instanceof LampAgentProgress.ToolCallStarted }
+            var closed = progress.find { it instanceof LampAgentProgress.ToolCallEnded }
             var waitingCall = progress.find { it instanceof LampAgentProgress.ClientToolWaiting }
             call.toolName() == 'pick_date'
             closed.call().id() == call.toolCallId()

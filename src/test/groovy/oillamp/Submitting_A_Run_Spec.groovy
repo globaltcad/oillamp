@@ -403,7 +403,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         and: 'the conversation stores both questions with the text the page wrote, and no message for the context'
             var transcript = lamp.transcript(stockEnd.conversation().orElseThrow()).orElseThrow()
-            transcript.messages().findAll { it instanceof LampMessage.Question }*.text() == ['Is this in stock?', 'How fast is delivery?']
+            transcript.messages().findAll { it instanceof LampMessage.ToAgent }*.text() == ['Is this in stock?', 'How fast is delivery?']
             !transcript.messages().any { it.text().contains('/products/1042') || it.text().contains('Austria') }
 
         cleanup:

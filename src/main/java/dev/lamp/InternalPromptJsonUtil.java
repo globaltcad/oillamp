@@ -55,9 +55,9 @@ final class InternalPromptJsonUtil {
     static ObjectNode message(LampMessage message) {
         ObjectNode out = JSON.createObjectNode().put("id", message.id()).put("text", message.text());
         switch (message) {
-            case LampMessage.Question _ -> out.put("kind", "question");
-            case LampMessage.Answer answer -> {
-                out.put("kind", "answer").put("reasoning", answer.reasoning());
+            case LampMessage.ToAgent _ -> out.put("kind", "toAgent");
+            case LampMessage.FromAgent answer -> {
+                out.put("kind", "fromAgent").put("reasoning", answer.reasoning());
                 ArrayNode calls = out.putArray("toolCalls");
                 for (LampToolCall call : answer.toolCalls())
                     calls.addObject().put("id", call.id()).put("name", call.name()).put("argumentsJson", call.argumentsJson());
@@ -110,12 +110,12 @@ final class InternalPromptJsonUtil {
         String id = in.path("id").asText();
         String text = in.path("text").asText();
         return switch (in.path("kind").asText()) {
-            case "question" -> new LampMessage.Question(id, text);
-            case "answer" -> {
+            case "toAgent" -> new LampMessage.ToAgent(id, text);
+            case "fromAgent" -> {
                 List<LampToolCall> calls = new ArrayList<>();
                 for (JsonNode call : in.path("toolCalls"))
                     calls.add(new LampToolCall(call.path("id").asText(), call.path("name").asText(), call.path("argumentsJson").asText()));
-                yield new LampMessage.Answer(id, text, in.path("reasoning").asText(""), Tuple.of(LampToolCall.class, calls),
+                yield new LampMessage.FromAgent(id, text, in.path("reasoning").asText(""), Tuple.of(LampToolCall.class, calls),
                         text(in, "model"), text(in, "failure"));
             }
             case "toolResult" -> new LampMessage.ToolResult(id, in.path("toolCallId").asText(), text, in.path("failed").asBoolean(false));

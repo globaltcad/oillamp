@@ -114,10 +114,10 @@ final class Followers implements LampEventSink {
     /// the same kind and the same answer.
     private void joinOrAdd(LampEvent.RunProgress progress) {
         if (running.getLast() instanceof LampEvent.RunProgress last && last.run().equals(progress.run())) {
-            if (last.progress() instanceof LampAgentProgress.AnswerText before
-                    && progress.progress() instanceof LampAgentProgress.AnswerText now && before.messageId().equals(now.messageId())) {
+            if (last.progress() instanceof LampAgentProgress.MessageFromAgentText before
+                    && progress.progress() instanceof LampAgentProgress.MessageFromAgentText now && before.messageId().equals(now.messageId())) {
                 running.set(running.size() - 1, new LampEvent.RunProgress(last.run(),
-                        new LampAgentProgress.AnswerText(before.messageId(), before.delta() + now.delta())));
+                        new LampAgentProgress.MessageFromAgentText(before.messageId(), before.delta() + now.delta())));
                 return;
             }
             if (last.progress() instanceof LampAgentProgress.ReasoningText before

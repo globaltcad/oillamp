@@ -5,7 +5,7 @@ import java.util.Optional;
 import sprouts.Tuple;
 
 /// One message of a conversation, as [Lamp#transcript] reads it and as a client hands it to
-/// [LampPrompt#importing] in a [LampTranscript]: a [Question] to the agent, an [Answer] of the
+/// [LampPrompt#importing] in a [LampTranscript]: a [ToAgent] to the agent, an [FromAgent] of the
 /// agent's, or the [ToolResult] of a tool an answer called. Each kind holds what that kind of
 /// message has, and nothing else.
 ///
@@ -18,7 +18,7 @@ import sprouts.Tuple;
 ///
 /// There is no kind for instructions: what the agent is told to follow comes from the lamp
 /// ([Lamp#useInstructions]), not from a conversation, and the model's thinking is part of the
-/// [Answer] it led to.
+/// [FromAgent] it led to.
 ///
 /// Each kind's constructor throws [IllegalArgumentException] for an id a message, or a tool call,
 /// cannot have.
@@ -35,8 +35,8 @@ public sealed interface LampMessage {
 
     /// A question or other message to the agent, from a person, a job or a client.
     /// Its constructor refuses an id a message cannot have, and a blank text.
-    record Question(String id, String text) implements LampMessage {
-        public Question {
+    record ToAgent(String id, String text) implements LampMessage {
+        public ToAgent {
             InternalEventJsonUtil.requireId(id, "a message");
             if (text.isBlank()) throw new IllegalArgumentException("a question needs something to ask");
         }
@@ -49,14 +49,14 @@ public sealed interface LampMessage {
     /// @param model     the model that wrote it, as the service names it; empty when not known
     /// @param failure   why the model failed or the answer was stopped, such as the model
     ///                  service's error; empty for an answer complete as written
-    record Answer(String id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
+    record FromAgent(String id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
                   Optional<String> model, Optional<String> failure) implements LampMessage {
-        public Answer {
+        public FromAgent {
             InternalEventJsonUtil.requireId(id, "a message");
         }
 
         /// An answer complete as written, of an unknown model and with no reasoning shown.
-        public Answer(String id, String text, LampToolCall... toolCalls) {
+        public FromAgent(String id, String text, LampToolCall... toolCalls) {
             this(id, text, "", Tuple.of(LampToolCall.class, toolCalls), Optional.empty(), Optional.empty());
         }
 

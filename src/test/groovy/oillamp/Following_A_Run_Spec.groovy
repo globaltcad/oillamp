@@ -97,15 +97,15 @@ class Following_A_Run_Spec extends Specification {
 
         and: 'the `RunProgress` events came in the order it happened: opened, the tool, the thought, the pieces of the answer, its closing'
             var steps = progressOf(run.id())
-            steps.first() instanceof LampAgentProgress.Opened
+            steps.first() instanceof LampAgentProgress.ConversationOpened
             steps.first().conversation() == finished.conversation().orElseThrow()
-            var tool = steps.find { it instanceof LampAgentProgress.ToolCallClosed }.call()
+            var tool = steps.find { it instanceof LampAgentProgress.ToolCallEnded }.call()
             tool.name() == 'bash'
             tool.summary() == 'ls ~/workspace'
             steps.find { it instanceof LampAgentProgress.ToolResult }.toolCallId() == tool.id()
             steps.findAll { it instanceof LampAgentProgress.ReasoningText }*.delta().join('') == 'Thinking it over.'
-            steps.findAll { it instanceof LampAgentProgress.AnswerText }*.delta().join('').endsWith('There are two files here.')
-            steps.last() instanceof LampAgentProgress.AnswerClosed
+            steps.findAll { it instanceof LampAgentProgress.MessageFromAgentText }*.delta().join('').endsWith('There are two files here.')
+            steps.last() instanceof LampAgentProgress.MessageFromAgentEnded
             steps.last().failure().isEmpty()
 
         and: 'the run ends with the same answer, and with a snapshot'
@@ -118,7 +118,7 @@ class Following_A_Run_Spec extends Specification {
         reportInfo """
             Let's consider a chat app built on oillamp that shows each tool the agent runs: one
             short line per tool in a list, and the whole command for a user who wants to read
-            it before trusting what it printed. The `LampToolCall` of the `ToolCallClosed`
+            it before trusting what it printed. The `LampToolCall` of the `ToolCallEnded`
             progress, which oillamp sends while the run goes on, carries both. Its `input` is the command as the agent wrote
             it, however long. Its `summary` is worked out from the input: one line of at most
             160 characters, cut short with "…".
@@ -129,7 +129,7 @@ class Following_A_Run_Spec extends Specification {
 
         then: 'the `input` of the closed tool call is the whole command'
             LONG_COMMAND.length() == 267
-            var tool = progressOf(run.id()).find { it instanceof LampAgentProgress.ToolCallClosed }.call()
+            var tool = progressOf(run.id()).find { it instanceof LampAgentProgress.ToolCallEnded }.call()
             tool.name() == 'bash'
             tool.input() == LONG_COMMAND
 

@@ -439,8 +439,8 @@ server for such a protocol can be built on `dev.lamp` alone. These specs pin it 
   `LampRunHandle` whose `completion()` and `cancel()` concern that run only, the session's listeners
   still hearing it, context for one run (`withContext`), and a key the client gives a new
   conversation (`withConversationKey`, `Lamp.conversationWithKey`).
-- `Keeping_Run_Messages_Spec`: message ids shared by the `QuestionAsked`, `AnswerOpened`/`AnswerText`/
-  `ReasoningText`/`AnswerClosed` events and `Lamp.transcript`, ids a client gives its questions
+- `Keeping_Run_Messages_Spec`: message ids shared by the `MessageToAgent`, `MessageFromAgentStarted`,
+  `MessageFromAgentText`, `ReasoningText` and `MessageFromAgentEnded` events and `Lamp.transcript`, ids a client gives its questions
   (`withMessageId`), tool calls with their arguments streamed and whole and their results as messages
   of their own, transcripts per branch, and importing a transcript, also one the client built.
 - `Sharing_Conversation_State_Spec`: JSON state at each entry, `LampConversationHead` with a revision
@@ -471,12 +471,12 @@ Decisions, with what an AG-UI server does with them:
 - **Ids belong to a conversation**, on all its branches; imported messages keep theirs. AG-UI's
   thread id is a conversation key (`withConversationKey`). AG-UI run ids are the server's own,
   for one request each, so it keeps its own mapping to lamp runs while they last.
-- **Kinds of message.** A `LampMessage` is a sealed `Question`, `Answer` (with its reasoning, tool
+- **Kinds of message.** A `LampMessage` is a sealed `ToAgent`, `FromAgent` (with its reasoning, tool
   calls, model and failure) or `ToolResult`, each with only what that kind has. AG-UI's
   `system` and `developer` messages have no place in a conversation: the server gives them to the
   run with `withContext`. `activity` messages are the server's own and never reach Lamp. A failed
   answer keeps what the model wrote as its text and carries its failure apart (`AnswerClosed.failure`,
-  `LampMessage.Answer.failure`). A run reports its question whole (`QuestionAsked`), since the
+  `LampMessage.FromAgent.failure`). A run reports its question whole (`MessageToAgent`), since the
   client wrote it; only answers stream.
 
 How it works: a program sends the whole question as JSON (`LampPrompt.toJson`) on the standard
