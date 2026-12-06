@@ -9,6 +9,7 @@ import dev.gui.model.JobDraft
 import dev.gui.model.Schedule
 import dev.gui.model.Settings
 import dev.lamp.Lamp
+import dev.lamp.LampMessage
 import oillamp.ScenarioHost
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -198,7 +199,7 @@ class KeepingAGeniesScheduleSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
 
         then: 'the page shows it running'
-            waitUntil { app.state().get().find(jafar).orElseThrow().schedule().running().filter { it.job() == tidying.id() }.isPresent() }
+            waitUntil { app.state().get().find(jafar).orElseThrow().schedule().running().filter { it.job() == tidying.id().value() }.isPresent() }
 
         when:
             release.countDown()
@@ -244,7 +245,7 @@ class KeepingAGeniesScheduleSpec extends Specification {
             sandbox.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
-            waitUntil { Lamp.conversations(app.lampOf(jafar)).any { it.job().isPresent() && it.entries().size() > 2 } }
+            waitUntil { Lamp.conversations(app.lampOf(jafar)).any { it.job().isPresent() && it.entries().any { entry -> entry.message() instanceof LampMessage.FromAgent } } }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
 
