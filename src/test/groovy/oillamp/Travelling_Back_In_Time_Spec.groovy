@@ -497,7 +497,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
             var saved = lamps.save('first draft').orElseThrow()
             Files.writeString(home(lamp).resolve('workspace/draft.txt'), 'ruined\n')
             var listed = lamps.history()
-            var restored = lamps.restore(saved.shortId())
+            var restored = lamps.restore(saved.id())
 
         then: 'the snapshot has its message and is listed first, and the restore made a snapshot of the kind `RESTORE`'
             saved.message() == 'first draft'
@@ -506,7 +506,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
             Files.readString(home(lamp).resolve('workspace/draft.txt')) == 'first draft\n'
 
         when: '`restore` is called with `deadbeef`, an id no snapshot has'
-            lamps.restore('deadbeef')
+            lamps.restore(new LampId.Save('deadbeef'))
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-001` and the status `USAGE`'
             var failed = thrown(LampFailedException)

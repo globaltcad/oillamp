@@ -143,11 +143,11 @@ public sealed interface LampEvent {
     /// at which earlier history is no longer available. Bytes count compressed object files once,
     /// including garbage reclaimed from resets and deleted branches. The limit includes the fixed
     /// allowance for the first snapshot; protected states can exceed it.
-    record HistoryPruned(Tuple<LampSaveOnBranches> removed, Tuple<String> boundaries,
+    record HistoryPruned(Tuple<LampSaveOnBranches> removed, Tuple<LampId.Save> boundaries,
                          long bytesFreed, long remainingBytes, long limitBytes) implements LampEvent {}
 
     /// What `history prune` would remove; no history was changed. See [HistoryPruned].
-    record HistoryPrunePlanned(Tuple<LampSaveOnBranches> removed, Tuple<String> boundaries,
+    record HistoryPrunePlanned(Tuple<LampSaveOnBranches> removed, Tuple<LampId.Save> boundaries,
                               long bytesFreed, long remainingBytes, long limitBytes) implements LampEvent {}
 
     /// The lamp was brought back to `target`, and `result` is the snapshot that records it.

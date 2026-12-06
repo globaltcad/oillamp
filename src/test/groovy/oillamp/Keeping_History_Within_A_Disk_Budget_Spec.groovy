@@ -86,8 +86,8 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             pruned.limitBytes() == baseline + (long) (0.00003 * 1024 * 1024 * 1024)
             pruned.remainingBytes() <= pruned.limitBytes()
             directory.history()*.id() == [second.id()]
-            Files.readString(lamp.resolve('.oillamp/history/shallow')).trim() == second.id()
-            !Files.exists(commitObjectFile(lamp, first.id()))
+            Files.readString(lamp.resolve('.oillamp/history/shallow')).trim() == second.id().value()
+            !Files.exists(commitObjectFile(lamp, first.id().value()))
             LampEvent.fromJson(pruned.toJson()).orElseThrow() == pruned
 
         when: '`LampDirectory.save` saves a third version'
@@ -134,7 +134,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def branches = host.oillamp.run('history', lamp.toString(), 'branches').events()
                     .find { it instanceof LampEvent.Branches }.branches()
             branches.collect { [it.name(), it.newest().get().id()] } == [['main', main.id()], ['other', other.id()]]
-            !Files.exists(commitObjectFile(lamp, fork.id()))
+            !Files.exists(commitObjectFile(lamp, fork.id().value()))
             directory.history()*.id() == [other.id()]
 
         when: '`oillamp history switch main` is run'
@@ -191,7 +191,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             preview.status() == LampExitStatus.USAGE
             preview.events().any { it instanceof LampEvent.HistoryPrunePlanned }
             directory.history()*.id() == [newest.id(), first.id()]
-            Files.exists(commitObjectFile(lamp, first.id()))
+            Files.exists(commitObjectFile(lamp, first.id().value()))
 
         and: '`LampDirectory.wouldPruneHistory()` gives a program that embeds oillamp the same preview'
             directory.wouldPruneHistory().orElseThrow().removed()*.snapshot()*.id() == [first.id()]
@@ -329,14 +329,14 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             !unchanged.events().any { it instanceof LampEvent.HistoryPruned }
 
         when: 'a git tag points at the first snapshot, and `oillamp history save` saves a second version'
-            Files.writeString(lamp.resolve('.oillamp/history/refs/tags/keep'), first.id() + '\n')
+            Files.writeString(lamp.resolve('.oillamp/history/refs/tags/keep'), first.id().value() + '\n')
             writeFileVersion(file, 2)
             def result = host.oillamp.run('history', lamp.toString(), 'save')
 
         then: 'the save succeeds, warns that pruning failed, and deletes nothing'
             result.succeeded()
             result.events().any { it instanceof LampEvent.Warning && it.problem().whatHappened().contains('pruning failed') }
-            Files.exists(commitObjectFile(lamp, first.id()))
+            Files.exists(commitObjectFile(lamp, first.id().value()))
             directory.history().size() == 2
     }
 
@@ -432,7 +432,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             writeFileVersion(file, 3)
 
         when: '`oillamp history restore` restores the first snapshot'
-            def result = host.oillamp.run('history', lamp.toString(), 'restore', target.id())
+            def result = host.oillamp.run('history', lamp.toString(), 'restore', target.id().value())
 
         then: 'the file is back at its first version, and the first snapshot is still there'
             result.succeeded()
@@ -467,7 +467,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             Files.writeString(lamp.resolve('oillamp.toml'), broken)
 
         when: '`oillamp history restore` restores the snapshot'
-            def result = host.oillamp.run('history', lamp.toString(), 'restore', saved.id())
+            def result = host.oillamp.run('history', lamp.toString(), 'restore', saved.id().value())
 
         then: 'the working file is back, with a warning that pruning was skipped'
             result.succeeded()
@@ -505,7 +505,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def last = directory.save('').orElseThrow()
             def pin = lamp.resolve('.oillamp/history/active-base')
             def abandoned = lamp.resolve('.oillamp/history/objects/incoming-abandoned.tmp')
-            Files.writeString(pin, first.id() + '\n')
+            Files.writeString(pin, first.id().value() + '\n')
             Files.write(abandoned, fileVersion(3))
             Files.writeString(lamp.resolve('oillamp.toml'), 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
 
@@ -612,7 +612,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
             def first = directory.save('').orElseThrow()
-            Files.writeString(lamp.resolve('.oillamp/history/refs/tags/keep'), first.id() + '\n')
+            Files.writeString(lamp.resolve('.oillamp/history/refs/tags/keep'), first.id().value() + '\n')
 
         when: '`oillamp history save` saves a second version of the file'
             writeFileVersion(file, 2)
@@ -708,7 +708,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
 
         and: 'the branch experiment, started at the snapshot of day two and saved twice on day seven'
             host.machine { it.clockAt(Instant.parse('2026-09-07T08:00:00Z')) }
-            assert host.oillamp.run('history', lamp.toString(), 'branch', 'experiment', main[1].id()).succeeded()
+            assert host.oillamp.run('history', lamp.toString(), 'branch', 'experiment', main[1].id().value()).succeeded()
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'experiment').succeeded()
             def experiment = ["09", "12"].collect { hour ->
                 host.machine { it.clockAt(Instant.parse("2026-09-07T${hour}:00:00Z")) }

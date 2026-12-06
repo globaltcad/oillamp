@@ -1541,7 +1541,7 @@ final class Supervisor {
                             .with("answer", answer.length() <= ANSWER_SENT ? answer : answer.substring(0, ANSWER_SENT) + "\n[…]")
                             .with("seconds", String.valueOf(finished.took().toSeconds()));
                     Control.Reply withConversation = finished.conversation().map(id -> reply.with("conversation", id.value())).orElse(reply);
-                    yield finished.snapshot().map(snapshot -> withConversation.with("snapshot", snapshot.id())).orElse(withConversation);
+                    yield finished.snapshot().map(snapshot -> withConversation.with("snapshot", snapshot.id().value())).orElse(withConversation);
                 } catch (ExecutionException failed) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(failed.getCause() == null ? failed : failed.getCause()));
                 } catch (InterruptedException e) {

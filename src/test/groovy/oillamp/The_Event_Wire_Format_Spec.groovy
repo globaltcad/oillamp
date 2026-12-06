@@ -71,7 +71,7 @@ class The_Event_Wire_Format_Spec extends Specification {
 
     /** A snapshot with every part present, a message with a line break in it among them. */
     static final LampSave SNAPSHOT = new LampSave(
-            '3f2a9c1d00000000000000000000000000000000', Instant.parse('2026-09-29T18:14:03Z'),
+            new LampId.Save('3f2a9c1d00000000000000000000000000000000'), Instant.parse('2026-09-29T18:14:03Z'),
             LampSaveKind.BEFORE_RESTORE, 'before the upgrade\nand the "migration"',
             Optional.of('20260929-181200'), Optional.of(new LampId.Run('run-12')), Optional.of(new LampId.Job('job-3')),
             Optional.of(LampRunOutcome.TIMED_OUT), Optional.of(new LampId.Conversation('0199a3f0-7c1e-7d2b-9a41-5c3e2f1d0b9a')))
@@ -135,14 +135,14 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.Summary('session 20260928-120000', Tuple.of(String)),
             new LampEvent.Saved(SNAPSHOT, 1234),
             new LampEvent.History('main', Tuple.of(LampSave, SNAPSHOT,
-                    new LampSave('0123456789abcdef0123456789abcdef01234567', Instant.EPOCH,
+                    new LampSave(new LampId.Save('0123456789abcdef0123456789abcdef01234567'), Instant.EPOCH,
                                            LampSaveKind.IDLE, '', Optional.empty(), Optional.empty(),
                                            Optional.empty(), Optional.empty(), Optional.empty()))),
             new LampEvent.History('rust-rewrite', Tuple.of(LampSave)),
             new LampEvent.HistoryPruned(Tuple.of(LampSaveOnBranches,
                     new LampSaveOnBranches(SNAPSHOT, Tuple.of(String, 'main', 'other'))),
-                    Tuple.of(String, SNAPSHOT.id()), 4000000000L, 5000000000L, 6000000000L),
-            new LampEvent.HistoryPrunePlanned(Tuple.of(LampSaveOnBranches), Tuple.of(String),
+                    Tuple.of(LampId.Save, SNAPSHOT.id()), 4000000000L, 5000000000L, 6000000000L),
+            new LampEvent.HistoryPrunePlanned(Tuple.of(LampSaveOnBranches), Tuple.of(LampId.Save),
                     3000000000L, 4000000000L, 5000000000L),
             new LampEvent.HistoryOfAllBranches('main', Tuple.of(LampSaveOnBranches,
                     new LampSaveOnBranches(SNAPSHOT, Tuple.of(String, 'main', 'rust-rewrite')),
@@ -155,7 +155,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.Switched('main', new LampBranch('rust-rewrite', true, Optional.of(SNAPSHOT))),
             new LampEvent.ResetPlanned(SNAPSHOT, 2, true),
             new LampEvent.ResetDone(SNAPSHOT, 0, false),
-            new LampEvent.Restored(SNAPSHOT, new LampSave('fedcba9876543210fedcba9876543210fedcba98',
+            new LampEvent.Restored(SNAPSHOT, new LampSave(new LampId.Save('fedcba9876543210fedcba9876543210fedcba98'),
                     Instant.parse('2026-09-29T19:00:00Z'), LampSaveKind.RESTORE, 'back to 3f2a9c1d',
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())),
             new LampEvent.Schedule(true, false, 'Europe/Berlin', Tuple.of(LampJob, JOB,

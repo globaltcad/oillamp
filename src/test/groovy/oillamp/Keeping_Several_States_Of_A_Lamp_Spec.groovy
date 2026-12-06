@@ -588,7 +588,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
                     .find { it instanceof LampEvent.HistoryOfAllBranches }.snapshots()*.snapshot()*.id() == [first.id()]
 
         and: 'the two later snapshots are still files in the history'
-            [second, third].every { Files.exists(objectFile(lamp, it.id())) }
+            [second, third].every { Files.exists(objectFile(lamp, it.id().value())) }
     }
 
     def 'Oillamp refuses a reset when it cannot read all of the agent\'s home, so that it never claims to throw away work it would keep'() {
@@ -613,8 +613,8 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             var before = Files.readString(lamp.resolve('.oillamp/history/refs/heads/main'))
 
         when: '`oillamp history <dir> reset` is run with the snapshot, without and then with `--yes`'
-            var preview = host.oillamp.run('history', lamp.toString(), 'reset', snapshot.id())
-            var confirmed = host.oillamp.run('history', lamp.toString(), 'reset', snapshot.id(), '--yes')
+            var preview = host.oillamp.run('history', lamp.toString(), 'reset', snapshot.id().value())
+            var confirmed = host.oillamp.run('history', lamp.toString(), 'reset', snapshot.id().value(), '--yes')
 
         then: 'both exit with `ERROR`, report `OIL-HISTORY-003` naming `workspace/private`, and report no reset, planned or done'
             [preview, confirmed].every {
@@ -635,7 +635,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             Files.readString(directory.resolve('draft.txt')) == 'not saved\n'
 
         when: '`oillamp history <dir> reset --yes` is run again'
-            var retried = host.oillamp.run('history', lamp.toString(), 'reset', snapshot.id(), '--yes')
+            var retried = host.oillamp.run('history', lamp.toString(), 'reset', snapshot.id().value(), '--yes')
 
         then: 'it succeeds, and the draft is gone'
             retried.succeeded()
@@ -745,7 +745,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             deleted.succeeded()
             deleted.events().find { it instanceof LampEvent.BranchDeleted }.snapshots() == 2
             branchesOf(lamp)*.name() == ['main']
-            Files.exists(objectFile(lamp, newest.id()))
+            Files.exists(objectFile(lamp, newest.id().value()))
     }
 
     def '`oillamp history <dir> branch --delete` refuses the branch the lamp is on'() {
@@ -1028,8 +1028,8 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             git(repository, 'branch', '--list').readLines()*.trim().sort() == ['* rust-rewrite', 'main']
 
         and: '`git rev-parse` names the newest snapshot of `main`, and `HEAD` that of `rust-rewrite`'
-            git(repository, 'rev-parse', 'main').trim() == onMain.id()
-            git(repository, 'rev-parse', 'HEAD').trim() == onRust.id()
+            git(repository, 'rev-parse', 'main').trim() == onMain.id().value()
+            git(repository, 'rev-parse', 'HEAD').trim() == onRust.id().value()
 
         and: '`git log --all` lists the snapshots of both branches'
             git(repository, 'log', '--all', '--format=%s').readLines().containsAll(
@@ -1067,7 +1067,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         then: 'the home is as `other` holds it, and git names the new snapshot as the newest of `other`'
             Files.readString(home(lamp).resolve('workspace/plan.md')) == 'one\n'
-            git(repository, 'rev-parse', 'other').trim() == onOther.id()
+            git(repository, 'rev-parse', 'other').trim() == onOther.id().value()
 
         when: '`oillamp history <dir> switch main` is run, then `oillamp history <dir> branch --delete other --yes`'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'main').succeeded()
@@ -1095,7 +1095,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             var lamp = aLampThatHasRun()
             var snapshot = saved(host.oillamp.run('history', lamp.toString(), 'save'))
             var temporary = lamp.resolve('.oillamp/history/refs/heads/.oillamp-interrupted.tmp')
-            Files.writeString(temporary, content(snapshot.id()))
+            Files.writeString(temporary, content(snapshot.id().value()))
 
         expect: 'only `main` and its snapshot are listed'
             branchesOf(lamp)*.name() == ['main']
@@ -1155,8 +1155,8 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         when: '`wouldReset` says what a reset to the original would lose, then `reset` does it'
             Files.writeString(home(lamp).resolve('workspace/plan.md'), 'in Rust, not saved\n')
-            var wouldLose = lamps.wouldReset(original.shortId())
-            var reset = lamps.reset(original.shortId())
+            var wouldLose = lamps.wouldReset(original.id())
+            var reset = lamps.reset(original.id())
 
         then: 'both count 1 snapshot and unsaved changes, and `plan.md` is the original again'
             wouldLose.snapshots() == 1 && wouldLose.unsaved()

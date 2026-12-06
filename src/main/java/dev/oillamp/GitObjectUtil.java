@@ -240,7 +240,7 @@ final class GitObjectUtil {
                 .orElseThrow(() -> new IllegalArgumentException("a commit names no tree"));
         Split split = split(message);
         return new Commit(id, treeId, parent,
-                new LampSave(id, at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
+                new LampSave(new dev.lamp.LampId.Save(id), at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
                         split.trailers().get(SESSION_TRAILER), idIn(split.trailers().get(RUN_TRAILER), dev.lamp.LampId.Run::new),
                         idIn(split.trailers().get(JOB_TRAILER), dev.lamp.LampId.Job::new),
                         split.trailers().get(OUTCOME_TRAILER).flatMap(GitObjectUtil::outcome),
@@ -332,7 +332,7 @@ final class GitObjectUtil {
             return Result.err(ProblemCatalogUtil.noSuchSnapshot(prefix, lamp,
                     "a snapshot is named by at least the first four characters of its id, "
                   + "such as the eight `oillamp history` shows"));
-        Tuple<LampSave> matching = snapshots.retainIf(s -> s.id().startsWith(wanted));
+        Tuple<LampSave> matching = snapshots.retainIf(s -> s.id().value().startsWith(wanted));
         if (matching.isEmpty())
             return Result.err(ProblemCatalogUtil.noSuchSnapshot(prefix, lamp, "no snapshot of this lamp has an id starting with it"));
         if (matching.size() > 1)

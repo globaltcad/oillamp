@@ -484,7 +484,7 @@ final class AgentRunner {
                     trailers, false, started);
             if (before instanceof Result.Ok<History.Saving>(History.Saving saving, var _)) {
                 saving.made().ifPresent(made -> sink.accept(new LampEvent.Saved(made, saving.files())));
-                base = saving.latest().map(LampSave::id);
+                base = saving.latest().map(saved -> saved.id().value());
                 heldTheChat = true;
             } else {
                 sink.acceptProblems(before.problems().map(ProblemCatalogUtil::asWarning));

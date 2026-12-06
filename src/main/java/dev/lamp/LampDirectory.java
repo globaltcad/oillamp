@@ -460,16 +460,15 @@ public final class LampDirectory {
     /// that with [#switchTo]. The lamp is saved first, so a restore can be undone by restoring
     /// that save. A lamp whose sandbox is running is refused: close it first.
     ///
-    /// @param snapshot a snapshot's [id][LampSave#id()], or a unique beginning of
-    ///                 it of at least four characters
+    /// @param snapshot a snapshot's [id][LampSave#id()]
     /// @return the snapshot that records the restore, or the one restored when the lamp
     ///         already was in that state
     /// @throws LampFailedException when there is no such snapshot, it is on another branch
     ///                     (`OIL-HISTORY-008`), the sandbox is running, or the restore did not
     ///                     finish; the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampSave restore(String snapshot) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "restore", snapshot),
+    public LampSave restore(LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "restore", snapshot.value()),
                 LampEvent.Restored.class).result();
     }
 
@@ -498,13 +497,12 @@ public final class LampDirectory {
     /// Starts the branch `name` at `snapshot`, which may be on any branch: the way to start a new
     /// state of the lamp from another state's past. The lamp stays on its branch.
     ///
-    /// @param snapshot a snapshot's [id][LampSave#id()], or a unique beginning of it of at least
-    ///                 four characters
+    /// @param snapshot a snapshot's [id][LampSave#id()]
     /// @throws LampFailedException when the name cannot be a branch's, a branch has it already, or
     ///                     there is no such snapshot; the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampBranch branch(String name, String snapshot) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.branch(launcher, listeners, directory, name, snapshot);
+    public LampBranch branch(String name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.branch(launcher, listeners, directory, name, snapshot.value());
     }
 
     /// Switches this lamp to the branch `name`: what changed since the newest snapshot of the
@@ -555,8 +553,8 @@ public final class LampDirectory {
     /// @throws LampFailedException when there is no such snapshot, it is on another branch, or the
     ///                     sandbox is running; the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampEvent.ResetPlanned wouldReset(String snapshot) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.planned(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "reset", snapshot),
+    public LampEvent.ResetPlanned wouldReset(LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.planned(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "reset", snapshot.value()),
                 LampEvent.ResetPlanned.class);
     }
 
@@ -569,8 +567,8 @@ public final class LampDirectory {
     /// @throws LampFailedException when there is no such snapshot, it is on another branch, the
     ///                     sandbox is running, or the reset did not finish; the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampEvent.ResetDone reset(String snapshot) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "reset", snapshot, "--yes"),
+    public LampEvent.ResetDone reset(LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "reset", snapshot.value(), "--yes"),
                 LampEvent.ResetDone.class);
     }
 

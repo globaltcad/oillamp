@@ -603,8 +603,8 @@ public final class Lamp implements AutoCloseable {
 
     /// Starts a branch at `snapshot`, which may be on any branch, as
     /// [LampDirectory#branch(String, String)] does. The session goes on, on the branch it was on.
-    public LampBranch branch(String name, String snapshot) throws IOException, InterruptedException, LampFailedException {
-        return branch(launcher, listeners, directory, name, snapshot);
+    public LampBranch branch(String name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return branch(launcher, listeners, directory, name, snapshot.value());
     }
 
     /// This lamp's schedule, as [LampDirectory#schedule] reads it.
@@ -625,7 +625,7 @@ public final class Lamp implements AutoCloseable {
     /// Every conversation the agent had in this lamp, the most recent first.
     public List<LampConversation> conversations() { return conversations(directory); }
 
-    /// The conversation named by `id` or a unique beginning of it.
+    /// The conversation `id`; empty when the lamp has none such.
     public Optional<LampConversation> conversation(LampId.Conversation id) { return conversation(directory, id); }
 
     /// Deletes a conversation for good. See [#deleteConversation(Path, LampId.Conversation)].

@@ -275,7 +275,7 @@ final class History {
             // save just before among them, so that the restore can still be undone.
             if (restored instanceof Result.Ok<Restoring> ok
                     && (ok.value().safety().isPresent() || ok.value().result().isPresent()))
-                return new Done<>(restored, maintain(now, ValueSet.of(ok.value().target().id())));
+                return new Done<>(restored, maintain(now, ValueSet.of(ok.value().target().id().value())));
             return new Done<>(restored, Tuple.of(LampEvent.class));
         });
     }
@@ -291,7 +291,7 @@ final class History {
         }
         if (!(found instanceof Result.Ok<LampSave> ok)) return Result.err(found.problems());
         LampSave target = ok.value();
-        GitObjectUtil.Commit wanted = commits.stream().filter(c -> c.id().equals(target.id())).findFirst().orElseThrow();
+        GitObjectUtil.Commit wanted = commits.stream().filter(c -> c.id().equals(target.id().value())).findFirst().orElseThrow();
 
         Saving safety;
         try {
@@ -343,7 +343,7 @@ final class History {
         if (!(anywhere instanceof Result.Ok<LampSave> ok)) return anywhere;
         Tuple<String> holders = Tuple.of(String.class);
         for (String name : branchNames())
-            if (line(ref(name)).stream().anyMatch(commit -> commit.id().equals(ok.value().id()))) holders = holders.add(name);
+            if (line(ref(name)).stream().anyMatch(commit -> commit.id().equals(ok.value().id().value()))) holders = holders.add(name);
         return Result.err(ProblemCatalogUtil.notOnThisBranch(ok.value(), headBranch(), holders, layout.root(), action));
     }
 
@@ -431,7 +431,7 @@ final class History {
                         return Result.err(ProblemCatalogUtil.nothingToBranchFrom(name, headBranch(), layout.root()));
                     at = head.get().snapshot();
                 }
-                writeRef(name, at.id());
+                writeRef(name, at.id().value());
                 return Result.ok(new LampBranch(name, false, Optional.of(at)));
             } catch (IOException | RuntimeException e) {
                 return Result.err(ProblemCatalogUtil.historyDamaged(repository, ProblemCatalogUtil.reason(e)));
@@ -549,7 +549,7 @@ final class History {
             if (!(found instanceof Result.Ok<LampSave> ok)) return Result.err(found.problems());
             LampSave target = ok.value();
             int dropped = 0;
-            while (!line.get(dropped).id().equals(target.id())) dropped++;
+            while (!line.get(dropped).id().equals(target.id().value())) dropped++;
             GitObjectUtil.Commit newest = line.first();
             GitObjectUtil.Commit wanted = line.get(dropped);
 
@@ -1676,7 +1676,7 @@ final class History {
             if (!failures.isEmpty()) warnings = warnings.add(new LampEvent.Warning(ProblemCatalogUtil.historyPruningFailed(layout.root(),
                     "history boundaries were updated, but some unused objects could not be deleted: " + failures.getFirst())));
         }
-        return new Pruning(Optional.of(new LampEvent.HistoryPruned(removed, Tuple.of(String.class, boundaries), freed, kept, limit))
+        return new Pruning(Optional.of(new LampEvent.HistoryPruned(removed, Tuple.of(dev.lamp.LampId.Save.class, boundaries.stream().map(dev.lamp.LampId.Save::new).toList()), freed, kept, limit))
                 .filter(event -> !event.removed().isEmpty() || event.bytesFreed() > 0 || event.remainingBytes() > event.limitBytes()),
                 warnings);
     }
@@ -1692,7 +1692,7 @@ final class History {
             if (snapshot.run().isPresent() && snapshot.run().get().value().matches("run-[0-9]{1,9}"))
                 high = Math.max(high, Integer.parseInt(snapshot.run().get().value().substring(4)));
             if (snapshot.kind() == LampSaveKind.RUN && snapshot.run().isPresent()) {
-                GitObjectUtil.Commit commit = commitAt(snapshot.id());
+                GitObjectUtil.Commit commit = commitAt(snapshot.id().value());
                 if (commit.trailers().get(GitObjectUtil.AUTHOR_TRAILER).filter("agent"::equals).isPresent()
                         && !snapshot.at().isBefore(now.minus(Duration.ofDays(1)))) recent.put(snapshot.run().get().value(), snapshot.at());
             }

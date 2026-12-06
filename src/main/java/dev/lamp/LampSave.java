@@ -6,9 +6,7 @@ import java.util.Optional;
 /// One saved state of a lamp: the agent's home, the lamp's `oillamp.toml` and its schedule, as
 /// they were at one moment. `oillamp history <dir> restore` brings a lamp back to it.
 ///
-/// @param id           the snapshot's name, 40 hexadecimal characters. Any unique beginning of it
-///                     of at least four characters names it too, such as the eight `oillamp
-///                     history` shows
+/// @param id           the snapshot's id
 /// @param at           when it was saved
 /// @param kind         what made it
 /// @param message      what the person who saved it wrote, or empty
@@ -19,7 +17,7 @@ import java.util.Optional;
 /// @param conversation for a snapshot made as a run ended, the id of the conversation the run
 ///                had; empty when the agent did not get as far as opening one
 public record LampSave(
-        String id,
+        LampId.Save id,
         Instant at,
         LampSaveKind kind,
         String message,
@@ -31,6 +29,6 @@ public record LampSave(
 ) {
     /// The first eight characters of [#id()], which is how oillamp shows a snapshot.
     public String shortId() {
-        return id.substring(0, Math.min(8, id.length()));
+        return id.value().substring(0, Math.min(8, id.value().length()));
     }
 }

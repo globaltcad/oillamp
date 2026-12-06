@@ -53,6 +53,16 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
+    /// The id of a [LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
+    /// history names it. The command line also takes a unique beginning of it; the API takes it
+    /// whole.
+    ///
+    /// @throws IllegalArgumentException for an id a snapshot cannot have
+    record Save(String value) implements LampId {
+        public Save { InternalEventJsonUtil.requireId(value, "a snapshot"); }
+        @Override public String toString() { return value; }
+    }
+
     /// The id of a [LampToolCall], as the model service or the client chose it; the
     /// [result][LampMessage.ToolResult] that answers the call names it. Unique within its
     /// conversation, on all its branches.

@@ -1519,7 +1519,7 @@ final class CommandExecutionUtil {
         Optional<LampSave> snapshot = Optional.empty();
         Optional<String> saved = answer.values().get("snapshot");
         if (saved.isPresent() && new History(layout).snapshots() instanceof Result.Ok<Tuple<LampSave>>(Tuple<LampSave> all, var _))
-            snapshot = all.stream().filter(s -> s.id().equals(saved.get())).findFirst();
+            snapshot = all.stream().filter(s -> s.id().value().equals(saved.get())).findFirst();
         Optional<dev.lamp.LampId.Conversation> conversation = answer.values().get("conversation").map(dev.lamp.LampId.Conversation::new);
         context.sink().accept(new LampEvent.RunFinished(
                 new LampRun(new dev.lamp.LampId.Run(answer.values().get("run").orElse("run")), Optional.empty(), prompt.text(), conversation.or(prompt::conversation)),

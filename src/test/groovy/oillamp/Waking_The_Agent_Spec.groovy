@@ -968,7 +968,7 @@ class Waking_The_Agent_Spec extends Specification {
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
             session.join(30_000)
             Files.delete(home(lamp).resolve('workspace/half-done.txt'))
-            var restored = host.oillamp.run('history', lamp.toString(), 'restore', snapshot.id())
+            var restored = host.oillamp.run('history', lamp.toString(), 'restore', snapshot.id().value())
 
         then: '`half-done.txt` is back, as the agent left it: the run\'s snapshot held the half-done work'
             restored.succeeded()
