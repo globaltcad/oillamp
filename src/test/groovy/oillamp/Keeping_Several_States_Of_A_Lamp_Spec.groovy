@@ -820,9 +820,9 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             is on.
 
             Let's consider a lamp saved before any run, with the branch `other` started at that
-            snapshot. On `main`, `oillamp ask` wakes the agent twice: `run-1` and `run-2`. After
+            snapshot. On `main`, `oillamp prompt` wakes the agent twice: `run-1` and `run-2`. After
             `oillamp history <dir> switch other`, whose snapshots name no run, the next
-            `oillamp ask` must start `run-3`.
+            `oillamp prompt` must start `run-3`.
         """
         given: 'a lamp saved before any run, with the branch other started there'
             var lamp = aLampThatHasRun('[autosave]\nchat_quiet_minutes = 0\n')
@@ -830,16 +830,16 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             assert host.oillamp.run('history', lamp.toString(), 'branch', 'other').succeeded()
             anAgent { prompt -> 'Done.' }
 
-        and: 'two runs on `main`, from `oillamp ask`'
+        and: 'two runs on `main`, from `oillamp prompt`'
             startASession(lamp)
-            assert runOf(host.oillamp.run('ask', lamp.toString(), 'First?')) == 'run-1'
-            assert runOf(host.oillamp.run('ask', lamp.toString(), 'Second?')) == 'run-2'
+            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'First?')) == 'run-1'
+            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'Second?')) == 'run-2'
             stopTheSession(lamp)
 
-        when: '`oillamp history <dir> switch other` is run, and `oillamp ask` wakes the agent again'
+        when: '`oillamp history <dir> switch other` is run, and `oillamp prompt` wakes the agent again'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'other').succeeded()
             startASession(lamp)
-            var third = runOf(host.oillamp.run('ask', lamp.toString(), 'Third?'))
+            var third = runOf(host.oillamp.run('prompt', lamp.toString(), 'Third?'))
             stopTheSession(lamp)
 
         then: 'the new run is `run-3`'
@@ -925,7 +925,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             lamp is on: a run on another branch did not happen in this state.
 
             Let's consider a lamp with the branch `other`, started before any run. On `main`,
-            `oillamp ask` wakes the agent with a question, and `run-1` answers "The answer is on
+            `oillamp prompt` wakes the agent with a question, and `run-1` answers "The answer is on
             main." After `oillamp history <dir> switch other`, a job added with `oillamp schedule`
             wakes the agent. Its prompt must say that this is the first run, and must not hold the
             answer from `main`. `run_history` must list the job's run, `run-2`, and know no
@@ -939,7 +939,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         and: 'on `main`, `run-1` answered a question'
             startASession(lamp)
-            assert runOf(host.oillamp.run('ask', lamp.toString(), 'Where is the answer?')) == 'run-1'
+            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'Where is the answer?')) == 'run-1'
             stopTheSession(lamp)
 
         and: 'on `other`, a job added with `oillamp schedule` for a minute later'

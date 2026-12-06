@@ -32,7 +32,7 @@ edit. A chat window shows that document without asking the agent to repeat it in
   happened, so each branch of a conversation has its own state.
 - `LampPrompt.continueFrom(head, question)` asks in that conversation after the head's message.
   It never overwrites: when a message was added after the head's message, or the lamp was
-  restored since the head was read, `Lamp.submit` throws a `LampFailedException` with
+  restored since the head was read, `Lamp.prompt` throws a `LampFailedException` with
   `OIL-CONVERSATION-002`, or, when that happened while the run waited for its turn, the run ends
   as `CONFLICT` without starting. `LampPrompt.forkFrom(head, question)` instead starts a new branch
   after the head's message, whatever came after it.
@@ -75,7 +75,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert firstWindow.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the first window submits the plan with the room not booked, and asks the agent to mark it booked'
-            var markingEnd = firstWindow.submit(LampPrompt.fresh('Mark the room booked')
+            var markingEnd = firstWindow.prompt(LampPrompt.fresh('Mark the room booked')
                     .withState('{"tasks":[{"name":"Book a room","done":false}]}'), { LampEvent event -> })
                     .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var conversationId = markingEnd.conversation().orElseThrow()
@@ -84,7 +84,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             var secondWindow = directory.join()
             assert secondWindow.awaitRunning(Duration.ofSeconds(10))
             var head = secondWindow.conversationHead(conversationId).orElseThrow()
-            var reviewEnd = secondWindow.submit(LampPrompt.continueFrom(head, 'Review the plan'), { LampEvent event -> })
+            var reviewEnd = secondWindow.prompt(LampPrompt.continueFrom(head, 'Review the plan'), { LampEvent event -> })
                     .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the head the second window read holds the room as booked'
@@ -137,7 +137,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert assistantWindow.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the assistant opens the order, addressed to 12 Oak Street'
-            var openingEnd = assistantWindow.submit(LampPrompt.fresh('Open the order')
+            var openingEnd = assistantWindow.prompt(LampPrompt.fresh('Open the order')
                     .withState('{"deliveryAddress":"12 Oak Street"}'), { LampEvent event -> })
                     .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var base = assistantWindow.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
@@ -146,16 +146,16 @@ class Sharing_Conversation_State_Spec extends Specification {
             sameJson(base.state().orElseThrow(), '{"deliveryAddress":"12 Oak Street"}')
 
         when: 'the agent is kept busy with another conversation, and the customer’s window joins and reads the same head'
-            var other = assistantWindow.submit(LampPrompt.fresh('Answer another customer'), { LampEvent event -> })
+            var other = assistantWindow.prompt(LampPrompt.fresh('Answer another customer'), { LampEvent event -> })
             assert agentIsBusy.await(10, TimeUnit.SECONDS)
             var customerWindow = directory.join()
             assert customerWindow.awaitRunning(Duration.ofSeconds(10))
             var customerHead = customerWindow.conversationHead(base.conversationId()).orElseThrow()
 
         and: 'the assistant submits the correction to 8 Pine Street, and the customer submits 5 Birch Lane from that head'
-            var correction = assistantWindow.submit(LampPrompt.continueFrom(base, 'Correct the delivery address'), { LampEvent event -> })
+            var correction = assistantWindow.prompt(LampPrompt.continueFrom(base, 'Correct the delivery address'), { LampEvent event -> })
             var customerEvents = new CopyOnWriteArrayList<LampEvent>()
-            var birch = customerWindow.submit(LampPrompt.continueFrom(customerHead, 'Use 5 Birch Lane')
+            var birch = customerWindow.prompt(LampPrompt.continueFrom(customerHead, 'Use 5 Birch Lane')
                     .withState('{"deliveryAddress":"5 Birch Lane"}'), { LampEvent event -> customerEvents << event })
 
         then: 'both windows read the same revision, and both requests were accepted and wait'
@@ -211,14 +211,14 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the person asks "Name a cat", and both windows read the conversation head'
-            var nameEnd = lamp.submit(LampPrompt.fresh('Name a cat'), { LampEvent event -> })
+            var nameEnd = lamp.prompt(LampPrompt.fresh('Name a cat'), { LampEvent event -> })
                               .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var conversationId = nameEnd.conversation().orElseThrow()
             var firstWindowHead = lamp.conversationHead(conversationId).orElseThrow()
             var secondWindowHead = lamp.conversationHead(conversationId).orElseThrow()
 
         and: 'the first window asks "Make it shorter" from its head'
-            var shorterEnd = lamp.submit(LampPrompt.continueFrom(firstWindowHead, 'Make it shorter'), { LampEvent event -> })
+            var shorterEnd = lamp.prompt(LampPrompt.continueFrom(firstWindowHead, 'Make it shorter'), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var afterShorter = lamp.conversationHead(conversationId).orElseThrow()
 
@@ -226,7 +226,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             shorterEnd.outcome() == LampRunOutcome.FINISHED
 
         when: 'the second window asks "Make it longer" with `continueFrom` and its older head, without a new state'
-            lamp.submit(LampPrompt.continueFrom(secondWindowHead, 'Make it longer'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(secondWindowHead, 'Make it longer'), { LampEvent event -> })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-002`, and the agent never received it'
             var refused = thrown(LampFailedException)
@@ -234,7 +234,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             questions == ['Name a cat', 'Make it shorter']
 
         when: 'the second window asks "Make it longer" with `forkFrom` and the same head'
-            var longerEnd = lamp.submit(LampPrompt.forkFrom(secondWindowHead, 'Make it longer'), { LampEvent event -> })
+            var longerEnd = lamp.prompt(LampPrompt.forkFrom(secondWindowHead, 'Make it longer'), { LampEvent event -> })
                                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the run finished in the same conversation, on a branch that follows "Name a cat" with "Make it longer"'
@@ -292,7 +292,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the dashboard opens the North station, which has no reading yet'
-            var openingEnd = lamp.submit(LampPrompt.fresh('Open the North station')
+            var openingEnd = lamp.prompt(LampPrompt.fresh('Open the North station')
                     .withState('{"station":"North","readingCelsius":null}'), { LampEvent event -> })
                     .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var base = lamp.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
@@ -300,7 +300,7 @@ class Sharing_Conversation_State_Spec extends Specification {
         and: 'the dashboard asks for the reading and the forecast, recording each `StateChanged` event'
             var changes = new CopyOnWriteArrayList<LampAgentProgress.StateChanged>()
             var dashboardSawChange = new CountDownLatch(1)
-            var reading = lamp.submit(LampPrompt.continueFrom(base, 'Record 18.5 degrees, then fetch the forecast'), { LampEvent event ->
+            var reading = lamp.prompt(LampPrompt.continueFrom(base, 'Record 18.5 degrees, then fetch the forecast'), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.StateChanged) {
                     changes << event.progress()
                     dashboardSawChange.countDown()
@@ -359,12 +359,12 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the cook opens a two-serving recipe and keeps that conversation head'
-            var openingEnd = lamp.submit(LampPrompt.fresh('Open the soup recipe').withState('{"servings":2}'), { LampEvent event -> })
+            var openingEnd = lamp.prompt(LampPrompt.fresh('Open the soup recipe').withState('{"servings":2}'), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var forTwo = lamp.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
 
         and: 'the cook asks the agent to scale the soup to six servings'
-            lamp.submit(LampPrompt.continueFrom(forTwo, 'Scale the soup to six servings'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(forTwo, 'Scale the soup to six servings'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var forSix = lamp.conversationHead(forTwo.conversationId()).orElseThrow()
 
@@ -372,7 +372,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             sameJson(forSix.state().orElseThrow(), '{"servings":6}')
 
         when: 'the cook forks from the two-serving head with "Try a different serving size"'
-            var forkEnd = lamp.submit(LampPrompt.forkFrom(forTwo, 'Try a different serving size'), { LampEvent event -> })
+            var forkEnd = lamp.prompt(LampPrompt.forkFrom(forTwo, 'Try a different serving size'), { LampEvent event -> })
                               .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var forkHead = lamp.conversationHead(forTwo.conversationId()).orElseThrow()
 
@@ -387,7 +387,7 @@ class Sharing_Conversation_State_Spec extends Specification {
                     ['Open the soup recipe', 'I have the recipe.', 'Try a different serving size', 'I have the recipe.']
 
         when: 'the cook submits four servings on the fork, and reads the head of each branch'
-            lamp.submit(LampPrompt.continueFrom(forkHead, 'Review the four-serving recipe').withState('{"servings":4}'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(forkHead, 'Review the four-serving recipe').withState('{"servings":4}'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var fourServingBranch = lamp.conversationHead(forTwo.conversationId()).orElseThrow()
             var sixServingBranch = lamp.conversationHead(forSix.conversationId(), forSix.messageId()).orElseThrow()
@@ -397,7 +397,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             sixServingBranch == forSix
 
         when: 'the cook goes on with the six-serving branch from its head'
-            var sixEnd = lamp.submit(LampPrompt.continueFrom(forSix, 'Add salt to the six-serving recipe'), { LampEvent event -> })
+            var sixEnd = lamp.prompt(LampPrompt.continueFrom(forSix, 'Add salt to the six-serving recipe'), { LampEvent event -> })
                              .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the run finished, and the agent started it with six servings'
@@ -419,7 +419,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             conversation and the layout as they were when the snapshot was taken. The head then
             stands at the same message with the same state as before the move, but has a new
             revision: a client that held the old revision has not seen the restore, and must read
-            the head again before its edit is accepted. Until it does, `Lamp.submit` refuses both
+            the head again before its edit is accepted. Until it does, `Lamp.prompt` refuses both
             `continueFrom` and `forkFrom` with that old head with `OIL-CONVERSATION-002`.
         '''
         given: 'a new lamp whose agent records each question, and moves the painting to the west wall when asked'
@@ -436,7 +436,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the curator opens the layout with the painting on the east wall, and saves a lamp snapshot'
-            var openingEnd = lamp.submit(LampPrompt.fresh('Open the exhibit layout').withState('{"paintingWall":"east"}'), { LampEvent event -> })
+            var openingEnd = lamp.prompt(LampPrompt.fresh('Open the exhibit layout').withState('{"paintingWall":"east"}'), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var eastHead = lamp.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
             var snapshot = lamp.save('Before moving the painting').orElseThrow()
@@ -451,7 +451,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             afterRestart == eastHead
 
         when: 'the agent moves the painting to the west wall'
-            lamp.submit(LampPrompt.continueFrom(eastHead, 'Move the painting to the west wall'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(eastHead, 'Move the painting to the west wall'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the head holds the painting on the west wall'
@@ -470,7 +470,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             restored.revision() != eastHead.revision()
 
         when: 'a window that still holds the head from before the restore asks to move the painting to the south wall'
-            lamp.submit(LampPrompt.continueFrom(eastHead, 'Move the painting to the south wall')
+            lamp.prompt(LampPrompt.continueFrom(eastHead, 'Move the painting to the south wall')
                     .withState('{"paintingWall":"south"}'), { LampEvent event -> })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-002`, the agent never received it, and the painting stays on the east wall'
@@ -480,7 +480,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             sameJson(lamp.conversationHead(eastHead.conversationId()).orElseThrow().state().orElseThrow(), '{"paintingWall":"east"}')
 
         when: 'the window tries the same with `forkFrom` and the head from before the restore'
-            lamp.submit(LampPrompt.forkFrom(eastHead, 'Move the painting to the south wall')
+            lamp.prompt(LampPrompt.forkFrom(eastHead, 'Move the painting to the south wall')
                     .withState('{"paintingWall":"south"}'), { LampEvent event -> })
 
         then: 'Lamp refuses that with `OIL-CONVERSATION-002` too'
@@ -489,7 +489,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             !questions.contains('Move the painting to the south wall')
 
         when: 'the window reads the head again and asks once more'
-            var southEnd = lamp.submit(LampPrompt.continueFrom(restored, 'Move the painting to the south wall')
+            var southEnd = lamp.prompt(LampPrompt.continueFrom(restored, 'Move the painting to the south wall')
                     .withState('{"paintingWall":"south"}'), { LampEvent event -> })
                     .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
@@ -525,7 +525,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the picker starts a conversation without state'
-            var openingEnd = lamp.submit(LampPrompt.fresh('Open the picker'), { LampEvent event -> })
+            var openingEnd = lamp.prompt(LampPrompt.fresh('Open the picker'), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var noState = lamp.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
 
@@ -534,15 +534,15 @@ class Sharing_Conversation_State_Spec extends Specification {
             stateReadByAgent == [Optional.empty()]
 
         when: 'the picker selects blue'
-            lamp.submit(LampPrompt.continueFrom(noState, 'Select blue').withState('"blue"'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(noState, 'Select blue').withState('"blue"'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var blue = lamp.conversationHead(noState.conversationId()).orElseThrow()
 
         and: 'the picker clears the selection with the JSON value `null`, then asks a question without a replacement'
-            lamp.submit(LampPrompt.continueFrom(blue, 'Clear the selection').withState('null'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(blue, 'Clear the selection').withState('null'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var cleared = lamp.conversationHead(noState.conversationId()).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(cleared, 'Read the selection again'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(cleared, 'Read the selection again'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the agent started with blue, then twice with JSON `null`'
@@ -579,7 +579,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         and: 'a conversation whose preferences say English'
-            var openingEnd = lamp.submit(LampPrompt.fresh('Open the preferences').withState('{"language":"en"}'), { LampEvent event -> })
+            var openingEnd = lamp.prompt(LampPrompt.fresh('Open the preferences').withState('{"language":"en"}'), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var english = lamp.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
 

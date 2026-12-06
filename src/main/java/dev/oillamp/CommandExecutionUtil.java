@@ -25,7 +25,7 @@ import sprouts.Tuple;
 /// back through [Context#sink()]. The decisions are made by the pure planners they call.
 final class CommandExecutionUtil {
 
-    /// How long `oillamp ask` waits for its answer. The agent may be busy with other runs first,
+    /// How long `oillamp prompt` waits for its answer. The agent may be busy with other runs first,
     /// each of which may take up to `schedule.max_run_minutes`. If the session ends meanwhile,
     /// the connection closes, and the wait ends with it.
     private static final Duration ASK_PATIENCE = Duration.ofDays(1);
@@ -185,12 +185,12 @@ final class CommandExecutionUtil {
                 case Command.History.Action.MaxGrowth asked -> maxGrowth(machine, context, history.lamp(), asked.gb());
             };
             // The schedule, and the agent it wakes. `schedule` works with or without a session;
-            // `ask` needs one, since the session is what holds the agent.
+            // `prompt` needs one, since the session is what holds the agent.
             case Command.Schedule schedule -> schedule(machine, context, schedule.lamp(), schedule.action());
             case Command.Conversations conversations ->
                     conversations(machine, context, conversations.lamp(), conversations.conversation());
-            case Command.Ask ask       -> ask(machine, context, ask);
-            case Command.AskFromInput ask -> askFromInput(machine, context, ask);
+            case Command.Prompt prompt    -> prompt(machine, context, prompt);
+            case Command.PromptFromStdin prompt -> promptFromStdin(machine, context, prompt);
             case Command.AnswerTool answer -> answerTool(machine, context, answer);
             case Command.Cancel cancel -> cancel(machine, context, cancel.lamp(), cancel.run());
             case Command.Model model   -> model(machine, context, model.lamp(), model.model());
@@ -1441,7 +1441,7 @@ final class CommandExecutionUtil {
         return LampExitStatus.SUCCESS;
     }
 
-    /// `oillamp ask <dir> <prompt>`: wake the agent with a prompt, and wait for its answer.
+    /// `oillamp prompt <dir> <message>`: wake the agent with a message, and wait for its answer.
     ///
     /// The session does the work, because it is the one that holds the agent: this sends the
     /// prompt over the control socket and waits. When the agent is busy, the prompt waits its turn.
@@ -1449,31 +1449,31 @@ final class CommandExecutionUtil {
     /// The prompt goes into a new conversation, unless `--in` names one; `--after` or
     /// `--instead-of` then name a message in it. Without waiting, the run's id is reported, and the
     /// answer comes on the session's own events.
-    private static LampExitStatus ask(Machine machine, Context context, Command.Ask ask) {
-        if (ask.prompt().isBlank()) {
+    private static LampExitStatus prompt(Machine machine, Context context, Command.Prompt command) {
+        if (command.prompt().isBlank()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
-                    "`oillamp ask` needs something to ask the agent", Command.usageOf("ask")));
+                    "`oillamp prompt` needs a message for the agent", Command.usageOf("prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
-        Result<LampLayout> found = layoutOf(machine, ask.lamp());
+        Result<LampLayout> found = layoutOf(machine, command.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<dev.lamp.LampPrompt> prompt = promptFor(ask, layout.root());
+        Result<dev.lamp.LampPrompt> prompt = promptFor(command, layout.root());
         if (prompt instanceof Result.Err<dev.lamp.LampPrompt>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
-        return send(context, layout, ((Result.Ok<dev.lamp.LampPrompt>) prompt).value(), ask.waitForAnswer());
+        return send(context, layout, ((Result.Ok<dev.lamp.LampPrompt>) prompt).value(), command.waitForAnswer());
     }
 
-    /// `oillamp ask <dir> --prompt-stdin`: as `oillamp ask`, for the whole prompt a program built
+    /// `oillamp prompt <dir> --prompt-stdin`: as `oillamp prompt`, for the whole prompt a program built
     /// on oillamp wrote to standard input: where it goes, and what goes with it. The session
     /// checks the rest, such as a head that is out of date, when it takes the prompt.
-    private static LampExitStatus askFromInput(Machine machine, Context context, Command.AskFromInput ask) {
+    private static LampExitStatus promptFromStdin(Machine machine, Context context, Command.PromptFromStdin command) {
         dev.lamp.LampPrompt prompt;
         try {
             byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
@@ -1481,17 +1481,17 @@ final class CommandExecutionUtil {
             prompt = dev.lamp.LampPrompt.fromJson(new String(read, java.nio.charset.StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException unreadable) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
-                    "`oillamp ask --prompt-stdin` could not read the prompt on standard input: "
-                    + ProblemCatalogUtil.reason(unreadable), Command.usageOf("ask")));
+                    "`oillamp prompt --prompt-stdin` could not read the prompt on standard input: "
+                    + ProblemCatalogUtil.reason(unreadable), Command.usageOf("prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
-        Result<LampLayout> found = layoutOf(machine, ask.lamp());
+        Result<LampLayout> found = layoutOf(machine, command.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
-        return send(context, ((Result.Ok<LampLayout>) found).value(), prompt, ask.waitForAnswer());
+        return send(context, ((Result.Ok<LampLayout>) found).value(), prompt, command.waitForAnswer());
     }
 
     /// Gives the session `prompt`, and reports the run: at once, or once it has ended.
@@ -1508,7 +1508,7 @@ final class CommandExecutionUtil {
                     Optional.empty(), prompt.text(), prompt.conversation())));
             return LampExitStatus.SUCCESS;
         }
-        context.sink().accept(new LampEvent.Info("run", "asking the agent; its answer comes once it is done, which can take a while"));
+        context.sink().accept(new LampEvent.Info("run", "prompting the agent; its answer comes once it is done, which can take a while"));
         Result<Control.Reply> reply = Control.ask(layout.controlSocket(), layout.root(), request, "ask", ASK_PATIENCE);
         if (reply instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
@@ -1528,7 +1528,7 @@ final class CommandExecutionUtil {
         return outcome == LampRunOutcome.FINISHED ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;
     }
 
-    /// The largest question `oillamp ask --prompt-stdin` reads, in bytes.
+    /// The largest question `oillamp prompt --prompt-stdin` reads, in bytes.
     private static final int LONGEST_PROMPT = 32 * 1024 * 1024 - 64 * 1024;
 
     /// `oillamp answer <dir> tool <call>`: the answer, on standard input, to the call of a client's
@@ -1550,15 +1550,15 @@ final class CommandExecutionUtil {
                 _ -> context.sink().accept(new LampEvent.Ok("run", "answered the tool call " + answer.toolCallId())));
     }
 
-    /// The prompt `oillamp ask` sends, with the conversation found by its id or the start of it,
+    /// The prompt `oillamp prompt` sends, with the conversation found by its id or the start of it,
     /// and the message `--after` or `--instead-of` names checked, so that a mistake is reported
     /// here, before anything is saved or started.
-    private static Result<dev.lamp.LampPrompt> promptFor(Command.Ask ask, Path lamp) {
-        if (ask.conversation().isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(ask.prompt()));
-        Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, ask.conversation().get());
-        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(ask.conversation().get(), lamp));
-        Optional<String> entry = ask.after().or(ask::insteadOf);
-        if (entry.isEmpty()) return Result.ok(dev.lamp.LampPrompt.in(found.get().id(), ask.prompt()));
+    private static Result<dev.lamp.LampPrompt> promptFor(Command.Prompt command, Path lamp) {
+        if (command.conversation().isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(command.prompt()));
+        Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, command.conversation().get());
+        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(command.conversation().get(), lamp));
+        Optional<String> entry = command.after().or(command::insteadOf);
+        if (entry.isEmpty()) return Result.ok(dev.lamp.LampPrompt.in(found.get().id(), command.prompt()));
         Optional<dev.lamp.LampConversationHead> head;
         try {
             head = dev.lamp.Lamp.conversationHead(lamp, found.get().id(), new dev.lamp.LampId.Message(entry.get()));
@@ -1567,14 +1567,14 @@ final class CommandExecutionUtil {
         }
         if (head.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(entry.get(), lamp));
         boolean toAgent = found.get().entry(head.get().messageId()).filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
-        if (ask.after().isPresent() && toAgent)
+        if (command.after().isPresent() && toAgent)
             return Result.err(ProblemCatalogUtil.usage("--after " + entry.get() + " names a message to the agent; to send something "
-                    + "instead of it, give --instead-of " + entry.get(), Command.usageOf("ask")));
-        if (ask.insteadOf().isPresent() && !toAgent)
+                    + "instead of it, give --instead-of " + entry.get(), Command.usageOf("prompt")));
+        if (command.insteadOf().isPresent() && !toAgent)
             return Result.err(ProblemCatalogUtil.usage("--instead-of " + entry.get() + " does not name a message to the agent; to "
-                    + "continue after it, give --after " + entry.get(), Command.usageOf("ask")));
-        return Result.ok(ask.after().isPresent() ? dev.lamp.LampPrompt.forkFrom(head.get(), ask.prompt())
-                                                 : dev.lamp.LampPrompt.insteadOf(head.get(), ask.prompt()));
+                    + "continue after it, give --after " + entry.get(), Command.usageOf("prompt")));
+        return Result.ok(command.after().isPresent() ? dev.lamp.LampPrompt.forkFrom(head.get(), command.prompt())
+                                                 : dev.lamp.LampPrompt.insteadOf(head.get(), command.prompt()));
     }
 
     /// `oillamp cancel <dir> [<run>]`: stop the run in progress, or one that is waiting.

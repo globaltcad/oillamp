@@ -515,7 +515,7 @@ more that day. *(added on 2026-10-23)*
 ### The session holds the agent, and wakes it on a schedule only while it runs
 
 A running session owns one harness: pi in RPC mode, which the supervisor starts over ssh and alone
-prompts. Jobs on the lamp's schedule, and `oillamp ask`, wake it; runs happen one at a time, and
+prompts. Jobs on the lamp's schedule, and `oillamp prompt`, wake it; runs happen one at a time, and
 the rest wait. Jobs run only while a session runs. Nothing wakes a lamp that is not running, so
 only a person starts one. The schedule is off unless `schedule.enabled` is on, or the session was
 started with `--enable-scheduling`.
@@ -727,7 +727,7 @@ speak the socket's protocol itself. *(added on 2026-09-29)*
 
 `Lamp.conversations` parses pi's session files in the lamp directly. Asking, continuing a
 conversation, moving within it, following a run and stopping it all go through the session's one
-pi (`Lamp.send`, `Lamp.ask`, `Lamp.cancel`).
+pi (`Lamp.prompt`, `Lamp.ask`, `Lamp.cancel`).
 
 *Why:* reading files needs no running session and no process start, so an application can list
 conversations of a lamp that is not running, and read them again after every change. Everything

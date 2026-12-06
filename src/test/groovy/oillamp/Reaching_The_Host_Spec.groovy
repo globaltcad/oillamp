@@ -220,7 +220,7 @@ class Reaching_The_Host_Spec extends Specification {
             start()
 
         when: 'the user asks'
-            var run = lamp.send(LampPrompt.fresh('Summarise my Q3 notes'))
+            var run = lamp.prompt(LampPrompt.fresh('Summarise my Q3 notes'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
 
         then: 'the checker saw this run, and what the user asked in it'
@@ -267,7 +267,7 @@ class Reaching_The_Host_Spec extends Specification {
             start()
 
         when: 'the user asks the agent to summarise the notes'
-            var run = lamp.send(LampPrompt.fresh('Summarise my Q3 notes'))
+            var run = lamp.prompt(LampPrompt.fresh('Summarise my Q3 notes'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
 
         then: 'the read was allowed'

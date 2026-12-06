@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.LampJobAuthor
+import dev.lamp.LampPrompt
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampRunOutcome
@@ -36,7 +37,7 @@ it:
 - a *job* on the lamp's schedule, at the time the job names. Jobs are added with
   `oillamp schedule add`, by a program through the `Lamp` API, or by the agent itself through
   its scheduling tools;
-- a question sent with `oillamp ask`, at once.
+- a question sent with `oillamp prompt`, at once.
 
 Each time the agent is woken is a *run*, named `run-1`, `run-2` and so on, and each run begins a
 new pi conversation. So that the agent can carry on where it left off, a job's prompt carries the
@@ -700,10 +701,10 @@ class Waking_The_Agent_Spec extends Specification {
             !prompts[0].contains(home(lamp).toString())
     }
 
-    def '`oillamp ask` sends the question to the agent exactly as it was written'() {
+    def '`oillamp prompt` sends the question to the agent exactly as it was written'() {
         reportInfo """
             A job's prompt carries the agent's notes and its recent runs. A question sent with
-            `oillamp ask` does not: a chat shows the prompt as the person's message, so it must be
+            `oillamp prompt` does not: a chat shows the prompt as the person's message, so it must be
             what they wrote. The agent's guide, `AGENTS.md`, already tells it to read its notes.
         """
         given: 'a session on a lamp whose schedule is on'
@@ -711,19 +712,19 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Fine.' }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "How are you?"'
-            host.oillamp.run('ask', lamp.toString(), 'How are you?')
+        when: '`oillamp prompt` sends "How are you?"'
+            host.oillamp.run('prompt', lamp.toString(), 'How are you?')
 
         then: 'the agent received "How are you?" and nothing else'
             prompts == ['How are you?']
     }
 
-    def 'Oillamp saves the questions sent with `oillamp ask` together, once the chat has been quiet for ten minutes'() {
+    def 'Oillamp saves the questions sent with `oillamp prompt` together, once the chat has been quiet for ten minutes'() {
         reportInfo """
             Saving a lamp reads the agent's whole home, which takes a while when it is large. A
             job's run is saved just before it begins and as it ends, but saving each question that
             way would make every answer in a chat wait twice. So oillamp saves the questions sent
-            with `oillamp ask` together, once no run has begun for `autosave.chat_quiet_minutes`,
+            with `oillamp prompt` together, once no run has begun for `autosave.chat_quiet_minutes`,
             ten by default. That snapshot is a `CHAT` snapshot, named after the run of the last
             question, and its message names the runs of all of them.
 
@@ -739,9 +740,9 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(60) }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "first", then "second"'
-            assert host.oillamp.run('ask', lamp.toString(), 'first').succeeded()
-            assert host.oillamp.run('ask', lamp.toString(), 'second').succeeded()
+        when: '`oillamp prompt` sends "first", then "second"'
+            assert host.oillamp.run('prompt', lamp.toString(), 'first').succeeded()
+            assert host.oillamp.run('prompt', lamp.toString(), 'second').succeeded()
             var finished = reported.findAll { it instanceof LampEvent.RunFinished }
 
         then: 'neither run made a snapshot of its own'
@@ -767,7 +768,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp saves a chat that a job interrupts in a `CHAT` snapshot of its own, #saves'() {
         reportInfo """
-            Let's consider someone who sends "Make a plan" with `oillamp ask`, and a job that comes
+            Let's consider someone who sends "Make a plan" with `oillamp prompt`, and a job that comes
             due a moment later, before the chat has been quiet for `autosave.chat_quiet_minutes`.
             Oillamp saves the chat first, in a `CHAT` snapshot of its own, which names the
             question's run and pi conversation, and only then begins the job's run. So
@@ -788,8 +789,8 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(60) }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "Make a plan", and a job is added for a minute later'
-            assert host.oillamp.run('ask', lamp.toString(), 'Make a plan').succeeded()
+        when: '`oillamp prompt` sends "Make a plan", and a job is added for a minute later'
+            assert host.oillamp.run('prompt', lamp.toString(), 'Make a plan').succeeded()
             var asked = reported.find { it instanceof LampEvent.RunFinished }
             assert host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Tidy up').succeeded()
             var job = waitFor(LampEvent.RunFinished) { it.run().job().isPresent() }
@@ -816,7 +817,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp saves a chat later when the saves of the job\'s run that interrupts it fail'() {
         reportInfo """
-            Let's consider someone who sends a question with `oillamp ask`, and a job that comes
+            Let's consider someone who sends a question with `oillamp prompt`, and a job that comes
             due a moment later, before the chat has been quiet for `autosave.chat_quiet_minutes`.
             Oillamp saves the chat as the job's run begins. Should that save alone fail, the job's
             own snapshots would still hold what the question changed. In the rare case that the
@@ -834,8 +835,8 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(60) }
             startASession(lamp)
 
-        when: '`oillamp ask` sends a question, and a job runs while `.oillamp/history` is read-only'
-            assert host.oillamp.run('ask', lamp.toString(), 'Make a plan').succeeded()
+        when: '`oillamp prompt` sends a question, and a job runs while `.oillamp/history` is read-only'
+            assert host.oillamp.run('prompt', lamp.toString(), 'Make a plan').succeeded()
             var writable = readOnly(lamp.resolve('.oillamp/history'))
             assert host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Tidy up').succeeded()
             var job = waitFor(LampEvent.RunFinished) { it.run().job().isPresent() }
@@ -859,7 +860,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp saves a question sent just before the session ends as the session ends'() {
         reportInfo """
-            Let's consider a question sent with `oillamp ask`, and `oillamp stop` run right after
+            Let's consider a question sent with `oillamp prompt`, and `oillamp stop` run right after
             it, before the chat has been quiet for `autosave.chat_quiet_minutes`. The chat is over
             all the same, so oillamp saves it as the session ends, while the sandbox is still
             there, whether or not `autosave.shutdown` is on.
@@ -869,8 +870,8 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Fine.' }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "How are you?", and `oillamp stop` ends the session at once'
-            assert host.oillamp.run('ask', lamp.toString(), 'How are you?').succeeded()
+        when: '`oillamp prompt` sends "How are you?", and `oillamp stop` ends the session at once'
+            assert host.oillamp.run('prompt', lamp.toString(), 'How are you?').succeeded()
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
             session.join(30_000)
 
@@ -882,7 +883,7 @@ class Waking_The_Agent_Spec extends Specification {
             newest.message() == 'run-1 (asked)'
     }
 
-    def 'A question sent with `oillamp ask` while the agent is busy waits its turn'() {
+    def 'A question sent with `oillamp prompt` while the agent is busy waits its turn'() {
         reportInfo """
             The agent works on one thing at a time. A question sent while it is busy is neither
             refused nor run alongside: it waits, the session reports a `RunQueued` event, and the
@@ -901,11 +902,11 @@ class Waking_The_Agent_Spec extends Specification {
             }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "slow", then "quick" while the agent works on it, and the agent is let go'
-            var slow = Thread.start { assert host.oillamp.run('ask', lamp.toString(), 'slow').succeeded() }
+        when: '`oillamp prompt` sends "slow", then "quick" while the agent works on it, and the agent is let go'
+            var slow = Thread.start { assert host.oillamp.run('prompt', lamp.toString(), 'slow').succeeded() }
             waitFor(LampEvent.RunStarted)
             var quick = null
-            var second = Thread.start { quick = host.oillamp.run('ask', lamp.toString(), 'quick') }
+            var second = Thread.start { quick = host.oillamp.run('prompt', lamp.toString(), 'quick') }
             var queued = waitFor(LampEvent.RunQueued)
             release.countDown()
             slow.join(20_000)
@@ -947,10 +948,10 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(600) }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "Work forever"'
-            var asked = host.oillamp.run('ask', lamp.toString(), 'Work forever')
+        when: '`oillamp prompt` sends "Work forever"'
+            var asked = host.oillamp.run('prompt', lamp.toString(), 'Work forever')
 
-        then: '`oillamp ask` fails, the run ended `TIMED_OUT`, and the console says it ran out of time'
+        then: '`oillamp prompt` fails, the run ended `TIMED_OUT`, and the console says it ran out of time'
             !asked.succeeded()
             var finished = asked.events().find { it instanceof LampEvent.RunFinished }
             finished.outcome() == LampRunOutcome.TIMED_OUT
@@ -990,8 +991,8 @@ class Waking_The_Agent_Spec extends Specification {
             }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "A long task", and `oillamp stop` ends the session while the agent works on it'
-            Thread.start { host.oillamp.run('ask', lamp.toString(), 'A long task') }
+        when: '`oillamp prompt` sends "A long task", and `oillamp stop` ends the session while the agent works on it'
+            Thread.start { host.oillamp.run('prompt', lamp.toString(), 'A long task') }
             waitFor(LampEvent.RunStarted)
             Thread.sleep(300)
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
@@ -1018,8 +1019,8 @@ class Waking_The_Agent_Spec extends Specification {
             var lamp = aLampThatHasRun('')
             startASession(lamp)
 
-        when: '`oillamp ask` sends "Hello?"'
-            var asked = host.oillamp.run('ask', lamp.toString(), 'Hello?')
+        when: '`oillamp prompt` sends "Hello?"'
+            var asked = host.oillamp.run('prompt', lamp.toString(), 'Hello?')
 
         then: 'the run `FAILED`, the warning `OIL-SCHEDULE-005` quotes "pi: command not found", and the session still runs'
             !asked.succeeded()
@@ -1029,9 +1030,9 @@ class Waking_The_Agent_Spec extends Specification {
             session.alive
     }
 
-    def '`oillamp ask` prints the agent\'s answer with its terminal escape sequences made harmless'() {
+    def '`oillamp prompt` prints the agent\'s answer with its terminal escape sequences made harmless'() {
         reportInfo """
-            `oillamp ask` prints the agent's answer in the terminal it was run from, on the host. A
+            `oillamp prompt` prints the agent's answer in the terminal it was run from, on the host. A
             terminal obeys escape sequences in what it prints: they can clear the screen, rewrite
             lines, or change the window's title. So oillamp makes such sequences harmless before it
             prints the answer, as it does with the output of any program in the sandbox.
@@ -1041,8 +1042,8 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Done.\u001B[2J\u001B]0;owned\u0007 All fine.' }
             startASession(lamp)
 
-        when: '`oillamp ask` sends a question'
-            var asked = host.oillamp.run('ask', lamp.toString(), 'Anything')
+        when: '`oillamp prompt` sends a question'
+            var asked = host.oillamp.run('prompt', lamp.toString(), 'Anything')
 
         then: 'the console shows the answer\'s text, without either sequence'
             asked.succeeded()
@@ -1051,9 +1052,9 @@ class Waking_The_Agent_Spec extends Specification {
             !asked.console().contains('\u001B]0;')
     }
 
-    def '`oillamp ask` receives a long answer in any language exactly as the agent wrote it'() {
+    def '`oillamp prompt` receives a long answer in any language exactly as the agent wrote it'() {
         reportInfo """
-            The session sends the answer to `oillamp ask` over its control socket, which hands it
+            The session sends the answer to `oillamp prompt` over its control socket, which hands it
             over in pieces of 64 kB. A character such as € takes three bytes in UTF-8, and a piece
             can end in the middle of one. Oillamp joins the pieces before it decodes them as text,
             so no character is broken at such a seam.
@@ -1064,9 +1065,9 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> answers[prompt.toInteger()] }
             startASession(lamp)
 
-        when: '`oillamp ask` asks for each of the three answers'
+        when: '`oillamp prompt` asks for each of the three answers'
             var heard = (0..2).collect { which ->
-                host.oillamp.run('ask', lamp.toString(), which.toString())
+                host.oillamp.run('prompt', lamp.toString(), which.toString())
                         .events().find { it instanceof LampEvent.RunFinished }.answer()
             }
 
@@ -1236,7 +1237,7 @@ class Waking_The_Agent_Spec extends Specification {
     def 'Oillamp runs a one-time job that came due during a short pause once the schedule is resumed'() {
         reportInfo """
             `oillamp schedule pause` stops every job from running, without changing or removing
-            any. Questions sent with `oillamp ask` are answered as usual, paused or not. Let's
+            any. Questions sent with `oillamp prompt` are answered as usual, paused or not. Let's
             consider someone who pauses the schedule for a few minutes, during which a job added
             with `--at` comes due.
 
@@ -1261,8 +1262,8 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
 
-        when: '`oillamp ask` sends "Are you there?" while the schedule is paused'
-            assert host.oillamp.run('ask', lamp.toString(), 'Are you there?').succeeded()
+        when: '`oillamp prompt` sends "Are you there?" while the schedule is paused'
+            assert host.oillamp.run('prompt', lamp.toString(), 'Are you there?').succeeded()
 
         then: 'only the question reached the agent'
             prompts == ['Are you there?']
@@ -1280,7 +1281,7 @@ class Waking_The_Agent_Spec extends Specification {
     def 'With `schedule.max_agent_runs_per_day = 0`, Oillamp skips the agent\'s due job, and says why'() {
         reportInfo """
             `schedule.max_agent_runs_per_day` limits how many runs of the agent's own jobs may start in 24
-            hours. It does not limit the user's jobs, nor questions asked with `oillamp ask`. When one of
+            hours. It does not limit the user's jobs, nor questions asked with `oillamp prompt`. When one of
             the agent's jobs comes due, oillamp counts the runs of the agent's jobs in the last 24 hours,
             including any that are running or waiting. If that count has reached the limit, the job does
             not run: oillamp marks it as run, and prints that it was skipped, naming the setting.
@@ -1378,14 +1379,14 @@ class Waking_The_Agent_Spec extends Specification {
             lamp's history on the host, which the agent cannot see or change. Without a name, the
             tool lists the runs.
         """
-        given: 'a session in which `oillamp ask` sent a question, and the agent wrote `answer.txt`'
+        given: 'a session in which `oillamp prompt` sent a question, and the agent wrote `answer.txt`'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nchat_quiet_minutes = 0\n')
             anAgent { prompt ->
                 Files.writeString(home(lamp).resolve('workspace/answer.txt'), '42\n')
                 'The answer is in answer.txt.'
             }
             startASession(lamp)
-            host.oillamp.run('ask', lamp.toString(), 'Find the answer')
+            host.oillamp.run('prompt', lamp.toString(), 'Find the answer')
 
         when: 'the agent asks for all runs, for `run-1`, and for `run-7`, which does not exist'
             var all = agentAsks(op: 'history')
@@ -1432,7 +1433,7 @@ class Waking_The_Agent_Spec extends Specification {
     def 'A program built on oillamp schedules jobs and asks the agent through the `Lamp` API'() {
         reportInfo """
             A program built on oillamp, such as a desktop app, offers what `oillamp schedule` and
-            `oillamp ask` do with its own controls, through the `Lamp` API. `repeat` and `once` add
+            `oillamp prompt` do with its own controls, through the `Lamp` API. `repeat` and `once` add
             jobs, `schedule` lists them, `unschedule` removes one, `disable` and `enable` switch one
             off and on, and `pause` and `resume` act on the whole schedule. In a running session,
             `ask` wakes the agent and returns a `RunFinished` event with the agent's answer, the
@@ -1460,7 +1461,7 @@ class Waking_The_Agent_Spec extends Specification {
             lamps.unschedule(atAnInstant.id())
             var running = lamps.onEvent { reported << it }.start()
             assert running.awaitRunning(Duration.ofSeconds(30))
-            var answer = running.ask('Say hello')
+            var answer = running.prompt(LampPrompt.fresh('Say hello'), { LampEvent event -> }).awaitEnd()
             running.close()
 
         then: 'each call did what it names, and `ask` returned the agent\'s answer with a snapshot'
@@ -1483,7 +1484,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     // ─── run numbers ───────────────────────────────────────────────────────────────────────
 
-    def 'Oillamp gives a question sent with `oillamp ask` its own number while the run before it has no snapshot yet'() {
+    def 'Oillamp gives a question sent with `oillamp prompt` its own number while the run before it has no snapshot yet'() {
         reportInfo """
             Every run has a name, such as `run-12`. The name is in the run's snapshots, in the
             name of its pi conversation, and in `oillamp history`, so two runs must never share
@@ -1501,7 +1502,7 @@ class Waking_The_Agent_Spec extends Specification {
 
             The scenario makes that moment certain with `autosave.before_run = false`, so that a
             run's only snapshot is made as it ends. While the agent works on a first question, a
-            second is sent with `oillamp ask`, and waits. Its `RunQueued` event must name it
+            second is sent with `oillamp prompt`, and waits. Its `RunQueued` event must name it
             `run-2`, and the history must hold one `RUN` snapshot for each of the two.
         """
         given: 'a session whose agent keeps working on "slow" until it is let go, on a lamp that saves runs only as they end'
@@ -1513,10 +1514,10 @@ class Waking_The_Agent_Spec extends Specification {
             }
             startASession(lamp)
 
-        when: '`oillamp ask` sends a second question while the agent works on the first'
-            var slow = Thread.start { assert host.oillamp.run('ask', lamp.toString(), 'slow').succeeded() }
+        when: '`oillamp prompt` sends a second question while the agent works on the first'
+            var slow = Thread.start { assert host.oillamp.run('prompt', lamp.toString(), 'slow').succeeded() }
             var first = waitFor(LampEvent.RunStarted)
-            var quick = Thread.start { assert host.oillamp.run('ask', lamp.toString(), 'quick').succeeded() }
+            var quick = Thread.start { assert host.oillamp.run('prompt', lamp.toString(), 'quick').succeeded() }
             var queued = waitFor(LampEvent.RunQueued)
             release.countDown()
             slow.join(20_000)
@@ -1541,7 +1542,7 @@ class Waking_The_Agent_Spec extends Specification {
             snapshot, so the history never names one. The session still remembers the numbers it
             has given out, and the next run gets the number above the highest of them.
 
-            The scenario sends two questions with `oillamp ask`, one after the other. The first
+            The scenario sends two questions with `oillamp prompt`, one after the other. The first
             must be `run-1` and the second `run-2`, and the history stays empty.
         """
         given: 'a session on a lamp that saves nothing around runs'
@@ -1549,9 +1550,9 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Fine.' }
             startASession(lamp)
 
-        when: '`oillamp ask` sends two questions, one after the other'
-            var first = host.oillamp.run('ask', lamp.toString(), 'One?')
-            var second = host.oillamp.run('ask', lamp.toString(), 'Two?')
+        when: '`oillamp prompt` sends two questions, one after the other'
+            var first = host.oillamp.run('prompt', lamp.toString(), 'One?')
+            var second = host.oillamp.run('prompt', lamp.toString(), 'Two?')
 
         then: 'they are run-1 and run-2'
             first.events().find { it instanceof LampEvent.RunFinished }.run().id() == 'run-1'
@@ -1575,7 +1576,7 @@ class Waking_The_Agent_Spec extends Specification {
             file.
 
             In this scenario the file says the next run is number 7, while the history holds no
-            run. The scenario sends a prompt with `oillamp ask` in a session, whose run must be
+            run. The scenario sends a prompt with `oillamp prompt` in a session, whose run must be
             `run-1`. Then it adds a job, which must be `job-2`, since the file says the next job
             is number 2. Last it reads the file, which must no longer hold `"next_run"`.
         """
@@ -1595,9 +1596,9 @@ class Waking_The_Agent_Spec extends Specification {
             !listed.reported('OIL-SCHEDULE-002')
             listed.events().find { it instanceof LampEvent.Schedule }.jobs()*.id() == ['job-1']
 
-        when: '`oillamp ask` sends a question in a session'
+        when: '`oillamp prompt` sends a question in a session'
             startASession(lamp)
-            var asked = host.oillamp.run('ask', lamp.toString(), 'Hello?')
+            var asked = host.oillamp.run('prompt', lamp.toString(), 'Hello?')
 
         then: 'the run is numbered from the history, which names no run yet'
             asked.events().find { it instanceof LampEvent.RunFinished }.run().id() == 'run-1'
@@ -1664,7 +1665,7 @@ class Waking_The_Agent_Spec extends Specification {
             wake the agent, and reports a `RunMissed` event, with when the run was due and how
             late it was. A repeating job then waits for its next time after now, here Friday at
             17:00. Oillamp does not catch up on the missed run. A program built on oillamp that
-            receives the `RunMissed` event can still send the job's prompt with `Lamp.ask`, if it
+            receives the `RunMissed` event can still send the job's prompt with `Lamp.prompt`, if it
             decides the run is worth making.
 
             The scenario starts the session on Friday, waits for `RunMissed`, and checks that the
@@ -1927,7 +1928,7 @@ class Waking_The_Agent_Spec extends Specification {
             startASession(lamp)
 
         when: 'the agent works on a long question, and the job comes due meanwhile'
-            var asked = Thread.start { host.oillamp.run('ask', lamp.toString(), 'A long question') }
+            var asked = Thread.start { host.oillamp.run('prompt', lamp.toString(), 'A long question') }
             waitFor(LampEvent.RunStarted) { it.run().prompt() == 'A long question' }
             var deadline = System.currentTimeMillis() + 30_000
             while (!reported.any { it instanceof LampEvent.RunQueued && it.run().job() == Optional.of('job-1') }) {

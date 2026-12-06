@@ -81,7 +81,7 @@ class Calling_Client_Tools_Spec extends Specification {
         when: 'the window submits "Book a table in June" with `pick_date`, to be answered within two minutes'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
             var waiting = new CountDownLatch(1)
-            var booking = lamp.submit(LampPrompt.fresh('Book a table in June').withClientTools(Duration.ofMinutes(2), pickDate), { LampEvent event ->
+            var booking = lamp.prompt(LampPrompt.fresh('Book a table in June').withClientTools(Duration.ofMinutes(2), pickDate), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) {
                     progress << event.progress()
                     if (event.progress() instanceof LampAgentProgress.ClientToolWaiting) waiting.countDown()
@@ -165,7 +165,7 @@ class Calling_Client_Tools_Spec extends Specification {
             var confirmOrder = new LampClientTool('confirm_order', 'Asks the person to approve an order.',
                     '{"type":"object","properties":{"order":{"type":"integer"}}}')
             var waiting = new CountDownLatch(1)
-            var shipping = lamp.submit(LampPrompt.fresh('Ship order 1042').withClientTools(Duration.ofMinutes(2), confirmOrder), { LampEvent event ->
+            var shipping = lamp.prompt(LampPrompt.fresh('Ship order 1042').withClientTools(Duration.ofMinutes(2), confirmOrder), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.ClientToolWaiting) waiting.countDown()
             })
             assert waiting.await(10, TimeUnit.SECONDS)
@@ -219,7 +219,7 @@ class Calling_Client_Tools_Spec extends Specification {
         when: 'a window submits "Book a table in June" with `pick_date`, to be answered within two seconds, and never answers'
             var pickDate = new LampClientTool('pick_date', 'Shows the person a calendar.', '{"type":"object"}')
             var results = new CopyOnWriteArrayList<LampAgentProgress.ToolResult>()
-            var booking = lamp.submit(LampPrompt.fresh('Book a table in June').withClientTools(Duration.ofSeconds(2), pickDate), { LampEvent event ->
+            var booking = lamp.prompt(LampPrompt.fresh('Book a table in June').withClientTools(Duration.ofSeconds(2), pickDate), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.ToolResult) results << event.progress()
             })
             var bookingEnd = booking.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
@@ -262,10 +262,10 @@ class Calling_Client_Tools_Spec extends Specification {
 
         when: 'the window asks "Plan a dinner" with `pick_date`, then "Plan a lunch" in the same conversation without tools'
             var pickDate = new LampClientTool('pick_date', 'Shows the person a calendar.', '{"type":"object"}')
-            var dinnerEnd = lamp.submit(LampPrompt.fresh('Plan a dinner').withClientTools(Duration.ofMinutes(2), pickDate), { LampEvent event -> })
+            var dinnerEnd = lamp.prompt(LampPrompt.fresh('Plan a dinner').withClientTools(Duration.ofMinutes(2), pickDate), { LampEvent event -> })
                                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var head = lamp.conversationHead(dinnerEnd.conversation().orElseThrow()).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(head, 'Plan a lunch'), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(head, 'Plan a lunch'), { LampEvent event -> })
                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the agent was offered `pick_date` in the first run and no client tool in the second'
@@ -279,7 +279,7 @@ class Calling_Client_Tools_Spec extends Specification {
         reportInfo '''
             The agent already has tools of its own in the sandbox, such as `bash`. A client tool
             with the same name would leave it unclear which of the two the agent calls, and a call
-            meant for the sandbox could reach the client, or the other way round. `Lamp.submit`
+            meant for the sandbox could reach the client, or the other way round. `Lamp.prompt`
             therefore refuses a client tool named `bash` with `OIL-RUN-002`, and the question
             never reaches the agent.
         '''
@@ -297,7 +297,7 @@ class Calling_Client_Tools_Spec extends Specification {
         when: 'a client submits "List the files" with a client tool named `bash`'
             var observed = new CopyOnWriteArrayList<LampEvent>()
             var clientBash = new LampClientTool('bash', 'Runs a command in the browser.', '{"type":"object"}')
-            lamp.submit(LampPrompt.fresh('List the files').withClientTools(Duration.ofMinutes(2), clientBash), { LampEvent event -> observed << event })
+            lamp.prompt(LampPrompt.fresh('List the files').withClientTools(Duration.ofMinutes(2), clientBash), { LampEvent event -> observed << event })
 
         then: 'Lamp refuses it with `OIL-RUN-002`, the observer received nothing, and the agent never saw the question'
             var refused = thrown(LampFailedException)
@@ -330,7 +330,7 @@ class Calling_Client_Tools_Spec extends Specification {
             var pickDate = new LampClientTool('pick_date', 'Shows the person a calendar.', '{"type":"object"}')
             var waits = new CopyOnWriteArrayList<LampAgentProgress.ClientToolWaiting>()
             var waiting = new CountDownLatch(1)
-            var booking = lamp.submit(LampPrompt.fresh('Book a table in June').withClientTools(Duration.ofMinutes(2), pickDate), { LampEvent event ->
+            var booking = lamp.prompt(LampPrompt.fresh('Book a table in June').withClientTools(Duration.ofMinutes(2), pickDate), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.ClientToolWaiting) {
                     waits << event.progress()
                     waiting.countDown()

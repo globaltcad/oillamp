@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
-/// Ties an observer given to [Lamp#submit] to the run it submitted, from the run's first event.
+/// Ties an observer given to [Lamp#prompt] to the run it submitted, from the run's first event.
 ///
 /// The run's id is known only once the engine has accepted the run, and by then the session may
 /// already have reported the run's first events on the lamp's event stream. So the binding exists

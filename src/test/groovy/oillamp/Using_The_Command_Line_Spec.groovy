@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.LampExitStatus
+import dev.lamp.LampEvent
 import dev.lamp.LampProblem
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
@@ -119,7 +120,7 @@ class Using_The_Command_Line_Spec extends Specification {
             'completion bash zsh'              | "'zsh'"                                  | 'oillamp completion bash'
             'history LAMP restore a1b2c3d4 extra' | "'extra'"                             | 'oillamp history <dir> restore <snapshot>'
             'history LAMP save extra'          | "'extra'"                                | 'oillamp history <dir> save [--message <text>]'
-            'ask LAMP hello extra'             | "'extra'"                                | 'oillamp ask <dir> [--in'
+            'prompt LAMP hello extra'             | "'extra'"                                | 'oillamp prompt <dir> [--in'
             'conversations LAMP c1 extra'      | "'extra'"                                | 'oillamp conversations <dir>'
             'cancel LAMP run-1 extra'          | "'extra'"                                | 'oillamp cancel <dir>'
             'schedule LAMP remove job-1 extra' | "'extra'"                                | 'oillamp schedule <dir>'
@@ -140,7 +141,7 @@ class Using_The_Command_Line_Spec extends Specification {
             'at LAMP --apply-config setup.toml --apply-config-toml x=1' | 'choose either --apply-config or --apply-config-toml' | 'oillamp at <dir>'
             'view LAMP --model-service https://api.eu.edenai.run' | "`oillamp view` does not take --model-service" | 'oillamp view <dir>'
             'view LAMP --model-key-env EDENAI_API_KEY' | "`oillamp view` does not take --model-key-env" | 'oillamp view <dir>'
-            'ask LAMP hello --model azure/gpt-6.1-sol' | "`oillamp ask` does not take --model" | 'oillamp ask <dir>'
+            'prompt LAMP hello --model azure/gpt-6.1-sol' | "`oillamp prompt` does not take --model" | 'oillamp prompt <dir>'
             'model LAMP azure/gpt-6.1-sol --model x' | "`oillamp model` does not take --model" | 'oillamp model <dir> <id>'
             'model LAMP azure/gpt-6.1-sol extra' | "'extra'"                                  | 'oillamp model <dir> <id>'
             'model LAMP'                       | 'needs the model, as the service names it' | 'oillamp model <dir> <id>'
@@ -195,7 +196,7 @@ class Using_The_Command_Line_Spec extends Specification {
                      'history LAMP branch -y --delete rust', 'history LAMP switch rust --embedded', 'history LAMP reset a1b2c3d4 --yes --embedded',
                      'follow LAMP --embedded', 'cancel LAMP --embedded', 'model LAMP azure/gpt-6.1-sol --embedded', 'conversations LAMP --embedded',
                      'schedule LAMP --embedded', 'schedule LAMP add --at in-2h --expires in-3d hello',
-                     'ask LAMP --no-wait --embedded hello']
+                     'prompt LAMP --no-wait --embedded hello']
     }
 
     def '`oillamp at` without a directory is a usage error, not a crash'() {
@@ -489,12 +490,12 @@ class Using_The_Command_Line_Spec extends Specification {
             'at LAMP --model-key-env=not-a-name'                   | '--model-key-env "not-a-name": expected the name of an environment variable'
             'at LAMP --model azure/gpt‑6.1'                        | '--model "azure/gpt‑6.1": expected a model as the service names it'
             'at LAMP --model=azure/gpt‑6.1'                        | '--model "azure/gpt‑6.1": expected a model as the service names it'
-            'ask LAMP --after e1 hello'                            | '--after and --instead-of name an entry of the conversation that --in names'
-            'ask LAMP --after=e1 hello'                            | '--after and --instead-of name an entry of the conversation that --in names'
-            'ask LAMP --instead-of e1 hello'                       | '--after and --instead-of name an entry of the conversation that --in names'
-            'ask LAMP --instead-of=e1 hello'                       | '--after and --instead-of name an entry of the conversation that --in names'
-            'ask LAMP --in c1 --after e1 --instead-of e2 hello'    | 'either after an entry or instead of a question, not both'
-            'ask LAMP --in=c1 --after=e1 --instead-of=e2 hello'    | 'either after an entry or instead of a question, not both'
+            'prompt LAMP --after e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
+            'prompt LAMP --after=e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
+            'prompt LAMP --instead-of e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'
+            'prompt LAMP --instead-of=e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'
+            'prompt LAMP --in c1 --after e1 --instead-of e2 hello'    | 'either after the agent\'s or instead of a message to the agent, not both'
+            'prompt LAMP --in=c1 --after=e1 --instead-of=e2 hello'    | 'either after the agent\'s or instead of a message to the agent, not both'
             'schedule LAMP list --cron @daily'                     | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
             'schedule LAMP list --cron=@daily'                     | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
             'schedule LAMP pause --at in-2h'                       | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
@@ -526,9 +527,9 @@ class Using_The_Command_Line_Spec extends Specification {
             line                           | complaint                                                         | usage
             'history LAMP save --message'  | '--message needs the text to save with, for example --message "before the upgrade"' | 'oillamp history <dir> save'
             'history LAMP save -m'         | '--message needs the text to save with'                           | 'oillamp history <dir> save'
-            'ask LAMP hello --in'          | '--in needs a conversation, as `oillamp conversations` lists them' | 'oillamp ask <dir>'
-            'ask LAMP hello --after'       | '--after needs an entry, as `oillamp conversations <dir> <conversation>` shows them' | 'oillamp ask <dir>'
-            'ask LAMP hello --instead-of'  | '--instead-of needs an entry'                                     | 'oillamp ask <dir>'
+            'prompt LAMP hello --in'          | '--in needs a conversation, as `oillamp conversations` lists them' | 'oillamp prompt <dir>'
+            'prompt LAMP hello --after'       | '--after needs a message id, as `oillamp conversations <dir> <conversation>` shows them' | 'oillamp prompt <dir>'
+            'prompt LAMP hello --instead-of'  | '--instead-of needs a message id'                                     | 'oillamp prompt <dir>'
             'schedule LAMP add hi --cron'  | '--cron needs a value, for example --cron "0 9 * * 1-5"'          | 'oillamp schedule <dir>'
             'schedule LAMP add hi --at'    | '--at needs a value, for example --at "2026-10-01 09:00"'         | 'oillamp schedule <dir>'
             'schedule LAMP add hi --expires' | '--expires needs a value, for example --expires "in 14d"'       | 'oillamp schedule <dir>'
@@ -579,18 +580,18 @@ class Using_The_Command_Line_Spec extends Specification {
             option it does not know. After `--`, it takes every argument as it is written.
 
             The lamp here has no session, so the question is never asked. What the scenario
-            checks is that `oillamp ask` got as far as looking for a session, instead of refusing
+            checks is that `oillamp prompt` got as far as looking for a session, instead of refusing
             the line.
         """
-        when: '`oillamp ask <dir>` is given `--`, and then a question that starts with a dash'
-            var literal = host.oillamp.run('ask', host.lampPath().toString(), '--', '--list the open tickets')
+        when: '`oillamp prompt <dir>` is given `--`, and then a question that starts with a dash'
+            var literal = host.oillamp.run('prompt', host.lampPath().toString(), '--', '--list the open tickets')
 
         then: 'the question is not taken for an option'
             literal.status() != LampExitStatus.USAGE
             !literal.errors().any { it.whatHappened().contains('is not an option oillamp knows') }
 
-        when: '`oillamp ask <dir>` is given the same question without `--`'
-            var option = host.oillamp.run('ask', host.lampPath().toString(), '--list the open tickets')
+        when: '`oillamp prompt <dir>` is given the same question without `--`'
+            var option = host.oillamp.run('prompt', host.lampPath().toString(), '--list the open tickets')
 
         then: 'it is taken for an option that oillamp does not know, and refused'
             option.status() == LampExitStatus.USAGE
@@ -636,7 +637,7 @@ class Using_The_Command_Line_Spec extends Specification {
 
         where:
             command << ['at', 'view', 'shell', 'stop', 'status', 'follow', 'recordings', 'config', 'remove',
-                        'history', 'schedule', 'ask', 'conversations', 'cancel']
+                        'history', 'schedule', 'prompt', 'conversations', 'cancel']
     }
 
     def 'A command that works on one lamp refuses several, rather than acting on the first: oillamp #command'() {
@@ -768,10 +769,10 @@ class Using_The_Command_Line_Spec extends Specification {
             outcome.errors().first().whatHappened().contains('oillamp update <dir> --system')
     }
 
-    def 'oillamp refuses an `ask`, `history` or `schedule` line that leaves out what the command acts on: oillamp #line'() {
+    def 'oillamp refuses a `prompt`, `history` or `schedule` line that leaves out what the command acts on: oillamp #line'() {
         reportInfo """
             Each of these lines names a lamp, but leaves out the one thing the command needs: the
-            question to ask, the snapshot to go back to, whether to switch a moment of autosave on
+            message for the agent, the snapshot to go back to, whether to switch a moment of autosave on
             or off, the branch, the prompt for a new job, or the job to change. One line gives
             `oillamp schedule <dir> pause` a word that it does not take. oillamp refuses each with
             a usage error that says what is missing or extra, before it looks for the lamp or a
@@ -786,7 +787,7 @@ class Using_The_Command_Line_Spec extends Specification {
 
         where:
             line                    | complaint
-            'ask LAMP'              | '`oillamp ask` needs something to ask the agent, in quotes'
+            'prompt LAMP'              | '`oillamp prompt` needs a message for the agent, in quotes'
             'history LAMP restore'  | '`oillamp history <dir> restore` needs the snapshot to go back to'
             'history LAMP autosave startup' | '`oillamp history <dir> autosave` startup needs on or off after it'
             'history LAMP switch'   | '`oillamp history <dir> switch` needs the branch to switch to'

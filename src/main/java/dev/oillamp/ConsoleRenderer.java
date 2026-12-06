@@ -529,7 +529,7 @@ final class ConsoleRenderer {
     }
 
     /// One conversation: the line it stands on, with the ids of its questions and answers, which
-    /// `oillamp ask --after` and `--instead-of` take, and where it forks. The agent wrote all of
+    /// `oillamp prompt --after` and `--instead-of` take, and where it forks. The agent wrote all of
     /// it, so nothing in it may reach the terminal as a control sequence.
     private static String describe(dev.lamp.LampConversation conversation) {
         StringBuilder out = new StringBuilder(printable(conversation.title())).append("  (")

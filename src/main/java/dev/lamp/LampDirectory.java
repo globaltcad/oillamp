@@ -870,12 +870,13 @@ public final class LampDirectory {
         Lamp.deleteConversation(directory, id);
     }
 
-    /// Asks the agent `question` in the session that is running this lamp, whoever started it,
-    /// and waits for the answer. See [Lamp#ask(LampPrompt)].
+    /// Gives the agent `prompt` in the session that is running this lamp, whoever started it, and
+    /// waits for the run's end, which can take minutes. A program that holds the session follows
+    /// the run instead, with [Lamp#prompt].
     ///
-    /// @throws LampFailedException when no session is running, or the question has no place to go
-    public LampEvent.RunFinished ask(LampPrompt question) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.ask(launcher, listeners, directory, question);
+    /// @throws LampFailedException when no session is running, or the prompt has no place to go
+    public LampEvent.RunFinished prompt(LampPrompt prompt) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.promptAndWait(launcher, listeners, directory, prompt);
     }
 
     /// Takes a job off the schedule, whoever added it.

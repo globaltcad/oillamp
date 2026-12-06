@@ -233,7 +233,7 @@ Then add jobs:
 oillamp schedule ~/lamps/first add --cron "0 9 * * 1-5" "Check the nightly build and fix what broke"
 oillamp schedule ~/lamps/first add --at "in 2h" "Write up what you found today"
 oillamp schedule ~/lamps/first                       # list the jobs, and when each runs next
-oillamp ask ~/lamps/first "What are you working on?" # wake it now, and print its answer
+oillamp prompt ~/lamps/first "What are you working on?" # wake it now, and print its answer
 ```
 
 The agent is pi, which the session starts and keeps. It works on one thing at a time; anything that
@@ -330,7 +330,7 @@ oillamp history <dir> branch --delete <name> [--yes] # delete a branch
 oillamp history <dir> prune [--yes]       # delete old snapshots to fit max_growth_gb (stop first)
 oillamp history <dir> max-growth [<gb>]   # how far the history may grow beyond its first snapshot
 oillamp schedule <dir> [add ...] # list or change the jobs that wake the agent
-oillamp ask <dir> "<prompt>"     # wake the agent in a running session, print its answer
+oillamp prompt <dir> "<prompt>"     # wake the agent in a running session, print its answer
 oillamp cancel <dir> [<run>]     # stop the agent's run
 oillamp model <dir> <id>         # answer with this model from the next run on, without restarting
 oillamp instructions <dir> --instructions-env <name> # follow new instructions from the next run on

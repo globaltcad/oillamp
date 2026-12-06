@@ -62,7 +62,7 @@ implements their contracts. The spikes pass on the development machine.
 | `oillamp history <dir> max-growth [<gb>]` | Works in the scenarios: reads and writes `max_growth_gb` under `[history]`, nothing else, and only while the lamp sleeps. Also `LampDirectory.historyMaxGrowthGb`. |
 | `oillamp history <dir> autosave [<moment> on\|off]...` | Works in the scenarios: reads and writes `startup`, `shutdown`, `before_run` and `after_run` under `[autosave]`, nothing else, and only while the lamp sleeps. Also `LampDirectory.autosave`. |
 | `oillamp schedule <dir> [add \| remove \| enable \| disable \| pause \| resume]` | Works in the scenarios and in a real session (see "Runs and the schedule"). A run later than `schedule.max_delay_minutes` is missed and reported as `RunMissed`; that works in the scenarios, and has not been seen in a real session yet. |
-| `oillamp ask <dir> "<prompt>"` | Works in the scenarios and in a real session with pi. `--in`, `--after`, `--instead-of` and `--no-wait` work in the scenarios, against a stand-in pi that writes session files as pi does; not yet tried with the real pi. |
+| `oillamp prompt <dir> "<prompt>"` | Works in the scenarios and in a real session with pi. `--in`, `--after`, `--instead-of` and `--no-wait` work in the scenarios, against a stand-in pi that writes session files as pi does; not yet tried with the real pi. |
 | `oillamp cancel <dir> [<run>]` | Works in the scenarios. |
 | `oillamp model <dir> <id>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useModel`. Not yet tried in a real session; that real pi starts the next new conversation on a default changed while it runs was checked against real pi 1.3.0 (see "Runs and the schedule"). |
 | `oillamp instructions <dir> --instructions-env <name>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useInstructions`. Not yet tried in a real session; that real pi reads `APPEND_SYSTEM.md` again on `new_session` and `switch_session` was read from pi's source (`AgentSessionRuntime` rebuilds its resources), not tried. |
@@ -111,7 +111,7 @@ Checked on 2026-09-29, in a real session started with `oillamp at <dir> --no-win
 
 | What | Result |
 |---|---|
-| `oillamp ask` with pi's default model | pi started over ssh and took the prompt; the model service refused the model (403, the account's guardrail), and the run was reported as failed with that message and saved as a `run` snapshot |
+| `oillamp prompt` with pi's default model | pi started over ssh and took the prompt; the model service refused the model (403, the account's guardrail), and the run was reported as failed with that message and saved as a `run` snapshot |
 | the same, with `defaultModel` set in the lamp's pi settings | pi, restarted for the next run, created the file asked for and answered in 4 seconds; the agent also wrote `~/workspace/NOTES.md` without being asked, as `AGENTS.md` tells it to |
 | asking the agent to schedule a job for itself `in 1m` with `schedule_add` | the host accepted it, with an end 14 days out, and `oillamp schedule` listed it as the agent's |
 | waiting | a minute later the job woke the agent in a new conversation; it did the work, the job came off the schedule, and the run was saved |
@@ -435,7 +435,7 @@ suggests. Each is a decision for the team: implement it, or remove the option.
 The `Lamp` API describes what a chat protocol such as AG-UI needs, in words of its own, so that a
 server for such a protocol can be built on `dev.lamp` alone. These specs pin it down:
 
-- `Submitting_A_Run_Spec`: `Lamp.submit` with an observer bound to the run before it starts, a
+- `Submitting_A_Run_Spec`: `Lamp.prompt` with an observer bound to the run before it starts, a
   `LampRunHandle` whose `completion()` and `cancel()` concern that run only, the session's listeners
   still hearing it, context for one run (`withContext`), and a key the client gives a new
   conversation (`withConversationKey`, `Lamp.conversationWithKey`).
@@ -480,13 +480,13 @@ Decisions, with what an AG-UI server does with them:
   client wrote it; only answers stream.
 
 How it works: a program sends the whole question as JSON (`LampPrompt.toJson`) on the standard
-input of `oillamp ask --prompt-stdin`, which hands it to the session; the session checks it when it
+input of `oillamp prompt --prompt-stdin`, which hands it to the session; the session checks it when it
 takes it and again when its turn comes (`PromptCheckUtil`). Before each prompt the harness sends
 `/oillamp-begin` to oillamp's pi extension (`oillamp-conversations.js`), which gives each message an
 id that it saves as `oillampId`, saves the key and each state change as custom entries, puts the
 state and the run's context into the system prompt, and offers the client's tools; the harness counts
 the same ids from pi's events. A client tool's call reaches the session as an extension input
-request, and `oillamp answer <dir> tool <call>` answers it. `Lamp.submit` binds its observer before
+request, and `oillamp answer <dir> tool <call>` answers it. `Lamp.prompt` binds its observer before
 the question leaves, and keeps the run's early events until the engine names the run. A restore, reset
 or switch writes a new `.oillamp/history-version`, which the revisions are made from.
 

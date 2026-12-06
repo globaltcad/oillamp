@@ -215,7 +215,7 @@ public sealed interface LampEvent {
     record ScheduleChanged(String what)                 implements LampEvent {}
     /// A job's run was missed: the session found it later than `schedule.max_delay_minutes`
     /// allows, and did not wake the agent for it. oillamp does not catch up on it; an application
-    /// that wants the job's prompt answered all the same can ask it itself, as `oillamp ask` does.
+    /// that wants the job's prompt answered all the same can ask it itself, as `oillamp prompt` does.
     ///
     /// @param job  the job as it is now: a repeating one with its next time after now, a job that
     ///             runs once with none, because it is off the schedule ([JobRemoved] follows)
@@ -241,7 +241,7 @@ public sealed interface LampEvent {
                        Optional<LampSave> snapshot, Duration took,
                        Optional<LampId.Conversation> conversation) implements LampEvent {}
 
-    /// The session queued a question as `run`. What `oillamp ask --no-wait` and [Lamp#send] report.
+    /// The session queued a prompt as `run`. What `oillamp prompt --no-wait` and [Lamp#prompt] report.
     record RunAccepted(LampRun run)                     implements LampEvent {}
 
     /// Something the agent did during a run, as pi reports it.

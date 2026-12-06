@@ -103,15 +103,15 @@ sealed interface Command {
         }
     }
     record Conversations(Path lamp, Optional<String> conversation, CliOptions options) implements Command {}
-    /// `conversation` is the one `--in` names, by its id or the start of it; without one the
-    /// question starts a new conversation. `after` names an entry in it to continue after, other
-    /// than one of the user's questions; `insteadOf` one of the user's questions, to ask this one
-    /// instead of.
-    record Ask(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
-               Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements Command {}
-    /// `oillamp ask <dir> --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
+    /// `oillamp prompt <dir> "<message>"`. `conversation` is the one `--in` names, by its id or
+    /// the start of it; without one the message starts a new conversation. `after` names a
+    /// message of the agent's in it to continue after; `insteadOf` a message to the agent, to
+    /// send this one instead of.
+    record Prompt(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
+                  Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements Command {}
+    /// `oillamp prompt <dir> --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
     /// writes it, comes on standard input. What a program built on oillamp sends.
-    record AskFromInput(Path lamp, boolean waitForAnswer, CliOptions options) implements Command {}
+    record PromptFromStdin(Path lamp, boolean waitForAnswer, CliOptions options) implements Command {}
     record Cancel(Path lamp, Optional<String> run, CliOptions options) implements Command {}
     /// `model` is the model the running session's agent answers with from its next run on, as
     /// the service names it.
@@ -256,9 +256,9 @@ sealed interface Command {
                     "--message needs the text to save with, for example --message \"before the upgrade\"",
                     usageOf("history <dir> save"));
             case "--in" -> ProblemCatalogUtil.usage(
-                    "--in needs a conversation, as `oillamp conversations` lists them", usageOf("ask"));
+                    "--in needs a conversation, as `oillamp conversations` lists them", usageOf("prompt"));
             case "--after", "--instead-of" -> ProblemCatalogUtil.usage(pending.get()
-                    + " needs an entry, as `oillamp conversations <dir> <conversation>` shows them", usageOf("ask"));
+                    + " needs a message id, as `oillamp conversations <dir> <conversation>` shows them", usageOf("prompt"));
             case "--cron" -> ProblemCatalogUtil.usage(
                     "--cron needs a value, for example --cron \"0 9 * * 1-5\"", usageOf("schedule"));
             case "--at" -> ProblemCatalogUtil.usage(
@@ -541,27 +541,27 @@ sealed interface Command {
             }
             case "conversations" -> Result.ok(new Conversations(Path.of(rest.first()),
                     rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
-            case "ask" -> {
+            case "prompt" -> {
                 Optional<String> in = values.get("--in");
                 if (promptFromInput) {
                     if (rest.size() > 1 || in.isPresent() || values.get("--after").isPresent() || values.get("--instead-of").isPresent())
                         yield Result.err(ProblemCatalogUtil.usage(
-                                "with --prompt-stdin, the whole question comes on standard input, and nothing else is given",
-                                usageOf("ask")));
-                    yield Result.ok(new AskFromInput(Path.of(rest.first()), wait, options));
+                                "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
+                                usageOf("prompt")));
+                    yield Result.ok(new PromptFromStdin(Path.of(rest.first()), wait, options));
                 }
                 Optional<String> after = values.get("--after");
                 Optional<String> insteadOf = values.get("--instead-of");
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp ask` needs something to ask the agent, in quotes", usageOf("ask")));
+                            "`oillamp prompt` needs a message for the agent, in quotes", usageOf("prompt")));
                 if ((after.isPresent() || insteadOf.isPresent()) && in.isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "--after and --instead-of name an entry of the conversation that --in names", usageOf("ask")));
+                            "--after and --instead-of name a message of the conversation that --in names", usageOf("prompt")));
                 if (after.isPresent() && insteadOf.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "a question goes either after an entry or instead of a question, not both", usageOf("ask")));
-                yield Result.ok(new Ask(Path.of(rest.first()), rest.get(1), in, after, insteadOf,
+                            "a message goes either after the agent's or instead of a message to the agent, not both", usageOf("prompt")));
+                yield Result.ok(new Prompt(Path.of(rest.first()), rest.get(1), in, after, insteadOf,
                         wait, options));
             }
             case "model" -> {
@@ -739,7 +739,7 @@ sealed interface Command {
                 .put("config",     ValueSet.of("--dry-run", "--no-install"))
                 .put("history",    ValueSet.of("--message", "--all", "--delete", "--yes", "--embedded"))
                 .put("schedule",   ValueSet.of("--cron", "--at", "--expires", "--embedded"))
-                .put("ask",        ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
+                .put("prompt",     ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
                 .put("cancel",     ValueSet.of("--embedded"))
                 .put("model",      ValueSet.of("--embedded"))
                 .put("instructions", ValueSet.of("--instructions-env", "--embedded"))
@@ -782,7 +782,7 @@ sealed interface Command {
     /// The commands that take a lamp directory and cannot do without it.
     ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
             "at", "view", "shell", "stop", "status", "follow", "recordings", "config", "remove",
-            "history", "schedule", "ask", "conversations", "cancel", "model", "instructions", "update",
+            "history", "schedule", "prompt", "conversations", "cancel", "model", "instructions", "update",
             "host-access", "web", "mcp", "answer");
 
     /// The commands that work on one lamp. `remove` takes several.
@@ -792,7 +792,7 @@ sealed interface Command {
     /// How many arguments may follow the other commands.
     Association<String, Integer> MOST_ARGUMENTS =
             Association.between(String.class, Integer.class)
-                .put("config", 2).put("completion", 1).put("schedule", 3).put("ask", 2)
+                .put("config", 2).put("completion", 1).put("schedule", 3).put("prompt", 2)
                 .put("conversations", 2).put("cancel", 2).put("model", 2).put("instructions", 1).put("host-access", 1).put("web", 1).put("mcp", 4).put("answer", 3)
                 // The lamp, `autosave`, and each moment and chat-quiet-minutes with its value.
                 .put("history", 2 + 2 * (AUTOSAVE_MOMENTS.size() + 1))
@@ -1005,17 +1005,18 @@ sealed interface Command {
                       add (--cron "<expression>" | --at <time>) [--expires <time>] "<prompt>"
                                       --cron "0 9 * * 1-5" repeats, as cron would; --at runs once,
                                       at "2026-10-01 09:00" on this machine's clock or "in 2h"
-              ask <dir> [--in <conversation> [--after <entry> | --instead-of <entry>]] [--no-wait] "<prompt>"
-                    Wake the agent in a running session with a prompt, and print its answer.
-                    If it is busy, the prompt waits its turn. The lamp is saved before and after.
+              prompt <dir> [--in <conversation> [--after <message> | --instead-of <message>]] [--no-wait] "<message>"
+                    Wake the agent in a running session with a message, and print its answer.
+                    If it is busy, the message waits its turn.
                       --in            continue that conversation where it stands, instead of
                                       starting a new one; `oillamp conversations` lists them
-                      --after         continue after that entry, such as an earlier answer
-                      --instead-of    ask this instead of that question, leaving the old one
-                                      and its answers as a branch of their own
+                      --after         continue after that message of the agent's, such as an
+                                      earlier answer
+                      --instead-of    send this instead of that message to the agent, leaving
+                                      the old one and its answers as a branch of their own
                       --no-wait       say which run answers it, and return at once
-                      --prompt-stdin  read the whole question from standard input, as a
-                                      program built on oillamp writes it (LampPrompt.toJson)
+                      --prompt-stdin  read the whole prompt from standard input, as a program
+                                      built on oillamp writes it (LampPrompt.toJson)
               cancel <dir> [<run>]
                     Stop the run the agent is working on, or a run that is still waiting.
               model <dir> <id>

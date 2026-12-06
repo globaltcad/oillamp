@@ -134,10 +134,10 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             engine writes the text into pi's `APPEND_SYSTEM.md` once the sandbox is up, before the
             first run starts pi, so pi has it from its very first question.
         """
-        when: 'a program starts a lamp with instructions, and asks a question with `Lamp.ask`'
+        when: 'a program starts a lamp with instructions, and asks a question with `Lamp.prompt`'
             var running = Lamp.at(lamp).instructions(INSTRUCTIONS).launchedBy(host.launcher).start()
             assert running.awaitRunning(Duration.ofSeconds(30))
-            var answer = running.ask(LampPrompt.fresh('Who are you?'))
+            var answer = running.prompt(LampPrompt.fresh('Who are you?'), { LampEvent event -> }).awaitEnd()
             running.close()
 
         then: 'the engine was given the name of a variable on its command line, and the text in that variable'
@@ -166,7 +166,7 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
         given: 'a session started with instructions, and a conversation the agent answered under them'
             var running = Lamp.at(lamp).instructions(INSTRUCTIONS).launchedBy(host.launcher).start()
             assert running.awaitRunning(Duration.ofSeconds(30))
-            var first = running.ask(LampPrompt.fresh('Who are you?'))
+            var first = running.prompt(LampPrompt.fresh('Who are you?'), { LampEvent event -> }).awaitEnd()
 
         when: 'the application gives the session new instructions with `Lamp.useInstructions`'
             running.useInstructions(IN_GERMAN)
@@ -176,7 +176,7 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             host.engines.last().environment == [OILLAMP_INSTRUCTIONS: IN_GERMAN]
 
         when: 'the application asks a second question in that conversation'
-            running.ask(LampPrompt.in(first.conversation().orElseThrow(), 'And what can you do?'))
+            running.prompt(LampPrompt.in(first.conversation().orElseThrow(), 'And what can you do?'), { LampEvent event -> }).awaitEnd()
             running.close()
 
         then: 'pi\'s instructions file held the first instructions when pi got the first question, and the new ones when it got the second'

@@ -24,13 +24,13 @@ import java.util.concurrent.TimeUnit
 @Title('Submitting a run to a lamp')
 @Narrative('''
 A program that holds a lamp through the `Lamp` API, such as a chat window or a server that speaks a
-chat protocol for a web page, hands the agent a question with `Lamp.submit(prompt, observer)`.
+chat protocol for a web page, hands the agent a question with `Lamp.prompt(prompt, observer)`.
 
-- `Lamp.submit` binds `observer` to the new run before the agent can start it. The observer
+- `Lamp.prompt` binds `observer` to the new run before the agent can start it. The observer
   receives the run's own `RunQueued`, `RunStarted`, `RunProgress` and `RunFinished` events, in that
   order, and no event of any other run. The program never has to guess which events are its own
   from the text of its question.
-- `Lamp.submit` returns a `LampRunHandle`. Its `run()` is the run, with the id the events carry. Its
+- `Lamp.prompt` returns a `LampRunHandle`. Its `run()` is the run, with the id the events carry. Its
   `completion()` completes with the run's `RunFinished` once the observer has received it, so a
   program that waited for it has every event of the run in hand. Its `cancel()` stops that run and
   no other.
@@ -54,7 +54,7 @@ class Submitting_A_Run_Spec extends Specification {
             "Blue." the first time and "Green." the second time.
 
             The text of the question cannot tell the two runs apart. Each window therefore passes
-            its own observer to `Lamp.submit`, and each observer must receive exactly the events
+            its own observer to `Lamp.prompt`, and each observer must receive exactly the events
             that carry the run id of that window's `LampRunHandle`: for the waiting run a `RunQueued`
             first, then for both runs a `RunStarted`, `RunProgress` events with the answer's text,
             and last one `RunFinished`, the same one `completion()` completes with.
@@ -79,14 +79,14 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the first window submits "Name a colour" with an observer that records its events'
             var firstEvents = new CopyOnWriteArrayList<LampEvent>()
-            var first = lamp.submit(LampPrompt.fresh('Name a colour'), { LampEvent event -> firstEvents << event })
+            var first = lamp.prompt(LampPrompt.fresh('Name a colour'), { LampEvent event -> firstEvents << event })
 
         then: 'the question reaches the agent, which holds back its answer'
             firstQuestionReachedAgent.await(10, TimeUnit.SECONDS)
 
         when: 'the second window submits the same question with an observer of its own'
             var secondEvents = new CopyOnWriteArrayList<LampEvent>()
-            var second = lamp.submit(LampPrompt.fresh('Name a colour'), { LampEvent event -> secondEvents << event })
+            var second = lamp.prompt(LampPrompt.fresh('Name a colour'), { LampEvent event -> secondEvents << event })
 
         then: '`Lamp.agentStatus` lists the second run as waiting'
             lamp.agentStatus().waiting()*.id() == [second.run().id()]
@@ -152,14 +152,14 @@ class Submitting_A_Run_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'one window submits "Name a colour"'
-            var colour = lamp.submit(LampPrompt.fresh('Name a colour'), { LampEvent event -> })
+            var colour = lamp.prompt(LampPrompt.fresh('Name a colour'), { LampEvent event -> })
 
         then: 'the question reaches the agent, which holds back its answer'
             colourQuestionReachedAgent.await(10, TimeUnit.SECONDS)
 
         when: 'another window submits "Name a tree", which waits, and cancels it through its handle'
             var treeEvents = new CopyOnWriteArrayList<LampEvent>()
-            var tree = lamp.submit(LampPrompt.fresh('Name a tree'), { LampEvent event -> treeEvents << event })
+            var tree = lamp.prompt(LampPrompt.fresh('Name a tree'), { LampEvent event -> treeEvents << event })
             tree.cancel()
             var treeEnd = tree.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
@@ -171,7 +171,7 @@ class Submitting_A_Run_Spec extends Specification {
         when: 'the colour answer is released, and the first window submits "Name another tree"'
             releaseColourAnswer.countDown()
             var colourEnd = colour.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
-            var anotherTree = lamp.submit(LampPrompt.fresh('Name another tree'), { LampEvent event -> })
+            var anotherTree = lamp.prompt(LampPrompt.fresh('Name another tree'), { LampEvent event -> })
             var anotherTreeEnd = anotherTree.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the colour run and the new run finished, and the agent received only their two questions'
@@ -209,7 +209,7 @@ class Submitting_A_Run_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the window submits "Count to a million" and calls `cancel()` once the agent has started'
-            var counting = lamp.submit(LampPrompt.fresh('Count to a million'), { LampEvent event -> })
+            var counting = lamp.prompt(LampPrompt.fresh('Count to a million'), { LampEvent event -> })
             assert countingStarted.await(10, TimeUnit.SECONDS)
             counting.cancel()
             var countingEnd = counting.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
@@ -219,7 +219,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the window calls `cancel()` on the ended run a second time, then submits "Say hello"'
             counting.cancel()
-            var hello = lamp.submit(LampPrompt.fresh('Say hello'), { LampEvent event -> })
+            var hello = lamp.prompt(LampPrompt.fresh('Say hello'), { LampEvent event -> })
             var helloEnd = hello.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the second `cancel()` threw nothing, the first run still ended as `CANCELLED`, and the next run finished'
@@ -260,7 +260,7 @@ class Submitting_A_Run_Spec extends Specification {
             }
 
         when: 'the window submits "Name a tree" with that observer and waits for the `completion()` of the handle'
-            var tree = lamp.submit(LampPrompt.fresh('Name a tree'), observer)
+            var tree = lamp.prompt(LampPrompt.fresh('Name a tree'), observer)
             var treeEnd = tree.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the observer threw once, and still received the `RunFinished`'
@@ -276,14 +276,14 @@ class Submitting_A_Run_Spec extends Specification {
             lamp?.close()
     }
 
-    def 'When the session ends during a run, the handle reports the run as `INTERRUPTED`, and `Lamp.submit` refuses new questions'() {
+    def 'When the session ends during a run, the handle reports the run as `INTERRUPTED`, and `Lamp.prompt` refuses new questions'() {
         reportInfo '''
             A chat window waits for the answer to "Count to a million" when the program that
             started the lamp ends the session with `Lamp.stop()`. The agent cannot finish, so the
             run ends as `INTERRUPTED`: the window's observer receives that `RunFinished`, and the
             handle's `completion()` completes with it, rather than leaving the window waiting.
 
-            Once the session has ended, `Lamp.submit` throws a `LampFailedException` with
+            Once the session has ended, `Lamp.prompt` throws a `LampFailedException` with
             `OIL-SESSION-001` for a new question, and its observer receives nothing.
         '''
         given: 'a new lamp whose agent works on "Count to a million" until it is stopped'
@@ -300,7 +300,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the window submits "Count to a million", and the session is stopped once the agent has started'
             var observed = new CopyOnWriteArrayList<LampEvent>()
-            var counting = lamp.submit(LampPrompt.fresh('Count to a million'), { LampEvent event -> observed << event })
+            var counting = lamp.prompt(LampPrompt.fresh('Count to a million'), { LampEvent event -> observed << event })
             assert countingStarted.await(10, TimeUnit.SECONDS)
             lamp.stop()
             var countingEnd = counting.completion().toCompletableFuture().get(60, TimeUnit.SECONDS)
@@ -311,7 +311,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the window submits "Say hello" after the session ended'
             var late = new CopyOnWriteArrayList<LampEvent>()
-            lamp.submit(LampPrompt.fresh('Say hello'), { LampEvent event -> late << event })
+            lamp.prompt(LampPrompt.fresh('Say hello'), { LampEvent event -> late << event })
 
         then: 'Lamp refuses it with `OIL-SESSION-001`, and the observer received nothing'
             var refused = thrown(LampFailedException)
@@ -322,7 +322,7 @@ class Submitting_A_Run_Spec extends Specification {
             lamp?.close()
     }
 
-    def 'The `onEvent` listeners of every program in the session also receive a run submitted with `Lamp.submit`'() {
+    def 'The `onEvent` listeners of every program in the session also receive a run submitted with `Lamp.prompt`'() {
         reportInfo '''
             A program starts a lamp with an `onEvent` listener that keeps the program's list of runs
             up to date. A second program joins the same session with `LampDirectory.join` and an
@@ -345,7 +345,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the second program submits "Name a river" with an observer and waits for the run to end'
             var observed = new CopyOnWriteArrayList<LampEvent>()
-            var river = joined.submit(LampPrompt.fresh('Name a river'), { LampEvent event -> observed << event })
+            var river = joined.prompt(LampPrompt.fresh('Name a river'), { LampEvent event -> observed << event })
             var riverEnd = river.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the observer received the run from its `RunStarted` to its `RunFinished`'
@@ -388,14 +388,14 @@ class Submitting_A_Run_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the page submits "Is this in stock?" with the open page and the country as context'
-            var stock = lamp.submit(LampPrompt.fresh('Is this in stock?')
+            var stock = lamp.prompt(LampPrompt.fresh('Is this in stock?')
                     .withContext('the page the person is looking at', '/products/1042')
                     .withContext('the country the person shops in', 'Austria'), { LampEvent event -> })
             var stockEnd = stock.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         and: 'the page asks "How fast is delivery?" in the same conversation, without context'
             var head = lamp.conversationHead(stockEnd.conversation().orElseThrow()).orElseThrow()
-            var delivery = lamp.submit(LampPrompt.continueFrom(head, 'How fast is delivery?'), { LampEvent event -> })
+            var delivery = lamp.prompt(LampPrompt.continueFrom(head, 'How fast is delivery?'), { LampEvent event -> })
             delivery.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the agent received both values, in the order given, with the first question, and none with the second'
@@ -438,7 +438,7 @@ class Submitting_A_Run_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the client starts a conversation with the key `thread-7`'
-            var greeting = lamp.submit(LampPrompt.fresh('Say hello').withConversationKey(new LampId.ConversationKey('thread-7')), { LampEvent event -> })
+            var greeting = lamp.prompt(LampPrompt.fresh('Say hello').withConversationKey(new LampId.ConversationKey('thread-7')), { LampEvent event -> })
             var greetingEnd = greeting.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         and: 'the lamp is stopped and started again, and the client looks the key up'
@@ -455,7 +455,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         when: 'the client submits another new conversation with the key `thread-7`'
             var observed = new CopyOnWriteArrayList<LampEvent>()
-            lamp.submit(LampPrompt.fresh('Say hello again').withConversationKey(new LampId.ConversationKey('thread-7')), { LampEvent event -> observed << event })
+            lamp.prompt(LampPrompt.fresh('Say hello again').withConversationKey(new LampId.ConversationKey('thread-7')), { LampEvent event -> observed << event })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-004`, the observer received nothing, and the agent never saw the question'
             var refused = thrown(LampFailedException)

@@ -222,11 +222,11 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             found.first().line()*.message()*.text().contains('Hello')
     }
 
-    def '`oillamp conversations` lists the conversations, and shows one with the ids that `oillamp ask` takes'() {
+    def '`oillamp conversations` lists the conversations, and shows one with the ids that `oillamp prompt` takes'() {
         reportInfo """
             From a terminal, someone lists the agent's conversations with
             `oillamp conversations <lamp>`, and looks into one by giving the start of its id. The
-            ids next to each question and answer are what `oillamp ask` takes, with `--after` to
+            ids next to each question and answer are what `oillamp prompt` takes, with `--after` to
             continue after an answer or `--instead-of` to ask something instead of a question. A
             fork is marked where it happens. A terminal escape sequence in an answer is not
             printed, and an id that matches no conversation is reported as

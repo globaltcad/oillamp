@@ -103,7 +103,7 @@ public final class Lamp implements AutoCloseable {
     private final InternalLampUtil.ErrorOutput errors;
     /// Whether the engine reported a [LampEvent.Failure], which then says why it ended.
     private volatile boolean failureReported;
-    /// The runs [#submit] handed over whose observers wait for their events.
+    /// The runs [#prompt] handed over whose observers wait for their events.
     private final List<InternalRunBinding> bindings = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final CountDownLatch runningOrEnded = new CountDownLatch(1);
     private final CountDownLatch ended = new CountDownLatch(1);
@@ -650,72 +650,26 @@ public final class Lamp implements AutoCloseable {
         runToEnd(launcher, listeners, "answer", directory.toString(), allowed ? "yes" : "no", "--", request).orThrow();
     }
 
-    /// Wakes the agent with `prompt`, and waits until it has answered.
+    // ─── runs, and the conversations they write ─────────────────────────────────────────
+
+    /// Gives the agent `prompt`, and returns at once with the handle of the run that answers it.
+    /// [LampRunHandle#awaitEnd()] waits for its end.
     ///
     /// The session holds one agent, which works on one thing at a time. When it is busy, with a
-    /// job or with another question, this waits its turn.
-    ///
-    /// A question is not saved by itself. The questions of a chat are saved together, in one
-    /// [CHAT][LampSaveKind#CHAT] snapshot, once the chat has been quiet for
-    /// `autosave.chat_quiet_minutes`, as a job's run begins, or as the session ends, so the
-    /// result names no snapshot. Only with `chat_quiet_minutes = 0` is the lamp saved before and
-    /// after each question, as for a job's run, and the result names the snapshot taken after it,
-    /// unless `autosave.after_run` is off.
-    ///
-    /// Blocks until the agent is done, which can take minutes. What the engine reports goes to
-    /// this lamp's listeners.
-    ///
-    /// @return how it ended, and what the agent said at the end
-    /// @throws LampFailedException      when the session is not running or is ending; the problem says why
-    /// @throws IOException when the engine's process could not be started at all
-    public LampEvent.RunFinished ask(String prompt) throws IOException, InterruptedException, LampFailedException {
-        return ask(LampPrompt.fresh(prompt));
-    }
-
-    /// Asks the agent `question`, where it says: in a new conversation, or in one of the agent's
-    /// conversations, where it stands, after one of its entries, or instead of one of its
-    /// questions. Otherwise as [#ask(String)].
-    ///
-    /// @throws LampFailedException when the conversation or the entry is not there, or the session is not
-    ///                running; the problem says which
-    public LampEvent.RunFinished ask(LampPrompt question) throws IOException, InterruptedException, LampFailedException {
-        return ask(launcher, listeners, directory, question);
-    }
-
-    /// Hands the agent `question`, and returns at once with the run that will answer it.
-    ///
-    /// For an application that shows the answer as it is written: the run's events, from
-    /// [LampEvent.RunStarted] through each [LampEvent.RunProgress] to [LampEvent.RunFinished],
-    /// arrive at this lamp's listeners, with the returned run's id. When the agent is busy, the
-    /// run waits its turn, and [LampEvent.RunQueued] says so.
-    ///
-    /// @throws LampFailedException when the conversation or the entry is not there, or the session is ending
-    public LampRun send(LampPrompt question) throws IOException, InterruptedException, LampFailedException {
-        Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(question.toJson()),
-                InternalLampUtil.askFromInput(directory, "--no-wait"));
-        for ( LampEvent event : ran.events() )
-            if (event instanceof LampEvent.RunAccepted(LampRun run))
-                return run;
-        ran.orThrow();
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no run"));
-    }
-
-    // ─── runs a client follows, and the conversations they write ──────────────────────────
-    //
-    // Specified by Submitting_A_Run_Spec, Keeping_Run_Messages_Spec,
-    // Sharing_Conversation_State_Spec and Calling_Client_Tools_Spec; not implemented yet.
-
-    /// Hands the agent `question`, and returns at once with the handle of the run that answers it.
+    /// job or with another prompt, the run waits its turn, and [LampEvent.RunQueued] says so.
     ///
     /// `observer` receives that run's events and no others, from the first: it is bound to the run
     /// before the agent can start it, so a client never has to tell its run from another one by
-    /// the question's text. [LampRunHandle] says which events, and in which order. This lamp's
+    /// the prompt's text. [LampRunHandle] says which events, and in which order. This lamp's
     /// listeners receive them too, as they do every run's.
     ///
     /// An observer that throws loses that event; the run, and the events after it, go on.
     ///
-    /// Every question goes through the same checks whether it is submitted, [asked][#ask(LampPrompt)]
-    /// or [sent][#send]: a client may give any [LampPrompt] to those too.
+    /// A prompt's run is not saved by itself. The runs of a chat are saved together, in one
+    /// [CHAT][LampSaveKind#CHAT] snapshot, once the chat has been quiet for
+    /// `autosave.chat_quiet_minutes`, as a job's run begins, or as the session ends. Only with
+    /// `chat_quiet_minutes = 0` is the lamp saved before and after each prompt, as for a job's
+    /// run, and the run's end names the snapshot taken after it, unless `autosave.after_run` is off.
     ///
     /// @throws IllegalArgumentException when the question cannot be asked as it is, which
     ///                                  [LampPrompt] says where it can tell
@@ -726,13 +680,13 @@ public final class Lamp implements AutoCloseable {
     ///                                  (`OIL-RUN-002`), or the session is not running
     ///                                  (`OIL-SESSION-001`) or is ending (`OIL-SESSION-003`). No
     ///                                  event reaches `observer` then
-    public LampRunHandle submit(LampPrompt question, Consumer<LampEvent> observer)
+    public LampRunHandle prompt(LampPrompt prompt, Consumer<LampEvent> observer)
             throws IOException, InterruptedException, LampFailedException {
         InternalRunBinding binding = new InternalRunBinding(observer);
         bindings.add(binding);
         try {
-            Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(question.toJson()),
-                    InternalLampUtil.askFromInput(directory, "--no-wait"));
+            Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(prompt.toJson()),
+                    InternalLampUtil.promptFromStdin(directory, "--no-wait"));
             for (LampEvent event : ran.events())
                 if (event instanceof LampEvent.RunAccepted(LampRun run)) {
                     binding.bind(run.id());
@@ -747,7 +701,7 @@ public final class Lamp implements AutoCloseable {
         }
     }
 
-    /// What [#submit] returns.
+    /// What [#prompt] returns.
     private final class Handle implements LampRunHandle {
         private final LampRun run;
         private final InternalRunBinding binding;
@@ -761,6 +715,14 @@ public final class Lamp implements AutoCloseable {
 
         @Override public java.util.concurrent.CompletionStage<LampEvent.RunFinished> completion() {
             return binding.completion().minimalCompletionStage();
+        }
+
+        @Override public LampEvent.RunFinished awaitEnd() throws InterruptedException {
+            try {
+                return binding.completion().get();
+            } catch (java.util.concurrent.ExecutionException notEnded) {
+                throw new IllegalStateException("this program closed its lamp before the run " + run.id() + " ended", notEnded.getCause());
+            }
         }
 
         @Override public void cancel() throws IOException, InterruptedException, LampFailedException {
@@ -1097,15 +1059,16 @@ public final class Lamp implements AutoCloseable {
         for (InternalRunBinding binding : bindings) binding.offer(event);
     }
 
-    static LampEvent.RunFinished ask(
+    /// [LampDirectory#prompt]: through the engine, which waits for the run's end.
+    static LampEvent.RunFinished promptAndWait(
             final LampLauncher launcher,
             final List<Consumer<LampEvent>> listeners,
             final Path directory,
-            final LampPrompt question
+            final LampPrompt prompt
     ) throws IOException, InterruptedException, LampFailedException
     {
-        Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(question.toJson()),
-                InternalLampUtil.askFromInput(directory));
+        Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(prompt.toJson()),
+                InternalLampUtil.promptFromStdin(directory));
         for (LampEvent event : ran.events())
             if (event instanceof LampEvent.RunFinished finished) return finished;
         ran.orThrow();

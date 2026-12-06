@@ -828,9 +828,9 @@ class Travelling_Back_In_Time_Spec extends Specification {
             above the highest `Oillamp-Run` in the history. A counter in the schedule file would go
             back with the restore, and give out the same numbers again.
 
-            Let's consider a lamp saved before any run. In a session, `oillamp ask` wakes the agent
+            Let's consider a lamp saved before any run. In a session, `oillamp prompt` wakes the agent
             twice, as `run-1` and `run-2`. Then the snapshot from before them is restored, and
-            `oillamp ask` wakes the agent again in a new session. That run must be `run-3`, and the
+            `oillamp prompt` wakes the agent again in a new session. That run must be `run-3`, and the
             history must hold one run snapshot each for `run-1`, `run-2` and `run-3`.
         """
         given: 'a lamp saved before any run'
@@ -839,17 +839,17 @@ class Travelling_Back_In_Time_Spec extends Specification {
             var saved = host.oillamp.run('history', lamp.toString(), 'save').events().find { it instanceof LampEvent.Saved }.snapshot()
             host.machine { it.agent { String prompt -> 'Done.' } }
 
-        and: 'a session in which `oillamp ask` woke the agent twice'
+        and: 'a session in which `oillamp prompt` woke the agent twice'
             startASession(lamp)
-            assert runOf(host.oillamp.run('ask', lamp.toString(), 'First?')) == 'run-1'
-            assert runOf(host.oillamp.run('ask', lamp.toString(), 'Second?')) == 'run-2'
+            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'First?')) == 'run-1'
+            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'Second?')) == 'run-2'
             stopTheSession(lamp)
 
-        when: 'the snapshot from before them is restored, and `oillamp ask` wakes the agent in a new session'
+        when: 'the snapshot from before them is restored, and `oillamp prompt` wakes the agent in a new session'
             assert host.oillamp.run('history', lamp.toString(), 'restore', saved.shortId()).succeeded()
             reported.clear()
             startASession(lamp)
-            var third = runOf(host.oillamp.run('ask', lamp.toString(), 'Third?'))
+            var third = runOf(host.oillamp.run('prompt', lamp.toString(), 'Third?'))
 
         then: 'the new run is `run-3`'
             third == 'run-3'

@@ -64,7 +64,7 @@ These words have one meaning each, in the code and in the documents.
 | **history** | `<lamp>/.oillamp/history/`: a git repository holding a lamp's snapshots, on one or more branches. |
 | **branch** | One alternative state of a lamp: a line of snapshots in its history, each naming the one before it, kept as a git branch. The first is `main`. The lamp is on one branch at a time, the **current branch**, named by the history's `HEAD`; every save goes to it. A branch's **newest snapshot** is the last one saved on it, the one a switch brings the lamp to. A snapshot is *on* a branch when it is that branch's newest snapshot or comes before it in its line, so the snapshots from before a branch was started are on both branches. |
 | **harness** | The agent program a session holds and prompts: pi, in RPC mode, started over ssh by the supervisor. One per session. |
-| **run** | One time the harness is woken with a prompt, by a job or by `oillamp ask`. Named `run-<n>`, counted per lamp. |
+| **run** | One time the harness is woken with a prompt, by a job or by `oillamp prompt`. Named `run-<n>`, counted per lamp. |
 | **job** | An entry on a lamp's schedule: a prompt, and a cron expression or a single time. Named `job-<n>`. Added by the user or by the agent. |
 | **schedule** | `<lamp>/.oillamp/schedule.json`: a lamp's jobs. Jobs only run while a session runs, and only with `schedule.enabled` on or the session started with `--enable-scheduling`. |
 
@@ -1014,7 +1014,7 @@ the container, and the next start cleans up the rest.
 | `{"op":"stop"}` | `{"ok":true,"state":"shutting-down"}`, and the session begins to shut down |
 | `{"op":"view","view_only":"true"}` | `{"ok":true}`, and another viewer opens |
 | `{"op":"shell"}` | `{"ok":true,"argv":["ssh","-F",…]}`; the *asking* process runs that ssh in its own terminal |
-| `{"op":"ask","prompt":…}` | answered once the run has ended: `{"ok":true,"run":"run-3","outcome":"FINISHED","answer":…,"seconds":…,"snapshot":…,"conversation":…}`; `oillamp ask` waits up to a day for it. With `"conversation"` and `"file"` it continues that conversation, and with `"move_to"` it goes after that entry first. With `"no_wait":"true"` it is answered at once with the run's id |
+| `{"op":"ask","prompt":…}` | answered once the run has ended: `{"ok":true,"run":"run-3","outcome":"FINISHED","answer":…,"seconds":…,"snapshot":…,"conversation":…}`; `oillamp prompt` waits up to a day for it. With `"conversation"` and `"file"` it continues that conversation, and with `"move_to"` it goes after that entry first. With `"no_wait":"true"` it is answered at once with the run's id |
 | `{"op":"cancel","run":…}` | `{"ok":true,"run":…}`: the run is being stopped, or was taken off the queue; without `run`, the one in progress |
 | `{"op":"model","model":…}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. `oillamp model` and `Lamp.useModel` send it |
 | `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp instructions` and `Lamp.useInstructions` send it |
@@ -1130,7 +1130,7 @@ names: `LampDirectory.instructions` puts them in `OILLAMP_INSTRUCTIONS`, as it p
 `OILLAMP_MODEL_KEY`. `at` reads the variable before anything else, and refuses one that is not
 set, empty, or longer than 64 KiB (`OIL-USAGE-001`).
 
-**Run numbers.** A run is named as it is queued, by `oillamp ask` or by the schedule: one above
+**Run numbers.** A run is named as it is queued, by `oillamp prompt` or by the schedule: one above
 the highest number the `Oillamp-Run` trailers on any branch name and the highest this session has
 given out, whichever is higher. The history, because a restore adds a snapshot and removes none, so
 a number taken from it is not handed out twice. Every branch, because each branch has runs of its
@@ -1167,10 +1167,10 @@ two runs could be confused in, but conversation names such as `run-1 (job-2)` ca
    no run has begun for that many minutes, or step 0 as a job's run begins, or `AgentRunner.stop`
    as the session ends. Only when the save of step 0 failed do a job's snapshots hold what the
    questions changed.
-6. `RunFinished` is reported, with the conversation it happened in, and handed to `oillamp ask`
+6. `RunFinished` is reported, with the conversation it happened in, and handed to `oillamp prompt`
    if it asked and waits.
 
-`oillamp ask --no-wait` (and `Lamp.send`) returns once the run is queued, with its id. The run's
+`oillamp prompt --no-wait` (and `Lamp.prompt`) returns once the run is queued, with its id. The run's
 events go to the process that holds the session: `oillamp at`'s terminal, or the listeners of the
 `Lamp` that started it. `oillamp cancel [<run>]` (and `Lamp.cancel`) stops
 the run in progress, which then ends as `CANCELLED` and is saved like any run, or takes a waiting
@@ -1198,7 +1198,7 @@ The run is missed. The session reports `RunMissed`, with when the run was due an
 found it, and does not wake the agent. A repeating job's `last_run` is set to now, so it waits for
 its next time after now; a job that runs once has no next time, and is removed, with `JobRemoved`.
 oillamp does not catch up on a missed run. An application that wants the job's prompt answered
-anyway can ask it itself, as `oillamp ask` does. This is what happens to an hourly job on a lamp
+anyway can ask it itself, as `oillamp prompt` does. This is what happens to an hourly job on a lamp
 started after a few days: it runs at its next full hour, not at once. A job switched back on with
 `oillamp schedule enable` counts as if it had just run, so the times it was off are not missed.
 `oillamp schedule resume` does the same for every repeating job, so a pause never makes one miss a

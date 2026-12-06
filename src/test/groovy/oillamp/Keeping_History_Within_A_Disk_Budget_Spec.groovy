@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.lamp.Lamp
+import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
 import dev.lamp.LampFailedException
@@ -341,7 +342,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
     def 'The snapshot a run started at is kept until the run ends, and the run\'s number is not given out again'() {
         reportInfo '''
             Let's consider a lamp with room for less than one more version of a file on top of its first
-            snapshot. The user wakes the agent with `Lamp.ask`, and the run starts at that first snapshot. While the
+            snapshot. The user wakes the agent with `Lamp.prompt`, and the run starts at that first snapshot. While the
             agent works, the user saves two newer versions. Each of these saves would delete the first
             snapshot to make room, but oillamp keeps it as long as the run goes on, because when the run
             ends oillamp lists what the run changed since that snapshot, and the agent reads that list in
@@ -365,7 +366,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             host.machine { it.agent { prompt -> began.countDown(); assert finish.await(30, TimeUnit.SECONDS); 'Done.' } }
             def lamp = Lamp.at(lampPath).launchedBy(host.launcher).start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
-            def answer = CompletableFuture.supplyAsync { lamp.ask('Work on it') }
+            def answer = CompletableFuture.supplyAsync { lamp.prompt(LampPrompt.fresh('Work on it'), { LampEvent event -> }).awaitEnd() }
             assert began.await(30, TimeUnit.SECONDS)
 
         when: '`LampDirectory.save` saves two newer versions during the run'
@@ -389,10 +390,10 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             !directory.history()*.id().contains(first.id())
             !directory.history()*.id().contains(ran.snapshot().get().id())
 
-        when: '`Lamp.ask` is called again in the next session'
+        when: '`Lamp.prompt` is called again in the next session'
             lamp = Lamp.at(lampPath).launchedBy(host.launcher).start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
-            def next = lamp.ask('Again')
+            def next = lamp.prompt(LampPrompt.fresh('Again'), { LampEvent event -> }).awaitEnd()
 
         then: 'its run is run-2, not run-1 again'
             next.run().id() == 'run-2'

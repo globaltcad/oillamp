@@ -3,14 +3,14 @@ package dev.lamp;
 import java.io.IOException;
 import java.util.concurrent.CompletionStage;
 
-/// A run that [Lamp#submit] handed to the agent, for the client that submitted it.
+/// A run that [Lamp#prompt] handed to the agent, for the client that submitted it.
 ///
-/// The observer given to [Lamp#submit] receives the run's own events, from the first: a
+/// The observer given to [Lamp#prompt] receives the run's own events, from the first: a
 /// [LampEvent.RunQueued] when the agent is busy, a [LampEvent.RunStarted], its
 /// [LampEvent.RunProgress], and last one [LampEvent.RunFinished]. It receives them in the order the
 /// session reports them, and no event of another run. It is called one event at a time, never
 /// twice at once: on the thread that reads this lamp's events, after the
-/// [onEvent][LampDirectory#onEvent] listeners, and, for the events that came before [Lamp#submit]
+/// [onEvent][LampDirectory#onEvent] listeners, and, for the events that came before [Lamp#prompt]
 /// knew the run's id, on the thread that called it. A slow observer holds up this program's
 /// listeners, never the agent.
 ///
@@ -29,6 +29,12 @@ public interface LampRunHandle {
     /// Completes with the run's [LampEvent.RunFinished] after the observer received it. An
     /// observer that throws does not change the result.
     CompletionStage<LampEvent.RunFinished> completion();
+
+    /// Waits for the run's end, which can take minutes, and returns its [LampEvent.RunFinished],
+    /// as [#completion()] completes with it.
+    ///
+    /// @throws IllegalStateException when this program closed its [Lamp] before the run ended
+    LampEvent.RunFinished awaitEnd() throws InterruptedException;
 
     /// Stops this run: the one in progress, which ends [cancelled][LampRunOutcome#CANCELLED], also
     /// while it waits for a client to answer a tool call, or a waiting one, which never reaches the

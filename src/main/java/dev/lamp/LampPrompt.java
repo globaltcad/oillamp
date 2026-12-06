@@ -9,7 +9,7 @@ import java.util.Set;
 import sprouts.Tuple;
 
 /// A message to the agent, where in its conversations it goes, and what goes with its run.
-/// [Lamp#submit], [Lamp#ask(LampPrompt)], [Lamp#send] and [LampDirectory#ask] take one.
+/// [Lamp#prompt] and [LampDirectory#prompt] take one.
 ///
 /// The factory methods say where it goes, its [Placement]. The `with…` methods each return a new
 /// prompt with one more thing for the run: a shared state, an id for the message, a key for a new
@@ -69,7 +69,7 @@ public record LampPrompt(
         /// Lamp compares `head` with the conversation when it accepts the run, and again when the
         /// run's turn comes. When a message follows `head`'s by then, or `head`'s
         /// [revision][LampConversationHead#revision()] is from another version of the lamp's
-        /// history, the run does not start: [Lamp#submit] refuses it with `OIL-CONVERSATION-002`,
+        /// history, the run does not start: [Lamp#prompt] refuses it with `OIL-CONVERSATION-002`,
         /// or, found at its turn, it ends as [LampRunOutcome#CONFLICT]. It never starts a branch;
         /// [ForkFrom] does.
         record ContinueFrom(LampConversationHead head) implements Placement {}
@@ -139,7 +139,7 @@ public record LampPrompt(
     }
 
     /// This prompt, with `messageId` as its message's id, rather than one Lamp chooses. A client
-    /// that keeps its own ids, as a chat protocol does, finds its message by it. [Lamp#submit]
+    /// that keeps its own ids, as a chat protocol does, finds its message by it. [Lamp#prompt]
     /// refuses an id the conversation has already, on any branch, imported ones among them, with
     /// `OIL-CONVERSATION-003`.
     public LampPrompt withMessageId(LampId.Message messageId) {
@@ -148,7 +148,7 @@ public record LampPrompt(
 
     /// This prompt, which starts a new conversation, with `key` for the client to find that
     /// conversation by, with [Lamp#conversationWithKey], such as the id the client's own chat has.
-    /// The conversation keeps it, across sessions and snapshots. [Lamp#submit] refuses a key
+    /// The conversation keeps it, across sessions and snapshots. [Lamp#prompt] refuses a key
     /// another conversation of the lamp has with `OIL-CONVERSATION-004`.
     ///
     /// @throws IllegalArgumentException for a prompt that does not start a new conversation
@@ -171,7 +171,7 @@ public record LampPrompt(
     /// This prompt, with `tools` that the client carries out, offered to the agent for this run
     /// only, in place of any given before. See [LampClientTool] and [ClientTools].
     ///
-    /// [Lamp#submit] refuses a tool with the name of one of the agent's own tools with
+    /// [Lamp#prompt] refuses a tool with the name of one of the agent's own tools with
     /// `OIL-RUN-002`.
     ///
     /// @throws IllegalArgumentException when two tools have the same name, or `answerWithin` is

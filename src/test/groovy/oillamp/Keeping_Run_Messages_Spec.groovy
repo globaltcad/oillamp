@@ -78,10 +78,10 @@ class Keeping_Run_Messages_Spec extends Specification {
         when: 'the window asks "Did you check?" twice in the same conversation, recording the progress of both runs'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
             var record = { LampEvent event -> if (event instanceof LampEvent.RunProgress) progress << event.progress() }
-            var firstEnd = lamp.submit(LampPrompt.fresh('Did you check?'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            var firstEnd = lamp.prompt(LampPrompt.fresh('Did you check?'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var conversationId = firstEnd.conversation().orElseThrow()
             var head = lamp.conversationHead(conversationId).orElseThrow()
-            var secondEnd = lamp.submit(LampPrompt.continueFrom(head, 'Did you check?'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            var secondEnd = lamp.prompt(LampPrompt.continueFrom(head, 'Did you check?'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'both runs finished'
             firstEnd.outcome() == LampRunOutcome.FINISHED
@@ -128,7 +128,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             name the same message alike.
 
             Ids are unique within a conversation. When the client submits a second question with
-            `question-1` in the same conversation, `Lamp.submit` refuses it with
+            `question-1` in the same conversation, `Lamp.prompt` refuses it with
             `OIL-CONVERSATION-003`, and the agent never receives it.
         '''
         given: 'a new lamp whose agent records each question and answers "Noted."'
@@ -144,7 +144,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the client submits "Remember the blue folder" with the message id `question-1`'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
-            var noteEnd = lamp.submit(LampPrompt.fresh('Remember the blue folder').withMessageId(new LampId.Message('question-1')), { LampEvent event ->
+            var noteEnd = lamp.prompt(LampPrompt.fresh('Remember the blue folder').withMessageId(new LampId.Message('question-1')), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) progress << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var conversationId = noteEnd.conversation().orElseThrow()
@@ -155,7 +155,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the client submits "Forget the blue folder" in the same conversation, again with `question-1`'
             var head = lamp.conversationHead(conversationId).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(head, 'Forget the blue folder').withMessageId(new LampId.Message('question-1')), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(head, 'Forget the blue folder').withMessageId(new LampId.Message('question-1')), { LampEvent event -> })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-003`, and the agent received only the first question'
             var refused = thrown(LampFailedException)
@@ -196,7 +196,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the window submits "Check room availability twice", recording the run’s progress'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
-            var lookupEnd = lamp.submit(LampPrompt.fresh('Check room availability twice'), { LampEvent event ->
+            var lookupEnd = lamp.prompt(LampPrompt.fresh('Check room availability twice'), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) progress << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var calls = progress.findAll { it instanceof LampAgentProgress.ToolCallStarted }
@@ -268,7 +268,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'a window submits "Restart the web service", recording the run’s tool results'
             var results = new CopyOnWriteArrayList<LampAgentProgress.ToolResult>()
-            var restartEnd = lamp.submit(LampPrompt.fresh('Restart the web service'), { LampEvent event ->
+            var restartEnd = lamp.prompt(LampPrompt.fresh('Restart the web service'), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.ToolResult) results << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var stored = lamp.conversation(restartEnd.conversation().orElseThrow()).orElseThrow().transcript()
@@ -310,7 +310,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'a window submits "Pick a number", recording the run’s progress'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
-            var numberEnd = lamp.submit(LampPrompt.fresh('Pick a number'), { LampEvent event ->
+            var numberEnd = lamp.prompt(LampPrompt.fresh('Pick a number'), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) progress << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var answer = progress.find { it instanceof LampAgentProgress.MessageFromAgentStarted }
@@ -351,12 +351,12 @@ class Keeping_Run_Messages_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the person asks "Plan a trip", then "Go by train", then forks from the first answer with "Go by bus"'
-            var tripEnd = lamp.submit(LampPrompt.fresh('Plan a trip'), { LampEvent event -> }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            var tripEnd = lamp.prompt(LampPrompt.fresh('Plan a trip'), { LampEvent event -> }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var conversationId = tripEnd.conversation().orElseThrow()
             var afterTrip = lamp.conversationHead(conversationId).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(afterTrip, 'Go by train'), { LampEvent event -> }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            lamp.prompt(LampPrompt.continueFrom(afterTrip, 'Go by train'), { LampEvent event -> }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var afterTrain = lamp.conversationHead(conversationId).orElseThrow()
-            lamp.submit(LampPrompt.forkFrom(afterTrip, 'Go by bus'), { LampEvent event -> }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            lamp.prompt(LampPrompt.forkFrom(afterTrip, 'Go by bus'), { LampEvent event -> }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the transcript of the conversation is the bus branch, written last'
             lamp.conversation(conversationId).orElseThrow().transcript().messages()*.text() ==
@@ -404,7 +404,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the client asks for the two room lookups and reads the transcript of that conversation'
-            var sourceEnd = lamp.submit(LampPrompt.fresh('Check room availability twice'), { LampEvent event -> })
+            var sourceEnd = lamp.prompt(LampPrompt.fresh('Check room availability twice'), { LampEvent event -> })
                                 .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var sourceId = sourceEnd.conversation().orElseThrow()
             var history = lamp.conversation(sourceId).orElseThrow().transcript()
@@ -414,7 +414,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the client submits the transcript as history with the question "Use the earlier result", recording the run’s progress'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
-            var importedEnd = lamp.submit(LampPrompt.importing(history, 'Use the earlier result'), { LampEvent event ->
+            var importedEnd = lamp.prompt(LampPrompt.importing(history, 'Use the earlier result'), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) progress << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var importedId = importedEnd.conversation().orElseThrow()
@@ -469,7 +469,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                     new LampMessage.FromAgent(new LampId.Message('a2'), 'Room 2 is free.'))
 
         when: 'the page imports it with the question "Book it" under the id `u2`'
-            var bookingEnd = lamp.submit(LampPrompt.importing(kept, 'Book it').withMessageId(new LampId.Message('u2')), { LampEvent event -> })
+            var bookingEnd = lamp.prompt(LampPrompt.importing(kept, 'Book it').withMessageId(new LampId.Message('u2')), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var messages = lamp.conversation(bookingEnd.conversation().orElseThrow()).orElseThrow().transcript().messages()
 
@@ -485,7 +485,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the page asks "Book room 3 too" in that conversation, giving it the imported id `u1` by mistake'
             var head = lamp.conversationHead(bookingEnd.conversation().orElseThrow()).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(head, 'Book room 3 too').withMessageId(new LampId.Message('u1')), { LampEvent event -> })
+            lamp.prompt(LampPrompt.continueFrom(head, 'Book room 3 too').withMessageId(new LampId.Message('u1')), { LampEvent event -> })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-003`, because the imported question has that id'
             var refused = thrown(LampFailedException)
@@ -525,9 +525,9 @@ class Keeping_Run_Messages_Spec extends Specification {
             var record = { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.MessageFromAgentEnded) closings << event.progress()
             }
-            var helloEnd = lamp.submit(LampPrompt.fresh('Say hello'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            var helloEnd = lamp.prompt(LampPrompt.fresh('Say hello'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var head = lamp.conversationHead(helloEnd.conversation().orElseThrow()).orElseThrow()
-            var againEnd = lamp.submit(LampPrompt.continueFrom(head, 'Say it again'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+            var againEnd = lamp.prompt(LampPrompt.continueFrom(head, 'Say it again'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var stored = lamp.conversation(helloEnd.conversation().orElseThrow()).orElseThrow().transcript().messages().findAll { it instanceof LampMessage.FromAgent }
 
         then: 'the first answer closed without a failure and named its model, and the transcript stores it with that model'

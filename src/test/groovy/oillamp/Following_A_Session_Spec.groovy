@@ -74,9 +74,9 @@ class Following_A_Session_Spec extends Specification {
             `follow` too.
         """
         given: 'the agent has answered "done before", is at work on the question "wait for me", and "and then this" waits'
-            var past = held.ask('done before').run()
-            var first = held.send(LampPrompt.fresh('wait for me'))
-            var second = held.send(LampPrompt.fresh('and then this'))
+            var past = held.prompt(LampPrompt.fresh('done before'), { LampEvent event -> }).awaitEnd().run()
+            var first = held.prompt(LampPrompt.fresh('wait for me'), { LampEvent event -> }).run()
+            var second = held.prompt(LampPrompt.fresh('and then this'), { LampEvent event -> }).run()
             eventually { held.agentStatus().waiting().any { it.id() == second.id() } }
 
         when: '`oillamp follow <lamp>` starts, on a thread of its own'

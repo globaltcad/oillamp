@@ -23,8 +23,8 @@ import java.util.concurrent.TimeUnit
 
 @Title('Following a run')
 @Narrative('''
-Following a run as it happens, and stopping it: `Lamp.send`, `RunProgress`, `Lamp.cancel` and
-`Lamp.agentStatus`, and on the command line `oillamp ask --no-wait` and `oillamp cancel`.
+Following a run as it happens, and stopping it: `Lamp.prompt`, `RunProgress`, `Lamp.cancel` and
+`Lamp.agentStatus`, and on the command line `oillamp prompt --no-wait` and `oillamp cancel`.
 
 A chat app does not wait in silence while the agent works. It hands over the question, gets back
 the run that answers it, and then draws the answer as it is written, each tool as it runs, and the
@@ -80,17 +80,17 @@ class Following_A_Run_Spec extends Specification {
         held?.close()
     }
 
-    def 'A program built on oillamp follows a run with `Lamp.send` and `RunProgress`: the answer as it is written, and each tool as it runs'() {
+    def 'A program built on oillamp follows a run with `Lamp.prompt` and `RunProgress`: the answer as it is written, and each tool as it runs'() {
         reportInfo """
             Let's consider a chat app built on oillamp, which holds its lamp through oillamp's Java
-            API, `Lamp`. It hands over a question with `Lamp.send`, which at once returns the run
+            API, `Lamp`. It hands over a question with `Lamp.prompt`, which at once returns the run
             that will answer it. The events of that run reach every listener the lamp was given
             with `onEvent`, whoever asked: which conversation the run is in, each tool the agent
             calls and what the tool put out, what the model thinks, and the answer piece by piece
             until it is closed. Put together, the pieces are exactly the answer the run ends with.
         """
-        when: '`Lamp.send` hands over "files, please", and the run finishes'
-            var run = held.send(LampPrompt.fresh('files, please'))
+        when: '`Lamp.prompt` hands over "files, please", and the run finishes'
+            var run = held.prompt(LampPrompt.fresh('files, please'), { LampEvent event -> }).run()
             var finished = waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
 
         then: 'the send came back with the run, before the run was done'
@@ -124,8 +124,8 @@ class Following_A_Run_Spec extends Specification {
             it, however long. Its `summary` is worked out from the input: one line of at most
             160 characters, cut short with "…".
         """
-        when: '`Lamp.send` hands over a question, which the agent answers by running a `bash` command of 267 characters'
-            var run = held.send(LampPrompt.fresh('todos, please'))
+        when: '`Lamp.prompt` hands over a question, which the agent answers by running a `bash` command of 267 characters'
+            var run = held.prompt(LampPrompt.fresh('todos, please'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
 
         then: 'the `input` of the closed tool call is the whole command'
@@ -144,10 +144,10 @@ class Following_A_Run_Spec extends Specification {
             question as waiting. `Lamp.agentStatus` names the run in progress and the ones queued
             behind it, and says the agent is idle once they are done.
         """
-        when: '`Lamp.send` hands over a question the agent works on until it is let go, then a second; `agentStatus` is asked while the agent works, and again once both are done'
-            var first = held.send(LampPrompt.fresh('wait for me'))
+        when: '`Lamp.prompt` hands over a question the agent works on until it is let go, then a second; `agentStatus` is asked while the agent works, and again once both are done'
+            var first = held.prompt(LampPrompt.fresh('wait for me'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunStarted) { it.run().id() == first.id() }
-            var second = held.send(LampPrompt.fresh('then me'))
+            var second = held.prompt(LampPrompt.fresh('then me'), { LampEvent event -> }).run()
             var busy = held.agentStatus()
             release.countDown()
             waitFor(LampEvent.RunFinished) { it.run().id() == second.id() }
@@ -173,9 +173,9 @@ class Following_A_Run_Spec extends Specification {
             agent is not working on anything.
         """
         when: 'a question the agent works on for a minute is sent, then a second; `Lamp.cancel` is given the second\'s id, and then called without one'
-            var working = held.send(LampPrompt.fresh('forever and ever'))
+            var working = held.prompt(LampPrompt.fresh('forever and ever'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunStarted) { it.run().id() == working.id() }
-            var waiting = held.send(LampPrompt.fresh('never asked'))
+            var waiting = held.prompt(LampPrompt.fresh('never asked'), { LampEvent event -> }).run()
             held.cancel(waiting.id())
             held.cancel()
             var stopped = waitFor(LampEvent.RunFinished) { it.run().id() == working.id() }
@@ -197,15 +197,15 @@ class Following_A_Run_Spec extends Specification {
             failed.problem().whatHappened().contains('the agent is not working on anything')
     }
 
-    def 'From a terminal, `oillamp ask --no-wait` hands over a question and `oillamp cancel` stops its run'() {
+    def 'From a terminal, `oillamp prompt --no-wait` hands over a question and `oillamp cancel` stops its run'() {
         reportInfo """
             Someone at a terminal, or a script, can follow and stop a run too:
-            `oillamp ask --no-wait` says which run will answer, and returns at once;
+            `oillamp prompt --no-wait` says which run will answer, and returns at once;
             `oillamp status` says which run the agent is working on; and `oillamp cancel` stops it.
             Cancelling again, when nothing runs, is reported as `OIL-SESSION-003`.
         """
-        when: '`oillamp ask --no-wait` hands over a long question, `oillamp status` and `oillamp cancel` are run while the agent works on it, and `oillamp cancel` once more after the run ended'
-            var asked = host.oillamp.run('ask', lamp.toString(), '--no-wait', 'forever, please')
+        when: '`oillamp prompt --no-wait` hands over a long question, `oillamp status` and `oillamp cancel` are run while the agent works on it, and `oillamp cancel` once more after the run ended'
+            var asked = host.oillamp.run('prompt', lamp.toString(), '--no-wait', 'forever, please')
             var run = asked.events().find { it instanceof LampEvent.RunAccepted }.run()
             waitFor(LampEvent.RunStarted) { it.run().id() == run.id() }
             var status = host.oillamp.run('status', lamp.toString())
