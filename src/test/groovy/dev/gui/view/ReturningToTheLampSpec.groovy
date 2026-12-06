@@ -129,12 +129,20 @@ class ReturningToTheLampSpec extends Specification {
             for (conversation in [mine, job]) {
                 var file = home.resolve(conversation.file())
                 Files.createDirectories(file.parent)
+                // The engine names a job's conversation after the run and the job, which is how
+                // the lamp tells the scheduled run from the user's own conversation.
+                var named = conversation.job().isEmpty() ? '' : """
+{"type":"session_info","id":"n1","parentId":"q1","timestamp":"2026-10-26T12:00:02Z","name":"run-1 (${conversation.job()})"}"""
                 Files.writeString(file, """{"type":"session","version":3,"id":"${conversation.id()}","timestamp":"2026-10-26T12:00:00Z","cwd":"/home/agent"}
-{"type":"message","id":"q1","parentId":null,"timestamp":"2026-10-26T12:00:01Z","message":{"role":"user","content":[{"type":"text","text":"${conversation.title(Lang.ENGLISH)}"}]}}
+{"type":"message","id":"q1","parentId":null,"timestamp":"2026-10-26T12:00:01Z","message":{"role":"user","content":[{"type":"text","text":"${conversation.title(Lang.ENGLISH)}"}]}}${named}
 """)
             }
             SwingUtilities.invokeAndWait { app.sleep(genie.id()) }
             eventually { app.state().get().genie().phase() == Genie.Phase.ASLEEP }
+            // Falling asleep, Genies reads the lamp's conversations again; they are both there,
+            // the run as the job's, before the trees are shown.
+            eventually { app.state().get().genie().conversations().all().count { it.file() in [mine.file(), job.file()] } == 2 &&
+                         app.state().get().genie().conversations().all().any { it.file() == job.file() && it.job() == job.job() } }
             var state = app.state()
             SwingUtilities.invokeAndWait { state.update { it.withGenie(genie) } }
             GeniesView view
