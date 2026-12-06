@@ -656,6 +656,94 @@ public final class Lamp implements AutoCloseable {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no run"));
     }
 
+    // ─── runs a client follows, and the conversations they write ──────────────────────────
+    //
+    // Specified by Submitting_A_Run_Spec, Keeping_Run_Messages_Spec,
+    // Sharing_Conversation_State_Spec and Calling_Client_Tools_Spec; not implemented yet.
+
+    /// Hands the agent `question`, and returns at once with the handle of the run that answers it.
+    ///
+    /// `observer` receives that run's events and no others, from the first: it is bound to the run
+    /// before the agent can start it, so a client never has to tell its run from another one by
+    /// the question's text. [LampRunHandle] says which events, and in which order. This lamp's
+    /// listeners receive them too, as they do every run's.
+    ///
+    /// An observer that throws loses that event; the run, and the events after it, go on.
+    ///
+    /// Every question goes through the same checks whether it is submitted, [asked][#ask(LampPrompt)]
+    /// or [sent][#send]: a client may give any [LampPrompt] to those too.
+    ///
+    /// @throws IllegalArgumentException when the question cannot be asked as it is, which
+    ///                                  [LampPrompt] says where it can tell
+    /// @throws LampFailedException      when the conversation, the entry or the head is not there
+    ///                                  or no longer current (`OIL-CONVERSATION-001`, `-002`), a
+    ///                                  message id or conversation key is taken (`-003`, `-004`),
+    ///                                  a client tool has the name of one of the agent's own
+    ///                                  (`OIL-RUN-002`), or the session is not running
+    ///                                  (`OIL-SESSION-001`) or is ending (`OIL-SESSION-003`). No
+    ///                                  event reaches `observer` then
+    public LampRunHandle submit(LampPrompt question, Consumer<LampEvent> observer)
+            throws IOException, InterruptedException, LampFailedException {
+        throw notYet();
+    }
+
+    /// Answers the call `toolCallId` of a [client tool][LampClientTool], which the run in progress
+    /// waits for, from any program of the session: the agent receives `result` as the tool's
+    /// output, or, with `failed`, as its error, and goes on. The run reports it as a
+    /// [LampAgentProgress.ToolResult]. Only the run in progress can wait, so the call alone names
+    /// it; [LampEvent.AgentStatus#toolCallWaiting()] says which call that is.
+    ///
+    /// @throws LampFailedException when no such call is waiting, because there never was one, it
+    ///                             was answered already, its run was cancelled, or it stopped
+    ///                             waiting (`OIL-RUN-001`)
+    public void answerToolCall(String toolCallId, String result, boolean failed)
+            throws IOException, InterruptedException, LampFailedException {
+        throw notYet();
+    }
+
+    /// The head of the conversation named by `id`, or a unique beginning of it, as the other
+    /// methods here take it too: at its message written last, with the state there. Empty when
+    /// there is no such conversation.
+    ///
+    /// A head read while a run works in the conversation is where the conversation stands at that
+    /// moment; a question continued from it waits for the run, and conflicts when the run added a
+    /// message after it.
+    public Optional<LampConversationHead> conversationHead(String id) {
+        throw notYet();
+    }
+
+    /// The head of the conversation `id` at its message `messageId`, on whatever branch that
+    /// message is. Empty when there is no such conversation, or no such message in it.
+    public Optional<LampConversationHead> conversationHead(String id, String messageId) {
+        throw notYet();
+    }
+
+    /// The messages of the conversation `id` from its first one to the one written last, on that
+    /// message's branch. Empty when there is no such conversation.
+    ///
+    /// Every message is there, also those the agent's harness no longer gives the model because
+    /// it summed them up to save room; the summary is not a message.
+    public Optional<LampTranscript> transcript(String id) {
+        throw notYet();
+    }
+
+    /// The messages of `head`'s conversation from the first one to `head`'s message, on that
+    /// message's branch, as [#transcript(String)] reads them. Empty when there is no such
+    /// conversation or message.
+    public Optional<LampTranscript> transcript(LampConversationHead head) {
+        throw notYet();
+    }
+
+    /// The conversation a client started with [LampPrompt#withConversationKey] `key`. Empty when
+    /// none has it.
+    public Optional<LampConversation> conversationWithKey(String key) {
+        throw notYet();
+    }
+
+    private static UnsupportedOperationException notYet() {
+        return new UnsupportedOperationException("specified, but not implemented yet");
+    }
+
     /// Has the agent answer with `id`, a model as the service names it, from its next run on, as
     /// [LampDirectory#model(String)] would have had it from the start: in new conversations and in old ones,
     /// for questions and scheduled jobs alike, and as pi's default. A run in progress finishes on

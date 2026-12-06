@@ -22,7 +22,8 @@ builds the image, starts the sandbox, opens a shell window and a desktop viewer,
 reach the internet through the policy proxy, optionally records the desktop, reports health in the
 launching terminal, and removes the container when the session ends.
 
-The fast test suite passes. The spikes pass on the development machine.
+The new embedded-run scenarios below are intentionally red until the public `Lamp` API
+implements their contracts. The spikes pass on the development machine.
 
 ---
 
@@ -428,6 +429,75 @@ against stand-in servers in `Giving_The_Harnesses_Mcp_Servers_Spec`.
 
 Places where the code does less than the configuration, the help text or the original design
 suggests. Each is a decision for the team: implement it, or remove the option.
+
+### Runs, messages and shared state for chat protocols (specified, not implemented)
+
+The `Lamp` API describes what a chat protocol such as AG-UI needs, in words of its own, so that a
+server for such a protocol can be built on `dev.lamp` alone. The types and methods are in place and
+documented; the methods throw `UnsupportedOperationException` until they are implemented, so these
+specs fail:
+
+- `Submitting_A_Run_Spec`: `Lamp.submit` with an observer bound to the run before it starts, a
+  `LampRunHandle` whose `completion()` and `cancel()` concern that run only, the session's listeners
+  still hearing it, context for one run (`withContext`), and a key the client gives a new
+  conversation (`withConversationKey`, `Lamp.conversationWithKey`).
+- `Keeping_Run_Messages_Spec`: message ids shared by the `MessageOpened`/`MessageText`/
+  `ReasoningText`/`MessageClosed` events and `Lamp.transcript`, ids a client gives its questions
+  (`withMessageId`), tool calls with their arguments streamed and whole and their results as messages
+  of their own, transcripts per branch, and importing a transcript, also one the client built.
+- `Sharing_Conversation_State_Spec`: JSON state at each entry, `LampConversationHead` with a revision
+  that survives a restart but not a restore, `continueFrom` that never overwrites (`CONFLICT`,
+  `OIL-CONVERSATION-002`) and `forkFrom` that branches, absent state versus JSON `null`, and limits.
+- `Calling_Client_Tools_Spec`: tools a client offers for one run, the agent waiting for any program
+  of the session to answer (`answerToolCall`), a time limit, cancellation, and refused names.
+
+The message events replace `Said`, `Thought`, `Answered`, `ToolStarted` and `ToolFinished`. The engine
+reports both sets until Genies uses the new one; then the old set goes.
+
+Decisions, with what an AG-UI server does with them:
+
+- **Heads stand at messages.** A `LampConversationHead` names a message id, the id a client sees in
+  the events and in the transcript. An AG-UI server forks at "the message before the one the person
+  edited or wants again" with `forkFrom`, and continues the newest message with `continueFrom`.
+- **`continueFrom` never branches by itself; `forkFrom` does.** A stale head is refused
+  (`OIL-CONVERSATION-002`) or the queued run ends as `CONFLICT`. The revision changes only when the
+  lamp is restored, reset or switched to another history branch; "a message was added since" is
+  checked on its own.
+- **A client tool's call waits inside the run.** pi stores a tool's result as soon as the tool
+  returns, so ending the run before the client answers would store a placeholder as the result. The
+  run therefore stays in progress, `AgentStatus.toolCallWaiting` names the call, and any program can
+  answer it. An AG-UI server ends its own HTTP run at `ClientToolWaiting` (outcome success with the
+  pending tool call, or an interrupt bound to it) and streams the rest of the same lamp run when the
+  next request brings the tool message. The wait counts towards `schedule.max_run_minutes`; a
+  late answer is refused with `OIL-RUN-001`.
+- **Ids belong to a conversation**, on all its branches; imported messages keep theirs. AG-UI's
+  thread id is a conversation key (`withConversationKey`). AG-UI run ids are the server's own,
+  for one request each, so it keeps its own mapping to lamp runs while they last.
+- **Roles.** A transcript holds `USER`, `ASSISTANT` (with its reasoning) and `TOOL` messages. AG-UI's
+  `system` and `developer` messages have no place in a conversation: the server gives them to the
+  run with `withContext`. `activity` messages are the server's own and never reach Lamp. A failed
+  answer keeps what the model wrote as its text and carries its error apart (`MessageClosed.error`,
+  `LampMessage.error`).
+
+Implementation notes: pi's RPC events do not carry its session entry ids, and pi chooses those ids
+itself, so the live message ids and the ids clients choose need a mapping that the conversation file
+keeps (oillamp's pi extension can write it as custom entries, or into each message at
+`message_end`). The shared state belongs in the same place, one custom entry per change, so that it
+follows the conversation's branches and is stored before a run ends. `LampPrompt` becomes a class
+with private fields, keeping its four-argument constructor and accessors, so that new parts do not
+change its public constructor again.
+
+Not covered yet, and needed for AG-UI later:
+
+- images and other attachments in questions;
+- a run-bound id for `HostAccessAsked`, so that a protocol can present it as an interrupt and answer
+  it by id, in the same way as a waiting client tool;
+- token usage per message;
+- runs that bring no new question: several new messages at once, a changed state alone, or a client
+  tool's answer that came too late. `LampPrompt.appending(head, messages…)` would cover them; until
+  then a server turns them into a question, or reports an error to its client.
+
+No AG-UI server is part of these contracts.
 
 ### Settings that are accepted but have no effect
 

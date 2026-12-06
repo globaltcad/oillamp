@@ -152,6 +152,10 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Asking_In_A_Conversation_Spec` | `ask --in`, `--after`, `--instead-of` |
 | `Reading_The_Agents_Conversations_Spec` | `conversations` and `Lamp.conversations` |
 | `Following_A_Run_Spec` | `ask --no-wait`, `cancel`, and following a run through `Lamp` |
+| `Submitting_A_Run_Spec` | `Lamp.submit`: a run's own observer, its handle, its cancellation, per-run context and conversation keys |
+| `Keeping_Run_Messages_Spec` | message and tool call ids shared by run events and `Lamp.transcript`; importing a transcript |
+| `Sharing_Conversation_State_Spec` | a conversation's shared JSON state, its heads and revisions, conflicts and forks |
+| `Calling_Client_Tools_Spec` | tools the client offers for a run, and how it answers their calls |
 | `Following_A_Session_Spec` | `follow` |
 | `Embedding_A_Session_Spec` | `oillamp at --embedded`, started by another application |
 | `The_Event_Wire_Format_Spec` | the one-line JSON events between the engine and an application |

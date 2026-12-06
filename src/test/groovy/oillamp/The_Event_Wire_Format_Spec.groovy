@@ -18,6 +18,7 @@ import dev.lamp.LampWebPublishing
 import dev.lamp.LampRun
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampAgentProgress
+import dev.lamp.LampMessageRole
 import dev.lamp.LampHostAccess
 import dev.lamp.LampHostAccessGuards
 import dev.lamp.LampHostRisk
@@ -169,6 +170,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunFinished(RUN, LampRunOutcome.FINISHED, 'All green.\n\nNothing to do.',
                     Optional.of(SNAPSHOT), Duration.ofSeconds(95), Optional.of('01a0ec69-de1c')),
             new LampEvent.RunFinished(RUN, LampRunOutcome.TIMED_OUT, '', Optional.empty(), Duration.ofMinutes(30), Optional.empty()),
+            new LampEvent.RunFinished(RUN, LampRunOutcome.CONFLICT, 'the conversation went on since', Optional.empty(), Duration.ZERO, Optional.of('01a0ec69-de1c')),
             new LampEvent.RunAccepted(RUN),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Opened('01a0ec69-de1c')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Said('Hel')),
@@ -178,8 +180,21 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolStarted('call-1', 'bash', 'ls -la')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolFinished('call-1', true, 'no such file')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Retrying(2, 3, '529 overloaded')),
-            new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun, RUN)),
-            new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun)),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageOpened('m-7', LampMessageRole.ASSISTANT)),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageText('m-7', 'Hel')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ReasoningText('m-7', 'hmm\n"quoted"')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageClosed('m-7', Optional.empty(), Optional.of('azure/gpt-6.1-sol'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageClosed('m-9', Optional.of('529 overloaded'), Optional.empty())),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallOpened('call-1', 'pick_date', 'm-7')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallArguments('call-1', '{"month":')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallClosed('call-1', '{"month":"June"}')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ClientToolWaiting('call-1', 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolResult('m-8', 'call-1', '2026-06-14', false)),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.StateChanged('{"servings":6}')),
+            new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun, RUN), Optional.empty()),
+            new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun), Optional.empty()),
+            new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun), Optional.of(
+                    new LampAgentProgress.ClientToolWaiting('call-1', 'pick_date', Instant.parse('2026-12-06T10:15:30Z')))),
             new LampEvent.Conversations(Tuple.of(dev.lamp.LampConversation, CONVERSATION)),
             new LampEvent.ConversationShown(CONVERSATION),
             new LampEvent.HostAccessEnabled(Tuple.of(String, 'host_read_file', 'host_list_dir'),

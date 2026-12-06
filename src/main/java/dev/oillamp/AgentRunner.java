@@ -197,7 +197,7 @@ final class AgentRunner {
     LampEvent.AgentStatus status() {
         Tuple<LampRun> waiting = Tuple.of(LampRun.class);
         for (Pending pending : queue) waiting = waiting.add(pending.run());
-        return new LampEvent.AgentStatus(current.map(Pending::run), waiting);
+        return new LampEvent.AgentStatus(current.map(Pending::run), waiting, Optional.empty());
     }
 
     /// Looks at the schedule now, because it changed.

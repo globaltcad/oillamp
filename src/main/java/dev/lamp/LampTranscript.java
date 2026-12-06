@@ -1,0 +1,45 @@
+package dev.lamp;
+
+import java.util.HashSet;
+import java.util.Set;
+
+import sprouts.Tuple;
+
+/// The messages of one line of a conversation, in order: what [Lamp#transcript] reads, and what a
+/// client hands to [LampPrompt#importing] as the history of a new conversation.
+///
+/// A client may build one itself, such as from a chat it kept in another program. It is checked
+/// as it is made, so that every transcript is one the agent can be given: each message id occurs
+/// once, and each tool result answers a call of an earlier answer, which no other result answers.
+///
+/// @param messages the messages, the first one first
+public record LampTranscript(Tuple<LampMessage> messages) {
+
+    /// @throws IllegalArgumentException when two messages, or two tool calls, have the same id, or
+    ///                                  a tool result answers no call of an earlier answer, or a
+    ///                                  call another result answered already
+    public LampTranscript {
+        Set<String> messageIds = new HashSet<>();
+        Set<String> calls = new HashSet<>();
+        Set<String> answered = new HashSet<>();
+        for (LampMessage message : messages) {
+            if (!messageIds.add(message.id()))
+                throw new IllegalArgumentException("two messages have the id \"" + message.id() + "\"");
+            for (LampToolCall call : message.toolCalls())
+                if (!calls.add(call.id()))
+                    throw new IllegalArgumentException("two tool calls have the id \"" + call.id() + "\"");
+            if (message.toolCallId().isPresent()) {
+                String call = message.toolCallId().get();
+                if (!calls.contains(call))
+                    throw new IllegalArgumentException("the tool result \"" + message.id() + "\" answers \"" + call
+                            + "\", which no earlier answer called");
+                if (!answered.add(call))
+                    throw new IllegalArgumentException("the tool call \"" + call + "\" has two results");
+            }
+        }
+    }
+
+    public static LampTranscript of(LampMessage... messages) {
+        return new LampTranscript(Tuple.of(LampMessage.class, messages));
+    }
+}

@@ -30,7 +30,8 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSaveKind', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSessionStatus',
             'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess', 'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt',
             'LampConversation', 'LampLauncher', 'LampBranch', 'LampSaveOnBranches', 'LampSandbox', 'LampWallpaper',
-            'LampWebPort', 'LampWebPublishing'
+            'LampWebPort', 'LampWebPublishing', 'LampRunHandle', 'LampConversationHead', 'LampTranscript',
+            'LampMessage', 'LampMessageRole', 'LampToolCall', 'LampClientTool', 'LampContext'
     ] as Set
 
     static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API
