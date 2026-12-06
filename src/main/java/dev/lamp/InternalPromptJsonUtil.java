@@ -53,14 +53,20 @@ final class InternalPromptJsonUtil {
 
     /// The JSON form of one message, also as the engine writes it into a conversation it imports.
     static ObjectNode message(LampMessage message) {
-        ObjectNode out = JSON.createObjectNode().put("id", message.id()).put("role", message.role().name())
-                .put("text", message.text()).put("reasoning", message.reasoning()).put("failed", message.failed());
-        ArrayNode calls = out.putArray("toolCalls");
-        for (LampToolCall call : message.toolCalls())
-            calls.addObject().put("id", call.id()).put("name", call.name()).put("argumentsJson", call.argumentsJson());
-        message.toolCallId().ifPresent(value -> out.put("toolCallId", value));
-        message.error().ifPresent(value -> out.put("error", value));
-        message.model().ifPresent(value -> out.put("model", value));
+        ObjectNode out = JSON.createObjectNode().put("id", message.id()).put("text", message.text());
+        switch (message) {
+            case LampMessage.Question _ -> out.put("kind", "question");
+            case LampMessage.Answer answer -> {
+                out.put("kind", "answer").put("reasoning", answer.reasoning());
+                ArrayNode calls = out.putArray("toolCalls");
+                for (LampToolCall call : answer.toolCalls())
+                    calls.addObject().put("id", call.id()).put("name", call.name()).put("argumentsJson", call.argumentsJson());
+                answer.model().ifPresent(value -> out.put("model", value));
+                answer.failure().ifPresent(value -> out.put("failure", value));
+            }
+            case LampMessage.ToolResult result ->
+                out.put("kind", "toolResult").put("toolCallId", result.toolCallId()).put("failed", result.failed());
+        }
         return out;
     }
 
@@ -101,18 +107,20 @@ final class InternalPromptJsonUtil {
 
     /// Reads one message of the JSON form [#message(LampMessage)] writes.
     static LampMessage message(JsonNode in) {
-        List<LampToolCall> calls = new ArrayList<>();
-        for (JsonNode call : in.path("toolCalls"))
-            calls.add(new LampToolCall(call.path("id").asText(), call.path("name").asText(), call.path("argumentsJson").asText()));
-        LampMessageRole role;
-        try {
-            role = LampMessageRole.valueOf(in.path("role").asText());
-        } catch (IllegalArgumentException unknown) {
-            throw new IllegalArgumentException("not a message role: " + in.path("role").asText(), unknown);
-        }
-        return new LampMessage(in.path("id").asText(), role, in.path("text").asText(), in.path("reasoning").asText(""),
-                Tuple.of(LampToolCall.class, calls), text(in, "toolCallId"), in.path("failed").asBoolean(false),
-                text(in, "error"), text(in, "model"));
+        String id = in.path("id").asText();
+        String text = in.path("text").asText();
+        return switch (in.path("kind").asText()) {
+            case "question" -> new LampMessage.Question(id, text);
+            case "answer" -> {
+                List<LampToolCall> calls = new ArrayList<>();
+                for (JsonNode call : in.path("toolCalls"))
+                    calls.add(new LampToolCall(call.path("id").asText(), call.path("name").asText(), call.path("argumentsJson").asText()));
+                yield new LampMessage.Answer(id, text, in.path("reasoning").asText(""), Tuple.of(LampToolCall.class, calls),
+                        text(in, "model"), text(in, "failure"));
+            }
+            case "toolResult" -> new LampMessage.ToolResult(id, in.path("toolCallId").asText(), text, in.path("failed").asBoolean(false));
+            default -> throw new IllegalArgumentException("not a kind of message: " + in.path("kind").asText());
+        };
     }
 
     private static Optional<String> text(JsonNode node, String field) {

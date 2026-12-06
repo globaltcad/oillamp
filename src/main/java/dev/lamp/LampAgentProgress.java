@@ -14,15 +14,14 @@ import java.util.Optional;
 ///   written, and find it again in [Lamp#transcript]. They replace the first set, which goes once
 ///   no program uses it any more.
 ///
-/// In one run: [Opened] once; then the question, as [MessageOpened] with
-/// [USER][LampMessageRole#USER], [MessageText] and [MessageClosed]; then per message of the
-/// agent's, [MessageOpened] with [ASSISTANT][LampMessageRole#ASSISTANT], [ReasoningText] and
-/// [MessageText] pieces, a [ToolCallOpened], [ToolCallArguments] pieces and a [ToolCallClosed]
-/// for each tool it calls, and [MessageClosed]; and for each of those calls, once the tool is done,
+/// In one run: [Opened] once; then the question, whole, as [QuestionAsked]; then per answer of
+/// the agent's, [AnswerOpened], [ReasoningText] and [AnswerText] pieces, a [ToolCallOpened],
+/// [ToolCallArguments] pieces and a [ToolCallClosed]
+/// for each tool it calls, and [AnswerClosed]; and for each of those calls, once the tool is done,
 /// a [ToolResult]. A tool the client provides has a [ClientToolWaiting] before its result. A
 /// [StateChanged] follows each change the agent makes to the conversation's shared state.
 ///
-/// Every piece of a message comes after its [MessageOpened] and before its [MessageClosed]; every
+/// Every piece of an answer comes after its [AnswerOpened] and before its [AnswerClosed]; every
 /// piece of a call after its [ToolCallOpened] and before its [ToolCallClosed].
 public sealed interface LampAgentProgress {
     /// The conversation the run happens in.
@@ -61,21 +60,22 @@ public sealed interface LampAgentProgress {
 
     // ─── the messages, by their ids ──────────────────────────────────────────────────────
 
-    /// A message begins: the run's question, or a message of the agent's.
-    record MessageOpened(String messageId, LampMessageRole role) implements LampAgentProgress {}
-    /// Part of a message's text. The parts, joined, are the message's [LampMessage#text()].
-    record MessageText(String messageId, String delta) implements LampAgentProgress {}
-    /// Part of what the model thought before the message `messageId`, for models that show it.
-    /// The parts, joined, are the message's [LampMessage#reasoning()].
+    /// The agent was given the run's question, the [LampMessage.Question] `messageId`.
+    record QuestionAsked(String messageId, String text) implements LampAgentProgress {}
+    /// The agent begins an answer, the [LampMessage.Answer] `messageId`.
+    record AnswerOpened(String messageId) implements LampAgentProgress {}
+    /// Part of an answer's text. The parts, joined, are the answer's [LampMessage#text()].
+    record AnswerText(String messageId, String delta) implements LampAgentProgress {}
+    /// Part of what the model thought before the answer `messageId`, for models that show it.
+    /// The parts, joined, are the answer's [LampMessage.Answer#reasoning()].
     record ReasoningText(String messageId, String delta) implements LampAgentProgress {}
-    /// A message is complete. Its text is what its [MessageText] pieces said, also when it failed.
+    /// An answer is complete. Its text is what its [AnswerText] pieces said, also when it failed.
     ///
-    /// @param error why the model failed, or that the message was stopped; empty when the message
-    ///              is complete as written. It is not part of the message's text
-    /// @param model the model that wrote an answer, as the service names it; empty for a question,
-    ///              and when pi did not say
-    record MessageClosed(String messageId, Optional<String> error, Optional<String> model) implements LampAgentProgress {}
-    /// The agent's message `messageId` calls a tool.
+    /// @param failure why the model failed, or that the answer was stopped; empty when the answer
+    ///                is complete as written. It is not part of the answer's text
+    /// @param model   the model that wrote it, as the service names it; empty when pi did not say
+    record AnswerClosed(String messageId, Optional<String> failure, Optional<String> model) implements LampAgentProgress {}
+    /// The agent's answer `messageId` calls a tool.
     record ToolCallOpened(String toolCallId, String toolName, String messageId) implements LampAgentProgress {}
     /// Part of a tool call's arguments, as the agent writes them: pieces of JSON text, not JSON
     /// values. Joined, they are [ToolCallClosed#argumentsJson()].

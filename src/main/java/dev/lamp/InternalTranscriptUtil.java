@@ -130,14 +130,18 @@ final class InternalTranscriptUtil {
                 if (!node.isMessage()) continue;
                 Optional<LampMessage> read = messageOf(node);
                 if (read.isEmpty() || ids.contains(read.get().id())) continue;
-                LampMessage one = read.get();
-                if (one.toolCallId().isPresent() && (!calls.contains(one.toolCallId().get()) || answered.contains(one.toolCallId().get())))
-                    continue;
-                if (one.toolCalls().stream().anyMatch(call -> calls.contains(call.id()))) continue;
-                ids.add(one.id());
-                one.toolCalls().forEach(call -> calls.add(call.id()));
-                one.toolCallId().ifPresent(answered::add);
-                messages.add(one);
+                switch (read.get()) {
+                    case LampMessage.Question _ -> { }
+                    case LampMessage.Answer answer -> {
+                        if (answer.toolCalls().stream().anyMatch(call -> calls.contains(call.id()))) continue;
+                        answer.toolCalls().forEach(call -> calls.add(call.id()));
+                    }
+                    case LampMessage.ToolResult result -> {
+                        if (!calls.contains(result.toolCallId()) || !answered.add(result.toolCallId())) continue;
+                    }
+                }
+                ids.add(read.get().id());
+                messages.add(read.get());
             }
             return new LampTranscript(Tuple.of(LampMessage.class, messages));
         }
@@ -170,23 +174,24 @@ final class InternalTranscriptUtil {
         JsonNode content = message.path("content");
         try {
             return Optional.of(switch (message.path("role").asText()) {
-                case "user" -> LampMessage.user(node.messageId(), text(content));
-                case "assistant" -> {
-                    String stop = message.path("stopReason").asText();
-                    boolean failed = stop.equals("error") || stop.equals("aborted");
-                    String error = message.path("errorMessage").asText("");
-                    yield new LampMessage(node.messageId(), LampMessageRole.ASSISTANT, text(content), thinking(content),
-                            calls(content), Optional.empty(), failed,
-                            failed ? Optional.of(error.isBlank() ? (stop.equals("aborted") ? "the answer was stopped" : "the model failed") : error)
-                                   : Optional.empty(),
-                            modelOf(message));
-                }
-                default -> LampMessage.toolResult(node.messageId(), message.path("toolCallId").asText(""), text(content),
+                case "user" -> new LampMessage.Question(node.messageId(), text(content));
+                case "assistant" -> new LampMessage.Answer(node.messageId(), text(content), thinking(content),
+                        calls(content), modelOf(message), failureOf(message));
+                default -> new LampMessage.ToolResult(node.messageId(), message.path("toolCallId").asText(""), text(content),
                         message.path("isError").asBoolean(false));
             });
         } catch (IllegalArgumentException unusable) {
             return Optional.empty();
         }
+    }
+
+    /// Why an answer pi recorded failed or was stopped; empty for an answer complete as written.
+    /// The engine says the same while the answer is written, in its [LampAgentProgress.AnswerClosed].
+    static Optional<String> failureOf(JsonNode message) {
+        String stop = message.path("stopReason").asText();
+        if (!stop.equals("error") && !stop.equals("aborted")) return Optional.empty();
+        String error = message.path("errorMessage").asText("");
+        return Optional.of(!error.isBlank() ? error : stop.equals("aborted") ? "the answer was stopped" : "the model failed");
     }
 
     /// The model of an answer: as pi recorded it, or, for an answer imported from a transcript,

@@ -6,7 +6,6 @@ import dev.lamp.LampAgentProgress
 import dev.lamp.LampEvent
 import dev.lamp.LampFailedException
 import dev.lamp.LampMessage
-import dev.lamp.LampMessageRole
 import dev.lamp.LampPrompt
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampToolCall
@@ -27,17 +26,18 @@ import java.util.concurrent.TimeUnit
 @Narrative('''
 A chat window draws the agent's answer from the `RunProgress` events of the run while the agent
 writes it. When the window opens the conversation again later, it reads it with `Lamp.transcript`,
-which returns a `LampTranscript`: the conversation's `LampMessage`s in order. Both views identify
-each message by the same id, so the window can tell which drawn message a stored one is.
+which returns a `LampTranscript`: the conversation's `LampMessage`s in order, each a `Question`, an
+`Answer` or a `ToolResult`. Both views identify each message by the same id, so the window can
+tell which drawn message a stored one is.
 
-- The events `MessageOpened`, `MessageText`, `ReasoningText` and `MessageClosed` carry the id of the
-  message they belong to: the run's question, or a message of the agent's. Two messages can have
-  the same text and still be two messages.
+- `QuestionAsked` reports the run's question, whole, with its id. The events `AnswerOpened`,
+  `AnswerText`, `ReasoningText` and `AnswerClosed` carry the id of the answer they belong to. Two
+  messages can have the same text and still be two messages.
 - A tool call has an id of its own. `ToolCallOpened` names the call, its tool and the message that
   made it; `ToolCallArguments` carries the arguments as the agent writes them, and `ToolCallClosed`
   all of them at once. The run reports the tool's result as a `ToolResult` event, and the
-  conversation stores it as a `TOOL` message, with an id of its own and the id of the call it
-  answers.
+  conversation stores it as a `LampMessage.ToolResult`, with an id of its own and the id of the
+  call it answers.
 - `LampPrompt.importing(transcript, question)` starts a new conversation that begins with the
   messages of a transcript, as what was said before. A client may also build a transcript itself
   with `LampTranscript.of`, such as from a chat it kept in another program.
@@ -57,9 +57,9 @@ class Keeping_Run_Messages_Spec extends Specification {
         reportInfo '''
             A person asks "Did you check?" twice in one conversation, and the agent answers
             "I checked." both times. The chat window draws each answer as it arrives: it opens a
-            message at `MessageOpened`, adds each `MessageText` piece to the message with the
-            same `messageId`, and closes it at `MessageClosed`. Each question is reported the same
-            way, with the role `USER`.
+            message at `AnswerOpened`, adds each `AnswerText` piece to the message with the same
+            `messageId`, and closes it at `AnswerClosed`. Each question is reported whole, as
+            `QuestionAsked`, with its own id.
 
             After the lamp was stopped and started again, the window reads the conversation with
             `Lamp.transcript`. It must find four messages, two questions and two answers with the
@@ -86,21 +86,21 @@ class Keeping_Run_Messages_Spec extends Specification {
             firstEnd.outcome() == LampRunOutcome.FINISHED
             secondEnd.outcome() == LampRunOutcome.FINISHED
 
-        and: 'four messages were opened, a question and an answer per run, each with an id of its own'
-            var opened = progress.findAll { it instanceof LampAgentProgress.MessageOpened }
-            opened*.role() == [LampMessageRole.USER, LampMessageRole.ASSISTANT, LampMessageRole.USER, LampMessageRole.ASSISTANT]
-            opened*.messageId().unique().size() == 4
+        and: 'each run reported its question, then opened an answer, four messages with an id of their own'
+            var reported = progress.findAll { it instanceof LampAgentProgress.QuestionAsked || it instanceof LampAgentProgress.AnswerOpened }
+            reported*.getClass() == [LampAgentProgress.QuestionAsked, LampAgentProgress.AnswerOpened,
+                                     LampAgentProgress.QuestionAsked, LampAgentProgress.AnswerOpened]
+            reported*.messageId().unique().size() == 4
+            reported.findAll { it instanceof LampAgentProgress.QuestionAsked }*.text() == ['Did you check?', 'Did you check?']
 
-        and: 'every piece of a message came between its `MessageOpened` and its `MessageClosed`, and the pieces of each answer join to "I checked."'
-            opened.every { open ->
-                var pieces = progress.findAll { it instanceof LampAgentProgress.MessageText && it.messageId() == open.messageId() }
-                var close = progress.find { it instanceof LampAgentProgress.MessageClosed && it.messageId() == open.messageId() }
+        and: 'every piece of an answer came between its `AnswerOpened` and its `AnswerClosed`, and the pieces of each answer join to "I checked."'
+            reported.findAll { it instanceof LampAgentProgress.AnswerOpened }.every { open ->
+                var pieces = progress.findAll { it instanceof LampAgentProgress.AnswerText && it.messageId() == open.messageId() }
+                var close = progress.find { it instanceof LampAgentProgress.AnswerClosed && it.messageId() == open.messageId() }
                 close != null && !pieces.empty &&
                         progress.indexOf(open) < progress.indexOf(pieces.first()) &&
-                        progress.indexOf(pieces.last()) < progress.indexOf(close)
-            }
-            [opened[1], opened[3]].every { open ->
-                progress.findAll { it instanceof LampAgentProgress.MessageText && it.messageId() == open.messageId() }*.delta().join('') == 'I checked.'
+                        progress.indexOf(pieces.last()) < progress.indexOf(close) &&
+                        pieces*.delta().join('') == 'I checked.'
             }
 
         when: 'the lamp is stopped and started again, and the window reads the transcript of the conversation'
@@ -110,9 +110,9 @@ class Keeping_Run_Messages_Spec extends Specification {
             var messages = lamp.transcript(conversationId).orElseThrow().messages()
 
         then: 'the transcript holds the two questions and the two answers, in order, under the ids the window saw'
-            messages*.role() == [LampMessageRole.USER, LampMessageRole.ASSISTANT, LampMessageRole.USER, LampMessageRole.ASSISTANT]
+            messages*.getClass() == [LampMessage.Question, LampMessage.Answer, LampMessage.Question, LampMessage.Answer]
             messages*.text() == ['Did you check?', 'I checked.', 'Did you check?', 'I checked.']
-            messages*.id() == opened*.messageId()
+            messages*.id() == reported*.messageId()
 
         cleanup:
             lamp?.close()
@@ -149,8 +149,8 @@ class Keeping_Run_Messages_Spec extends Specification {
             var conversationId = noteEnd.conversation().orElseThrow()
 
         then: 'the run reported the question under `question-1`, and the transcript stores it under that id'
-            progress.find { it instanceof LampAgentProgress.MessageOpened && it.role() == LampMessageRole.USER }.messageId() == 'question-1'
-            lamp.transcript(conversationId).orElseThrow().messages().first() == LampMessage.user('question-1', 'Remember the blue folder')
+            progress.find { it instanceof LampAgentProgress.QuestionAsked }.messageId() == 'question-1'
+            lamp.transcript(conversationId).orElseThrow().messages().first() == new LampMessage.Question('question-1', 'Remember the blue folder')
 
         when: 'the client submits "Forget the blue folder" in the same conversation, again with `question-1`'
             var head = lamp.conversationHead(conversationId).orElseThrow()
@@ -206,7 +206,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             lookupEnd.outcome() == LampRunOutcome.FINISHED
             calls*.toolName() == ['room_lookup', 'room_lookup']
             calls*.toolCallId().unique().size() == 2
-            var answerIds = progress.findAll { it instanceof LampAgentProgress.MessageOpened && it.role() == LampMessageRole.ASSISTANT }*.messageId()
+            var answerIds = progress.findAll { it instanceof LampAgentProgress.AnswerOpened }*.messageId()
             calls.every { answerIds.contains(it.messageId()) }
 
         and: 'each call’s `ToolCallArguments` pieces join to the arguments in its `ToolCallClosed`, which are the path and the floor'
@@ -227,7 +227,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             lamp = directory.start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var messages = lamp.transcript(lookupEnd.conversation().orElseThrow()).orElseThrow().messages()
-            var storedResults = messages.findAll { it.role() == LampMessageRole.TOOL }
+            var storedResults = messages.findAll { it instanceof LampMessage.ToolResult }
 
         then: 'each call is stored in the answer that made it, with its id and its arguments'
             calls.every { call ->
@@ -238,7 +238,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         and: 'the stored results have the ids, the calls and the texts the run reported'
             storedResults*.id() == results*.messageId()
-            storedResults*.toolCallId()*.orElseThrow() == results*.toolCallId()
+            storedResults*.toolCallId() == results*.toolCallId()
             storedResults*.text() == ['Available.', 'Booked.']
 
         cleanup:
@@ -250,7 +250,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             The agent reads a log file of 10,000 characters with the tool `read_log`, and then calls
             `restart_service`, which fails with the error "permission denied". A window that shows
             the log must not be given a shortened copy: the `ToolResult` event and the stored
-            `TOOL` message both carry the whole output. A failed tool is marked as such with
+            `ToolResult` message both carry the whole output. A failed tool is marked as such with
             `failed`, so that the window can tell an error from an output that only reads like one.
         '''
         given: 'a log of 10,000 characters, and a new lamp whose agent reads it and then fails to restart a service'
@@ -271,7 +271,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.ToolResult) results << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var stored = lamp.transcript(restartEnd.conversation().orElseThrow()).orElseThrow()
-                             .messages().findAll { it.role() == LampMessageRole.TOOL }
+                             .messages().findAll { it instanceof LampMessage.ToolResult }
 
         then: 'the live result and the stored result of `read_log` hold all 10,000 characters, and are not failed'
             results[0].text() == log
@@ -293,9 +293,9 @@ class Keeping_Run_Messages_Spec extends Specification {
         reportInfo '''
             Some models show what they think before they answer. A window can show that thinking
             in a collapsible box above the answer. Each piece of it arrives as a `ReasoningText`
-            event carrying the id of the agent's message it leads to, between that message's
-            `MessageOpened` and `MessageClosed`. The transcript stores the thinking with that
-            message as `reasoning`, apart from its `text`.
+            event carrying the id of the answer it leads to, between that answer's `AnswerOpened`
+            and `AnswerClosed`. The transcript stores the thinking with that `Answer` as
+            `reasoning`, apart from its `text`.
         '''
         given: 'a new lamp whose agent thinks "The user wants a number." before it answers "42."'
             var host = new ScenarioHost(tmp)
@@ -312,9 +312,9 @@ class Keeping_Run_Messages_Spec extends Specification {
             var numberEnd = lamp.submit(LampPrompt.fresh('Pick a number'), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) progress << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
-            var answer = progress.find { it instanceof LampAgentProgress.MessageOpened && it.role() == LampMessageRole.ASSISTANT }
+            var answer = progress.find { it instanceof LampAgentProgress.AnswerOpened }
             var thinking = progress.findAll { it instanceof LampAgentProgress.ReasoningText }
-            var closed = progress.find { it instanceof LampAgentProgress.MessageClosed && it.messageId() == answer.messageId() }
+            var closed = progress.find { it instanceof LampAgentProgress.AnswerClosed && it.messageId() == answer.messageId() }
 
         then: 'every piece of thinking carries the answer’s id, comes between its opening and its closing, and the pieces join to the thought'
             thinking.every { it.messageId() == answer.messageId() }
@@ -409,7 +409,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             var history = lamp.transcript(sourceId).orElseThrow()
 
         then: 'the transcript holds the two tool results'
-            history.messages().findAll { it.role() == LampMessageRole.TOOL }*.text() == ['Available.', 'Booked.']
+            history.messages().findAll { it instanceof LampMessage.ToolResult }*.text() == ['Available.', 'Booked.']
 
         when: 'the client submits the transcript as history with the question "Use the earlier result", recording the run’s progress'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
@@ -462,10 +462,10 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         and: 'the chat the page kept, as a transcript'
             var kept = LampTranscript.of(
-                    LampMessage.user('u1', 'Is room 2 free?'),
-                    LampMessage.assistant('a1', '', new LampToolCall('c1', 'room_lookup', '{"floor":2}')),
-                    LampMessage.toolResult('t1', 'c1', 'Available.', false),
-                    LampMessage.assistant('a2', 'Room 2 is free.'))
+                    new LampMessage.Question('u1', 'Is room 2 free?'),
+                    new LampMessage.Answer('a1', '', new LampToolCall('c1', 'room_lookup', '{"floor":2}')),
+                    new LampMessage.ToolResult('t1', 'c1', 'Available.', false),
+                    new LampMessage.Answer('a2', 'Room 2 is free.'))
 
         when: 'the page imports it with the question "Book it" under the id `u2`'
             var bookingEnd = lamp.submit(LampPrompt.importing(kept, 'Book it').withMessageId('u2'), { LampEvent event -> })
@@ -478,8 +478,8 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         and: 'the conversation holds the page’s messages under their ids, then `u2` and the agent’s answer'
             messages.take(4) == kept.messages().toList()
-            messages[4] == LampMessage.user('u2', 'Book it')
-            messages[5].role() == LampMessageRole.ASSISTANT
+            messages[4] == new LampMessage.Question('u2', 'Book it')
+            messages[5] instanceof LampMessage.Answer
             messages[5].text() == 'Booked.'
 
         when: 'the page asks "Book room 3 too" in that conversation, giving it the imported id `u1` by mistake'
@@ -495,14 +495,14 @@ class Keeping_Run_Messages_Spec extends Specification {
             lamp?.close()
     }
 
-    def 'An answer names the model that wrote it, and a failed answer carries its error apart from its text'() {
+    def 'An answer names the model that wrote it, and a failed answer carries its failure apart from its text'() {
         reportInfo '''
             A chat window shows under each answer the model that wrote it, and shows an answer that
             failed with its error in red, apart from anything the model wrote before it failed.
-            The `MessageClosed` event that ends an answer carries both: `model`, as the model
-            service names it, and `error`, which is empty for an answer that is complete. The
-            transcript stores the same `model`, and for a failed answer `failed` and the same
-            `error`, while its `text` holds only what the model wrote.
+            The `AnswerClosed` event that ends an answer carries both: `model`, as the model
+            service names it, and `failure`, which is empty for an answer that is complete. The
+            transcript stores the `Answer` with the same `model` and the same `failure`, while its
+            `text` holds only what the model wrote.
 
             Here the agent answers "Hello." to the first question, and its model service fails with
             "The model service is overloaded." on the second, before the model wrote anything.
@@ -519,35 +519,30 @@ class Keeping_Run_Messages_Spec extends Specification {
             var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
-        when: 'a window asks "Say hello" and then "Say it again", recording each `MessageClosed` of the agent’s answers'
-            var closings = new CopyOnWriteArrayList<LampAgentProgress.MessageClosed>()
-            var answers = new HashSet<String>()
+        when: 'a window asks "Say hello" and then "Say it again", recording each `AnswerClosed`'
+            var closings = new CopyOnWriteArrayList<LampAgentProgress.AnswerClosed>()
             var record = { LampEvent event ->
-                if (!(event instanceof LampEvent.RunProgress)) return
-                var progress = event.progress()
-                if (progress instanceof LampAgentProgress.MessageOpened && progress.role() == LampMessageRole.ASSISTANT) answers << progress.messageId()
-                if (progress instanceof LampAgentProgress.MessageClosed && answers.contains(progress.messageId())) closings << progress
+                if (event instanceof LampEvent.RunProgress && event.progress() instanceof LampAgentProgress.AnswerClosed) closings << event.progress()
             }
             var helloEnd = lamp.submit(LampPrompt.fresh('Say hello'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var head = lamp.conversationHead(helloEnd.conversation().orElseThrow()).orElseThrow()
             var againEnd = lamp.submit(LampPrompt.continueFrom(head, 'Say it again'), record).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
-            var stored = lamp.transcript(helloEnd.conversation().orElseThrow()).orElseThrow().messages().findAll { it.role() == LampMessageRole.ASSISTANT }
+            var stored = lamp.transcript(helloEnd.conversation().orElseThrow()).orElseThrow().messages().findAll { it instanceof LampMessage.Answer }
 
-        then: 'the first answer closed without an error and named its model, and the transcript stores it with that model'
+        then: 'the first answer closed without a failure and named its model, and the transcript stores it with that model'
             helloEnd.outcome() == LampRunOutcome.FINISHED
-            closings[0].error().isEmpty()
+            closings[0].failure().isEmpty()
             closings[0].model().isPresent()
             stored[0].id() == closings[0].messageId()
             stored[0].text() == 'Hello.'
             !stored[0].failed()
             stored[0].model() == closings[0].model()
 
-        and: 'the second answer closed with the service’s error, and the transcript stores it as failed, with that error and an empty text'
+        and: 'the second answer closed with the service’s error as its failure, and the transcript stores it with that failure and an empty text'
             againEnd.outcome() == LampRunOutcome.FAILED
-            closings[1].error().orElseThrow().contains('The model service is overloaded.')
+            closings[1].failure().orElseThrow().contains('The model service is overloaded.')
             stored[1].id() == closings[1].messageId()
-            stored[1].failed()
-            stored[1].error() == closings[1].error()
+            stored[1].failure() == closings[1].failure()
             stored[1].text() == ''
 
         cleanup:
@@ -572,10 +567,10 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         where:
             problem                                                | offending | messages
-            'two messages have the same id'                        | '"m1"'    | [LampMessage.user('m1', 'Hello'), LampMessage.assistant('m1', 'Hi')]
-            'a tool result answers a call no answer made'          | '"c9"'    | [LampMessage.user('m1', 'Look it up'), LampMessage.toolResult('m2', 'c9', 'Found.', false)]
-            'a tool result comes before the answer that calls it'  | '"c1"'    | [LampMessage.toolResult('m1', 'c1', 'Found.', false), LampMessage.assistant('m2', '', new LampToolCall('c1', 'lookup', '{}'))]
-            'two tool results answer the same call'                | '"c1"'    | [LampMessage.assistant('m1', '', new LampToolCall('c1', 'lookup', '{}')), LampMessage.toolResult('m2', 'c1', 'Found.', false), LampMessage.toolResult('m3', 'c1', 'Found again.', false)]
-            'two answers make calls with the same id'              | '"c1"'    | [LampMessage.assistant('m1', '', new LampToolCall('c1', 'lookup', '{}')), LampMessage.assistant('m2', '', new LampToolCall('c1', 'lookup', '{}'))]
+            'two messages have the same id'                        | '"m1"'    | [new LampMessage.Question('m1', 'Hello'), new LampMessage.Answer('m1', 'Hi')]
+            'a tool result answers a call no answer made'          | '"c9"'    | [new LampMessage.Question('m1', 'Look it up'), new LampMessage.ToolResult('m2', 'c9', 'Found.', false)]
+            'a tool result comes before the answer that calls it'  | '"c1"'    | [new LampMessage.ToolResult('m1', 'c1', 'Found.', false), new LampMessage.Answer('m2', '', new LampToolCall('c1', 'lookup', '{}'))]
+            'two tool results answer the same call'                | '"c1"'    | [new LampMessage.Answer('m1', '', new LampToolCall('c1', 'lookup', '{}')), new LampMessage.ToolResult('m2', 'c1', 'Found.', false), new LampMessage.ToolResult('m3', 'c1', 'Found again.', false)]
+            'two answers make calls with the same id'              | '"c1"'    | [new LampMessage.Answer('m1', '', new LampToolCall('c1', 'lookup', '{}')), new LampMessage.Answer('m2', '', new LampToolCall('c1', 'lookup', '{}'))]
     }
 }

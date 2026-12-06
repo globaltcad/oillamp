@@ -5,8 +5,8 @@ import dev.lamp.Lamp
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampClientTool
 import dev.lamp.LampEvent
+import dev.lamp.LampMessage
 import dev.lamp.LampFailedException
-import dev.lamp.LampMessageRole
 import dev.lamp.LampPrompt
 import dev.lamp.LampRunOutcome
 import spock.lang.Narrative
@@ -58,8 +58,8 @@ class Calling_Client_Tools_Spec extends Specification {
             with `answerToolCall` on its `LampRunHandle`. The agent receives "2026-06-14" as the
             tool's output and finishes with "Booked for 2026-06-14.".
 
-            The conversation stores the call in the agent's message and the answer as the call's
-            `TOOL` message, like any other tool call. A call can be answered once: a second answer
+            The conversation stores the call in the agent's answer and the client's answer as the
+            call's `ToolResult` message, like any other tool call. A call can be answered once: a second answer
             to the same call is refused with `OIL-RUN-001`, as is an answer to a call id that the
             agent never made.
         '''
@@ -111,12 +111,12 @@ class Calling_Client_Tools_Spec extends Specification {
             bookingEnd.outcome() == LampRunOutcome.FINISHED
             bookingEnd.answer() == 'Booked for 2026-06-14.'
 
-        and: 'the conversation stores the call in the agent’s message, and the answer as its `TOOL` message'
+        and: 'the conversation stores the call in the agent’s message, and the answer as its `ToolResult` message'
             var messages = lamp.transcript(bookingEnd.conversation().orElseThrow()).orElseThrow().messages()
             messages.find { it.id() == call.messageId() }.toolCalls()*.id() == [call.toolCallId()]
-            var stored = messages.find { it.role() == LampMessageRole.TOOL }
+            var stored = messages.find { it instanceof LampMessage.ToolResult }
             stored.id() == result.messageId()
-            stored.toolCallId().orElseThrow() == call.toolCallId()
+            stored.toolCallId() == call.toolCallId()
             stored.text() == '2026-06-14'
 
         when: 'the window answers the same call a second time'
@@ -188,7 +188,7 @@ class Calling_Client_Tools_Spec extends Specification {
             joined.agentStatus().toolCallWaiting().isEmpty()
 
         and: 'the conversation stores the result as failed'
-            var stored = lamp.transcript(shippingEnd.conversation().orElseThrow()).orElseThrow().messages().find { it.role() == LampMessageRole.TOOL }
+            var stored = lamp.transcript(shippingEnd.conversation().orElseThrow()).orElseThrow().messages().find { it instanceof LampMessage.ToolResult }
             stored.text() == 'The person declined.'
             stored.failed()
 

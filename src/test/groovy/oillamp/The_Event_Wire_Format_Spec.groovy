@@ -18,7 +18,6 @@ import dev.lamp.LampWebPublishing
 import dev.lamp.LampRun
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampAgentProgress
-import dev.lamp.LampMessageRole
 import dev.lamp.LampHostAccess
 import dev.lamp.LampHostAccessGuards
 import dev.lamp.LampHostRisk
@@ -180,11 +179,12 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolStarted('call-1', 'bash', 'ls -la')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolFinished('call-1', true, 'no such file')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Retrying(2, 3, '529 overloaded')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageOpened('m-7', LampMessageRole.ASSISTANT)),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageText('m-7', 'Hel')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.QuestionAsked('m-6', 'Say "hi"\nplease')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.AnswerOpened('m-7')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.AnswerText('m-7', 'Hel')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ReasoningText('m-7', 'hmm\n"quoted"')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageClosed('m-7', Optional.empty(), Optional.of('azure/gpt-6.1-sol'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageClosed('m-9', Optional.of('529 overloaded'), Optional.empty())),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.AnswerClosed('m-7', Optional.empty(), Optional.of('azure/gpt-6.1-sol'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.AnswerClosed('m-9', Optional.of('529 overloaded'), Optional.empty())),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallOpened('call-1', 'pick_date', 'm-7')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallArguments('call-1', '{"month":')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallClosed('call-1', '{"month":"June"}')),

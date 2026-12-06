@@ -25,16 +25,20 @@ public record LampTranscript(Tuple<LampMessage> messages) {
         for (LampMessage message : messages) {
             if (!messageIds.add(message.id()))
                 throw new IllegalArgumentException("two messages have the id \"" + message.id() + "\"");
-            for (LampToolCall call : message.toolCalls())
-                if (!calls.add(call.id()))
-                    throw new IllegalArgumentException("two tool calls have the id \"" + call.id() + "\"");
-            if (message.toolCallId().isPresent()) {
-                String call = message.toolCallId().get();
-                if (!calls.contains(call))
-                    throw new IllegalArgumentException("the tool result \"" + message.id() + "\" answers \"" + call
-                            + "\", which no earlier answer called");
-                if (!answered.add(call))
-                    throw new IllegalArgumentException("the tool call \"" + call + "\" has two results");
+            switch (message) {
+                case LampMessage.Question _ -> { }
+                case LampMessage.Answer answer -> {
+                    for (LampToolCall call : answer.toolCalls())
+                        if (!calls.add(call.id()))
+                            throw new IllegalArgumentException("two tool calls have the id \"" + call.id() + "\"");
+                }
+                case LampMessage.ToolResult result -> {
+                    if (!calls.contains(result.toolCallId()))
+                        throw new IllegalArgumentException("the tool result \"" + result.id() + "\" answers \""
+                                + result.toolCallId() + "\", which no earlier answer called");
+                    if (!answered.add(result.toolCallId()))
+                        throw new IllegalArgumentException("the tool call \"" + result.toolCallId() + "\" has two results");
+                }
             }
         }
     }

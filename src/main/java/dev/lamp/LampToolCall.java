@@ -1,11 +1,11 @@
 package dev.lamp;
 
-/// A tool an [ASSISTANT][LampMessageRole#ASSISTANT] message called.
+/// A tool an [answer][LampMessage.Answer] called.
 ///
 /// @param id            unique within the conversation, on all its branches, as the model service or
 ///                      the client chose it: 1 to 256 characters without spaces or control
-///                      characters; the [TOOL][LampMessageRole#TOOL] message
-///                      that answers the call names it as its [LampMessage#toolCallId()]
+///                      characters; the [result][LampMessage.ToolResult] that answers the
+///                      call names it as its [LampMessage.ToolResult#toolCallId()]
 /// @param name          the tool's name, such as `bash` or a client's `pick_date`
 /// @param argumentsJson the arguments, as the JSON object the agent wrote, whole
 public record LampToolCall(String id, String name, String argumentsJson) {

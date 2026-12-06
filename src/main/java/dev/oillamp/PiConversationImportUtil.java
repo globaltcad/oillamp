@@ -46,32 +46,32 @@ final class PiConversationImportUtil {
             if (parent.isPresent()) written.put("parentId", parent.get()); else written.putNull("parentId");
             written.put("timestamp", at.toString());
             ObjectNode body = written.putObject("message");
-            switch (message.role()) {
-                case USER -> body.put("role", "user").put("content", message.text());
-                case ASSISTANT -> {
+            switch (message) {
+                case LampMessage.Question question -> body.put("role", "user").put("content", question.text());
+                case LampMessage.Answer answer -> {
                     body.put("role", "assistant");
                     ArrayNode content = body.putArray("content");
-                    if (!message.reasoning().isEmpty()) content.addObject().put("type", "thinking").put("thinking", message.reasoning());
-                    if (!message.text().isEmpty()) content.addObject().put("type", "text").put("text", message.text());
-                    for (LampToolCall call : message.toolCalls()) {
+                    if (!answer.reasoning().isEmpty()) content.addObject().put("type", "thinking").put("thinking", answer.reasoning());
+                    if (!answer.text().isEmpty()) content.addObject().put("type", "text").put("text", answer.text());
+                    for (LampToolCall call : answer.toolCalls()) {
                         tools.put(call.id(), call.name());
                         content.addObject().put("type", "toolCall").put("id", call.id()).put("name", call.name())
                                .set("arguments", JsonUtil.parse(call.argumentsJson()).orElse(JsonUtil.object()));
                     }
                     body.put("api", "openai-completions").put("provider", IMPORTED)
-                        .put("model", message.model().orElse(IMPORTED));
-                    message.model().ifPresent(model -> body.put("oillampModel", model));
+                        .put("model", answer.model().orElse(IMPORTED));
+                    answer.model().ifPresent(model -> body.put("oillampModel", model));
                     ObjectNode usage = body.putObject("usage").put("input", 0).put("output", 0).put("cacheRead", 0)
                                            .put("cacheWrite", 0).put("totalTokens", 0);
                     usage.putObject("cost").put("input", 0).put("output", 0).put("cacheRead", 0).put("cacheWrite", 0).put("total", 0);
-                    body.put("stopReason", message.failed() ? "error" : message.toolCalls().isEmpty() ? "stop" : "toolUse");
-                    message.error().ifPresent(error -> body.put("errorMessage", error));
+                    body.put("stopReason", answer.failed() ? "error" : answer.toolCalls().isEmpty() ? "stop" : "toolUse");
+                    answer.failure().ifPresent(failure -> body.put("errorMessage", failure));
                 }
-                case TOOL -> {
-                    String call = message.toolCallId().orElse("");
-                    body.put("role", "toolResult").put("toolCallId", call).put("toolName", tools.getOrDefault(call, ""));
-                    body.putArray("content").addObject().put("type", "text").put("text", message.text());
-                    body.put("isError", message.failed());
+                case LampMessage.ToolResult result -> {
+                    body.put("role", "toolResult").put("toolCallId", result.toolCallId())
+                        .put("toolName", tools.getOrDefault(result.toolCallId(), ""));
+                    body.putArray("content").addObject().put("type", "text").put("text", result.text());
+                    body.put("isError", result.failed());
                 }
             }
             body.put("timestamp", at.toEpochMilli()).put("oillampId", message.id());

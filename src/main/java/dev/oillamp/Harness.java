@@ -494,12 +494,8 @@ final class Harness implements AutoCloseable {
                     currentRole = role;
                     callsByBlock.clear();
                     switch (role) {
-                        case "user" -> {
-                            progress.accept(new LampAgentProgress.MessageOpened(current, dev.lamp.LampMessageRole.USER));
-                            String asked = text(message.path("content"));
-                            if (!asked.isEmpty()) progress.accept(new LampAgentProgress.MessageText(current, asked));
-                        }
-                        case "assistant" -> progress.accept(new LampAgentProgress.MessageOpened(current, dev.lamp.LampMessageRole.ASSISTANT));
+                        case "user" -> progress.accept(new LampAgentProgress.QuestionAsked(current, text(message.path("content"))));
+                        case "assistant" -> progress.accept(new LampAgentProgress.AnswerOpened(current));
                         default -> { }
                     }
                 }
@@ -508,7 +504,7 @@ final class Harness implements AutoCloseable {
                     JsonNode update = event.path("assistantMessageEvent");
                     int block = update.path("contentIndex").asInt(-1);
                     switch (update.path("type").asText()) {
-                        case "text_delta" -> progress.accept(new LampAgentProgress.MessageText(current, update.path("delta").asText()));
+                        case "text_delta" -> progress.accept(new LampAgentProgress.AnswerText(current, update.path("delta").asText()));
                         case "thinking_delta" -> progress.accept(new LampAgentProgress.ReasoningText(current, update.path("delta").asText()));
                         case "toolcall_start" -> {
                             String call = update.path("id").asText();
@@ -531,12 +527,11 @@ final class Harness implements AutoCloseable {
                 }
                 case "message_end" -> {
                     switch (role) {
-                        case "user" -> progress.accept(new LampAgentProgress.MessageClosed(current, Optional.empty(), Optional.empty()));
                         case "assistant" -> {
                             String stop = message.path("stopReason").asText();
                             boolean failed = stop.equals("error") || stop.equals("aborted");
                             String error = message.path("errorMessage").asText("");
-                            progress.accept(new LampAgentProgress.MessageClosed(current,
+                            progress.accept(new LampAgentProgress.AnswerClosed(current,
                                     failed ? Optional.of(error.isBlank() ? (stop.equals("aborted") ? "the answer was stopped" : "the model failed") : error)
                                            : Optional.empty(),
                                     Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank())));

@@ -407,10 +407,11 @@ final class ConsoleRenderer {
                     case LampAgentProgress.Answered ignored -> { }
                     case LampAgentProgress.ToolFinished ignored -> { }
                     // The same run once more, message by message, for applications.
-                    case LampAgentProgress.MessageOpened ignored -> { }
-                    case LampAgentProgress.MessageText ignored -> { }
+                    case LampAgentProgress.QuestionAsked ignored -> { }
+                    case LampAgentProgress.AnswerOpened ignored -> { }
+                    case LampAgentProgress.AnswerText ignored -> { }
                     case LampAgentProgress.ReasoningText ignored -> { }
-                    case LampAgentProgress.MessageClosed ignored -> { }
+                    case LampAgentProgress.AnswerClosed ignored -> { }
                     case LampAgentProgress.ToolCallOpened ignored -> { }
                     case LampAgentProgress.ToolCallArguments ignored -> { }
                     case LampAgentProgress.ToolCallClosed ignored -> { }
