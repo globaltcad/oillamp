@@ -20,7 +20,6 @@ import spock.lang.Title
 import sprouts.Tuple
 
 import javax.swing.SwingUtilities
-import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
@@ -386,8 +385,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
 
     def 'A web server the agent starts is a request under the genie\'s header, which the user answers'() {
         reportInfo """
-            Let's consider a genie whose lamp's `oillamp.toml` says `publish = "ask"` under `[web]`.
-            Its agent starts a web server on port 5173 in the sandbox. Before the lamp publishes
+            Let's consider a genie whose lamp's `oillamp.toml` says `publish = "ask"` under `[web]`,
+            as a program wrote it there with `LampDirectory.web(Lamp.Web)`. Its agent starts a web server on port 5173 in the sandbox. Before the lamp publishes
             it, it asks the user with `LampEvent.WebPortAsked`, and Genies shows the question in
             the banner under the genie's header, as it shows a request of the agent's to reach
             this computer: a `Notifications.Question`, here a `WebPort` about port 5173, which
@@ -404,13 +403,13 @@ class KeepingAGeniesHostAccessSpec extends Specification {
                   .commandSucceeding("podman exec --user lamp oillamp-${AGENT_ID} cat /proc/net/tcp", AGENT_LISTENS_ON_5173)
             }
 
-        and: 'a genie that woke once, whose lamp\'s file then says `publish = "ask"`'
+        and: 'a genie that woke once, into whose lamp\'s file a program then wrote `publish = "ask"` with the Lamp API'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            var file = app.lampOf(jafar).resolve('oillamp.toml')
-            Files.writeString(file, Files.readString(file).replaceFirst('publish = "listed"', 'publish = "ask"'))
+            var lamp = Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher)
+            lamp.web(new Lamp.Web(LampWebPublishing.ASK, lamp.web().ports()))
 
         when: 'the genie wakes, and its agent\'s server is found'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
