@@ -62,8 +62,8 @@ class Keeping_Run_Messages_Spec extends Specification {
             `messageId`, and closes it at `MessageFromAgentEnded`. Each question is reported whole, as
             `MessageToAgent`, with its own id.
 
-            After the lamp was stopped and started again, the window reads the conversation with
-            `Lamp.transcript`. It must find four messages, two questions and two answers with the
+            After the lamp was stopped and started again, the window reads the conversation's
+            `transcript()`. It must find four messages, two questions and two answers with the
             same texts, each under the id the window saw while the message was written. Matching
             by text would mix the two answers up, since both read "I checked.".
         '''
@@ -378,9 +378,9 @@ class Keeping_Run_Messages_Spec extends Specification {
     def 'A client imports a transcript as earlier history, and the agent does not carry out its tool calls again'() {
         reportInfo '''
             A client wants the agent to reason from an earlier conversation, in which it looked up
-            a room twice, but keep the new work apart from it. It reads that conversation with
-            `Lamp.transcript` and passes the transcript to `LampPrompt.importing` with the new
-            question "Use the earlier result".
+            a room twice, but keep the new work apart from it. It reads that conversation's
+            `transcript()` and passes it to `LampPrompt.importing` with the new message to the
+            agent, "Use the earlier result".
 
             The new conversation begins with the imported messages, under their ids, and the
             agent receives them as what was said before. The run reports no tool calls or results

@@ -4,10 +4,10 @@ import java.util.Optional;
 
 import sprouts.Tuple;
 
-/// One message of a conversation, as [LampConversation#transcript()] reads it and as a client hands it to
-/// [LampPrompt#importing] in a [LampTranscript]: a [ToAgent] to the agent, an [FromAgent] of the
-/// agent's, or the [ToolResult] of a tool an answer called. Each kind holds what that kind of
-/// message has, and nothing else.
+/// One message of a conversation, as [LampConversation#transcript()] reads it and as a client
+/// hands it to [LampPrompt#importing] in a [LampTranscript]: a message [to the agent][ToAgent], a
+/// message [from the agent][FromAgent], or the [result][ToolResult] of a tool the agent called.
+/// Each kind holds what that kind of message has, and nothing else.
 ///
 /// A message has the same id while it is being written, in the run's [LampAgentProgress] events,
 /// and afterwards, in the transcript. Two messages may have the same text and still be two
@@ -23,16 +23,16 @@ public sealed interface LampMessage {
 
     LampId.Message id();
 
-    /// For a question, the text as the client wrote it; for an answer, what the model wrote, also
-    /// when it failed after writing part of it; for a tool result, the tool's whole output, which
-    /// for a failed tool is its error.
+    /// For a message to the agent, the text as the client wrote it; for a message from the agent,
+    /// what the model wrote, also when it failed after writing part of it; for a tool result, the
+    /// tool's whole output, which for a failed tool is its error.
     String text();
 
-    /// A question or other message to the agent, from a person, a job or a client.
+    /// A message to the agent, from a person, a job or a client.
     /// Its constructor refuses a blank text.
     record ToAgent(LampId.Message id, String text) implements LampMessage {
         public ToAgent {
-            if (text.isBlank()) throw new IllegalArgumentException("a question needs something to ask");
+            if (text.isBlank()) throw new IllegalArgumentException("a message to the agent needs something to say");
         }
     }
 
@@ -41,11 +41,11 @@ public sealed interface LampMessage {
     /// @param reasoning what the model thought before it, for models that show it; otherwise empty
     /// @param toolCalls the tools it called, in order
     /// @param model     the model that wrote it, as the service names it; empty when not known
-    /// @param failure   why the model failed or the answer was stopped, such as the model
-    ///                  service's error; empty for an answer complete as written
+    /// @param failure   why the model failed or the message was stopped, such as the model
+    ///                  service's error; empty for a message complete as written
     record FromAgent(LampId.Message id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
                   Optional<String> model, Optional<String> failure) implements LampMessage {
-        /// An answer complete as written, of an unknown model and with no reasoning shown.
+        /// A message complete as written, of an unknown model and with no reasoning shown.
         public FromAgent(LampId.Message id, String text, LampToolCall... toolCalls) {
             this(id, text, "", Tuple.of(LampToolCall.class, toolCalls), Optional.empty(), Optional.empty());
         }

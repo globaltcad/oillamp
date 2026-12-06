@@ -129,7 +129,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Starting_The_Sandbox_Spec` | readiness and socket checks |
 | `Supervising_A_Session_Spec` | a whole session: windows, shutdown, failures, published web servers |
 | `The_Session_Commands_Spec` | `status`, `stop`, `shell`, `view`, `list` |
-| `Waking_The_Agent_Spec` | the schedule, `ask`, runs and their snapshots, and the agent's scheduling tools, with a stand-in pi |
+| `Waking_The_Agent_Spec` | the schedule, `prompt`, runs and their snapshots, and the agent's scheduling tools, with a stand-in pi |
 | `Deciding_What_The_Sandbox_May_Reach_Spec` | the egress proxy and policy, over the real socket |
 | `Using_The_Command_Line_Spec` | usage errors, version, crash handling |
 | `The_Lamp_Command_Spec` | the `lamp` script, with stub tools on `PATH` |
@@ -149,9 +149,9 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Giving_The_Agent_A_Git_Identity_Spec` | the name and email on the agent's commits |
 | `Travelling_Back_In_Time_Spec` | `save`, `history` and `restore` |
 | `Keeping_History_Within_A_Disk_Budget_Spec` | the initial-size allowance, automatic pruning, shallow branches, previews, active-run bases and retained run numbers |
-| `Asking_In_A_Conversation_Spec` | `ask --in`, `--after`, `--instead-of` |
+| `Asking_In_A_Conversation_Spec` | `prompt --in`, `--after`, `--instead-of` |
 | `Reading_The_Agents_Conversations_Spec` | `conversations` and `Lamp.conversations` |
-| `Following_A_Run_Spec` | `ask --no-wait`, `cancel`, and following a run through `Lamp` |
+| `Following_A_Run_Spec` | `prompt --no-wait`, `cancel`, and following a run through `Lamp` |
 | `Submitting_A_Run_Spec` | `Lamp.prompt`: a run's own observer, its handle, its cancellation, per-run context and conversation keys |
 | `Keeping_Run_Messages_Spec` | message and tool call ids shared by run events and `LampConversation.transcript()`; importing a transcript |
 | `Sharing_Conversation_State_Spec` | a conversation's shared JSON state, its heads and revisions, conflicts and forks |

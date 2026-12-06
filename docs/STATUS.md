@@ -475,7 +475,7 @@ Decisions, with what an AG-UI server does with them:
   calls, model and failure) or `ToolResult`, each with only what that kind has. AG-UI's
   `system` and `developer` messages have no place in a conversation: the server gives them to the
   run with `withContext`. `activity` messages are the server's own and never reach Lamp. A failed
-  answer keeps what the model wrote as its text and carries its failure apart (`AnswerClosed.failure`,
+  answer keeps what the model wrote as its text and carries its failure apart (`MessageFromAgentEnded.failure`,
   `LampMessage.FromAgent.failure`). A run reports its question whole (`MessageToAgent`), since the
   client wrote it; only answers stream.
 
@@ -630,7 +630,7 @@ No AG-UI server is part of these contracts.
   `restore` and the branches.
 - Genies still starts its own pi, and does not use the session's. A lamp that Genies holds and
   that has jobs on its schedule runs two pis in one home. The Lamp API now has what Genies needs
-  (`conversations`, `send` with a `LampPrompt`, `RunProgress`, `cancel`, `agentStatus`); Genies does
+  (`conversations`, `prompt` with a `LampPrompt`, `RunProgress`, `cancel`, `agentStatus`); Genies does
   not use it yet.
 - The scheduling tools are pi's only. Another harness in the sandbox, such as opencode, has none.
 - The session writes its model and instructions into pi's files without following links, through

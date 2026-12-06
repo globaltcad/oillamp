@@ -1437,8 +1437,8 @@ class Waking_The_Agent_Spec extends Specification {
             `oillamp prompt` do with its own controls, through the `Lamp` API. `repeat` and `once` add
             jobs, `schedule` lists them, `unschedule` removes one, `disable` and `enable` switch one
             off and on, and `pause` and `resume` act on the whole schedule. In a running session,
-            `ask` wakes the agent and returns a `RunFinished` event with the agent's answer, the
-            run's outcome and the snapshot that saved the run.
+            `prompt` wakes the agent, and the handle it returns waits for the `RunFinished` event
+            with the agent's answer, the run's outcome and the snapshot that saved the run.
         """
         given: 'a lamp whose schedule is on, and a `Lamp` for it'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nchat_quiet_minutes = 0\n')
@@ -1465,7 +1465,7 @@ class Waking_The_Agent_Spec extends Specification {
             var answer = running.prompt(LampPrompt.fresh('Say hello'), { LampEvent event -> }).awaitEnd()
             running.close()
 
-        then: 'each call did what it names, and `ask` returned the agent\'s answer with a snapshot'
+        then: 'each call did what it names, and the prompt\'s run ended with the agent\'s answer and a snapshot'
             job.when() == '0 8 * * *'
             once.prompt() == '- starts with a dash'
             listed.jobs()*.id()*.value() == ['job-1', 'job-2']

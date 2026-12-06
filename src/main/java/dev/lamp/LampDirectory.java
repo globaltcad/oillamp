@@ -38,7 +38,7 @@ import sprouts.Tuple;
 /// The other methods act on the lamp itself, such as [#save], [#history], [#restore],
 /// [#branches], [#switchTo], [#schedule] and [#remove]. Each one runs a short-lived engine process, waits for it, and
 /// passes what it reports to the listeners; each says whether it works while a session runs.
-/// The conversation methods read the agent's home directly, and [#ask] needs a running session.
+/// The conversation methods read the agent's home directly, and [#prompt] needs a running session.
 public final class LampDirectory {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -456,7 +456,7 @@ public final class LampDirectory {
     /// Brings this lamp back to `snapshot`: the agent's home, `oillamp.toml` and the schedule
     /// become what they were when it was saved; a snapshot from before oillamp saved the schedule
     /// leaves the schedule as it is. The snapshot must be on the branch the lamp is on; to go to
-    /// another branch's snapshot, start a branch at it with [#branch(String, String)] and switch to
+    /// another branch's snapshot, start a branch at it with [#branch(String, LampId.Save)] and switch to
     /// that with [#switchTo]. The lamp is saved first, so a restore can be undone by restoring
     /// that save. A lamp whose sandbox is running is refused: close it first.
     ///

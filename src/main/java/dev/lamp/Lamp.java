@@ -338,9 +338,9 @@ public final class Lamp implements AutoCloseable {
     /// @param afterRun  as a job's run ends, with the agent's last message. A job's prompt tells
     ///                  the agent what its last runs said and changed from these, so without them
     ///                  it is told nothing about them. On unless switched off
-    /// @param chatQuietMinutes how long a chat must have been quiet before its questions are
+    /// @param chatQuietMinutes how long a chat must have been quiet before its prompts' runs are
     ///                  saved, together. They are saved too as a job's run begins, and as the
-    ///                  session ends, whatever `shutdown` says. 0 saves around each question as
+    ///                  session ends, whatever `shutdown` says. 0 saves around each prompt's run as
     ///                  `beforeRun` and `afterRun` say for a job's run instead. 10 unless changed,
     ///                  and at most a day, 1440
     public record Autosave(boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes) {}
@@ -436,20 +436,20 @@ public final class Lamp implements AutoCloseable {
         return conversations(directory).stream().filter(conversation -> conversation.id().equals(id)).findFirst();
     }
 
-    /// The head of the conversation `id` of the lamp at `directory`, as [#conversationHead(String)]
+    /// The head of the conversation `id` of the lamp at `directory`, as [#conversationHead(LampId.Conversation)]
     /// reads it, whether or not the lamp is running.
     public static Optional<LampConversationHead> conversationHead(Path directory, LampId.Conversation id) {
         return conversation(directory, id).flatMap(found -> found.leaf().flatMap(found::entry).map(entry -> headOf(directory, found, entry)));
     }
 
     /// The head of the conversation `id` of the lamp at `directory` at its message `messageId`, as
-    /// [#conversationHead(String, LampId.Message)] reads it, whether or not the lamp is running.
+    /// [#conversationHead(LampId.Conversation, LampId.Message)] reads it, whether or not the lamp is running.
     public static Optional<LampConversationHead> conversationHead(Path directory, LampId.Conversation id, LampId.Message messageId) {
         return conversation(directory, id).flatMap(found -> found.entry(messageId).map(entry -> headOf(directory, found, entry)));
     }
 
     /// The conversation of the lamp at `directory` that a client started with the key `key`, as
-    /// [#conversationWithKey(String)] finds it, whether or not the lamp is running.
+    /// [#conversationWithKey(LampId.ConversationKey)] finds it, whether or not the lamp is running.
     public static Optional<LampConversation> conversationWithKey(Path directory, LampId.ConversationKey key) {
         return conversations(directory).stream().filter(conversation -> conversation.key().filter(key::equals).isPresent()).findFirst();
     }
@@ -602,7 +602,7 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// Starts a branch at `snapshot`, which may be on any branch, as
-    /// [LampDirectory#branch(String, String)] does. The session goes on, on the branch it was on.
+    /// [LampDirectory#branch(String, LampId.Save)] does. The session goes on, on the branch it was on.
     public LampBranch branch(String name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
         return branch(launcher, listeners, directory, name, snapshot.value());
     }
@@ -671,9 +671,9 @@ public final class Lamp implements AutoCloseable {
     /// `chat_quiet_minutes = 0` is the lamp saved before and after each prompt, as for a job's
     /// run, and the run's end names the snapshot taken after it, unless `autosave.after_run` is off.
     ///
-    /// @throws IllegalArgumentException when the question cannot be asked as it is, which
+    /// @throws IllegalArgumentException when the prompt cannot be sent as it is, which
     ///                                  [LampPrompt] says where it can tell
-    /// @throws LampFailedException      when the conversation, the entry or the head is not there
+    /// @throws LampFailedException      when the conversation, the message or the head is not there
     ///                                  or no longer current (`OIL-CONVERSATION-001`, `-002`), a
     ///                                  message id or conversation key is taken (`-003`, `-004`),
     ///                                  a client tool has the name of one of the agent's own
@@ -771,7 +771,7 @@ public final class Lamp implements AutoCloseable {
     /// when there is no such conversation.
     ///
     /// A head read while a run works in the conversation is where the conversation stands at that
-    /// moment; a question continued from it waits for the run, and conflicts when the run added a
+    /// moment; a prompt continued from it waits for the run, and conflicts when the run added a
     /// message after it.
     public Optional<LampConversationHead> conversationHead(LampId.Conversation id) {
         return conversationHead(directory, id);

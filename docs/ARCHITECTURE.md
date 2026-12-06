@@ -1060,7 +1060,7 @@ conversation:
   command, the harness checks with `get_commands` that pi has it; without the extension, pi would
   send `/oillamp-goto …` to the model as a prompt.
 
-Then `get_state` says the conversation's id (reported as `RunProgress` `Opened`) and the model pi
+Then `get_state` says the conversation's id (reported as `RunProgress` `ConversationOpened`) and the model pi
 is on. If the session was given a model (`--model`, `LampDirectory.model`, or later `oillamp model`
 and `Lamp.useModel`, which take effect at the next run) and pi is on another
 one, the harness sends `set_model` with provider `edenai` and that model's id; if pi refuses, the
