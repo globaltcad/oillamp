@@ -82,7 +82,7 @@ final class InternalPromptJsonUtil {
         if (in.path("head").isObject()) {
             JsonNode written = in.path("head");
             head = Optional.of(new LampConversationHead(text(written, "conversationId").orElseThrow(),
-                    new LampMessageId(text(written, "messageId").orElseThrow()), text(written, "state"), text(written, "revision").orElseThrow()));
+                    new LampId.Message(text(written, "messageId").orElseThrow()), text(written, "state"), text(written, "revision").orElseThrow()));
         }
         Optional<LampTranscript> history = Optional.empty();
         if (in.path("history").isArray()) {
@@ -101,24 +101,24 @@ final class InternalPromptJsonUtil {
         if (answerWithin.isEmpty() && !tools.isEmpty())
             throw new IllegalArgumentException("not a prompt: client tools without the time to answer them");
         return LampPrompt.of(text(in, "prompt").orElse(""), text(in, "conversation"), text(in, "after"), text(in, "insteadOf"),
-                head, in.path("fork").asBoolean(false), history, text(in, "state"), text(in, "messageId").map(LampMessageId::new),
+                head, in.path("fork").asBoolean(false), history, text(in, "state"), text(in, "messageId").map(LampId.Message::new),
                 text(in, "conversationKey"), context, tools, answerWithin);
     }
 
     /// Reads one message of the JSON form [#message(LampMessage)] writes.
     static LampMessage message(JsonNode in) {
-        LampMessageId id = new LampMessageId(in.path("id").asText());
+        LampId.Message id = new LampId.Message(in.path("id").asText());
         String text = in.path("text").asText();
         return switch (in.path("kind").asText()) {
             case "toAgent" -> new LampMessage.ToAgent(id, text);
             case "fromAgent" -> {
                 List<LampToolCall> calls = new ArrayList<>();
                 for (JsonNode call : in.path("toolCalls"))
-                    calls.add(new LampToolCall(new LampToolCallId(call.path("id").asText()), call.path("name").asText(), call.path("argumentsJson").asText()));
+                    calls.add(new LampToolCall(new LampId.ToolCall(call.path("id").asText()), call.path("name").asText(), call.path("argumentsJson").asText()));
                 yield new LampMessage.FromAgent(id, text, in.path("reasoning").asText(""), Tuple.of(LampToolCall.class, calls),
                         text(in, "model"), text(in, "failure"));
             }
-            case "toolResult" -> new LampMessage.ToolResult(id, new LampToolCallId(in.path("toolCallId").asText()), text, in.path("failed").asBoolean(false));
+            case "toolResult" -> new LampMessage.ToolResult(id, new LampId.ToolCall(in.path("toolCallId").asText()), text, in.path("failed").asBoolean(false));
             default -> throw new IllegalArgumentException("not a kind of message: " + in.path("kind").asText());
         };
     }

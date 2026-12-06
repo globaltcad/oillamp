@@ -9,8 +9,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.lamp.LampMessage;
+import dev.lamp.LampId;
 import dev.lamp.LampToolCall;
-import dev.lamp.LampToolCallId;
 import dev.lamp.LampTranscript;
 
 /// Writes a transcript a program imports with `LampPrompt.importing` as a conversation file of
@@ -37,7 +37,7 @@ final class PiConversationImportUtil {
         StringBuilder lines = new StringBuilder();
         lines.append(JsonUtil.object().put("type", "session").put("version", 3).put("id", conversationId)
                 .put("timestamp", at.toString()).put("cwd", "/home/agent/workspace")).append('\n');
-        Map<LampToolCallId, String> tools = new HashMap<>();
+        Map<LampId.ToolCall, String> tools = new HashMap<>();
         Optional<String> parent = Optional.empty();
         int entries = 0;
         for (LampMessage message : history.messages()) {

@@ -102,14 +102,14 @@ final class InternalPiSessionFileUtil {
             line.parent().ifPresent(parent -> children.computeIfAbsent(parent, _ -> new ArrayList<>()).add(line));
         }
         Map<String, LampMessage> messages = new LinkedHashMap<>();
-        Set<LampMessageId> ids = new HashSet<>();
+        Set<LampId.Message> ids = new HashSet<>();
         for (Line line : lines)
             messageOf(line).filter(message -> ids.add(message.id())).ifPresent(message -> messages.put(line.id(), message));
         Tuple<LampConversation.Entry> entries = Tuple.of(LampConversation.Entry.class);
         for (Line line : lines) {
             LampMessage message = messages.get(line.id());
             if (message == null) continue;
-            Optional<LampMessageId> parent = Optional.empty();
+            Optional<LampId.Message> parent = Optional.empty();
             Set<String> seen = new HashSet<>();
             for (Line at = line.parent().map(byId::get).orElse(null); at != null && parent.isEmpty() && seen.add(at.id());
                  at = at.parent().map(byId::get).orElse(null))
@@ -151,12 +151,12 @@ final class InternalPiSessionFileUtil {
         JsonNode content = message.path("content");
         JsonNode given = message.path("oillampId");
         try {
-            LampMessageId id = new LampMessageId(given.isTextual() && isId(given.asText()) ? given.asText() : line.id());
+            LampId.Message id = new LampId.Message(given.isTextual() && isId(given.asText()) ? given.asText() : line.id());
             return switch (message.path("role").asText()) {
                 case "user" -> Optional.of(new LampMessage.ToAgent(id, text(content)));
                 case "assistant" -> Optional.of(new LampMessage.FromAgent(id, text(content), thinking(content), calls(content),
                         modelOf(message), failureOf(message)));
-                case "toolResult" -> Optional.of(new LampMessage.ToolResult(id, new LampToolCallId(message.path("toolCallId").asText("")),
+                case "toolResult" -> Optional.of(new LampMessage.ToolResult(id, new LampId.ToolCall(message.path("toolCallId").asText("")),
                         text(content), message.path("isError").asBoolean(false)));
                 default -> Optional.empty();
             };
@@ -230,7 +230,7 @@ final class InternalPiSessionFileUtil {
         for (JsonNode block : content)
             if (block.path("type").asText().equals("toolCall")) {
                 JsonNode arguments = block.path("arguments");
-                calls.putIfAbsent(block.path("id").asText(""), new LampToolCall(new LampToolCallId(block.path("id").asText("")),
+                calls.putIfAbsent(block.path("id").asText(""), new LampToolCall(new LampId.ToolCall(block.path("id").asText("")),
                         block.path("name").asText(""), arguments.isObject() ? arguments.toString() : "{}"));
             }
         return Tuple.of(LampToolCall.class, List.copyOf(calls.values()));

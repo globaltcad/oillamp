@@ -446,8 +446,8 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// The head of the conversation `id` of the lamp at `directory` at its message `messageId`, as
-    /// [#conversationHead(String, LampMessageId)] reads it, whether or not the lamp is running.
-    public static Optional<LampConversationHead> conversationHead(Path directory, String id, LampMessageId messageId) {
+    /// [#conversationHead(String, LampId.Message)] reads it, whether or not the lamp is running.
+    public static Optional<LampConversationHead> conversationHead(Path directory, String id, LampId.Message messageId) {
         return conversation(directory, id).flatMap(found -> found.entry(messageId).map(entry -> headOf(directory, found, entry)));
     }
 
@@ -779,7 +779,7 @@ public final class Lamp implements AutoCloseable {
             }
         }
 
-        @Override public void answerToolCall(LampToolCallId toolCallId, String result, boolean failed)
+        @Override public void answerToolCall(LampId.ToolCall toolCallId, String result, boolean failed)
                 throws IOException, InterruptedException, LampFailedException {
             answer(toolCallId, result, failed, Optional.of(run.id()));
         }
@@ -794,12 +794,12 @@ public final class Lamp implements AutoCloseable {
     /// @throws LampFailedException when no such call is waiting, because there never was one, it
     ///                             was answered already, its run was cancelled, or it stopped
     ///                             waiting (`OIL-RUN-001`)
-    public void answerToolCall(LampToolCallId toolCallId, String result, boolean failed)
+    public void answerToolCall(LampId.ToolCall toolCallId, String result, boolean failed)
             throws IOException, InterruptedException, LampFailedException {
         answer(toolCallId, result, failed, Optional.empty());
     }
 
-    private void answer(LampToolCallId toolCallId, String result, boolean failed, Optional<String> run)
+    private void answer(LampId.ToolCall toolCallId, String result, boolean failed, Optional<String> run)
             throws IOException, InterruptedException, LampFailedException {
         List<String> command = new ArrayList<>(List.of("answer", directory.toString()));
         if (failed) command.add("--failed");
@@ -821,7 +821,7 @@ public final class Lamp implements AutoCloseable {
 
     /// The head of the conversation `id` at its message `messageId`, on whatever branch that
     /// message is. Empty when there is no such conversation, or no such message in it.
-    public Optional<LampConversationHead> conversationHead(String id, LampMessageId messageId) {
+    public Optional<LampConversationHead> conversationHead(String id, LampId.Message messageId) {
         return conversationHead(directory, id, messageId);
     }
 

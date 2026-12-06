@@ -20,6 +20,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import dev.lamp.LampEvent;
+import dev.lamp.LampId;
 import dev.lamp.LampJob;
 import dev.lamp.LampJobAuthor;
 import dev.lamp.LampRunOutcome;
@@ -28,7 +29,6 @@ import dev.lamp.LampSaveKind;
 import dev.lamp.LampSave;
 import dev.lamp.LampRun;
 import dev.lamp.LampAgentProgress;
-import dev.lamp.LampToolCallId;
 import dev.lamp.LampProblem;
 import dev.lamp.LampPrompt;
 import sprouts.Association;
@@ -208,7 +208,7 @@ final class AgentRunner {
 
     /// Gives the agent the answer to the call `toolCallId` of a client's tool, which the run in
     /// progress waits for. With `run`, only a call of that run.
-    Result<LampToolCallId> answerToolCall(LampToolCallId toolCallId, String text, boolean failed, Optional<String> run) {
+    Result<LampId.ToolCall> answerToolCall(LampId.ToolCall toolCallId, String text, boolean failed, Optional<String> run) {
         if (run.isPresent() && !current.map(pending -> pending.run().id()).equals(run))
             return Result.err(ProblemCatalogUtil.noToolCallWaiting(toolCallId, "the run " + run.get() + " is not in progress"));
         return harness.answerToolCall(toolCallId, text, failed);

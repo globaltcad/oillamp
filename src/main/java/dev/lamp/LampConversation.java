@@ -49,8 +49,8 @@ public record LampConversation(
     ///               before it on its line, or, for a message that ends its line, the last change at
     ///               all, such as one the agent made just before its run failed. Empty when the line
     ///               never had any. The JSON value `null` is a state
-    public record Entry(LampMessage message, Optional<LampMessageId> parent, Instant at, Optional<String> state) {
-        public LampMessageId id() { return message.id(); }
+    public record Entry(LampMessage message, Optional<LampId.Message> parent, Instant at, Optional<String> state) {
+        public LampId.Message id() { return message.id(); }
     }
 
     /// How the conversation is shown: its name, or its first message to the agent.
@@ -70,11 +70,11 @@ public record LampConversation(
     }
 
     /// The message it stands at: the last one written. Empty for a conversation with none.
-    public Optional<LampMessageId> leaf() {
+    public Optional<LampId.Message> leaf() {
         return entries.isEmpty() ? Optional.empty() : Optional.of(entries.last().id());
     }
 
-    public Optional<Entry> entry(LampMessageId id) {
+    public Optional<Entry> entry(LampId.Message id) {
         return entries.stream().filter(entry -> entry.id().equals(id)).findFirst();
     }
 
@@ -84,18 +84,18 @@ public record LampConversation(
     }
 
     /// Every message from the first up to and including `id`. Empty when there is no such message.
-    public Tuple<Entry> lineTo(LampMessageId id) {
-        Map<LampMessageId, Entry> byId = new HashMap<>();
+    public Tuple<Entry> lineTo(LampId.Message id) {
+        Map<LampId.Message, Entry> byId = new HashMap<>();
         for (Entry entry : entries) byId.put(entry.id(), entry);
         List<Entry> line = new ArrayList<>();
-        Set<LampMessageId> seen = new HashSet<>();
+        Set<LampId.Message> seen = new HashSet<>();
         for (Entry at = byId.get(id); at != null && seen.add(at.id()); at = at.parent().map(byId::get).orElse(null))
             line.add(at);
         return Tuple.of(Entry.class, line.reversed());
     }
 
     /// The messages that follow `id` directly: one, or several where the conversation forks.
-    public Tuple<Entry> children(LampMessageId id) {
+    public Tuple<Entry> children(LampId.Message id) {
         return entries.retainIf(entry -> entry.parent().filter(id::equals).isPresent());
     }
 
@@ -113,10 +113,10 @@ public record LampConversation(
     /// The messages from the first up to and including `id`, as a transcript; empty when there is
     /// no such message. Lenient, as the agent writes the file: a tool result that answers no call
     /// before it, and a tool call with the id of one before it, are left out.
-    public LampTranscript transcriptTo(LampMessageId id) {
+    public LampTranscript transcriptTo(LampId.Message id) {
         List<LampMessage> messages = new ArrayList<>();
-        Set<LampToolCallId> calls = new HashSet<>();
-        Set<LampToolCallId> answered = new HashSet<>();
+        Set<LampId.ToolCall> calls = new HashSet<>();
+        Set<LampId.ToolCall> answered = new HashSet<>();
         for (Entry entry : lineTo(id)) {
             switch (entry.message()) {
                 case LampMessage.ToAgent _ -> { }

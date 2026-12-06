@@ -1,9 +1,8 @@
 package oillamp
 
 import dev.lamp.Lamp
+import dev.lamp.LampId
 import dev.lamp.LampMessage
-import dev.lamp.LampMessageId
-import dev.lamp.LampToolCallId
 import dev.lamp.LampDirectory
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
@@ -112,14 +111,14 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var found = Lamp.conversations(lamp).first()
 
         then: 'it stands on the branch written last'
-            found.leaf() == Optional.of(new LampMessageId('a2b'))
+            found.leaf() == Optional.of(new LampId.Message('a2b'))
             found.line()*.id()*.value() == ['q1', 'a1', 'q2b', 'a2b']
 
         and: 'it forks after the first answer'
-            found.children(new LampMessageId('a1'))*.id()*.value() == ['q2', 'q2b']
+            found.children(new LampId.Message('a1'))*.id()*.value() == ['q2', 'q2b']
 
         and: 'the other branch is still there to walk to'
-            found.lineTo(new LampMessageId('a2'))*.message()*.text() == ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
+            found.lineTo(new LampId.Message('a2'))*.message()*.text() == ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
     }
 
     def 'An answer carries what the agent thought, the tools it called, and whether it failed'() {
@@ -144,19 +143,19 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var line = Lamp.conversations(lamp).first().line()
 
         then: 'the answer carries its thinking, and its call of bash, summed up on one line'
-            var call = line.find { it.id() == new LampMessageId('a1') }.message()
+            var call = line.find { it.id() == new LampId.Message('a1') }.message()
             call.reasoning() == 'I will use ls.'
             call.toolCalls()*.name() == ['bash']
             call.toolCalls().first().summary() == 'ls -la ⏎ ~/workspace'
 
         and: 'the tool\'s result answers that call, and failed'
-            var result = line.find { it.id() == new LampMessageId('t1') }.message()
+            var result = line.find { it.id() == new LampId.Message('t1') }.message()
             result instanceof LampMessage.ToolResult
-            result.toolCallId() == new LampToolCallId('call-1')
+            result.toolCallId() == new LampId.ToolCall('call-1')
             result.failed()
 
         and: 'the refused answer failed, with the service\'s reason as its failure and no text'
-            var failed = line.find { it.id() == new LampMessageId('a2') }.message()
+            var failed = line.find { it.id() == new LampId.Message('a2') }.message()
             failed.failure() == Optional.of('403: model not allowed')
             failed.text() == ''
     }
@@ -184,7 +183,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
 
         then: 'the `input` of the call is the whole command, on its two lines'
             (first + ' |\n' + second).length() == 209
-            var call = line.find { it.id() == new LampMessageId('a1') }.message().toolCalls().first()
+            var call = line.find { it.id() == new LampId.Message('a1') }.message().toolCalls().first()
             call.input() == first + ' |\n' + second
 
         and: 'its `summary` is the command on one line, cut short after 159 characters'

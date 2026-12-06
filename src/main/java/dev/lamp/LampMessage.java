@@ -21,7 +21,7 @@ import sprouts.Tuple;
 /// [FromAgent] it led to.
 public sealed interface LampMessage {
 
-    LampMessageId id();
+    LampId.Message id();
 
     /// For a question, the text as the client wrote it; for an answer, what the model wrote, also
     /// when it failed after writing part of it; for a tool result, the tool's whole output, which
@@ -30,7 +30,7 @@ public sealed interface LampMessage {
 
     /// A question or other message to the agent, from a person, a job or a client.
     /// Its constructor refuses a blank text.
-    record ToAgent(LampMessageId id, String text) implements LampMessage {
+    record ToAgent(LampId.Message id, String text) implements LampMessage {
         public ToAgent {
             if (text.isBlank()) throw new IllegalArgumentException("a question needs something to ask");
         }
@@ -43,10 +43,10 @@ public sealed interface LampMessage {
     /// @param model     the model that wrote it, as the service names it; empty when not known
     /// @param failure   why the model failed or the answer was stopped, such as the model
     ///                  service's error; empty for an answer complete as written
-    record FromAgent(LampMessageId id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
+    record FromAgent(LampId.Message id, String text, String reasoning, Tuple<LampToolCall> toolCalls,
                   Optional<String> model, Optional<String> failure) implements LampMessage {
         /// An answer complete as written, of an unknown model and with no reasoning shown.
-        public FromAgent(LampMessageId id, String text, LampToolCall... toolCalls) {
+        public FromAgent(LampId.Message id, String text, LampToolCall... toolCalls) {
             this(id, text, "", Tuple.of(LampToolCall.class, toolCalls), Optional.empty(), Optional.empty());
         }
 
@@ -57,5 +57,5 @@ public sealed interface LampMessage {
     ///
     /// @param toolCallId the [LampToolCall#id()] it answers
     /// @param failed     the tool reported an error, which is the [#text()]
-    record ToolResult(LampMessageId id, LampToolCallId toolCallId, String text, boolean failed) implements LampMessage {}
+    record ToolResult(LampId.Message id, LampId.ToolCall toolCallId, String text, boolean failed) implements LampMessage {}
 }

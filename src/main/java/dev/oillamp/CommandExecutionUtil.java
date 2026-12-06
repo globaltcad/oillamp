@@ -1575,7 +1575,7 @@ final class CommandExecutionUtil {
         if (entry.isEmpty()) return Result.ok(request);
         Optional<dev.lamp.LampConversation.Entry> at;
         try {
-            at = found.get().entry(new dev.lamp.LampMessageId(entry.get()));
+            at = found.get().entry(new dev.lamp.LampId.Message(entry.get()));
         } catch (IllegalArgumentException notAnId) {
             at = Optional.empty();
         }

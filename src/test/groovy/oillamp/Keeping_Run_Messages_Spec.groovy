@@ -2,10 +2,9 @@ package oillamp
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.lamp.Lamp
+import dev.lamp.LampId
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampEvent
-import dev.lamp.LampToolCallId
-import dev.lamp.LampMessageId
 import dev.lamp.LampFailedException
 import dev.lamp.LampMessage
 import dev.lamp.LampPrompt
@@ -145,18 +144,18 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the client submits "Remember the blue folder" with the message id `question-1`'
             var progress = new CopyOnWriteArrayList<LampAgentProgress>()
-            var noteEnd = lamp.submit(LampPrompt.fresh('Remember the blue folder').withMessageId(new LampMessageId('question-1')), { LampEvent event ->
+            var noteEnd = lamp.submit(LampPrompt.fresh('Remember the blue folder').withMessageId(new LampId.Message('question-1')), { LampEvent event ->
                 if (event instanceof LampEvent.RunProgress) progress << event.progress()
             }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var conversationId = noteEnd.conversation().orElseThrow()
 
         then: 'the run reported the question under `question-1`, and the transcript stores it under that id'
-            progress.find { it instanceof LampAgentProgress.MessageToAgent }.messageId() == new LampMessageId('question-1')
-            lamp.conversation(conversationId).orElseThrow().transcript().messages().first() == new LampMessage.ToAgent(new LampMessageId('question-1'), 'Remember the blue folder')
+            progress.find { it instanceof LampAgentProgress.MessageToAgent }.messageId() == new LampId.Message('question-1')
+            lamp.conversation(conversationId).orElseThrow().transcript().messages().first() == new LampMessage.ToAgent(new LampId.Message('question-1'), 'Remember the blue folder')
 
         when: 'the client submits "Forget the blue folder" in the same conversation, again with `question-1`'
             var head = lamp.conversationHead(conversationId).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(head, 'Forget the blue folder').withMessageId(new LampMessageId('question-1')), { LampEvent event -> })
+            lamp.submit(LampPrompt.continueFrom(head, 'Forget the blue folder').withMessageId(new LampId.Message('question-1')), { LampEvent event -> })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-003`, and the agent received only the first question'
             var refused = thrown(LampFailedException)
@@ -368,7 +367,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                     ['Plan a trip', 'Planned: Plan a trip', 'Go by train', 'Planned: Go by train']
 
         and: 'a message id the conversation does not have, and a conversation id the lamp does not have, find nothing'
-            lamp.conversationHead(conversationId, new LampMessageId('no-such-message')).isEmpty()
+            lamp.conversationHead(conversationId, new LampId.Message('no-such-message')).isEmpty()
             lamp.conversationHead('no-such-conversation').isEmpty()
             lamp.conversation('no-such-conversation').isEmpty()
 
@@ -464,13 +463,13 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         and: 'the chat the page kept, as a transcript'
             var kept = LampTranscript.of(
-                    new LampMessage.ToAgent(new LampMessageId('u1'), 'Is room 2 free?'),
-                    new LampMessage.FromAgent(new LampMessageId('a1'), '', new LampToolCall(new LampToolCallId('c1'), 'room_lookup', '{"floor":2}')),
-                    new LampMessage.ToolResult(new LampMessageId('t1'), new LampToolCallId('c1'), 'Available.', false),
-                    new LampMessage.FromAgent(new LampMessageId('a2'), 'Room 2 is free.'))
+                    new LampMessage.ToAgent(new LampId.Message('u1'), 'Is room 2 free?'),
+                    new LampMessage.FromAgent(new LampId.Message('a1'), '', new LampToolCall(new LampId.ToolCall('c1'), 'room_lookup', '{"floor":2}')),
+                    new LampMessage.ToolResult(new LampId.Message('t1'), new LampId.ToolCall('c1'), 'Available.', false),
+                    new LampMessage.FromAgent(new LampId.Message('a2'), 'Room 2 is free.'))
 
         when: 'the page imports it with the question "Book it" under the id `u2`'
-            var bookingEnd = lamp.submit(LampPrompt.importing(kept, 'Book it').withMessageId(new LampMessageId('u2')), { LampEvent event -> })
+            var bookingEnd = lamp.submit(LampPrompt.importing(kept, 'Book it').withMessageId(new LampId.Message('u2')), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var messages = lamp.conversation(bookingEnd.conversation().orElseThrow()).orElseThrow().transcript().messages()
 
@@ -480,13 +479,13 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         and: 'the conversation holds the page’s messages under their ids, then `u2` and the agent’s answer'
             messages.take(4) == kept.messages().toList()
-            messages[4] == new LampMessage.ToAgent(new LampMessageId('u2'), 'Book it')
+            messages[4] == new LampMessage.ToAgent(new LampId.Message('u2'), 'Book it')
             messages[5] instanceof LampMessage.FromAgent
             messages[5].text() == 'Booked.'
 
         when: 'the page asks "Book room 3 too" in that conversation, giving it the imported id `u1` by mistake'
             var head = lamp.conversationHead(bookingEnd.conversation().orElseThrow()).orElseThrow()
-            lamp.submit(LampPrompt.continueFrom(head, 'Book room 3 too').withMessageId(new LampMessageId('u1')), { LampEvent event -> })
+            lamp.submit(LampPrompt.continueFrom(head, 'Book room 3 too').withMessageId(new LampId.Message('u1')), { LampEvent event -> })
 
         then: 'Lamp refuses it with `OIL-CONVERSATION-003`, because the imported question has that id'
             var refused = thrown(LampFailedException)
@@ -569,10 +568,10 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         where:
             problem                                                | offending | messages
-            'two messages have the same id'                        | '"m1"'    | [new LampMessage.ToAgent(new LampMessageId('m1'), 'Hello'), new LampMessage.FromAgent(new LampMessageId('m1'), 'Hi')]
-            'a tool result answers a call no answer made'          | '"c9"'    | [new LampMessage.ToAgent(new LampMessageId('m1'), 'Look it up'), new LampMessage.ToolResult(new LampMessageId('m2'), new LampToolCallId('c9'), 'Found.', false)]
-            'a tool result comes before the answer that calls it'  | '"c1"'    | [new LampMessage.ToolResult(new LampMessageId('m1'), new LampToolCallId('c1'), 'Found.', false), new LampMessage.FromAgent(new LampMessageId('m2'), '', new LampToolCall(new LampToolCallId('c1'), 'lookup', '{}'))]
-            'two tool results answer the same call'                | '"c1"'    | [new LampMessage.FromAgent(new LampMessageId('m1'), '', new LampToolCall(new LampToolCallId('c1'), 'lookup', '{}')), new LampMessage.ToolResult(new LampMessageId('m2'), new LampToolCallId('c1'), 'Found.', false), new LampMessage.ToolResult(new LampMessageId('m3'), new LampToolCallId('c1'), 'Found again.', false)]
-            'two answers make calls with the same id'              | '"c1"'    | [new LampMessage.FromAgent(new LampMessageId('m1'), '', new LampToolCall(new LampToolCallId('c1'), 'lookup', '{}')), new LampMessage.FromAgent(new LampMessageId('m2'), '', new LampToolCall(new LampToolCallId('c1'), 'lookup', '{}'))]
+            'two messages have the same id'                        | '"m1"'    | [new LampMessage.ToAgent(new LampId.Message('m1'), 'Hello'), new LampMessage.FromAgent(new LampId.Message('m1'), 'Hi')]
+            'a tool result answers a call no answer made'          | '"c9"'    | [new LampMessage.ToAgent(new LampId.Message('m1'), 'Look it up'), new LampMessage.ToolResult(new LampId.Message('m2'), new LampId.ToolCall('c9'), 'Found.', false)]
+            'a tool result comes before the answer that calls it'  | '"c1"'    | [new LampMessage.ToolResult(new LampId.Message('m1'), new LampId.ToolCall('c1'), 'Found.', false), new LampMessage.FromAgent(new LampId.Message('m2'), '', new LampToolCall(new LampId.ToolCall('c1'), 'lookup', '{}'))]
+            'two tool results answer the same call'                | '"c1"'    | [new LampMessage.FromAgent(new LampId.Message('m1'), '', new LampToolCall(new LampId.ToolCall('c1'), 'lookup', '{}')), new LampMessage.ToolResult(new LampId.Message('m2'), new LampId.ToolCall('c1'), 'Found.', false), new LampMessage.ToolResult(new LampId.Message('m3'), new LampId.ToolCall('c1'), 'Found again.', false)]
+            'two answers make calls with the same id'              | '"c1"'    | [new LampMessage.FromAgent(new LampId.Message('m1'), '', new LampToolCall(new LampId.ToolCall('c1'), 'lookup', '{}')), new LampMessage.FromAgent(new LampId.Message('m2'), '', new LampToolCall(new LampId.ToolCall('c1'), 'lookup', '{}'))]
     }
 }

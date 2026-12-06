@@ -1,10 +1,31 @@
 package dev.lamp;
 
-/// An id of something a lamp keeps, such as a [message][LampMessageId] or a
-/// [tool call][LampToolCallId]: its own type for each kind, so that one kind of id is never taken
-/// for another, and checked once, as it is made. On the wire it is its [#value()], as text.
-public sealed interface LampId permits LampMessageId, LampToolCallId {
+/// An id of something a lamp keeps: its own type for each kind of thing, so that one kind of id
+/// is never taken for another, and checked once, as it is made. On the wire an id is its
+/// [#value()], as text.
+public sealed interface LampId {
 
     /// The id as text: 1 to 256 characters, without spaces or control characters.
     String value();
+
+    /// The id of a [LampMessage], of any kind: the same while a run reports the message as it is
+    /// written and afterwards in [LampConversation#transcript()]. Unique within its conversation,
+    /// on all its branches. Lamp gives each message one, unless the client gave its message to
+    /// the agent one with [LampPrompt#withMessageId].
+    ///
+    /// @throws IllegalArgumentException for an id a message cannot have
+    record Message(String value) implements LampId {
+        public Message { InternalEventJsonUtil.requireId(value, "a message"); }
+        @Override public String toString() { return value; }
+    }
+
+    /// The id of a [LampToolCall], as the model service or the client chose it; the
+    /// [result][LampMessage.ToolResult] that answers the call names it. Unique within its
+    /// conversation, on all its branches.
+    ///
+    /// @throws IllegalArgumentException for an id a tool call cannot have
+    record ToolCall(String value) implements LampId {
+        public ToolCall { InternalEventJsonUtil.requireId(value, "a tool call"); }
+        @Override public String toString() { return value; }
+    }
 }

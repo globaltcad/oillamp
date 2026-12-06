@@ -1087,7 +1087,7 @@ final class SimulatedMachine implements Machine {
                 }
                 Optional<Path> lamp = home.map(Path::getParent);
                 if (before.isEmpty() || lamp.isEmpty()) return List.of();
-                dev.lamp.LampMessageId last = new dev.lamp.LampMessageId(before.get());
+                dev.lamp.LampId.Message last = new dev.lamp.LampId.Message(before.get());
                 return dev.lamp.Lamp.conversation(lamp.get(), sessionId)
                         .map(conversation -> conversation.transcriptTo(last).messages().toList()).orElse(List.of());
             }

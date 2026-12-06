@@ -19,9 +19,9 @@ public record LampTranscript(Tuple<LampMessage> messages) {
     ///                                  a tool result answers no call of an earlier answer, or a
     ///                                  call another result answered already
     public LampTranscript {
-        Set<LampMessageId> messageIds = new HashSet<>();
-        Set<LampToolCallId> calls = new HashSet<>();
-        Set<LampToolCallId> answered = new HashSet<>();
+        Set<LampId.Message> messageIds = new HashSet<>();
+        Set<LampId.ToolCall> calls = new HashSet<>();
+        Set<LampId.ToolCall> answered = new HashSet<>();
         for (LampMessage message : messages) {
             if (!messageIds.add(message.id()))
                 throw new IllegalArgumentException("two messages have the id \"" + message.id() + "\"");

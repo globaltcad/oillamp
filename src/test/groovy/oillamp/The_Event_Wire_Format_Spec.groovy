@@ -1,10 +1,9 @@
 package oillamp
 
 import dev.lamp.LampJobAuthor
+import dev.lamp.LampId
 import dev.lamp.LampEvent
 import dev.lamp.LampMessage
-import dev.lamp.LampToolCallId
-import dev.lamp.LampMessageId
 import dev.lamp.LampStartupPhase
 import dev.lamp.LampSave
 import dev.lamp.LampToolCall
@@ -87,14 +86,14 @@ class The_Event_Wire_Format_Spec extends Specification {
             '01a0ec69-de1c-7234-914c-b970a862c13e', 'run-12 (job-3)', '.pi/agent/sessions/--home-agent--/x.jsonl',
             Instant.parse('2026-09-29T18:14:03Z'), Instant.parse('2026-09-29T18:15:00Z'), Optional.of('chat-7'),
             Tuple.of(dev.lamp.LampConversation.Entry,
-                new dev.lamp.LampConversation.Entry(new LampMessage.ToAgent(new LampMessageId('q1'), 'What "now"?\nTell me.'),
+                new dev.lamp.LampConversation.Entry(new LampMessage.ToAgent(new LampId.Message('q1'), 'What "now"?\nTell me.'),
                         Optional.empty(), Instant.parse('2026-09-29T18:14:03Z'), Optional.of('{"plan":null}')),
-                new dev.lamp.LampConversation.Entry(new LampMessage.FromAgent(new LampMessageId('a1'), '', 'thinking…',
-                        Tuple.of(LampToolCall, new LampToolCall(new LampToolCallId('c1'), 'bash', '{"command":"ls"}')),
+                new dev.lamp.LampConversation.Entry(new LampMessage.FromAgent(new LampId.Message('a1'), '', 'thinking…',
+                        Tuple.of(LampToolCall, new LampToolCall(new LampId.ToolCall('c1'), 'bash', '{"command":"ls"}')),
                         Optional.of('azure/gpt-6.1-sol'), Optional.of('529 overloaded')),
-                        Optional.of(new LampMessageId('q1')), Instant.parse('2026-09-29T18:15:00Z'), Optional.empty()),
-                new dev.lamp.LampConversation.Entry(new LampMessage.ToolResult(new LampMessageId('t1'), new LampToolCallId('c1'), 'a\nb', true),
-                        Optional.of(new LampMessageId('a1')), Instant.parse('2026-09-29T18:15:01Z'), Optional.empty())))
+                        Optional.of(new LampId.Message('q1')), Instant.parse('2026-09-29T18:15:00Z'), Optional.empty()),
+                new dev.lamp.LampConversation.Entry(new LampMessage.ToolResult(new LampId.Message('t1'), new LampId.ToolCall('c1'), 'a\nb', true),
+                        Optional.of(new LampId.Message('a1')), Instant.parse('2026-09-29T18:15:01Z'), Optional.empty())))
 
     static final LampWebPort WEB_PORT = new LampWebPort('opencode', 4096, 41237,
             URI.create('http://k3v7x2ab.localhost:41237/'), '')
@@ -178,22 +177,22 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunAccepted(RUN),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ConversationOpened('01a0ec69-de1c')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Retrying(2, 3, '529 overloaded')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageToAgent(new LampMessageId('m-6'), 'Say "hi"\nplease')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentStarted(new LampMessageId('m-7'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentText(new LampMessageId('m-7'), 'Hel')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ReasoningText(new LampMessageId('m-7'), 'hmm\n"quoted"')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentEnded(new LampMessageId('m-7'), Optional.empty(), Optional.of('azure/gpt-6.1-sol'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentEnded(new LampMessageId('m-9'), Optional.of('529 overloaded'), Optional.empty())),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallStarted(new LampToolCallId('call-1'), 'pick_date', new LampMessageId('m-7'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallArguments(new LampToolCallId('call-1'), '{"month":')),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallEnded(new LampMessageId('m-7'), new LampToolCall(new LampToolCallId('call-1'), 'pick_date', '{"month":"June"}'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ClientToolWaiting(new LampToolCallId('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolResult(new LampMessageId('m-8'), new LampToolCallId('call-1'), '2026-06-14', false)),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageToAgent(new LampId.Message('m-6'), 'Say "hi"\nplease')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentStarted(new LampId.Message('m-7'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentText(new LampId.Message('m-7'), 'Hel')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ReasoningText(new LampId.Message('m-7'), 'hmm\n"quoted"')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentEnded(new LampId.Message('m-7'), Optional.empty(), Optional.of('azure/gpt-6.1-sol'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentEnded(new LampId.Message('m-9'), Optional.of('529 overloaded'), Optional.empty())),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallStarted(new LampId.ToolCall('call-1'), 'pick_date', new LampId.Message('m-7'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallArguments(new LampId.ToolCall('call-1'), '{"month":')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolCallEnded(new LampId.Message('m-7'), new LampToolCall(new LampId.ToolCall('call-1'), 'pick_date', '{"month":"June"}'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolResult(new LampId.Message('m-8'), new LampId.ToolCall('call-1'), '2026-06-14', false)),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.StateChanged('{"servings":6}')),
             new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun, RUN), Optional.empty()),
             new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun), Optional.empty()),
             new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun), Optional.of(
-                    new LampAgentProgress.ClientToolWaiting(new LampToolCallId('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z')))),
+                    new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z')))),
             new LampEvent.Conversations(Tuple.of(dev.lamp.LampConversation, CONVERSATION)),
             new LampEvent.ConversationShown(CONVERSATION),
             new LampEvent.HostAccessEnabled(Tuple.of(String, 'host_read_file', 'host_list_dir'),

@@ -839,7 +839,7 @@ final class ProblemCatalogUtil {
                     + "from there, or start a branch at the old head with `LampPrompt.forkFrom`"));
     }
 
-    public static LampProblem messageIdTaken(String conversation, dev.lamp.LampMessageId messageId) {
+    public static LampProblem messageIdTaken(String conversation, dev.lamp.LampId.Message messageId) {
         return error(MESSAGE_ID_TAKEN, "The conversation already has a message with that id",
                 "conversation " + conversation + " already has a message with the id '" + messageId + "', on one of its branches",
                 "the question was not asked, as two messages with one id could not be told apart")
@@ -853,7 +853,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("continue that conversation, which `Lamp.conversationWithKey` finds, or choose another key"));
     }
 
-    public static LampProblem noToolCallWaiting(dev.lamp.LampToolCallId toolCallId, String why) {
+    public static LampProblem noToolCallWaiting(dev.lamp.LampId.ToolCall toolCallId, String why) {
         return error(NO_TOOL_CALL_WAITING, "No tool call waits for that answer",
                 "the agent does not wait for an answer to the tool call '" + toolCallId + "': " + why,
                 "the answer was not given to the agent")

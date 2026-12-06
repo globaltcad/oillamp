@@ -31,14 +31,14 @@ public sealed interface LampAgentProgress {
     // ─── the messages, by their ids ──────────────────────────────────────────────────────
 
     /// The agent was given the run's question, the [LampMessage.ToAgent] `messageId`.
-    record MessageToAgent(LampMessageId messageId, String text) implements LampAgentProgress {}
+    record MessageToAgent(LampId.Message messageId, String text) implements LampAgentProgress {}
     /// The agent begins an answer, the [LampMessage.FromAgent] `messageId`.
-    record MessageFromAgentStarted(LampMessageId messageId) implements LampAgentProgress {}
+    record MessageFromAgentStarted(LampId.Message messageId) implements LampAgentProgress {}
     /// Part of an answer's text. The parts, joined, are the answer's [LampMessage#text()].
-    record MessageFromAgentText(LampMessageId messageId, String delta) implements LampAgentProgress {}
+    record MessageFromAgentText(LampId.Message messageId, String delta) implements LampAgentProgress {}
     /// Part of what the model thought before the answer `messageId`, for models that show it.
     /// The parts, joined, are the answer's [LampMessage.FromAgent#reasoning()].
-    record ReasoningText(LampMessageId messageId, String delta) implements LampAgentProgress {}
+    record ReasoningText(LampId.Message messageId, String delta) implements LampAgentProgress {}
     /// An answer is complete. Its text is what its [MessageFromAgentText] pieces said, also when it failed.
     /// The last answer of a run is what the run answered.
     ///
@@ -46,17 +46,17 @@ public sealed interface LampAgentProgress {
     ///                is complete as written. It is not part of the answer's text
     /// @param model   the model that wrote it, as the service names it, such as
     ///                `azure/gpt-6.1-sol`; empty when pi did not say
-    record MessageFromAgentEnded(LampMessageId messageId, Optional<String> failure, Optional<String> model) implements LampAgentProgress {}
+    record MessageFromAgentEnded(LampId.Message messageId, Optional<String> failure, Optional<String> model) implements LampAgentProgress {}
     /// The agent's answer `messageId` calls a tool.
-    record ToolCallStarted(LampToolCallId toolCallId, String toolName, LampMessageId messageId) implements LampAgentProgress {}
+    record ToolCallStarted(LampId.ToolCall toolCallId, String toolName, LampId.Message messageId) implements LampAgentProgress {}
     /// Part of a tool call's arguments, as the agent writes them: pieces of JSON text, not JSON
     /// values. Joined, they are the call's [LampToolCall#argumentsJson()].
-    record ToolCallArguments(LampToolCallId toolCallId, String delta) implements LampAgentProgress {}
+    record ToolCallArguments(LampId.ToolCall toolCallId, String delta) implements LampAgentProgress {}
     /// A tool call is complete, and the tool is carried out next.
     ///
     /// @param messageId the answer that calls it
     /// @param call      the call, whole, as the answer keeps it in [LampConversation#transcript()]
-    record ToolCallEnded(LampMessageId messageId, LampToolCall call) implements LampAgentProgress {}
+    record ToolCallEnded(LampId.Message messageId, LampToolCall call) implements LampAgentProgress {}
     /// The agent called a tool the client provides ([LampClientTool]), and waits for a client to
     /// answer with [LampRunHandle#answerToolCall] or [Lamp#answerToolCall]. The run goes on while
     /// it waits: the agent works on nothing else, other runs wait behind it, and the time counts
@@ -65,7 +65,7 @@ public sealed interface LampAgentProgress {
     ///
     /// @param answerBy when the agent stops waiting and is told the client did not answer: the time
     ///                 given with the tools, or the end of the run's time, whichever comes first
-    record ClientToolWaiting(LampToolCallId toolCallId, String toolName, Instant answerBy) implements LampAgentProgress {}
+    record ClientToolWaiting(LampId.ToolCall toolCallId, String toolName, Instant answerBy) implements LampAgentProgress {}
     /// A tool call has its result, a message of its own in the conversation.
     ///
     /// @param messageId  the result's own id, which is not the call's
@@ -73,7 +73,7 @@ public sealed interface LampAgentProgress {
     /// @param text       the tool's whole output, also when it is long
     /// @param failed     the tool reported an error, or the client answered that it failed, or did
     ///                   not answer in time
-    record ToolResult(LampMessageId messageId, LampToolCallId toolCallId, String text, boolean failed) implements LampAgentProgress {}
+    record ToolResult(LampId.Message messageId, LampId.ToolCall toolCallId, String text, boolean failed) implements LampAgentProgress {}
     /// The agent changed the conversation's shared state.
     ///
     /// @param stateJson the whole state as it is now, as JSON text

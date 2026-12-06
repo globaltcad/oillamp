@@ -4,7 +4,7 @@ package dev.lamp;
 ///
 /// @param name          the tool's name, such as `bash` or a client's `pick_date`
 /// @param argumentsJson the arguments, as the JSON object the agent wrote, whole
-public record LampToolCall(LampToolCallId id, String name, String argumentsJson) {
+public record LampToolCall(LampId.ToolCall id, String name, String argumentsJson) {
     /// @throws IllegalArgumentException when `name` is blank, or `argumentsJson` is not a JSON object
     public LampToolCall {
         if (name.isBlank()) throw new IllegalArgumentException("a tool call needs the name of its tool");

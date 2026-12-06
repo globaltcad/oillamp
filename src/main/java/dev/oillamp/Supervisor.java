@@ -1520,7 +1520,7 @@ final class Supervisor {
                 Optional<Harness.Target> where;
                 try {
                     where = request.arguments().get("file").map(file -> new Harness.Target(file,
-                            request.arguments().get("move_to").filter(message -> !message.isBlank()).map(dev.lamp.LampMessageId::new)));
+                            request.arguments().get("move_to").filter(message -> !message.isBlank()).map(dev.lamp.LampId.Message::new)));
                 } catch (IllegalArgumentException wrong) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
                 }
@@ -1566,15 +1566,15 @@ final class Supervisor {
                 }
             }
             case "answer_tool" -> {
-                dev.lamp.LampToolCallId call;
+                dev.lamp.LampId.ToolCall call;
                 try {
-                    call = new dev.lamp.LampToolCallId(request.arguments().get("call").orElse(""));
+                    call = new dev.lamp.LampId.ToolCall(request.arguments().get("call").orElse(""));
                 } catch (IllegalArgumentException notAnId) {
                     yield Control.Reply.failed(String.valueOf(notAnId.getMessage()));
                 }
-                Result<dev.lamp.LampToolCallId> answered = runs.answerToolCall(call,
+                Result<dev.lamp.LampId.ToolCall> answered = runs.answerToolCall(call,
                         request.arguments().get("result").orElse(""), request.flag("failed"), request.arguments().get("run"));
-                if (answered instanceof Result.Err<dev.lamp.LampToolCallId> refused) yield Control.Reply.refused(refused.problems().first());
+                if (answered instanceof Result.Err<dev.lamp.LampId.ToolCall> refused) yield Control.Reply.refused(refused.problems().first());
                 yield Control.Reply.ok().with("call", call.value());
             }
             // Applies from the next run on; the run in progress keeps its model.
