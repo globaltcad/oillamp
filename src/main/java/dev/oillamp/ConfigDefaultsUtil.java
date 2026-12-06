@@ -50,6 +50,7 @@ final class ConfigDefaultsUtil {
              new LampTomlConfig.History(2),
              // opencode's web interface, `opencode serve --port 4096`, which the user starts.
              new LampTomlConfig.Web(LampWebPublishing.LISTED,
-                     Tuple.of(LampTomlConfig.Web.Port.class, new LampTomlConfig.Web.Port("opencode", 4096))));
+                     Tuple.of(LampTomlConfig.Web.Port.class, new LampTomlConfig.Web.Port("opencode", 4096))),
+             new LampTomlConfig.AgUi.Off());
     }
 }

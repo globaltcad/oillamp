@@ -1930,6 +1930,124 @@ class Configuring_A_Lamp_Spec extends Specification {
             shown.console().contains('web          listed: opencode 4096')
     }
 
+    def '`show-effective` reports the AG-UI server as `off` for a lamp whose `oillamp.toml` #how'() {
+        reportInfo """
+            A lamp's session can run a server through which chat clients, such as a web page or an
+            app on a phone, talk to the agent over the AG-UI protocol. Whoever can use that server
+            can do what the agent can do, so it runs only when the person asks for it in the
+            `[agui]` section of `oillamp.toml`.
+
+            A lamp made before the section existed has no `[agui]` section, and it must not start
+            serving its agent after an update of oillamp. `serve = "off"` turns the server off just
+            as completely: oillamp then does not read the section's other keys, so a port or token
+            hash left there from an earlier setup is no mistake. `oillamp config <dir> check`
+            accepts both files, and `oillamp config <dir> show-effective` prints `agui` as `off`.
+        """
+        given: 'a lamp whose `oillamp.toml` #how'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n' + agui)
+
+        when: '`oillamp config <dir> check` and `oillamp config <dir> show-effective` run'
+            var checked = host.oillamp.run('config', lamp.toString(), 'check')
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
+
+        then: 'the configuration is valid, and `show-effective` prints `agui` as `off`'
+            checked.status() == LampExitStatus.SUCCESS
+            shown.console().contains('agui         off')
+
+        where:
+            how                                                     | agui
+            'has no `[agui]` section'                               | ''
+            'sets `serve = "off"`, with port 80 and a broken hash'  | '\n[agui]\nserve = "off"\nport = 80\ntokens_as_sha256 = ["not-a-hash"]\n'
+    }
+
+    def 'oillamp accepts `[agui]` with `serve = "#serve"`, and `show-effective` says who can reach the server'() {
+        reportInfo """
+            Let's consider a person who wants to talk to their agent through an AG-UI client. With
+            `serve = "local"`, only programs on their own machine can reach the server. With
+            `serve = "open"`, other machines can reach it too, such as a reverse proxy that serves
+            it over HTTPS under the person's domain, `agent.example.com`, which the person lists in
+            `hosts` so that the server answers requests addressed to that name.
+
+            Either way the server needs a `port` on this machine and at least one token. The file
+            holds only the SHA-256 of each token, in `tokens_as_sha256`, so that sharing the file
+            shares no way in; here one hash for each of two clients. `allowed_web_origins` lists
+            the web pages that may use the server, here a chat page at
+            `https://chat.example.com`.
+
+            `oillamp config <dir> check` accepts the section, and `oillamp config <dir>
+            show-effective` prints who can reach the server, its port, how many tokens it accepts
+            and which web pages may use it, but never a token hash.
+        """
+        given: 'a lamp whose `[agui]` section sets `serve = "#serve"`, port 7700, two token hashes and one web origin'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, """
+                schema_version = 1
+
+                [agui]
+                serve = "${serve}"
+                port = 7700
+                tokens_as_sha256 = [
+                  "e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b",
+                  "953fd0e9c248e9af960fbd097ee968cf0df29b5d11f8eac17a8ef7ca7d3df7e8",
+                ]
+                allowed_web_origins = ["https://chat.example.com"]
+                ${hosts}
+            """.stripIndent())
+
+        when: '`oillamp config <dir> check` and `oillamp config <dir> show-effective` run'
+            var checked = host.oillamp.run('config', lamp.toString(), 'check')
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
+
+        then: 'the configuration is valid, and `show-effective` prints #effective'
+            checked.status() == LampExitStatus.SUCCESS
+            shown.console().contains('agui         ' + effective)
+
+        and: 'it prints neither token hash'
+            !shown.console().contains('e907add8a0b88e21')
+            !shown.console().contains('953fd0e9c248e9af')
+
+        where:
+            serve   | hosts                             || effective
+            'local' | ''                                || 'local on port 7700, 2 tokens, web pages from https://chat.example.com'
+            'open'  | 'hosts = ["agent.example.com"]'   || 'open as agent.example.com on port 7700, 2 tokens, web pages from https://chat.example.com'
+    }
+
+    def 'oillamp refuses `[agui]` with `serve = "local"` and #mistake'() {
+        reportInfo """
+            When `[agui]` turns the AG-UI server on, a mistake in the section must not be guessed
+            around. A server without a token would let anyone in. A hash, a web origin or a host
+            name that oillamp left out because it could not read it would lock out a client the
+            person meant to let in, and they would look for the cause in the client. And `hosts`
+            belongs to `serve = "open"`: with `serve = "local"`, only programs on this machine can
+            reach the server, so a host name there means the person expected something else.
+
+            So `oillamp config <dir> check` refuses the section with `OIL-CONFIG-004`, names the
+            key, and says what it expected there.
+        """
+        given: 'a lamp whose `[agui]` section sets `serve = "local"` and #mistake'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n\n[agui]\nserve = "local"\n' + agui)
+
+        when: '`oillamp config <dir> check` runs'
+            var outcome = host.oillamp.run('config', lamp.toString(), 'check')
+
+        then: 'it reports `OIL-CONFIG-004` for `agui.#key`, and says what it expected'
+            outcome.status() == LampExitStatus.USAGE
+            outcome.reported('OIL-CONFIG-004')
+            outcome.console().contains('agui.' + key)
+            outcome.console().contains(expected)
+
+        where:
+            mistake                                     | agui                                                              || key                   | expected
+            'no `port`'                                 | "tokens_as_sha256 = [\"${'a' * 64}\"]\n"                          || 'port'                | 'a port between 1024 and 65535'
+            'port 80'                                   | "port = 80\ntokens_as_sha256 = [\"${'a' * 64}\"]\n"               || 'port'                | 'a port between 1024 and 65535'
+            'no token hash'                             | 'port = 7700\n'                                                   || 'tokens_as_sha256'    | 'at least one token'
+            'a token itself instead of its hash'        | 'port = 7700\ntokens_as_sha256 = ["first-client-token"]\n'        || 'tokens_as_sha256'    | '64 hexadecimal digits'
+            'a web origin with a path'                  | "port = 7700\ntokens_as_sha256 = [\"${'a' * 64}\"]\nallowed_web_origins = [\"https://chat.example.com/\"]\n" || 'allowed_web_origins' | 'no path'
+            'a host name'                               | "port = 7700\ntokens_as_sha256 = [\"${'a' * 64}\"]\nhosts = [\"agent.example.com\"]\n" || 'hosts' | 'hosts are for serve = "open"'
+    }
+
     def '`~/AGENTS.md` names the ports the human can open in their browser, and how opencode\'s web interface gets there'() {
         reportInfo """
             Let's consider an agent asked to build a small web site, or a person who wants to use

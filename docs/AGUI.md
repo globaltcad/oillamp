@@ -1,6 +1,6 @@
 # The AG-UI server
 
-Agreed design (2026-12-06). Nothing of it is built yet.
+Agreed design (2026-12-06). Built so far: step 1 of the order of work below, the `[agui]` section.
 
 A lamp can serve its agent over [AG-UI](https://docs.ag-ui.com), so that a chat client anywhere,
 a web page, a phone app, a script, can talk to the agent. The server is part of the lamp's session:

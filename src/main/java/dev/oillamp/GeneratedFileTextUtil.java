@@ -142,6 +142,27 @@ final class GeneratedFileTextUtil {
             ports   = { opencode = 4096 } # name = port inside the sandbox; `opencode serve --port 4096`
                                           # in the sandbox's shell starts opencode's web interface
 
+            # A server through which chat clients talk to the agent over AG-UI (https://docs.ag-ui.com),
+            # such as a web page, an app on your phone or a script. It runs while the session runs.
+            # Whoever can use it can do what the agent can do, host access included, so every request
+            # must carry one of your tokens. oillamp keeps only each token's SHA-256, so sharing this
+            # file shares no way in. Make a token, and its SHA-256 to list here, with:
+            #   token=$(openssl rand -hex 32); echo "$token"; printf %%s "$token" | sha256sum
+            # oillamp cannot see the token itself, so it cannot tell a guessable one: make it random.
+            [agui]
+            serve = "off"                 # "off": no server
+                                          # "local": only programs on this machine can reach it
+                                          # "open": other machines can reach it too, such as a reverse
+                                          # proxy (Caddy, nginx, a tunnel) serving it over HTTPS under
+                                          # your domain. oillamp speaks plain HTTP: without HTTPS in
+                                          # front, the tokens cross the network readable
+            # port = 7700                 # the port on this machine; needed unless "off"
+            # tokens_as_sha256 = []       # the SHA-256 of each token, as 64 hex digits; at least one
+            # allowed_web_origins = []    # web pages that may use the server, such as
+                                          # "https://chat.example.com"; apps and scripts need no entry
+            # hosts = []                  # with "open": the names it answers to besides localhost,
+                                          # such as "agent.example.com"
+
             [llm]
             forward       = ""        # e.g. "llm" — enables preconfiguration of the agent tools
             base_path     = "/v1"

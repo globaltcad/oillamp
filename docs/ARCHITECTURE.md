@@ -1577,6 +1577,17 @@ browser becomes a bridge between lamps that cannot otherwise reach each other. T
 setting has levels, why `off` exists, and why `listed` publishes only the ports you list. `any`
 publishes whatever the agent starts, which is the most convenient and the most open level.
 
+### The AG-UI server
+
+`[agui]` turns on a server through which chat clients talk to the agent over AG-UI; the design,
+and the parts not built yet, are in `docs/AGUI.md`. `serve` is `off` (the default, and without the
+table), `local` or `open`. With `off`, the other keys are not read. Otherwise
+`ConfigLoadingUtil.readAgUi` requires a `port` (1024–65535) and at least one hash in
+`tokens_as_sha256`, and refuses a malformed hash, web origin or host name, and `hosts` with
+`local`, each with `OIL-CONFIG-004`: a value left out would lock out a client the user meant to
+let in. `LampTomlConfig.AgUi` is `Off` or `Serving`, whose `Reach` is `Local` or `Open(hosts)`.
+`show-effective` prints the reach, the port, how many tokens and the web origins, never a hash.
+
 ### The network log
 
 `.oillamp/logs/network-<session>.jsonl`, one JSON object per connection:

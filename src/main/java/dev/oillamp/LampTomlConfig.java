@@ -2,6 +2,7 @@ package dev.oillamp;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Optional;
 
 import dev.lamp.LampHostAccess;
@@ -45,7 +46,8 @@ record LampTomlConfig(
     HostAccess hostAccess,
     Autosave autosave,
     History history,
-    Web web
+    Web web,
+    AgUi agui
 ) {
     public LampTomlConfig {
         // A published forward port would give the host's browser the forward's target, which the
@@ -60,44 +62,44 @@ record LampTomlConfig(
     /// on the command line for one session.
     public LampTomlConfig withModel(Model changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              changed, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
+                              changed, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[schedule]` settings.
     public LampTomlConfig withSchedule(Schedule changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, changed, hostAccess, autosave, history, web);
+                              model, git, agentTools, image, host, timeouts, changed, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
     public LampTomlConfig withHostAccess(HostAccess changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, changed, autosave, history, web);
+                              model, git, agentTools, image, host, timeouts, schedule, changed, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[autosave]` settings.
     public LampTomlConfig withAutosave(Autosave changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, changed, history, web);
+                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, changed, history, web, agui);
     }
 
     /// The same configuration with other `[web]` settings.
     public LampTomlConfig withWeb(Web changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, changed);
+                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, changed, agui);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
     public LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, changed, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web);
+                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with another `[history]` setting.
     public LampTomlConfig withHistory(History changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, changed, web);
+                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, changed, web, agui);
     }
 
     /// `[web]`: which web servers inside the sandbox the host's browser may open.
@@ -193,6 +195,89 @@ record LampTomlConfig(
                 }
                 return Optional.empty();
             }
+        }
+    }
+
+    /// `[agui]`: whether the lamp's session serves its agent over AG-UI, the protocol through which
+    /// chat clients, such as a web page or an app, talk to an agent, and who may use the server.
+    /// `docs/AGUI.md` has the design.
+    ///
+    /// Whoever can use the server can do what the agent can do, host access included. So every
+    /// request needs a token, and a web page also an origin the user allowed.
+    public sealed interface AgUi {
+        /// `serve = "off"`: no server, as if oillamp had none. The other keys are not read.
+        record Off() implements AgUi {}
+
+        /// `serve = "local"` or `"open"`: the session serves the agent on `port` of this machine.
+        ///
+        /// @param reach      who can connect
+        /// @param port       the TCP port on this machine the server listens on
+        /// @param tokens     the SHA-256 of each token a client may send; at least one
+        /// @param webOrigins `allowed_web_origins`: the web pages that may use the server. A
+        ///                   request from any other page is refused, whatever token it carries;
+        ///                   apps and scripts send no origin and need none
+        record Serving(Reach reach, int port, Tuple<TokenSha256> tokens, Tuple<WebOrigin> webOrigins) implements AgUi {
+            public Serving {
+                Optional<String> wrong = portProblem(port);
+                if (wrong.isPresent()) throw new IllegalArgumentException("agui.port = " + port + ": " + wrong.get());
+                if (tokens.isEmpty()) throw new IllegalArgumentException("agui.tokens_as_sha256 needs at least one token");
+            }
+        }
+
+        /// Who can connect to the server.
+        sealed interface Reach {
+            /// `serve = "local"`: programs on this machine only. The server listens on 127.0.0.1
+            /// and answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`.
+            record Local() implements Reach {}
+
+            /// `serve = "open"`: other machines too, such as a reverse proxy that serves it over
+            /// HTTPS under the user's own domain. The server listens on every address and answers
+            /// requests addressed to `hosts` as well.
+            record Open(Tuple<String> hosts) implements Reach {
+                public Open {
+                    for (String host : hosts)
+                        hostProblem(host).ifPresent(wrong -> { throw new IllegalArgumentException("agui.hosts: " + host + ": " + wrong); });
+                }
+            }
+        }
+
+        /// The SHA-256 of a token, as 64 hexadecimal digits, in lowercase.
+        record TokenSha256(String hex) {
+            public TokenSha256 {
+                if (!hex.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("agui.tokens_as_sha256: " + hex);
+            }
+
+            /// The hash as `tokens_as_sha256` may write it, in either case, or empty for text that
+            /// is not 64 hexadecimal digits.
+            static Optional<TokenSha256> read(String text) {
+                String hex = text.strip().toLowerCase(Locale.ROOT);
+                return hex.matches("[0-9a-f]{64}") ? Optional.of(new TokenSha256(hex)) : Optional.empty();
+            }
+        }
+
+        /// A web page's origin, as a browser sends it in the `Origin` header: `https://` or
+        /// `http://`, a host and maybe a port, such as `https://chat.example.com`, and nothing
+        /// after it.
+        record WebOrigin(String value) {
+            public WebOrigin {
+                if (!isOrigin(value)) throw new IllegalArgumentException("agui.allowed_web_origins: " + value);
+            }
+
+            static boolean isOrigin(String text) {
+                return text.matches("https?://[a-z0-9.-]+(:\\d{1,5})?") || text.matches("https?://\\[[0-9a-f:]+](:\\d{1,5})?");
+            }
+        }
+
+        /// Why `port` cannot be the server's, or empty if it can.
+        static Optional<String> portProblem(int port) {
+            return port >= 1024 && port <= 65535 ? Optional.empty() : Optional.of("expected a port between 1024 and 65535");
+        }
+
+        /// Why `host` cannot be one of `hosts`, or empty if it can: a host name in lowercase,
+        /// such as `agent.example.com`, without a scheme or a port.
+        static Optional<String> hostProblem(String host) {
+            return host.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*") ? Optional.empty()
+                    : Optional.of("expected a host name such as \"agent.example.com\", in lowercase, without a scheme or a port");
         }
     }
 

@@ -2308,6 +2308,7 @@ final class CommandExecutionUtil {
                 + config.forwards().size() + " forward(s)\n"
              + "mcp          " + describeMcp(config.mcpServers()) + "\n"
              + "web          " + describeWeb(config.web()) + "\n"
+             + "agui         " + describeAgUi(config.agui()) + "\n"
              + "image        " + config.image().base() + ", " + config.image().jdkPackage()
                 + ", node " + config.image().nodeVersion()
              + "\nhost access  " + describeHostAccess(config.hostAccess());
@@ -2332,6 +2333,25 @@ final class CommandExecutionUtil {
             case LISTED -> "listed: " + listed;
             case ANY -> "any: " + listed + ", and every port the agent opens";
             case ASK -> "ask: " + listed + ", and each port the agent opens that you allow";
+        };
+    }
+
+    /// Whether the session serves the agent over AG-UI, and to whom: `off`, or the reach, the port,
+    /// how many tokens, and the web origins. Never the hashes.
+    private static String describeAgUi(LampTomlConfig.AgUi agui) {
+        return switch (agui) {
+            case LampTomlConfig.AgUi.Off _ -> "off";
+            case LampTomlConfig.AgUi.Serving serving -> {
+                String reach = switch (serving.reach()) {
+                    case LampTomlConfig.AgUi.Reach.Local _ -> "local";
+                    case LampTomlConfig.AgUi.Reach.Open open ->
+                            open.hosts().isEmpty() ? "open" : "open as " + String.join(", ", open.hosts());
+                };
+                Tuple<String> origins = serving.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value);
+                yield reach + " on port " + serving.port() + ", " + serving.tokens().size()
+                        + (serving.tokens().size() == 1 ? " token" : " tokens") + ", "
+                        + (origins.isEmpty() ? "no web pages" : "web pages from " + String.join(", ", origins));
+            }
         };
     }
 

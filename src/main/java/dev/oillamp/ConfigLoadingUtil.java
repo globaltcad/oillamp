@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import dev.lamp.LampHostAccess;
 import dev.lamp.LampHostAccessGuards;
@@ -91,7 +92,7 @@ final class ConfigLoadingUtil {
         LampTomlConfig defaults = ConfigDefaultsUtil.lampConfig();
         root.allowOnly("schema_version", "display", "viewer", "terminal", "recording",
                        "limits", "network", "llm", "model", "git", "agent_tools", "image", "host", "timeouts",
-                        "schedule", "host_access", "autosave", "history", "web");
+                        "schedule", "host_access", "autosave", "history", "web", "agui");
 
         LampTomlConfig.Display display   = readDisplay(root.table("display"), defaults.display());
         LampTomlConfig.Viewer viewer     = readViewer(root.table("viewer"), defaults.viewer());
@@ -124,10 +125,11 @@ final class ConfigLoadingUtil {
         }
 
         LampTomlConfig.Web web = readWeb(root.table("web"), defaults.web(), forwards);
+        LampTomlConfig.AgUi agui = readAgUi(root.table("agui"));
 
         return new LampTomlConfig(display, viewer, terminal, recording, limits,
                               network, forwards, mcpServers, llm, model, git, tools, image, host, timeouts, schedule,
-                               hostAccess, autosave, new LampTomlConfig.History(historyGb), web);
+                               hostAccess, autosave, new LampTomlConfig.History(historyGb), web, agui);
     }
 
     private static LampTomlConfig.Display readDisplay(ConfigSection s, LampTomlConfig.Display fallback) {
@@ -425,6 +427,72 @@ final class ConfigLoadingUtil {
             else kept = kept.add(port);
         }
         return kept;
+    }
+
+    /// `[agui]`. Off without the table, and with `serve = "off"`, whatever the other keys say.
+    /// Otherwise `port` and at least one token are required, and a mistake in any value is
+    /// refused rather than left out: a left-out origin or token would lock out a client the user
+    /// meant to let in, and a misread `hosts` would answer names they did not mean.
+    private static LampTomlConfig.AgUi readAgUi(ConfigSection s) {
+        s.allowOnly("serve", "port", "tokens_as_sha256", "allowed_web_origins", "hosts");
+        String serve = s.oneOf("serve", "off", text -> Optional.of(text).filter(Set.of("off", "local", "open")::contains),
+                "\"off\", \"local\" or \"open\"");
+        if (serve.equals("off")) return new LampTomlConfig.AgUi.Off();
+
+        boolean usable = true;
+        int port = s.integer("port", 0);
+        Optional<String> badPort = LampTomlConfig.AgUi.portProblem(port);
+        if (badPort.isPresent()) {
+            s.invalid("port", s.has("port") ? Integer.toString(port) : "(missing)",
+                    badPort.get() + " on this machine, for the server to listen on");
+            usable = false;
+        }
+
+        Tuple<LampTomlConfig.AgUi.TokenSha256> tokens = Tuple.of(LampTomlConfig.AgUi.TokenSha256.class);
+        for (String text : s.strings("tokens_as_sha256", Tuple.of(String.class))) {
+            Optional<LampTomlConfig.AgUi.TokenSha256> hash = LampTomlConfig.AgUi.TokenSha256.read(text);
+            if (hash.isPresent()) tokens = tokens.add(hash.get());
+            else {
+                s.invalid("tokens_as_sha256", "\"" + text + "\"", "expected the SHA-256 of a token as 64 hexadecimal digits, "
+                        + "as `printf %s \"$token\" | sha256sum` prints it");
+                usable = false;
+            }
+        }
+        if (tokens.isEmpty() && usable) {
+            s.invalid("tokens_as_sha256", "(none)", "expected at least one token's SHA-256 with serve = \"" + serve
+                    + "\", because every request must carry a token; make one with `openssl rand -hex 32`");
+            usable = false;
+        }
+
+        Tuple<LampTomlConfig.AgUi.WebOrigin> origins = Tuple.of(LampTomlConfig.AgUi.WebOrigin.class);
+        for (String text : s.strings("allowed_web_origins", Tuple.of(String.class))) {
+            if (LampTomlConfig.AgUi.WebOrigin.isOrigin(text)) origins = origins.add(new LampTomlConfig.AgUi.WebOrigin(text));
+            else {
+                s.invalid("allowed_web_origins", "\"" + text + "\"", "expected a web page's origin as a browser sends it, "
+                        + "such as \"https://chat.example.com\": http:// or https://, a host in lowercase and maybe a port, "
+                        + "and no path, not even a / at the end");
+                usable = false;
+            }
+        }
+
+        Tuple<String> hosts = s.strings("hosts", Tuple.of(String.class));
+        if (serve.equals("local") && !hosts.isEmpty()) {
+            s.invalid("hosts", "[\"" + String.join("\", \"", hosts) + "\"]", "expected no hosts with serve = \"local\", "
+                    + "which only programs on this machine can reach: hosts are for serve = \"open\"");
+            usable = false;
+        }
+        for (String host : hosts) {
+            Optional<String> badHost = LampTomlConfig.AgUi.hostProblem(host);
+            if (badHost.isPresent()) {
+                s.invalid("hosts", "\"" + host + "\"", badHost.get());
+                usable = false;
+            }
+        }
+
+        if (!usable) return new LampTomlConfig.AgUi.Off();
+        LampTomlConfig.AgUi.Reach reach = serve.equals("open")
+                ? new LampTomlConfig.AgUi.Reach.Open(hosts) : new LampTomlConfig.AgUi.Reach.Local();
+        return new LampTomlConfig.AgUi.Serving(reach, port, tokens, origins);
     }
 
     private static Optional<LampTomlConfig.Llm> readLlm(ConfigSection s, Tuple<Forward> forwards) {
