@@ -139,7 +139,7 @@ public final class LampPrompt {
     }
 
     private LampPrompt at(LampConversationHead head, boolean fork) {
-        return new LampPrompt(prompt, Optional.of(head.conversationId()), Optional.empty(), Optional.empty(), Optional.of(head),
+        return new LampPrompt(prompt, Optional.of(head.conversationId().value()), Optional.empty(), Optional.empty(), Optional.of(head),
                 fork, Optional.empty(), state, messageId, conversationKey, context, clientTools, answerWithin);
     }
 

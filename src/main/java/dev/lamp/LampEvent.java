@@ -239,7 +239,7 @@ public sealed interface LampEvent {
     ///                     opened one
     record RunFinished(LampRun run, LampRunOutcome outcome, String answer,
                        Optional<LampSave> snapshot, Duration took,
-                       Optional<String> conversation) implements LampEvent {}
+                       Optional<LampId.Conversation> conversation) implements LampEvent {}
 
     /// The session queued a question as `run`. What `oillamp ask --no-wait` and [Lamp#send] report.
     record RunAccepted(LampRun run)                     implements LampEvent {}

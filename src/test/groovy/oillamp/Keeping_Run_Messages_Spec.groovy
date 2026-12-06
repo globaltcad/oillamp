@@ -368,8 +368,8 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         and: 'a message id the conversation does not have, and a conversation id the lamp does not have, find nothing'
             lamp.conversationHead(conversationId, new LampId.Message('no-such-message')).isEmpty()
-            lamp.conversationHead('no-such-conversation').isEmpty()
-            lamp.conversation('no-such-conversation').isEmpty()
+            lamp.conversationHead(new LampId.Conversation('no-such-conversation')).isEmpty()
+            lamp.conversation(new LampId.Conversation('no-such-conversation')).isEmpty()
 
         cleanup:
             lamp?.close()

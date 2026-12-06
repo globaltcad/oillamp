@@ -1543,7 +1543,7 @@ final class Supervisor {
                     }
                 }
                 Result<AgentRunner.Asked> asked = runs.ask(request.arguments().get("prompt").orElse(""),
-                        request.arguments().get("conversation"), where, whole);
+                        request.arguments().get("conversation").map(dev.lamp.LampId.Conversation::new), where, whole);
                 if (!(asked instanceof Result.Ok<AgentRunner.Asked>(AgentRunner.Asked taken, var _)))
                     yield Control.Reply.refused(asked.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.
@@ -1556,7 +1556,7 @@ final class Supervisor {
                             .with("outcome", finished.outcome().name())
                             .with("answer", answer.length() <= ANSWER_SENT ? answer : answer.substring(0, ANSWER_SENT) + "\n[…]")
                             .with("seconds", String.valueOf(finished.took().toSeconds()));
-                    Control.Reply withConversation = finished.conversation().map(id -> reply.with("conversation", id)).orElse(reply);
+                    Control.Reply withConversation = finished.conversation().map(id -> reply.with("conversation", id.value())).orElse(reply);
                     yield finished.snapshot().map(snapshot -> withConversation.with("snapshot", snapshot.id())).orElse(withConversation);
                 } catch (ExecutionException failed) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(failed.getCause() == null ? failed : failed.getCause()));

@@ -113,7 +113,7 @@ final class AgentRunner {
                            Optional<LampPrompt> whole, CompletableFuture<LampEvent.RunFinished> done) {}
 
     /// A question's run that ended, and the conversation it answered in, until its chat is saved.
-    private record Answered(LampRun run, Optional<String> conversation) {}
+    private record Answered(LampRun run, Optional<dev.lamp.LampId.Conversation> conversation) {}
 
     /// @param instructions what the agent is told in addition to pi's own instructions, for the
     ///                     whole session; empty to leave pi's instructions as they are
@@ -157,7 +157,7 @@ final class AgentRunner {
     /// @param where        where in that conversation the question goes
     /// @param whole        the whole question, as a program sent it, with what goes with it
     /// @return the queued run; an error when the session is ending
-    Result<Asked> ask(String prompt, Optional<String> conversation, Optional<Harness.Target> where, Optional<LampPrompt> whole) {
+    Result<Asked> ask(String prompt, Optional<dev.lamp.LampId.Conversation> conversation, Optional<Harness.Target> where, Optional<LampPrompt> whole) {
         if (stopping) return Result.err(ProblemCatalogUtil.runRefused("the session is ending"));
         CompletableFuture<LampEvent.RunFinished> done = new CompletableFuture<>();
         LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.strip(), conversation);
@@ -516,8 +516,8 @@ final class AgentRunner {
                 .put(GitObjectUtil.OUTCOME_TRAILER, outcome);
         if (pending.job().isPresent()) after = after.put(GitObjectUtil.JOB_TRAILER, pending.job().get().id());
         if (base.isPresent()) after = after.put(GitObjectUtil.BASE_TRAILER, base.get());
-        Optional<String> conversation = answer.conversation().or(run::conversation);
-        if (conversation.isPresent()) after = after.put(GitObjectUtil.CONVERSATION_TRAILER, conversation.get());
+        Optional<dev.lamp.LampId.Conversation> conversation = answer.conversation().map(dev.lamp.LampId.Conversation::new).or(run::conversation);
+        if (conversation.isPresent()) after = after.put(GitObjectUtil.CONVERSATION_TRAILER, conversation.get().value());
         String message = run.id() + " (" + run.job().map(job -> "job " + job).orElse("asked") + ") " + outcome
                 + (said.isEmpty() ? "" : "\n\n" + said);
         Optional<LampSave> snapshot = Optional.empty();
@@ -601,7 +601,7 @@ final class AgentRunner {
         Association<String, String> trailers = Association.between(String.class, String.class)
                 .put(GitObjectUtil.RUN_TRAILER, last.run().id())
                 .put(GitObjectUtil.AUTHOR_TRAILER, "user");
-        if (last.conversation().isPresent()) trailers = trailers.put(GitObjectUtil.CONVERSATION_TRAILER, last.conversation().get());
+        if (last.conversation().isPresent()) trailers = trailers.put(GitObjectUtil.CONVERSATION_TRAILER, last.conversation().get().value());
         String message = one ? last.run().id() + " (asked)"
                                        : first.run().id() + " to " + last.run().id() + " (asked)";
         Result<History.Saving> saved = new History(layout, historyPolicy, sink)

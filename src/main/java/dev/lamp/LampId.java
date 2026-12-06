@@ -19,6 +19,24 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
+    /// The id of a [LampConversation], as pi chose it, such as
+    /// `01a0ec69-de1c-7234-914c-b970a862c13e`.
+    ///
+    /// @throws IllegalArgumentException for an id a conversation cannot have
+    record Conversation(String value) implements LampId {
+        public Conversation { InternalEventJsonUtil.requireId(value, "a conversation"); }
+        @Override public String toString() { return value; }
+    }
+
+    /// The key a client gave a conversation when it started it, such as the id of the client's own
+    /// chat, to find it by with [Lamp#conversationWithKey]. Unique among the lamp's conversations.
+    ///
+    /// @throws IllegalArgumentException for a key a conversation cannot have
+    record ConversationKey(String value) implements LampId {
+        public ConversationKey { InternalEventJsonUtil.requireId(value, "a conversation key"); }
+        @Override public String toString() { return value; }
+    }
+
     /// The id of a [LampToolCall], as the model service or the client chose it; the
     /// [result][LampMessage.ToolResult] that answers the call names it. Unique within its
     /// conversation, on all its branches.

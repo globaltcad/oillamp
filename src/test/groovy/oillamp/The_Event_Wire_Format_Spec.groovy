@@ -74,7 +74,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             '3f2a9c1d00000000000000000000000000000000', Instant.parse('2026-09-29T18:14:03Z'),
             LampSaveKind.BEFORE_RESTORE, 'before the upgrade\nand the "migration"',
             Optional.of('20260929-181200'), Optional.of('run-12'), Optional.of('job-3'),
-            Optional.of(LampRunOutcome.TIMED_OUT), Optional.of('0199a3f0-7c1e-7d2b-9a41-5c3e2f1d0b9a'))
+            Optional.of(LampRunOutcome.TIMED_OUT), Optional.of(new LampId.Conversation('0199a3f0-7c1e-7d2b-9a41-5c3e2f1d0b9a')))
 
     static final LampJob JOB = new LampJob('job-3', '0 9 * * 1-5',
             Optional.of(Instant.parse('2026-09-30T07:00:00Z')), 'Check the build\nand say "why"',
@@ -83,8 +83,8 @@ class The_Event_Wire_Format_Spec extends Specification {
             Tuple.of(Instant, Instant.parse('2026-09-30T07:00:00Z'), Instant.parse('2026-10-01T07:00:00Z')))
 
     static final dev.lamp.LampConversation CONVERSATION = new dev.lamp.LampConversation(
-            '01a0ec69-de1c-7234-914c-b970a862c13e', 'run-12 (job-3)', '.pi/agent/sessions/--home-agent--/x.jsonl',
-            Instant.parse('2026-09-29T18:14:03Z'), Instant.parse('2026-09-29T18:15:00Z'), Optional.of('chat-7'),
+            new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e'), 'run-12 (job-3)', '.pi/agent/sessions/--home-agent--/x.jsonl',
+            Instant.parse('2026-09-29T18:14:03Z'), Instant.parse('2026-09-29T18:15:00Z'), Optional.of(new LampId.ConversationKey('chat-7')),
             Tuple.of(dev.lamp.LampConversation.Entry,
                 new dev.lamp.LampConversation.Entry(new LampMessage.ToAgent(new LampId.Message('q1'), 'What "now"?\nTell me.'),
                         Optional.empty(), Instant.parse('2026-09-29T18:14:03Z'), Optional.of('{"plan":null}')),
@@ -168,14 +168,14 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunMissed(new LampJob('job-4', 'once at 2026-10-01 09:00', Optional.empty(), 'x',
                     LampJobAuthor.USER, Instant.EPOCH, Optional.empty(), true, Tuple.of(Instant)),
                     Instant.parse('2026-10-01T07:00:00Z'), Duration.ofDays(3)),
-            new LampEvent.RunQueued(new LampRun('run-13', Optional.empty(), 'what now?', Optional.of('01a0ec69-de1c')), 0),
+            new LampEvent.RunQueued(new LampRun('run-13', Optional.empty(), 'what now?', Optional.of(new LampId.Conversation('01a0ec69-de1c'))), 0),
             new LampEvent.RunStarted(RUN),
             new LampEvent.RunFinished(RUN, LampRunOutcome.FINISHED, 'All green.\n\nNothing to do.',
-                    Optional.of(SNAPSHOT), Duration.ofSeconds(95), Optional.of('01a0ec69-de1c')),
+                    Optional.of(SNAPSHOT), Duration.ofSeconds(95), Optional.of(new LampId.Conversation('01a0ec69-de1c'))),
             new LampEvent.RunFinished(RUN, LampRunOutcome.TIMED_OUT, '', Optional.empty(), Duration.ofMinutes(30), Optional.empty()),
-            new LampEvent.RunFinished(RUN, LampRunOutcome.CONFLICT, 'the conversation went on since', Optional.empty(), Duration.ZERO, Optional.of('01a0ec69-de1c')),
+            new LampEvent.RunFinished(RUN, LampRunOutcome.CONFLICT, 'the conversation went on since', Optional.empty(), Duration.ZERO, Optional.of(new LampId.Conversation('01a0ec69-de1c'))),
             new LampEvent.RunAccepted(RUN),
-            new LampEvent.RunProgress('run-12', new LampAgentProgress.ConversationOpened('01a0ec69-de1c')),
+            new LampEvent.RunProgress('run-12', new LampAgentProgress.ConversationOpened(new LampId.Conversation('01a0ec69-de1c'))),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.Retrying(2, 3, '529 overloaded')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageToAgent(new LampId.Message('m-6'), 'Say "hi"\nplease')),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.MessageFromAgentStarted(new LampId.Message('m-7'))),

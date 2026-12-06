@@ -28,9 +28,9 @@ final class QuestionCheckUtil {
             if (AGENT_TOOLS.contains(tool.name()) || tool.name().startsWith("host_") || tool.name().startsWith("oillamp"))
                 return Optional.of(ProblemCatalogUtil.clientToolNameTaken(tool.name()));
         if (prompt.conversationKey().isPresent()) {
-            Optional<LampConversation> keyed = Lamp.conversationWithKey(layout.root(), prompt.conversationKey().get());
+            Optional<LampConversation> keyed = Lamp.conversationWithKey(layout.root(), new dev.lamp.LampId.ConversationKey(prompt.conversationKey().get()));
             if (keyed.isPresent())
-                return Optional.of(ProblemCatalogUtil.conversationKeyTaken(prompt.conversationKey().get(), keyed.get().id()));
+                return Optional.of(ProblemCatalogUtil.conversationKeyTaken(prompt.conversationKey().get(), keyed.get().id().value()));
         }
         if (prompt.history().isPresent() && prompt.messageId().isPresent()
                 && prompt.history().get().messages().stream().map(LampMessage::id).anyMatch(prompt.messageId().get()::equals))
@@ -40,9 +40,9 @@ final class QuestionCheckUtil {
             if (stale.isPresent()) return stale;
         }
         if (prompt.messageId().isPresent() && prompt.conversation().isPresent()) {
-            Optional<LampConversation> conversation = Lamp.conversation(layout.root(), prompt.conversation().get());
+            Optional<LampConversation> conversation = ConversationLookupUtil.byIdOrItsStart(layout.root(), prompt.conversation().get());
             if (conversation.flatMap(found -> found.entry(prompt.messageId().get())).isPresent())
-                return Optional.of(ProblemCatalogUtil.messageIdTaken(conversation.get().id(), prompt.messageId().get()));
+                return Optional.of(ProblemCatalogUtil.messageIdTaken(conversation.get().id().value(), prompt.messageId().get()));
         }
         return Optional.empty();
     }
@@ -53,14 +53,14 @@ final class QuestionCheckUtil {
     static Optional<LampProblem> staleHead(LampLayout layout, LampConversationHead head, boolean forks) {
         Optional<LampConversationHead> now = Lamp.conversationHead(layout.root(), head.conversationId(), head.messageId());
         if (now.isEmpty())
-            return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
+            return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId().value(),
                     "it has no message '" + head.messageId() + "' any more"));
         if (!now.get().revision().equals(head.revision()))
-            return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
+            return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId().value(),
                     "the lamp was restored, reset or switched to another branch of its history since the head was read"));
         if (!forks && Lamp.conversation(layout.root(), head.conversationId())
                 .filter(conversation -> !conversation.children(head.messageId()).isEmpty()).isPresent())
-            return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId(),
+            return Optional.of(ProblemCatalogUtil.conversationMovedOn(head.conversationId().value(),
                     "a message was added after '" + head.messageId() + "' since the head was read"));
         return Optional.empty();
     }
@@ -70,7 +70,7 @@ final class QuestionCheckUtil {
     /// rather than after it.
     static Result<Harness.Target> target(LampLayout layout, LampConversationHead head) {
         Optional<LampConversation> conversation = Lamp.conversation(layout.root(), head.conversationId());
-        if (conversation.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.conversationId(), layout.root()));
+        if (conversation.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.conversationId().value(), layout.root()));
         Optional<LampConversation.Entry> at = conversation.get().entry(head.messageId());
         if (at.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(head.messageId().value(), layout.root()));
         if (at.get().message() instanceof LampMessage.ToAgent)

@@ -4,6 +4,7 @@ import dev.lamp.Lamp
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampMessage
+import dev.lamp.LampId
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampConversation
@@ -188,8 +189,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'it is continued twice in a session given GPT'
             startASession('--model', GPT)
-            assert host.oillamp.run('ask', lamp.toString(), '--in', old, 'Name a fruit').succeeded()
-            assert host.oillamp.run('ask', lamp.toString(), '--in', old, 'Name a tree').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', old.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', old.value(), 'Name a tree').succeeded()
 
         then: 'GPT gave both new answers, and DeepSeek\'s first answer stays'
             answeredBy(old) == [DEEPSEEK, GPT, GPT]
@@ -211,8 +212,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'a conversation is started and continued twice'
             var conversation = conversationOf(host.oillamp.run('ask', lamp.toString(), 'Name a colour'))
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a fruit').succeeded()
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a tree').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a tree').succeeded()
 
         then: 'GPT answered all three, and only pi\'s own record of its model is in the file'
             answeredBy(conversation) == [GPT, GPT, GPT]
@@ -243,8 +244,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             waitFor(LampEvent.Ok) { it.text().contains("answers with ${GPT}") }
 
         when: 'the conversation goes on, twice'
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a fruit').succeeded()
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a tree').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a tree').succeeded()
 
         then: 'GPT answered both, after one switch'
             answeredBy(conversation) == [DEEPSEEK, GPT, GPT]
@@ -252,7 +253,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'a program goes back to DeepSeek with `Lamp.useModel`, and the conversation goes on'
             Lamp.at(lamp).launchedBy(host.launcher).join().withCloseable { it.useModel(DEEPSEEK) }
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a river').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a river').succeeded()
 
         then: 'DeepSeek answered'
             answeredBy(conversation) == [DEEPSEEK, GPT, GPT, DEEPSEEK]
@@ -459,7 +460,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         when: 'pi\'s default becomes GPT, the old conversation goes on and a new one starts'
             aLampWhosePiDefaultsTo(GPT)
             var settingsBefore = Files.readString(piSettingsFile())
-            assert host.oillamp.run('ask', lamp.toString(), '--in', old, 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', old.value(), 'Name a fruit').succeeded()
             var fresh = conversationOf(host.oillamp.run('ask', lamp.toString(), 'Name a tree'))
 
         then: 'the old conversation stays on DeepSeek, and pi was never told to switch'
@@ -621,7 +622,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             assert host.oillamp.run('model', lamp.toString(), GPT).succeeded()
 
         when: 'the conversation goes on'
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
 
         then: 'the conversation names the model of each answer, and of nothing else'
             var entries = Lamp.conversation(lamp, conversation).orElseThrow().entries()
@@ -727,20 +728,20 @@ class Choosing_The_Agents_Model_Spec extends Specification {
     }
 
     /** The conversation a run that `oillamp ask` reported happened in. */
-    private static String conversationOf(Object asked) {
+    private static LampId.Conversation conversationOf(Object asked) {
         assert asked.succeeded()
         asked.events().find { it instanceof LampEvent.RunFinished }.conversation().orElseThrow()
     }
 
     /** The entries of a conversation's file, as pi wrote them. */
-    private List<Map> entriesOf(String conversation) {
+    private List<Map> entriesOf(LampId.Conversation conversation) {
         var found = Lamp.conversation(lamp, conversation).orElseThrow()
         Files.readAllLines(Lamp.agentHome(lamp).orElseThrow().resolve(found.file()))
             .collect { (Map) new JsonSlurper().parseText(it) }
     }
 
     /** The model of each answer in a conversation, in order. */
-    private List<String> answeredBy(String conversation) {
+    private List<String> answeredBy(LampId.Conversation conversation) {
         entriesOf(conversation).findAll { it.type == 'message' && it.message.role == 'assistant' }
                                .collect { it.message.model as String }
     }
@@ -749,7 +750,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
      * The model of each `model_change` entry in a conversation: the one pi writes when the
      * conversation starts, and one for each time pi was told to switch.
      */
-    private List<String> modelsRecorded(String conversation) {
+    private List<String> modelsRecorded(LampId.Conversation conversation) {
         entriesOf(conversation).findAll { it.type == 'model_change' }.collect { it.modelId as String }
     }
 

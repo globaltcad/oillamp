@@ -30,7 +30,7 @@ final class InternalPromptJsonUtil {
         prompt.after().ifPresent(value -> out.put("after", value));
         prompt.insteadOf().ifPresent(value -> out.put("insteadOf", value));
         prompt.head().ifPresent(head -> {
-            ObjectNode written = out.putObject("head").put("conversationId", head.conversationId())
+            ObjectNode written = out.putObject("head").put("conversationId", head.conversationId().value())
                     .put("messageId", head.messageId().value()).put("revision", head.revision());
             head.state().ifPresent(state -> written.put("state", state));
         });
@@ -81,7 +81,7 @@ final class InternalPromptJsonUtil {
         Optional<LampConversationHead> head = Optional.empty();
         if (in.path("head").isObject()) {
             JsonNode written = in.path("head");
-            head = Optional.of(new LampConversationHead(text(written, "conversationId").orElseThrow(),
+            head = Optional.of(new LampConversationHead(new LampId.Conversation(text(written, "conversationId").orElseThrow()),
                     new LampId.Message(text(written, "messageId").orElseThrow()), text(written, "state"), text(written, "revision").orElseThrow()));
         }
         Optional<LampTranscript> history = Optional.empty();

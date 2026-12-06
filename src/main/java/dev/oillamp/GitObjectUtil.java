@@ -243,7 +243,7 @@ final class GitObjectUtil {
                 new LampSave(id, at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
                         split.trailers().get(SESSION_TRAILER), split.trailers().get(RUN_TRAILER),
                         split.trailers().get(JOB_TRAILER), split.trailers().get(OUTCOME_TRAILER).flatMap(GitObjectUtil::outcome),
-                        split.trailers().get(CONVERSATION_TRAILER)),
+                        split.trailers().get(CONVERSATION_TRAILER).flatMap(GitObjectUtil::conversationId)),
                 split.trailers());
     }
 
@@ -338,5 +338,14 @@ final class GitObjectUtil {
             return Result.err(ProblemCatalogUtil.noSuchSnapshot(prefix, lamp,
                     matching.size() + " snapshots have an id starting with it; give more of the id"));
         return Result.ok(matching.first());
+    }
+
+    /// A conversation id a trailer holds; empty for one no conversation could have.
+    private static Optional<dev.lamp.LampId.Conversation> conversationId(String text) {
+        try {
+            return Optional.of(new dev.lamp.LampId.Conversation(text));
+        } catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
+        }
     }
 }

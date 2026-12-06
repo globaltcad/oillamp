@@ -860,14 +860,14 @@ public final class LampDirectory {
         return Lamp.conversations(directory);
     }
 
-    /// The conversation named by `id` or a unique beginning of it.
-    public Optional<LampConversation> conversation(String id) {
+    /// The conversation `id`.
+    public Optional<LampConversation> conversation(LampId.Conversation id) {
         return Lamp.conversation(directory, id);
     }
 
-    /// Deletes a conversation for good. See [Lamp#forget(Path, String)].
-    public void forget(String conversation) throws IOException {
-        Lamp.forget(directory, conversation);
+    /// Deletes a conversation for good. See [Lamp#deleteConversation(Path, LampId.Conversation)].
+    public void deleteConversation(LampId.Conversation id) throws IOException {
+        Lamp.deleteConversation(directory, id);
     }
 
     /// Asks the agent `question` in the session that is running this lamp, whoever started it,

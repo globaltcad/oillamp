@@ -27,7 +27,7 @@ public record LampSave(
         Optional<String> run,
         Optional<String> job,
         Optional<LampRunOutcome> outcome,
-        Optional<String> conversation
+        Optional<LampId.Conversation> conversation
 ) {
     /// The first eight characters of [#id()], which is how oillamp shows a snapshot.
     public String shortId() {

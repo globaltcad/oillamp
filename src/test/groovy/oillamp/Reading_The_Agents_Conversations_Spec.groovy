@@ -72,7 +72,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
 
         then: 'the most recent comes first, named as it was named, or by its first question'
             found*.title() == ['run-3 (job-1)', 'How big is the repository?']
-            found*.id() == ['01a0ed10-aaaa-7234-914c-b970a862c13e', '01a0ec69-de1c-7234-914c-b970a862c13e']
+            found*.id()*.value() == ['01a0ed10-aaaa-7234-914c-b970a862c13e', '01a0ec69-de1c-7234-914c-b970a862c13e']
 
         and: 'each holds its line: the messages from its start to where it stands, the message to the agent and the agent\'s answer'
             var first = found[1]
@@ -83,9 +83,9 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
         and: 'the one of the job\'s run names the job, so that a program can show it apart'
             found*.job() == [Optional.of('job-1'), Optional.empty()]
 
-        and: '`Lamp.conversation` finds one by the start of its id, as oillamp shows it, and none by a start that both ids share'
-            Lamp.conversation(lamp, '01a0ec69-de1c').map { it.title() } == Optional.of('How big is the repository?')
-            Lamp.conversation(lamp, '01a0').isEmpty()
+        and: '`Lamp.conversation` finds one by its whole id, and none by only the start of it, which only the command line takes'
+            Lamp.conversation(lamp, new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e')).map { it.title() } == Optional.of('How big is the repository?')
+            Lamp.conversation(lamp, new LampId.Conversation('01a0ec69-de1c')).isEmpty()
     }
 
     def 'A conversation that forks keeps both branches, and stands where it was written last'() {
@@ -218,7 +218,7 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var found = Lamp.conversations(lamp)
 
         then: 'it finds only the real conversation, and reads it'
-            found*.id() == ['01a0ec69-de1c-7234-914c-b970a862c13e']
+            found*.id()*.value() == ['01a0ec69-de1c-7234-914c-b970a862c13e']
             found.first().line()*.message()*.text().contains('Hello')
     }
 
@@ -263,10 +263,10 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             missing.reported('OIL-CONVERSATION-001')
     }
 
-    def '`LampDirectory.forget` deletes a conversation for good'() {
+    def '`LampDirectory.deleteConversation` deletes a conversation for good'() {
         reportInfo """
             Someone tidying up deletes the conversations they no longer want. A program built on
-            oillamp does it with `LampDirectory.forget`, given the start of the conversation's id.
+            oillamp does it with `LampDirectory.deleteConversation`, given the conversation's id.
             The other conversations stay. An id that matches no conversation throws
             `IOException`.
         """
@@ -275,14 +275,14 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             conversation('01a0ed10-aaaa-7234-914c-b970a862c13e', '2026-09-29T10:00:00Z') { question 'q1', 'Two' }
             var lamps = Lamp.at(lamp)
 
-        when: '`forget` is given the start of the first one\'s id'
-            lamps.forget('01a0ec69')
+        when: '`deleteConversation` is given the first one\'s id'
+            lamps.deleteConversation(new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e'))
 
         then: 'only "Two" is left'
             lamps.conversations()*.title() == ['Two']
 
-        when: '`forget` is given an id that matches no conversation'
-            lamps.forget('ffffffff')
+        when: '`deleteConversation` is given an id that matches no conversation'
+            lamps.deleteConversation(new LampId.Conversation('ffffffff'))
 
         then: 'it throws `IOException`'
             thrown(IOException)

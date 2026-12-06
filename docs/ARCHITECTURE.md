@@ -1184,7 +1184,7 @@ straight from the lamp, whether or not it runs, into `LampConversation` values (
 kind: question, answer, tool output, summary or other), with `InternalPiSessionFileUtil` doing the parsing.
 The agent writes these files, so no link is followed on the way to them, files over 64 MB are
 left out, and lines that are not entries are passed over. `oillamp conversations` shows them, and
-`Lamp.forget` deletes one.
+`Lamp.deleteConversation` deletes one.
 
 **The schedule** is read by the `oillamp-schedule` thread every 30 s, and at once after
 `oillamp schedule` or the agent changed it. That thread only runs with `schedule.enabled` on, which

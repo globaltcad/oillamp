@@ -3,6 +3,7 @@ package oillamp
 import dev.lamp.Lamp
 import dev.lamp.LampContext
 import dev.lamp.LampEvent
+import dev.lamp.LampId
 import dev.lamp.LampMessage
 import dev.lamp.LampFailedException
 import dev.lamp.LampPrompt
@@ -416,7 +417,7 @@ class Submitting_A_Run_Spec extends Specification {
             answered anything, such as `thread-7`. Lamp's conversation ids are chosen by the agent's
             harness when the conversation begins, so the client cannot use its own id in their
             place. Instead, it starts the conversation with `withConversationKey("thread-7")` and
-            later finds it with `Lamp.conversationWithKey("thread-7")`.
+            later finds it with `Lamp.conversationWithKey`.
 
             The conversation keeps the key itself, so the key still finds it after the lamp was
             stopped and started again. A key names one conversation: a second new conversation with
@@ -444,13 +445,13 @@ class Submitting_A_Run_Spec extends Specification {
             lamp.close()
             lamp = directory.start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
-            var found = lamp.conversationWithKey('thread-7')
+            var found = lamp.conversationWithKey(new LampId.ConversationKey('thread-7'))
 
         then: 'the key finds the conversation of that run'
             found.orElseThrow().id() == greetingEnd.conversation().orElseThrow()
 
         and: 'an unknown key finds nothing'
-            lamp.conversationWithKey('thread-8').isEmpty()
+            lamp.conversationWithKey(new LampId.ConversationKey('thread-8')).isEmpty()
 
         when: 'the client submits another new conversation with the key `thread-7`'
             var observed = new CopyOnWriteArrayList<LampEvent>()

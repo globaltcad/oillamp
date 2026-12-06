@@ -3,6 +3,7 @@ package oillamp
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
 import dev.lamp.LampMessage
+import dev.lamp.LampId
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampRunOutcome
@@ -113,7 +114,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
             var first = colourRun.conversation().orElseThrow()
 
         when: '`oillamp ask --in <first 13 characters of its id> "Name a fruit"` is run'
-            var second = host.oillamp.run('ask', lamp.toString(), '--in', first.take(13), 'Name a fruit')
+            var second = host.oillamp.run('ask', lamp.toString(), '--in', first.value().take(13), 'Name a fruit')
 
         then: 'it prints the answer, and the agent received both questions exactly as written'
             second.succeeded()
@@ -139,11 +140,11 @@ class Asking_In_A_Conversation_Spec extends Specification {
             assert colourAsked.succeeded()
             var colourRun = colourAsked.events().find { it instanceof LampEvent.RunFinished }
             var conversation = colourRun.conversation().orElseThrow()
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
             var fruit = question(conversation, 'Name a fruit')
 
         when: '`LampDirectory.ask` asks "Name an animal" instead of "Name a fruit"'
-            var asked = running().ask(LampPrompt.insteadOf(conversation, fruit.id().value(), 'Name an animal'))
+            var asked = running().ask(LampPrompt.insteadOf(conversation.value(), fruit.id().value(), 'Name an animal'))
 
         then: 'the run finished, and the conversation\'s current line runs through the new question'
             asked.outcome() == LampRunOutcome.FINISHED
@@ -168,11 +169,11 @@ class Asking_In_A_Conversation_Spec extends Specification {
             assert colourAsked.succeeded()
             var colourRun = colourAsked.events().find { it instanceof LampEvent.RunFinished }
             var conversation = colourRun.conversation().orElseThrow()
-            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation, 'Name a fruit').succeeded()
+            assert host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
             var blue = answerTo(conversation, 'Name a colour')
 
         when: '`oillamp ask --in <conversation> --after <id of "Blue."> "Name a tree"` is run'
-            var asked = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', blue.id().value(), 'Name a tree')
+            var asked = host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), '--after', blue.id().value(), 'Name a tree')
 
         then: 'the current line runs through "Name a tree", and both questions follow "Blue."'
             asked.succeeded()
@@ -212,9 +213,9 @@ class Asking_In_A_Conversation_Spec extends Specification {
 
         when: 'each of the five wrong places is given to `oillamp ask`'
             var noConversation = host.oillamp.run('ask', lamp.toString(), '--in', 'ffffffff', 'x')
-            var noEntry = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', 'deadbeef', 'x')
-            var afterAQuestion = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--after', colour.id().value(), 'x')
-            var insteadOfAnAnswer = host.oillamp.run('ask', lamp.toString(), '--in', conversation, '--instead-of', blue.id().value(), 'x')
+            var noEntry = host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), '--after', 'deadbeef', 'x')
+            var afterAQuestion = host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), '--after', colour.id().value(), 'x')
+            var insteadOfAnAnswer = host.oillamp.run('ask', lamp.toString(), '--in', conversation.value(), '--instead-of', blue.id().value(), 'x')
             var entryWithoutConversation = host.oillamp.run('ask', lamp.toString(), '--after', blue.id().value(), 'x')
 
         then: 'each is refused: the two that do not fit name the option to give instead, and the entry without `--in` is a usage error'
@@ -259,11 +260,11 @@ class Asking_In_A_Conversation_Spec extends Specification {
         Lamp.at(lamp).launchedBy(host.launcher)
     }
 
-    private LampConversation.Entry question(String conversation, String text) {
+    private LampConversation.Entry question(LampId.Conversation conversation, String text) {
         Lamp.conversation(lamp, conversation).orElseThrow().entries().find { it.message() instanceof LampMessage.ToAgent && it.message().text() == text }
     }
 
-    private LampConversation.Entry answerTo(String conversation, String text) {
+    private LampConversation.Entry answerTo(LampId.Conversation conversation, String text) {
         var tree = Lamp.conversation(lamp, conversation).orElseThrow()
         tree.children(question(conversation, text).id()).first()
     }

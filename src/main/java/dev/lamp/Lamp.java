@@ -431,29 +431,26 @@ public final class Lamp implements AutoCloseable {
         return List.copyOf(found);
     }
 
-    /// The conversation named `id`, or by a unique beginning of it of at least four characters.
-    public static Optional<LampConversation> conversation(Path directory, String id) {
-        String wanted = id.strip();
-        if (wanted.length() < 4) return Optional.empty();
-        List<LampConversation> matching = conversations(directory).stream().filter(c -> c.id().startsWith(wanted)).toList();
-        return matching.size() == 1 ? Optional.of(matching.getFirst()) : Optional.empty();
+    /// The conversation `id` of the lamp at `directory`; empty when it has none such.
+    public static Optional<LampConversation> conversation(Path directory, LampId.Conversation id) {
+        return conversations(directory).stream().filter(conversation -> conversation.id().equals(id)).findFirst();
     }
 
     /// The head of the conversation `id` of the lamp at `directory`, as [#conversationHead(String)]
     /// reads it, whether or not the lamp is running.
-    public static Optional<LampConversationHead> conversationHead(Path directory, String id) {
+    public static Optional<LampConversationHead> conversationHead(Path directory, LampId.Conversation id) {
         return conversation(directory, id).flatMap(found -> found.leaf().flatMap(found::entry).map(entry -> headOf(directory, found, entry)));
     }
 
     /// The head of the conversation `id` of the lamp at `directory` at its message `messageId`, as
     /// [#conversationHead(String, LampId.Message)] reads it, whether or not the lamp is running.
-    public static Optional<LampConversationHead> conversationHead(Path directory, String id, LampId.Message messageId) {
+    public static Optional<LampConversationHead> conversationHead(Path directory, LampId.Conversation id, LampId.Message messageId) {
         return conversation(directory, id).flatMap(found -> found.entry(messageId).map(entry -> headOf(directory, found, entry)));
     }
 
     /// The conversation of the lamp at `directory` that a client started with the key `key`, as
     /// [#conversationWithKey(String)] finds it, whether or not the lamp is running.
-    public static Optional<LampConversation> conversationWithKey(Path directory, String key) {
+    public static Optional<LampConversation> conversationWithKey(Path directory, LampId.ConversationKey key) {
         return conversations(directory).stream().filter(conversation -> conversation.key().filter(key::equals).isPresent()).findFirst();
     }
 
@@ -484,13 +481,13 @@ public final class Lamp implements AutoCloseable {
         }
     }
 
-    /// Deletes the conversation named `id` from the lamp at `directory`, for good.
+    /// Deletes the conversation `id` from the lamp at `directory`, for good.
     ///
     /// Deleting the conversation the agent is working in makes that run fail; the next one starts
     /// afresh.
     ///
     /// @throws IOException when there is no such conversation, or it could not be deleted
-    public static void forget(Path directory, String id) throws IOException {
+    public static void deleteConversation(Path directory, LampId.Conversation id) throws IOException {
         LampConversation doomed = conversation(directory, id)
                                 .orElseThrow(() -> new IOException("the lamp has no conversation called '" + id + "'"));
         Path home = agentHome(directory).orElseThrow(() -> new IOException("the lamp has no agent home"));
@@ -629,10 +626,10 @@ public final class Lamp implements AutoCloseable {
     public List<LampConversation> conversations() { return conversations(directory); }
 
     /// The conversation named by `id` or a unique beginning of it.
-    public Optional<LampConversation> conversation(String id) { return conversation(directory, id); }
+    public Optional<LampConversation> conversation(LampId.Conversation id) { return conversation(directory, id); }
 
-    /// Deletes a conversation for good. See [Lamp#forget(Path, String)].
-    public void forget(String conversation) throws IOException { forget(directory, conversation); }
+    /// Deletes a conversation for good. See [#deleteConversation(Path, LampId.Conversation)].
+    public void deleteConversation(LampId.Conversation id) throws IOException { deleteConversation(directory, id); }
 
     /// Takes a job off the schedule, as [LampDirectory#unschedule] does.
     public void unschedule(String job) throws IOException, InterruptedException, LampFailedException {
@@ -808,26 +805,25 @@ public final class Lamp implements AutoCloseable {
         InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(result), command.toArray(String[]::new)).orThrow();
     }
 
-    /// The head of the conversation named by `id`, or a unique beginning of it, as the other
-    /// methods here take it too: at its message written last, with the state there. Empty when
-    /// there is no such conversation.
+    /// The head of the conversation `id` at its message written last, with the state there. Empty
+    /// when there is no such conversation.
     ///
     /// A head read while a run works in the conversation is where the conversation stands at that
     /// moment; a question continued from it waits for the run, and conflicts when the run added a
     /// message after it.
-    public Optional<LampConversationHead> conversationHead(String id) {
+    public Optional<LampConversationHead> conversationHead(LampId.Conversation id) {
         return conversationHead(directory, id);
     }
 
     /// The head of the conversation `id` at its message `messageId`, on whatever branch that
     /// message is. Empty when there is no such conversation, or no such message in it.
-    public Optional<LampConversationHead> conversationHead(String id, LampId.Message messageId) {
+    public Optional<LampConversationHead> conversationHead(LampId.Conversation id, LampId.Message messageId) {
         return conversationHead(directory, id, messageId);
     }
 
     /// The conversation a client started with [LampPrompt#withConversationKey] `key`. Empty when
     /// none has it.
-    public Optional<LampConversation> conversationWithKey(String key) {
+    public Optional<LampConversation> conversationWithKey(LampId.ConversationKey key) {
         return conversationWithKey(directory, key);
     }
 

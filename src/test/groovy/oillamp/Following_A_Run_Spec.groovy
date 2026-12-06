@@ -3,6 +3,7 @@ package oillamp
 import dev.lamp.Lamp
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
+import dev.lamp.LampId
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampFailedException
@@ -98,7 +99,7 @@ class Following_A_Run_Spec extends Specification {
         and: 'the `RunProgress` events came in the order it happened: opened, the tool, the thought, the pieces of the answer, its closing'
             var steps = progressOf(run.id())
             steps.first() instanceof LampAgentProgress.ConversationOpened
-            steps.first().conversation() == finished.conversation().orElseThrow()
+            steps.first().conversationId() == finished.conversation().orElseThrow()
             var tool = steps.find { it instanceof LampAgentProgress.ToolCallEnded }.call()
             tool.name() == 'bash'
             tool.summary() == 'ls ~/workspace'

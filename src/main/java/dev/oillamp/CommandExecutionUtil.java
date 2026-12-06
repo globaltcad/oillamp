@@ -1431,7 +1431,7 @@ final class CommandExecutionUtil {
                     dev.lamp.Lamp.conversations(root))));
             return LampExitStatus.SUCCESS;
         }
-        Optional<dev.lamp.LampConversation> conversation = dev.lamp.Lamp.conversation(root, which.get());
+        Optional<dev.lamp.LampConversation> conversation = ConversationLookupUtil.byIdOrItsStart(root, which.get());
         if (conversation.isEmpty()) {
             Tuple<LampProblem> missing = Tuple.of(LampProblem.class, ProblemCatalogUtil.noSuchConversation(which.get(), root));
             context.sink().acceptProblems(missing);
@@ -1480,7 +1480,7 @@ final class CommandExecutionUtil {
             }
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(
                     ((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run"),
-                    Optional.empty(), prompt, ask.conversation())));
+                    Optional.empty(), prompt, conversationIdOf(ask))));
             return LampExitStatus.SUCCESS;
         }
         context.sink().accept(
@@ -1505,10 +1505,11 @@ final class CommandExecutionUtil {
 
         context.sink().accept(
                 new LampEvent.RunFinished(
-                    new LampRun(answer.values().get("run").orElse("run"), Optional.empty(), prompt, ask.conversation()),
+                    new LampRun(answer.values().get("run").orElse("run"), Optional.empty(), prompt,
+                            answer.values().get("conversation").map(dev.lamp.LampId.Conversation::new).or(() -> conversationIdOf(ask))),
                     outcome, answer.values().get("answer").orElse(""), snapshot,
                     Duration.ofSeconds(Long.parseLong(answer.values().get("seconds").orElse("0"))),
-                    answer.values().get("conversation")
+                    answer.values().get("conversation").map(dev.lamp.LampId.Conversation::new)
                 )
         );
 
@@ -1559,6 +1560,11 @@ final class CommandExecutionUtil {
                 _ -> context.sink().accept(new LampEvent.Ok("run", "answered the tool call " + answer.toolCallId())));
     }
 
+    /// The id of the conversation `ask` names, by its id or a beginning of it; empty for a new one.
+    private static Optional<dev.lamp.LampId.Conversation> conversationIdOf(Command.Ask ask) {
+        return ask.conversation().flatMap(typed -> ConversationLookupUtil.byIdOrItsStart(ask.lamp(), typed)).map(dev.lamp.LampConversation::id);
+    }
+
     /// The request to the session, with the conversation found and the entry checked, so that a
     /// mistake is reported here, before anything is saved or started.
     private static Result<Control.Request> requestFor(Command.Ask ask, Path lamp) {
@@ -1566,11 +1572,11 @@ final class CommandExecutionUtil {
         if (ask.conversation().isEmpty())
             return Result.ok(request);
 
-        Optional<dev.lamp.LampConversation> found = dev.lamp.Lamp.conversation(lamp, ask.conversation().get());
+        Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, ask.conversation().get());
         if (found.isEmpty())
             return Result.err(ProblemCatalogUtil.noSuchConversation(ask.conversation().get(), lamp));
 
-        request = request.with("conversation", found.get().id()).with("file", found.get().file());
+        request = request.with("conversation", found.get().id().value()).with("file", found.get().file());
         Optional<String> entry = ask.after().or(ask::insteadOf);
         if (entry.isEmpty()) return Result.ok(request);
         Optional<dev.lamp.LampConversation.Entry> at;

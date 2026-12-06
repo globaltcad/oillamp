@@ -20,7 +20,7 @@ import sprouts.Tuple;
 /// else instead of an earlier message starts a second line from the same message, and both are
 /// kept. The conversation stands at its [leaf][#leaf()]: the message written last.
 ///
-/// @param id       pi's id for it, such as `01a0ec69-de1c-7234-914c-b970a862c13e`
+/// @param id       pi's id for it
 /// @param name     the name it was given, such as `run-12 (job-3)`, or empty
 /// @param file     where pi keeps it, relative to the agent's home
 /// @param started  when pi started it
@@ -28,12 +28,12 @@ import sprouts.Tuple;
 /// @param key      the key a client gave it when it started it ([LampPrompt#withConversationKey])
 /// @param entries  every message, in the order pi wrote them
 public record LampConversation(
-    String id,
+    LampId.Conversation id,
     String name,
     String file,
     Instant started,
     Instant modified,
-    Optional<String> key,
+    Optional<LampId.ConversationKey> key,
     Tuple<Entry> entries
 ) {
     /// How the engine names a job run's conversation. Written out, because this package must
@@ -135,7 +135,7 @@ public record LampConversation(
 
     /// The first eighteen characters of [#id()], which is how oillamp shows a conversation.
     /// pi's ids begin with the time, so a shorter beginning is not always unique.
-    public String shortId() { return id.substring(0, Math.min(18, id.length())); }
+    public String shortId() { return id.value().substring(0, Math.min(18, id.value().length())); }
 
     private static String oneLine(String text) {
         String line = text.strip().replaceAll("\\s+", " ");

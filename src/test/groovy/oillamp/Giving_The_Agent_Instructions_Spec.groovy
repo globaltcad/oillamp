@@ -176,7 +176,7 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             host.engines.last().environment == [OILLAMP_INSTRUCTIONS: IN_GERMAN]
 
         when: 'the application asks a second question in that conversation'
-            running.ask(LampPrompt.in(first.conversation().orElseThrow(), 'And what can you do?'))
+            running.ask(LampPrompt.in(first.conversation().orElseThrow().value(), 'And what can you do?'))
             running.close()
 
         then: 'pi\'s instructions file held the first instructions when pi got the first question, and the new ones when it got the second'

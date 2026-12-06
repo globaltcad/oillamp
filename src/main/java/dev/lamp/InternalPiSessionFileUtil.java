@@ -64,7 +64,7 @@ final class InternalPiSessionFileUtil {
     static Optional<LampConversation> parse(String file, Iterable<String> lines) {
         String id = "";
         String name = "";
-        Optional<String> key = Optional.empty();
+        Optional<LampId.ConversationKey> key = Optional.empty();
         Instant started = Instant.EPOCH;
         Instant modified = Instant.EPOCH;
         List<Line> entries = new ArrayList<>();
@@ -84,13 +84,13 @@ final class InternalPiSessionFileUtil {
             if (!record.path("id").isTextual()) continue;
             if (type.equals("session_info")) name = record.path("name").asText("");
             if (key.isEmpty() && type.equals("custom") && record.path("customType").asText().equals(KEY) && record.path("data").path("key").isTextual())
-                key = Optional.of(record.path("data").path("key").asText());
+                key = keyOf(record.path("data").path("key").asText());
             modified = at.isAfter(modified) ? at : modified;
             entries.add(new Line(record.path("id").asText(),
                     record.path("parentId").isTextual() ? Optional.of(record.path("parentId").asText()) : Optional.empty(), record));
         }
-        if (id.isBlank()) return Optional.empty();
-        return Optional.of(new LampConversation(id, name, file, started, modified, key, messages(entries)));
+        if (!isId(id)) return Optional.empty();
+        return Optional.of(new LampConversation(new LampId.Conversation(id), name, file, started, modified, key, messages(entries)));
     }
 
     /// The messages among `lines`, each under the message before it, with the shared state there.
@@ -163,6 +163,10 @@ final class InternalPiSessionFileUtil {
         } catch (IllegalArgumentException unusable) {
             return Optional.empty();
         }
+    }
+
+    private static Optional<LampId.ConversationKey> keyOf(String text) {
+        return isId(text) ? Optional.of(new LampId.ConversationKey(text)) : Optional.empty();
     }
 
     private static boolean isId(String text) {
