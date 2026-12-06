@@ -398,12 +398,12 @@ public final class GenieRunner {
                 return;
             }
             Optional<LampConversationHead> head = LampApiConversionUtil.entryNamed(conversation.get(), id)
-                .flatMap(question -> Lamp.conversationHead(directory, conversation.get().id(), question.id()));
-        if (head.isEmpty()) {
-            showProblem(new Notice.QuestionsConversationGone());
-            return;
-        }
-        sendQuestion(LampPrompt.insteadOf(head.get(), text));
+                    .flatMap(question -> Lamp.conversationHead(directory, conversation.get().id(), question.id()));
+            if (head.isEmpty()) {
+                showProblem(new Notice.QuestionsConversationGone());
+                return;
+            }
+            sendQuestion(LampPrompt.insteadOf(head.get(), text));
         });
     }
 
@@ -637,9 +637,12 @@ public final class GenieRunner {
             return;
         }
         conversationOfRuns = where.file();
+        long lampNumber = lampsPutOut.get();
         Thread.ofVirtual().name("send").start(() -> {
             try {
-                lit.get().prompt(question, this::heardOfThisChatsRun);
+                lit.get().prompt(question, event -> {
+                    if (lampNumber == lampsPutOut.get() && !leftRunning) heardOfThisChatsRun(event);
+                });
             } catch (IOException | LampFailedException failed) {
                 changes.accept(genie -> genie.hear(new PiEvent.Refused("prompt", reasonOf(failed))));
             } catch (InterruptedException interrupted) {
