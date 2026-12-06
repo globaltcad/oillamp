@@ -155,7 +155,7 @@ class Following_A_Run_Spec extends Specification {
 
         then: 'while it worked, the agent was busy with the first run, and the second waited'
             busy.busy()
-            busy.current().map { it.id() } == Optional.of(first.id())
+            busy.current().map { it.run().id() } == Optional.of(first.id())
             busy.waiting()*.id() == [second.id()]
             heard.any { it instanceof LampEvent.RunQueued && it.run().id() == second.id() }
 

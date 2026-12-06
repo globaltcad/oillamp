@@ -251,13 +251,16 @@ public sealed interface LampEvent {
 
     /// What `oillamp status` and [Lamp#agentStatus] report about the agent.
     ///
-    /// @param current         the run in progress; empty when the agent is idle
-    /// @param waiting         the runs waiting, in the order they will run
-    /// @param toolCallWaiting the call of a [client tool][LampClientTool] that the run in progress
-    ///                        waits for a client to answer; empty when it waits for none
-    record AgentStatus(Optional<LampRun> current, Tuple<LampRun> waiting,
-                       Optional<LampAgentProgress.ClientToolWaiting> toolCallWaiting) implements LampEvent {
+    /// @param current the run in progress; empty when the agent is idle
+    /// @param waiting the runs waiting, in the order they will run
+    record AgentStatus(Optional<Current> current, Tuple<LampRun> waiting) implements LampEvent {
         public boolean busy() { return current.isPresent() || !waiting.isEmpty(); }
+
+        /// The run in progress.
+        ///
+        /// @param toolCallWaiting the call of a [client tool][LampClientTool] that the run waits for
+        ///                        a client to answer; empty when it waits for none
+        public record Current(LampRun run, Optional<LampAgentProgress.ClientToolWaiting> toolCallWaiting) {}
     }
 
     // ─── conversations ─────────────────────────────────────────────────────────────────────

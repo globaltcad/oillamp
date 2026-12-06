@@ -857,7 +857,7 @@ final class ProblemCatalogUtil {
         return error(NO_TOOL_CALL_WAITING, "No tool call waits for that answer",
                 "the agent does not wait for an answer to the tool call '" + toolCallId + "': " + why,
                 "the answer was not given to the agent")
-            .withFix(Fix.of("`Lamp.agentStatus().toolCallWaiting()` names the call the agent waits for, if any"));
+            .withFix(Fix.of("`Lamp.agentStatus().current()` names the call the agent waits for, if any"));
     }
 
     public static LampProblem clientToolNameTaken(String name) {

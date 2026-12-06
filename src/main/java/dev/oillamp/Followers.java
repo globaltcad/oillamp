@@ -71,9 +71,9 @@ final class Followers implements LampEventSink {
             queue.addAll(running);
             int ahead = 0;
             for (LampRun run : waiting.values()) queue.add(new LampEvent.RunQueued(run, ahead++));
-            Optional<LampRun> current = running.isEmpty() ? Optional.empty()
-                    : Optional.of(((LampEvent.RunStarted) running.getFirst()).run());
-            queue.add(new LampEvent.AgentStatus(current, Tuple.of(LampRun.class, List.copyOf(waiting.values())), Optional.empty()));
+            Optional<LampEvent.AgentStatus.Current> current = running.isEmpty() ? Optional.empty()
+                    : Optional.of(new LampEvent.AgentStatus.Current(((LampEvent.RunStarted) running.getFirst()).run(), Optional.empty()));
+            queue.add(new LampEvent.AgentStatus(current, Tuple.of(LampRun.class, List.copyOf(waiting.values()))));
             if (ended) queue.add(END);
             else following.add(queue);
             return new Feed(this, queue);

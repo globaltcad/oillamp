@@ -463,7 +463,7 @@ Decisions, with what an AG-UI server does with them:
   checked on its own.
 - **A client tool's call waits inside the run.** pi stores a tool's result as soon as the tool
   returns, so ending the run before the client answers would store a placeholder as the result. The
-  run therefore stays in progress, `AgentStatus.toolCallWaiting` names the call, and any program can
+  run therefore stays in progress, `AgentStatus.Current.toolCallWaiting` names the call, and any program can
   answer it. An AG-UI server ends its own HTTP run at `ClientToolWaiting` (outcome success with the
   pending tool call, or an interrupt bound to it) and streams the rest of the same lamp run when the
   next request brings the tool message. The wait counts towards `schedule.max_run_minutes`; a

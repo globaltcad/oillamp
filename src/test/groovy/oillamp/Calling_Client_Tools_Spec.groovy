@@ -145,7 +145,7 @@ class Calling_Client_Tools_Spec extends Specification {
             from another program than the one that submitted the run, for example after the
             server was restarted. That program joins the session after the `ClientToolWaiting`
             event was reported, so it never received it. It finds the waiting call in
-            `Lamp.agentStatus().toolCallWaiting()`, and answers it with `Lamp.answerToolCall`.
+            the `current` run of `Lamp.agentStatus()`, and answers it with `Lamp.answerToolCall`.
 
             Here the agent asks the client to confirm order 1042 with `confirm_order`, and the
             person declines. The second program answers "The person declined." with `failed` set,
@@ -176,17 +176,17 @@ class Calling_Client_Tools_Spec extends Specification {
             var status = joined.agentStatus()
 
         then: 'the status names the submitted run as current, and its call of `confirm_order` as waiting'
-            status.current().orElseThrow().id() == shipping.run().id()
-            status.toolCallWaiting().orElseThrow().toolName() == 'confirm_order'
+            status.current().orElseThrow().run().id() == shipping.run().id()
+            status.current().orElseThrow().toolCallWaiting().orElseThrow().toolName() == 'confirm_order'
 
         when: 'the second program answers the call with "The person declined." as a failed result'
-            joined.answerToolCall(status.toolCallWaiting().orElseThrow().toolCallId(), 'The person declined.', true)
+            joined.answerToolCall(status.current().orElseThrow().toolCallWaiting().orElseThrow().toolCallId(), 'The person declined.', true)
             var shippingEnd = shipping.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
 
         then: 'the agent received the answer as the tool’s error, finished, and the status names no waiting call any more'
             shippingEnd.outcome() == LampRunOutcome.FINISHED
             shippingEnd.answer() == 'Not shipped: The person declined.'
-            joined.agentStatus().toolCallWaiting().isEmpty()
+            joined.agentStatus().current().flatMap { it.toolCallWaiting() }.isEmpty()
 
         and: 'the conversation stores the result as failed'
             var stored = lamp.conversation(shippingEnd.conversation().orElseThrow()).orElseThrow().transcript().messages().find { it instanceof LampMessage.ToolResult }

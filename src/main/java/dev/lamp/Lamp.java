@@ -748,7 +748,7 @@ public final class Lamp implements AutoCloseable {
     /// waits for, from any program of the session: the agent receives `result` as the tool's
     /// output, or, with `failed`, as its error, and goes on. The run reports it as a
     /// [LampAgentProgress.ToolResult]. Only the run in progress can wait, so the call alone names
-    /// it; [LampEvent.AgentStatus#toolCallWaiting()] says which call that is.
+    /// it; [LampEvent.AgentStatus.Current#toolCallWaiting()] says which call that is.
     ///
     /// @throws LampFailedException when no such call is waiting, because there never was one, it
     ///                             was answered already, its run was cancelled, or it stopped

@@ -199,7 +199,7 @@ final class AgentRunner {
     LampEvent.AgentStatus status() {
         Tuple<LampRun> waiting = Tuple.of(LampRun.class);
         for (Pending pending : queue) waiting = waiting.add(pending.run());
-        return new LampEvent.AgentStatus(current.map(Pending::run), waiting, harness.toolCallWaiting());
+        return new LampEvent.AgentStatus(current.map(pending -> new LampEvent.AgentStatus.Current(pending.run(), harness.toolCallWaiting())), waiting);
     }
 
     /// Gives the agent the answer to the call `toolCallId` of a client's tool, which the run in

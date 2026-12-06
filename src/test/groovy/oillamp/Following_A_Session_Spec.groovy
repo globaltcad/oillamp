@@ -90,7 +90,7 @@ class Following_A_Session_Spec extends Specification {
         and: 'last, the agent\'s status, with the run in progress and the one waiting, which ends the catching up'
             eventually { followed.any { it instanceof LampEvent.AgentStatus } }
             var status = followed.find { it instanceof LampEvent.AgentStatus }
-            status.current().get().id() == first.id()
+            status.current().get().run().id() == first.id()
             status.waiting()*.id() == [second.id()]
             followed.indexOf(status) > followed.findIndexOf { it instanceof LampEvent.RunQueued }
 

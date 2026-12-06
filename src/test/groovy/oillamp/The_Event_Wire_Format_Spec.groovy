@@ -189,10 +189,10 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.ToolResult(new LampId.Message('m-8'), new LampId.ToolCall('call-1'), '2026-06-14', false)),
             new LampEvent.RunProgress('run-12', new LampAgentProgress.StateChanged('{"servings":6}')),
-            new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun, RUN), Optional.empty()),
-            new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun), Optional.empty()),
-            new LampEvent.AgentStatus(Optional.of(RUN), Tuple.of(LampRun), Optional.of(
-                    new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z')))),
+            new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.empty())), Tuple.of(LampRun, RUN)),
+            new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun)),
+            new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.of(
+                    new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))))), Tuple.of(LampRun)),
             new LampEvent.Conversations(Tuple.of(dev.lamp.LampConversation, CONVERSATION)),
             new LampEvent.ConversationShown(CONVERSATION),
             new LampEvent.HostAccessEnabled(Tuple.of(String, 'host_read_file', 'host_list_dir'),
