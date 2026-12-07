@@ -116,6 +116,14 @@ final class HostAccessPage {
      *      saving                  12        12     12      12       12
      *      for all your lamps      12        12     12      12       12
      *
+     *      AG-UI
+     *      what AG-UI is           12        12     12      12       12
+     *      who may talk to it      12        12     12      12       12
+     *      the port                12        12     12      12       12
+     *      tokens                  12        12     12      12       12
+     *      web pages, names        12        12      6       6        6
+     *      saving                  12        12     12      12       12
+     *
      *  The Web part reads as a connection goes: out of the sandbox, through the switch and the
      *  rules, or past them by a forward; then in, from the browser, to the web servers; and
      *  last, what the log keeps of it all. Its network parts are [NetworkPart]'s, which says
@@ -126,6 +134,9 @@ final class HostAccessPage {
      *  On the MCP part, the row that saves comes right under the lamp's own servers, which it
      *  saves, and the user's servers for all lamps, which nothing on the page changes, come
      *  last. Its parts are [McpPart]'s.
+     *
+     *  On the AG-UI part, the names the server answers to show only while it is open to other
+     *  machines, as only such a server has them. Its parts are [AguiPart]'s.
      *
      *  Each switch has its heading above it and what the chosen part means under it. Its parts
      *  stand in a row on a page at least as wide as their row, in the widest of the languages,
@@ -165,6 +176,7 @@ final class HostAccessPage {
      *  The widths are the page's, as the state has them: [GeniesState#area].
      */
     private static final int REFERENCE = 1100;
+    private static final FlowCell LIST = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(6).large(6).veryLarge(6).oversize(6));
     private static final FlowCell WHOLE = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12));
     private static final FlowCell ALLOWLIST = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(6).large(4).veryLarge(4).oversize(4));
     private static final FlowCell INSTRUCTIONS = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(4).veryLarge(4).oversize(4));
@@ -193,11 +205,11 @@ final class HostAccessPage {
     ).withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
     /// From this width of the page, the title stands beside the buttons of the parts, which
     /// stand at its right edge; on a narrower page, under them. The widest title with its `?`
-    /// and the buttons beside it, Host access in Japanese, with Spanish close behind, are
-    /// about 443 units wide with the gap between them; the page adds 49 of padding around
+    /// and the four buttons beside it, Host access in Japanese, with Spanish close behind, are
+    /// about 522 units wide with the gap between them; the page adds 49 of padding around
     /// them, and the scroll bar 12 at most, and the rest is room to breathe between the title
     /// and the buttons.
-    private static final int TITLE_BESIDE_THE_TABS_FROM = 530;
+    private static final int TITLE_BESIDE_THE_TABS_FROM = 610;
     /// How far the buttons of the parts reach above the title beside them. They are taller
     /// than the title's line, and the title and everything under it stay where they were before
     /// the page had parts: the page starts this much higher, and the title this much lower in
@@ -293,6 +305,8 @@ final class HostAccessPage {
     private final NetworkPart network;
     /// The MCP part: the lamp's own MCP servers and their tokens.
     private final McpPart mcp;
+    /// The AG-UI part, which alone holds a token just made, until it forgets it.
+    private final AguiPart agui;
     /// Where the user is: the genie, the page and its part. An open rule or server closes, and a
     /// token on show is masked, as it changes.
     private final Val<String> where;
@@ -332,10 +346,12 @@ final class HostAccessPage {
         tab = state.viewAs(GeniesState.AccessTab.class, GeniesState::accessTab);
         network = new NetworkPart(this);
         mcp = new McpPart(this);
+        agui = new AguiPart(this);
         where = state.viewAsString(it -> it.selected() + " " + it.page() + " " + it.accessTab());
         Viewable.cast(where).onChange(From.ALL, _ -> {
             network.close();
             mcp.close();
+            agui.forget();
         });
     }
 
@@ -356,7 +372,7 @@ final class HostAccessPage {
             .onResize(it ->
                 state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight()))
             )
-            .add(mcp(web(host(page, shows(GeniesState.AccessTab.HOST)), shows(GeniesState.AccessTab.WEB)), shows(GeniesState.AccessTab.MCP)));
+            .add(agui(mcp(web(host(page, shows(GeniesState.AccessTab.HOST)), shows(GeniesState.AccessTab.WEB)), shows(GeniesState.AccessTab.MCP)), shows(GeniesState.AccessTab.AGUI)));
     }
 
     /// Whether the page shows the part `tab`.
@@ -440,6 +456,23 @@ final class HostAccessPage {
             .add(WHOLE, mcp.own().isVisibleIf(shown))
             .add(WHOLE, saving(Part.of(GeniesState.AccessTab.MCP)).isVisibleIf(shown))
             .add(WHOLE, mcp.forAllLamps().isVisibleIf(shown));
+    }
+
+    /// Whether other chat apps may talk to the genie, the part [GeniesState.AccessTab#AGUI],
+    /// added to `page` under its top, and shown while `shown` holds: what AG-UI is, who may talk
+    /// to it, the port, the tokens, the web pages and the names, and the row that saves them
+    /// into the `[agui]` table. The two texts stand side by side, as the allowlists do.
+    private UIForPanel<JPanel> agui(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        Val<Boolean> hosts = Viewable.of(Boolean.class, shown, agui.open(), (a, b) -> a && b);
+        return
+            page
+            .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", agui.whatItIs()))
+            .add(WHOLE, agui.whoMayTalkToIt().isVisibleIf(shown))
+            .add(WHOLE, agui.port().isVisibleIf(shown))
+            .add(WHOLE, agui.tokens().isVisibleIf(shown))
+            .add(LIST, agui.origins().isVisibleIf(shown))
+            .add(LIST, agui.hosts().isVisibleIf(hosts))
+            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.AGUI)).isVisibleIf(shown));
     }
 
     private static boolean asleep(Genie genie) {
@@ -559,7 +592,8 @@ final class HostAccessPage {
         static final List<Part> ALL = List.of(
             new Part(GeniesState.AccessTab.HOST, SignSvgUtil.HOST_ACCESS, Lang.HostAccessPage::HOST, Lang.HostAccessPage::HOST_ACCESS, Lang.HostAccessPage::HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER, HostAccess::hostAccessChanged, HostAccess.Rules::hostAccessMistake, HostAccess::withoutHostAccessChanges, Genies::saveHostAccess),
             new Part(GeniesState.AccessTab.WEB, SignSvgUtil.WEB, Lang.HostAccessPage::WEB, Lang.HostAccessPage::WEB_ACCESS, Lang.HostAccessPage::WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN, HostAccess::webChanged, HostAccess.Rules::webMistake, HostAccess::withoutWebChanges, Genies::saveWeb),
-            new Part(GeniesState.AccessTab.MCP, SignSvgUtil.MCP, Lang.HostAccessPage::MCP, Lang.HostAccessPage::MCP_SERVERS, Lang.HostAccessPage::MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE, HostAccess::mcpChanged, HostAccess.Rules::mcpMistake, HostAccess::withoutMcpChanges, Genies::saveMcp)
+            new Part(GeniesState.AccessTab.MCP, SignSvgUtil.MCP, Lang.HostAccessPage::MCP, Lang.HostAccessPage::MCP_SERVERS, Lang.HostAccessPage::MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE, HostAccess::mcpChanged, HostAccess.Rules::mcpMistake, HostAccess::withoutMcpChanges, Genies::saveMcp),
+            new Part(GeniesState.AccessTab.AGUI, SignSvgUtil.AGUI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE, HostAccess::aguiChanged, HostAccess.Rules::aguiMistake, HostAccess::withoutAguiChanges, Genies::saveAgui)
         );
 
         static Part of(GeniesState.AccessTab tab) {
@@ -1128,7 +1162,7 @@ final class HostAccessPage {
     /// One of the texts: a heading, the text, `height` tall, and a note under it. While the rules
     /// cannot be changed, the text sinks into the page, greyed, and cannot be typed in; while what
     /// it says is not `used`, it sinks in too and its words are dimmed, but it can be typed in.
-    private UIForBox<JBox> text(Val<String> heading, Var<String> text, Val<String> note, Val<Boolean> used, int height) {
+    UIForBox<JBox> text(Val<String> heading, Var<String> text, Val<String> note, Val<Boolean> used, int height) {
         Val<Field> looks = Viewable.of(Field.class, changeable, used, Field::new);
         return
             box("fillx, wrap 1, ins 0, gap 8", "[grow]")

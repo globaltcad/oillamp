@@ -133,7 +133,9 @@ public record GeniesState(
         WEB,
         /// The MCP servers of its lamp, `[[network.mcp]]`, with the tokens the user pasted for
         /// them, which Genies keeps itself.
-        MCP
+        MCP,
+        /// Whether other chat apps may talk to it while it is awake: `[agui]`.
+        AGUI
     }
 
     /// The selection when there is no genie.

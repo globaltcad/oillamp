@@ -719,6 +719,13 @@ public final class GeniesBackend implements Genies {
             runner(id).hostAccess().save(access.saved(), access.saved().withMcpServers(access.draft().mcpServers()));
     }
 
+    /// As [#saveHostAccess], for the AG-UI part alone: `[agui]`.
+    @Override public void saveAgui(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (asleep(id) && access.draft().aguiMistake().isEmpty())
+            runner(id).hostAccess().save(access.saved(), access.saved().withAgui(access.draft().agui()));
+    }
+
     @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }
 
     /// While the genie wakes or falls asleep, the chat stays where it is, as the tree does.

@@ -202,6 +202,13 @@ public interface Genies {
     /// and only without a [dev.gui.model.HostAccess.Rules#mcpMistake()].
     void saveMcp(UUID genie);
 
+    /// Writes the `[agui]` table the AG-UI part of the genie's access page shows into its lamp:
+    /// whether other chat apps may talk to it, on which port, and the SHA-256 of each token
+    /// they may sign in with, never a token itself. The other tables stay as the file has
+    /// them, and on the page as the user left them. Only while it sleeps, and only without a
+    /// [dev.gui.model.HostAccess.Rules#aguiMistake()].
+    void saveAgui(UUID genie);
+
     /// The user allows or refuses a request the genie's lamp asked them about, named by the id
     /// the lamp gave the question.
     void decidePermission(UUID genie, String question, boolean allowed);

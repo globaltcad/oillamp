@@ -114,8 +114,9 @@ public record HostAccess(
     /// @param network             where its sandbox may connect to: `[network]`
     /// @param mcpServers          the lamp's own MCP servers, `[[network.mcp]]`, each with the
     ///                            token the user pasted for it, which Genies keeps apart
+    /// @param agui                whether other chat apps may talk to it while it is awake: `[agui]`
     public record Rules(May may, Guards guards, String readAllowlist, String changeAllowlist, String checkerInstructions, Web web,
-                        Network network, Tuple<McpServer> mcpServers) {
+                        Network network, Tuple<McpServer> mcpServers, Agui agui) {
 
         /// What oillamp's file says when nobody changed it: off, with the checker among the
         /// guards should it be turned on, and the whole home folder in both allowlists; and
@@ -125,24 +126,25 @@ public record HostAccess(
         /// The host access and the web servers, with the other tables as oillamp's file has them
         /// when nobody changed them.
         public Rules(May may, Guards guards, String readAllowlist, String changeAllowlist, String checkerInstructions, Web web) {
-            this(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, Network.DEFAULTS, Tuple.of(McpServer.class));
+            this(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, Network.DEFAULTS, Tuple.of(McpServer.class), Agui.DEFAULTS);
         }
 
-        public Rules withMay(May may)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withGuards(Guards guards)                        { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withReadAllowlist(String readAllowlist)          { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withChangeAllowlist(String changeAllowlist)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withCheckerInstructions(String checkerInstructions) { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withWeb(Web web)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withNetwork(Network network)                     { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
-        public Rules withMcpServers(Tuple<McpServer> mcpServers)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withMay(May may)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withGuards(Guards guards)                        { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withReadAllowlist(String readAllowlist)          { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withChangeAllowlist(String changeAllowlist)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withCheckerInstructions(String checkerInstructions) { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withWeb(Web web)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withNetwork(Network network)                     { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withMcpServers(Tuple<McpServer> mcpServers)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withAgui(Agui agui)                              { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
 
         /// With `server` in place of the one at `index`.
         public Rules withMcpServer(int index, McpServer server) { return withMcpServers(mcpServers.setAt(index, server)); }
 
         /// These rules with the `[host_access]` table of `other`.
         public Rules withHostAccessOf(Rules other) {
-            return new Rules(other.may, other.guards, other.readAllowlist, other.changeAllowlist, other.checkerInstructions, web, network, mcpServers);
+            return new Rules(other.may, other.guards, other.readAllowlist, other.changeAllowlist, other.checkerInstructions, web, network, mcpServers, agui);
         }
 
         /// These rules with the tables of the Web part, `[web]` and `[network]`, of `other`.
@@ -172,8 +174,11 @@ public record HostAccess(
         /// What keeps these rules from being saved, as oillamp would refuse them; empty when
         /// nothing does. The first one found: in `[host_access]`, then in `[web]`.
         public Optional<Mistake> mistake() {
-            return hostAccessMistake().or(this::webMistake).or(this::mcpMistake);
+            return hostAccessMistake().or(this::webMistake).or(this::mcpMistake).or(agui::mistake);
         }
+
+        /// What keeps the `[agui]` table from being saved: see [Agui#mistake()].
+        public Optional<Mistake> aguiMistake() { return agui.mistake(); }
 
         /// What keeps the lamp's own MCP servers from being saved: the first server, from the
         /// top, with a name, an address, a token variable or a description that oillamp would
@@ -268,6 +273,15 @@ public record HostAccess(
         record NotAVariable(String name) implements Mistake {}
         /// A description of the MCP server `name` of more than one line or 300 characters.
         record DescriptionTooLong(String name) implements Mistake {}
+        /// An AG-UI port that is not a number from 1024 to 65535.
+        record NotAPortNumber(String port) implements Mistake {}
+        /// An AG-UI server with no token: no chat app could sign in.
+        record NoTokenYet() implements Mistake {}
+        /// A web page allowed to use the AG-UI server that is not `http://` or `https://` with a
+        /// host and maybe a port.
+        record NotAnOrigin(String line) implements Mistake {}
+        /// A name the AG-UI server answers to that is not a lowercase host name.
+        record NotAHostName(String line) implements Mistake {}
 
         /// What is wrong, in `lang`.
         default String words(Lang lang) {
@@ -286,6 +300,10 @@ public record HostAccess(
                 case NotAServerAddress it -> words.IS_NOT_AN_MCP_SERVERS_ADDRESS(it.url());
                 case NotAVariable it -> words.IS_NOT_THE_NAME_OF_AN_ENVIRONMENT_VARIABLE(it.name());
                 case DescriptionTooLong it -> words.THE_DESCRIPTION_OF_IS_TOO_LONG(it.name());
+                case NotAPortNumber it -> words.IS_NOT_A_PORT_FOR_AG_UI(it.port());
+                case NoTokenYet _ -> words.MAKE_A_TOKEN_FIRST_WITHOUT_ONE_NO_CHAT_APP_CAN_SIGN_IN();
+                case NotAnOrigin it -> words.IS_NOT_A_WEB_PAGES_ORIGIN(it.line());
+                case NotAHostName it -> words.IS_NOT_A_HOST_NAME(it.line());
             };
         }
     }
@@ -302,6 +320,13 @@ public record HostAccess(
     public HostAccess readAs(boolean lamp, Rules rules) {
         return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp);
     }
+
+    /// Whether the page shows an `[agui]` table the lamp's file does not have yet: the AG-UI part.
+    public boolean aguiChanged() { return !draft.agui().equals(saved.agui()); }
+
+    /// With the `[agui]` table on the page as the lamp's file has it, and the others as the user
+    /// left them.
+    public HostAccess withoutAguiChanges() { return withDraft(draft.withAgui(saved.agui())); }
 
     /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
     public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers); }
@@ -607,5 +632,108 @@ public record HostAccess(
 
         /// Whether oillamp has a token to send it: a pasted one, or a variable to read one from.
         public boolean hasToken() { return !token.isBlank() || !tokenEnv.isBlank(); }
+    }
+
+    // ─── AG-UI ─────────────────────────────────────────────────────────────────────────────
+
+    /// Whether a lamp's session serves its agent over AG-UI, to chat apps other than Genies,
+    /// and to whom: `serve` in `[agui]`.
+    public enum Serving {
+        /// No server: no other chat app can reach the genie.
+        OFF,
+        /// A server for this computer alone, on `localhost`.
+        LOCAL,
+        /// A server other machines can reach too. It speaks plain HTTP, so HTTPS belongs in
+        /// front of it, from a reverse proxy or a tunnel.
+        OPEN
+    }
+
+    /// Whether other chat apps may talk to the genie while it is awake: the `[agui]` table of
+    /// the lamp's file. Whoever holds one of its tokens can do whatever the genie can, host
+    /// access included.
+    ///
+    /// The file never holds a token, only its SHA-256, so neither does the page: a new token is
+    /// made with [AguiToken#generate()], shown to the user once, and only its hash added here.
+    ///
+    /// @param serve   `serve`
+    /// @param port    `port`, as the user typed it: the port on this computer it listens on
+    /// @param hashes  `tokens_as_sha256`: the SHA-256 of each token a chat app may sign in with,
+    ///                as 64 lowercase hexadecimal digits
+    /// @param origins `allowed_web_origins`, one per line: the web pages that may use it
+    /// @param hosts   `hosts`, one per line: with [Serving#OPEN], the names it answers to
+    ///                besides `localhost`; with [Serving#LOCAL] not written, as oillamp
+    ///                refuses them there
+    public record Agui(Serving serve, String port, Tuple<String> hashes, String origins, String hosts) {
+
+        /// What a lamp's file says when nobody changed it: no server, on port 7700 should it be
+        /// turned on, with no tokens.
+        public static final Agui DEFAULTS = new Agui(Serving.OFF, "7700", Tuple.of(String.class), "", "");
+
+        public Agui withServe(Serving serve)        { return new Agui(serve, port, hashes, origins, hosts); }
+        public Agui withPort(String port)           { return new Agui(serve, port, hashes, origins, hosts); }
+        public Agui withHashes(Tuple<String> hashes) { return new Agui(serve, port, hashes, origins, hosts); }
+        public Agui withOrigins(String origins)     { return new Agui(serve, port, hashes, origins, hosts); }
+        public Agui withHosts(String hosts)         { return new Agui(serve, port, hashes, origins, hosts); }
+
+        /// With the SHA-256 `hash` of a new token after the others.
+        public Agui withToken(String hash) { return withHashes(hashes.add(hash)); }
+
+        /// Without the token whose SHA-256 is `hash`: a chat app that signs in with it no longer can.
+        public Agui withoutToken(String hash) { return withHashes(hashes.remove(hash)); }
+
+        /// The port, if what the user typed is one oillamp takes: a number from 1024 to 65535.
+        public Optional<Integer> portNumber() {
+            String number = port.strip();
+            if (!number.matches("[0-9]{4,5}")) return Optional.empty();
+            int value = Integer.parseInt(number);
+            return value >= 1024 && value <= 65535 ? Optional.of(value) : Optional.empty();
+        }
+
+        /// What keeps this table from being saved, as oillamp would refuse it: nothing while
+        /// there is no server, whose values oillamp keeps unchecked; otherwise the port, no
+        /// token, an origin, then a host the server answers to with [Serving#OPEN].
+        public Optional<Mistake> mistake() {
+            if (serve == Serving.OFF) return Optional.empty();
+            if (portNumber().isEmpty()) return Optional.of(new Mistake.NotAPortNumber(port.strip()));
+            if (hashes.isEmpty()) return Optional.of(new Mistake.NoTokenYet());
+            for (String origin : lines(origins))
+                if (!origin.matches("https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?")) return Optional.of(new Mistake.NotAnOrigin(origin));
+            if (serve == Serving.OPEN)
+                for (String host : lines(hosts))
+                    if (!host.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")) return Optional.of(new Mistake.NotAHostName(host));
+            return Optional.empty();
+        }
+    }
+
+    /// A new AG-UI token, and its SHA-256, which is all the lamp's file and the page keep of it.
+    /// The token itself is shown to the user once, to copy into their chat app, and kept
+    /// nowhere.
+    ///
+    /// @param token  32 random bytes, as 64 lowercase hexadecimal digits
+    /// @param sha256 the SHA-256 of the token's text, as 64 lowercase hexadecimal digits
+    public record AguiToken(String token, String sha256) {
+
+        private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+        /// A token from 32 bytes of a [java.security.SecureRandom], with its SHA-256.
+        public static AguiToken generate() {
+            byte[] bytes = new byte[32];
+            RANDOM.nextBytes(bytes);
+            String token = java.util.HexFormat.of().formatHex(bytes);
+            return new AguiToken(token, sha256(token));
+        }
+
+        /// The SHA-256 of `text`, in UTF-8, as 64 lowercase hexadecimal digits, as oillamp
+        /// checks a token a chat app sends.
+        public static String sha256(String text) {
+            try {
+                return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            } catch (java.security.NoSuchAlgorithmException never) {
+                throw new IllegalStateException("every Java has SHA-256", never);
+            }
+        }
+
+        @Override public String toString() { return "AguiToken[sha256=" + sha256 + "]"; }
     }
 }

@@ -67,7 +67,8 @@ public final class HostAccessKeeper {
                 Lamp.McpServers servers = lamp.mcpServers();
                 HostAccess.Rules read = LampApiConversionUtil.rules(lamp.hostAccess(), LampApiConversionUtil.web(lamp.web()))
                         .withNetwork(LampApiConversionUtil.network(lamp.network()))
-                        .withMcpServers(LampApiConversionUtil.mcpServers(servers.own(), tokens.of(directory)));
+                        .withMcpServers(LampApiConversionUtil.mcpServers(servers.own(), tokens.of(directory)))
+                        .withAgui(LampApiConversionUtil.agui(lamp.agui()));
                 Tuple<HostAccess.McpServer> userWide = LampApiConversionUtil.mcpServers(servers.userWide(), Map.of());
                 change(it -> it.withUserWideMcp(userWide).readAs(true, read));
             } catch (IOException | LampFailedException failed) {
@@ -84,8 +85,9 @@ public final class HostAccessKeeper {
     /// its own, keeps following that.
     ///
     /// `[web]` goes first, then `[network]`, then `[host_access]`, then the MCP servers, with the
-    /// tokens the user pasted for them, which go to Genies' own file, never to the lamp's: oillamp
-    /// may refuse a port, a rule or a server the user typed, and then nothing after it is written.
+    /// tokens the user pasted for them, which go to Genies' own file, never to the lamp's, then
+    /// `[agui]`: oillamp may refuse a port, a rule, a server or a token hash the user typed, and
+    /// then nothing after it is written.
     /// Should oillamp then refuse `[host_access]`, the file keeps the `[web]` table it was given,
     /// and the page shows that table as saved, beside why the rest could not be. The page then
     /// shows each table it wrote as the file has it, or says why it could not be written. A table
@@ -96,6 +98,7 @@ public final class HostAccessKeeper {
         boolean networkChanged = !wanted.network().equals(saved.network());
         boolean hostAccessChanged = !saved.withHostAccessOf(wanted).equals(saved);
         boolean mcpChanged = !wanted.mcpServers().equals(saved.mcpServers());
+        boolean aguiChanged = !wanted.agui().equals(saved.agui());
         change(it -> it.withBusy(true).noProblem());
         work.execute(() -> {
             HostAccess.Rules written = saved;
@@ -112,8 +115,10 @@ public final class HostAccessKeeper {
                     tokens.keep(directory, pasted);
                     written = written.withMcpServers(LampApiConversionUtil.mcpServers(servers.own(), pasted));
                 }
+                if (aguiChanged)
+                    written = written.withAgui(LampApiConversionUtil.agui(lamp.agui(LampApiConversionUtil.agui(wanted.agui()))));
                 HostAccess.Rules all = written;
-                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged, networkChanged, mcpChanged)));
+                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged, networkChanged, mcpChanged, aguiChanged)));
             } catch (IOException | LampFailedException failed) {
                 HostAccess.Rules part = written;
                 change(it -> it.withSaved(part).withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
@@ -125,11 +130,12 @@ public final class HostAccessKeeper {
 
     /// What the page shows once `written` is in the lamp's file: each table as the file has it
     /// where it was written, and as the user left it in `draft` where it was not.
-    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web, boolean network, boolean mcp) {
+    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web, boolean network, boolean mcp, boolean agui) {
         HostAccess.Rules shown = hostAccess ? draft.withHostAccessOf(written) : draft;
         shown = web ? shown.withWeb(written.web()) : shown;
         shown = network ? shown.withNetwork(written.network()) : shown;
-        return mcp ? shown.withMcpServers(written.mcpServers()) : shown;
+        shown = mcp ? shown.withMcpServers(written.mcpServers()) : shown;
+        return agui ? shown.withAgui(written.agui()) : shown;
     }
 
     /// What the agent asked of each tool in each run, as [LampEvent.HostAccessRequested] said,

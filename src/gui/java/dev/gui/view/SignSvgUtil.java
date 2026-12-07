@@ -29,6 +29,8 @@ final class SignSvgUtil {
     static final String WEB = "<circle cx='8' cy='8' r='6'/><path d='M2 8h12'/><path d='M8 2c1.7 1.8 2.5 3.8 2.5 6S9.7 12.2 8 14C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2z'/>";
     /// A plug: an MCP server, a service plugged into the genie for tools it does not have.
     static final String MCP = "<path d='M6 1.8v3.4M10 1.8v3.4'/><path d='M4.2 5.2h7.6v2.6a3.8 3.8 0 0 1-7.6 0z'/><path d='M8 11.6v2.6'/>";
+    /// Two speech bubbles: other chat apps that talk to the genie over AG-UI.
+    static final String AGUI = "<path d='M2 2.8h8.2v5.6H5.6L3 10.4V8.4H2z'/><path d='M12.2 5.4H14v5.6h-1v2l-2.6-2H6.8V9.6'/>";
     /// A terminal's prompt: what is reached at a terminal, with `oillamp`'s own commands.
     static final String TERMINAL = "<rect x='1.5' y='2.5' width='13' height='11' rx='1.5'/><path d='M4.5 6l2.5 2-2.5 2M8.5 10.5h3'/>";
     static final String DESKTOP = "<rect x='1.5' y='2.5' width='13' height='8.5' rx='1.5'/><path d='M8 11v3M5.5 14h5'/>";

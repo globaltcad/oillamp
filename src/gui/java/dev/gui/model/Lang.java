@@ -4595,6 +4595,309 @@ public enum Lang {
             };
         }
 
+        public String IS_NOT_A_PORT_FOR_AG_UI(String port) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + port + "\" is not a port it can listen on. Write a number from 1024 to 65535.";
+                case GERMAN -> "„" + port + "“ ist kein Port, auf dem er lauschen kann. Schreib eine Zahl von 1024 bis 65535.";
+                case SPANISH -> "«" + port + "» no es un puerto en el que pueda escuchar. Escribe un número del 1024 al 65535.";
+                case JAPANESE -> "「" + port + "」は待ち受けに使えるポートではありません。1024〜65535 の数を書いてください。";
+                case CHINESE -> "“" + port + "”不是可以监听的端口。请写 1024 到 65535 之间的数字。";
+            };
+        }
+
+        public String MAKE_A_TOKEN_FIRST_WITHOUT_ONE_NO_CHAT_APP_CAN_SIGN_IN() {
+            return switch (lang) {
+                case ENGLISH -> "Make a token first: without one, no chat app can sign in.";
+                case GERMAN -> "Erstell zuerst ein Token: Ohne eines kann sich keine Chat-App anmelden.";
+                case SPANISH -> "Crea primero un token: sin uno, ninguna app de chat puede entrar.";
+                case JAPANESE -> "まずトークンを作ってください。トークンがないと、どのチャットアプリも接続できません。";
+                case CHINESE -> "请先生成一个令牌：没有令牌，任何聊天应用都无法登录。";
+            };
+        }
+
+        public String IS_NOT_A_WEB_PAGES_ORIGIN(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a web page's origin. Write one such as https://chat.example.com, without a path.";
+                case GERMAN -> "„" + line + "“ ist kein Ursprung einer Webseite. Schreib einen wie https://chat.example.com, ohne Pfad.";
+                case SPANISH -> "«" + line + "» no es el origen de una página web. Escribe uno como https://chat.example.com, sin ruta.";
+                case JAPANESE -> "「" + line + "」は Web ページのオリジンではありません。https://chat.example.com のように、パスなしで書いてください。";
+                case CHINESE -> "“" + line + "”不是网页的来源。请写成 https://chat.example.com 这样，不带路径。";
+            };
+        }
+
+        public String IS_NOT_A_HOST_NAME(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a host name. Write one in lowercase, such as agent.example.com.";
+                case GERMAN -> "„" + line + "“ ist kein Hostname. Schreib einen in Kleinbuchstaben, etwa agent.example.com.";
+                case SPANISH -> "«" + line + "» no es un nombre de host. Escribe uno en minúsculas, como agent.example.com.";
+                case JAPANESE -> "「" + line + "」はホスト名ではありません。agent.example.com のように小文字で書いてください。";
+                case CHINESE -> "“" + line + "”不是主机名。请用小写字母写，如 agent.example.com。";
+            };
+        }
+
+        /// The AG-UI part's button and title.
+        public String AG_UI() {
+            return switch (lang) {
+                case ENGLISH -> "AG-UI";
+                case GERMAN -> "AG-UI";
+                case SPANISH -> "AG-UI";
+                case JAPANESE -> "AG-UI";
+                case CHINESE -> "AG-UI";
+            };
+        }
+
+        /// The AG-UI part's button's tooltip.
+        public String AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE() {
+            return switch (lang) {
+                case ENGLISH -> "AG-UI: other chat apps that talk to the genie";
+                case GERMAN -> "AG-UI: andere Chat-Apps, die mit dem Dschinn sprechen";
+                case SPANISH -> "AG-UI: otras apps de chat que hablan con el genio";
+                case JAPANESE -> "AG-UI：ジーニーと話す他のチャットアプリ";
+                case CHINESE -> "AG-UI：与精灵对话的其他聊天应用";
+            };
+        }
+
+        public String AG_UI_LETS_OTHER_CHAT_APPS_TALK_TO_IT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "AG-UI lets other chat apps, such as one on your phone, talk to " + genie + " while it is awake. Whoever has one of its tokens can do whatever " + genie + " can, host access included.";
+                case GERMAN -> "Mit AG-UI können andere Chat-Apps, etwa eine auf deinem Handy, mit " + genie + " sprechen, solange er wach ist. Wer eines seiner Tokens hat, kann alles, was " + genie + " kann, auch auf diesem Rechner.";
+                case SPANISH -> "AG-UI permite que otras apps de chat, como una en tu móvil, hablen con " + genie + " mientras está despierto. Quien tenga uno de sus tokens puede hacer todo lo que " + genie + " puede, acceso al equipo incluido.";
+                case JAPANESE -> "AG-UI を使うと、スマートフォンのアプリなど他のチャットアプリが、起きている " + genie + " と話せます。トークンを持つ人は、このコンピューターへのアクセスを含め、" + genie + " にできることをすべてできます。";
+                case CHINESE -> "借助 AG-UI，其他聊天应用（比如手机上的应用）可以在 " + genie + " 醒着时与它对话。持有它的令牌的人可以做 " + genie + " 能做的一切，包括主机访问。";
+            };
+        }
+
+        public String WHO_MAY_TALK_TO_IT() {
+            return switch (lang) {
+                case ENGLISH -> "WHO MAY TALK TO IT";
+                case GERMAN -> "WER MIT IHM SPRECHEN DARF";
+                case SPANISH -> "QUIÉN PUEDE HABLAR CON ÉL";
+                case JAPANESE -> "話せる相手";
+                case CHINESE -> "谁可以与它对话";
+            };
+        }
+
+        public String OFF() {
+            return switch (lang) {
+                case ENGLISH -> "Off";
+                case GERMAN -> "Aus";
+                case SPANISH -> "Apagado";
+                case JAPANESE -> "オフ";
+                case CHINESE -> "关闭";
+            };
+        }
+
+        public String ON_THIS_COMPUTER() {
+            return switch (lang) {
+                case ENGLISH -> "On this computer";
+                case GERMAN -> "Auf diesem Rechner";
+                case SPANISH -> "En este equipo";
+                case JAPANESE -> "このコンピューター";
+                case CHINESE -> "这台电脑";
+            };
+        }
+
+        public String OPEN_TO_OTHER_MACHINES() {
+            return switch (lang) {
+                case ENGLISH -> "Open to other machines";
+                case GERMAN -> "Offen für andere Rechner";
+                case SPANISH -> "Abierto a otros equipos";
+                case JAPANESE -> "他のマシンにも公開";
+                case CHINESE -> "向其他机器开放";
+            };
+        }
+
+        public String NO_OTHER_CHAT_APP_CAN_REACH_IT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "No other chat app can reach " + genie + ".";
+                case GERMAN -> "Keine andere Chat-App erreicht " + genie + ".";
+                case SPANISH -> "Ninguna otra app de chat puede llegar a " + genie + ".";
+                case JAPANESE -> "他のチャットアプリは " + genie + " に接続できません。";
+                case CHINESE -> "其他聊天应用都无法访问 " + genie + "。";
+            };
+        }
+
+        public String CHAT_APPS_ON_THIS_COMPUTER_REACH_IT(String genie, String port) {
+            return switch (lang) {
+                case ENGLISH -> "Chat apps on this computer reach " + genie + " at http://localhost:" + port + ", with a token.";
+                case GERMAN -> "Chat-Apps auf diesem Rechner erreichen " + genie + " unter http://localhost:" + port + ", mit einem Token.";
+                case SPANISH -> "Las apps de chat de este equipo llegan a " + genie + " en http://localhost:" + port + ", con un token.";
+                case JAPANESE -> "このコンピューターのチャットアプリが、トークンを使って http://localhost:" + port + " で " + genie + " に接続できます。";
+                case CHINESE -> "这台电脑上的聊天应用可以凭令牌通过 http://localhost:" + port + " 访问 " + genie + "。";
+            };
+        }
+
+        public String OTHER_MACHINES_REACH_IT_TOO_PUT_HTTPS_IN_FRONT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Other machines reach " + genie + " too, with a token. oillamp speaks plain HTTP, which anyone on the way can read: put HTTPS in front of it, with a reverse proxy or a tunnel.";
+                case GERMAN -> "Auch andere Rechner erreichen " + genie + ", mit einem Token. oillamp spricht einfaches HTTP, das jeder auf dem Weg mitlesen kann: Setz HTTPS davor, mit einem Reverse-Proxy oder einem Tunnel.";
+                case SPANISH -> "Otros equipos también llegan a " + genie + ", con un token. oillamp habla HTTP simple, que cualquiera en el camino puede leer: pon HTTPS delante, con un proxy inverso o un túnel.";
+                case JAPANESE -> "他のマシンもトークンを使って " + genie + " に接続できます。oillamp が話すのは素の HTTP で、途中で誰でも読めます。リバースプロキシやトンネルで、前に HTTPS を置いてください。";
+                case CHINESE -> "其他机器也可以凭令牌访问 " + genie + "。oillamp 使用的是普通 HTTP，途经的任何人都能读取：请用反向代理或隧道在它前面加上 HTTPS。";
+            };
+        }
+
+        public String PORT_ON_THIS_COMPUTER() {
+            return switch (lang) {
+                case ENGLISH -> "PORT";
+                case GERMAN -> "PORT";
+                case SPANISH -> "PUERTO";
+                case JAPANESE -> "ポート";
+                case CHINESE -> "端口";
+            };
+        }
+
+        public String THE_PORT_IT_LISTENS_ON_FROM_1024_TO_65535() {
+            return switch (lang) {
+                case ENGLISH -> "The port on this computer it listens on, from 1024 to 65535.";
+                case GERMAN -> "Der Port auf diesem Rechner, auf dem er lauscht, von 1024 bis 65535.";
+                case SPANISH -> "El puerto de este equipo en el que escucha, del 1024 al 65535.";
+                case JAPANESE -> "このコンピューターで待ち受けるポート。1024〜65535。";
+                case CHINESE -> "它在这台电脑上监听的端口，1024 到 65535。";
+            };
+        }
+
+        public String TOKENS() {
+            return switch (lang) {
+                case ENGLISH -> "TOKENS";
+                case GERMAN -> "TOKENS";
+                case SPANISH -> "TOKENS";
+                case JAPANESE -> "トークン";
+                case CHINESE -> "令牌";
+            };
+        }
+
+        public String GENIES_KEEPS_ONLY_A_HASH_OF_EACH_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Each chat app signs in with a token. Genies keeps only a hash of each, so it cannot show one again.";
+                case GERMAN -> "Jede Chat-App meldet sich mit einem Token an. Genies behält von jedem nur einen Hash und kann es daher nicht noch einmal zeigen.";
+                case SPANISH -> "Cada app de chat entra con un token. Genies guarda solo un hash de cada uno, así que no puede volver a mostrarlo.";
+                case JAPANESE -> "チャットアプリはトークンで接続します。Genies は各トークンのハッシュしか残さないため、もう一度表示することはできません。";
+                case CHINESE -> "每个聊天应用都用令牌登录。Genies 只保留每个令牌的哈希，因此无法再次显示它。";
+            };
+        }
+
+        public String NO_TOKENS_YET() {
+            return switch (lang) {
+                case ENGLISH -> "No tokens yet.";
+                case GERMAN -> "Noch keine Tokens.";
+                case SPANISH -> "Aún no hay tokens.";
+                case JAPANESE -> "トークンはまだありません。";
+                case CHINESE -> "还没有令牌。";
+            };
+        }
+
+        public String NEW_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "New token";
+                case GERMAN -> "Neues Token";
+                case SPANISH -> "Nuevo token";
+                case JAPANESE -> "新しいトークン";
+                case CHINESE -> "新令牌";
+            };
+        }
+
+        public String REMOVE_THE_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the token: a chat app that signs in with it no longer can";
+                case GERMAN -> "Token entfernen: Eine Chat-App, die sich damit anmeldet, kann es nicht mehr";
+                case SPANISH -> "Quitar el token: una app de chat que entre con él ya no podrá";
+                case JAPANESE -> "トークンを削除：これで接続していたチャットアプリは接続できなくなります";
+                case CHINESE -> "删除令牌：用它登录的聊天应用将无法再登录";
+            };
+        }
+
+        /// A token's tag while its hash is not saved yet.
+        public String NOT_SAVED() {
+            return switch (lang) {
+                case ENGLISH -> "not saved yet";
+                case GERMAN -> "noch nicht gespeichert";
+                case SPANISH -> "aún sin guardar";
+                case JAPANESE -> "未保存";
+                case CHINESE -> "尚未保存";
+            };
+        }
+
+        public String COPY_IT_NOW_GENIES_KEEPS_ONLY_ITS_HASH() {
+            return switch (lang) {
+                case ENGLISH -> "Copy it into your chat app now: Genies keeps only its hash, and you will not see it again once you save or leave this page.";
+                case GERMAN -> "Kopier es jetzt in deine Chat-App: Genies behält nur seinen Hash, und du siehst es nicht wieder, sobald du speicherst oder diese Seite verlässt.";
+                case SPANISH -> "Cópialo ahora en tu app de chat: Genies guarda solo su hash, y no lo volverás a ver en cuanto guardes o salgas de esta página.";
+                case JAPANESE -> "今すぐチャットアプリにコピーしてください。Genies はハッシュしか残さないため、保存するかこのページを離れると、二度と表示されません。";
+                case CHINESE -> "请现在把它复制到你的聊天应用里：Genies 只保留它的哈希，一旦保存或离开此页，你就再也看不到它了。";
+            };
+        }
+
+        public String COPY() {
+            return switch (lang) {
+                case ENGLISH -> "Copy";
+                case GERMAN -> "Kopieren";
+                case SPANISH -> "Copiar";
+                case JAPANESE -> "コピー";
+                case CHINESE -> "复制";
+            };
+        }
+
+        public String COPIED() {
+            return switch (lang) {
+                case ENGLISH -> "Copied";
+                case GERMAN -> "Kopiert";
+                case SPANISH -> "Copiado";
+                case JAPANESE -> "コピーしました";
+                case CHINESE -> "已复制";
+            };
+        }
+
+        public String A_PHONE_CAN_READ_IT_FROM_THIS_CODE() {
+            return switch (lang) {
+                case ENGLISH -> "A phone can read the token from this code.";
+                case GERMAN -> "Ein Handy kann das Token aus diesem Code lesen.";
+                case SPANISH -> "Un móvil puede leer el token de este código.";
+                case JAPANESE -> "スマートフォンでこのコードからトークンを読み取れます。";
+                case CHINESE -> "手机可以从这个码中读取令牌。";
+            };
+        }
+
+        public String WEB_PAGES_THAT_MAY_USE_IT() {
+            return switch (lang) {
+                case ENGLISH -> "WEB PAGES THAT MAY USE IT";
+                case GERMAN -> "WEBSEITEN, DIE IHN NUTZEN DÜRFEN";
+                case SPANISH -> "PÁGINAS WEB QUE PUEDEN USARLO";
+                case JAPANESE -> "使用できる Web ページ";
+                case CHINESE -> "可以使用它的网页";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_HTTPS_CHAT_EXAMPLE_COM() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as https://chat.example.com. Apps and scripts need none.";
+                case GERMAN -> "Eine pro Zeile, etwa https://chat.example.com. Apps und Skripte brauchen keine.";
+                case SPANISH -> "Una por línea, como https://chat.example.com. Las apps y los scripts no necesitan ninguna.";
+                case JAPANESE -> "1 行に 1 つ。例：https://chat.example.com。アプリやスクリプトには不要です。";
+                case CHINESE -> "每行一个，如 https://chat.example.com。应用和脚本不需要。";
+            };
+        }
+
+        public String NAMES_IT_ANSWERS_TO() {
+            return switch (lang) {
+                case ENGLISH -> "NAMES IT ANSWERS TO";
+                case GERMAN -> "NAMEN, AUF DIE ER HÖRT";
+                case SPANISH -> "NOMBRES A LOS QUE RESPONDE";
+                case JAPANESE -> "応答する名前";
+                case CHINESE -> "它响应的名字";
+            };
+        }
+
+        public String BESIDES_LOCALHOST_ONE_PER_LINE_SUCH_AS_AGENT_EXAMPLE_COM() {
+            return switch (lang) {
+                case ENGLISH -> "Besides localhost, one per line, such as agent.example.com: the names other machines reach it by.";
+                case GERMAN -> "Außer localhost, einer pro Zeile, etwa agent.example.com: die Namen, unter denen andere Rechner ihn erreichen.";
+                case SPANISH -> "Además de localhost, uno por línea, como agent.example.com: los nombres con los que lo alcanzan otros equipos.";
+                case JAPANESE -> "localhost 以外に、1 行に 1 つ。例：agent.example.com。他のマシンが接続に使う名前です。";
+                case CHINESE -> "除 localhost 外，每行一个，如 agent.example.com：其他机器访问它所用的名字。";
+            };
+        }
+
         // ─── saving ────────────────────────────────────────────────────────────────────────
 
         public String UNDO_CHANGES() {

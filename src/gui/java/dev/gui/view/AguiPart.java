@@ -1,0 +1,320 @@
+package dev.gui.view;
+
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.util.Arrays;
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import dev.gui.model.HostAccess;
+import dev.gui.model.Lang;
+import dev.gui.model.Palette;
+import sprouts.From;
+import sprouts.Tuple;
+import sprouts.Val;
+import sprouts.Var;
+import sprouts.Viewable;
+import swingtree.UI;
+import swingtree.UIForAnySwing;
+import swingtree.UIForBox;
+import swingtree.UIForButton;
+import swingtree.UIForPanel;
+import swingtree.api.Layout;
+import swingtree.components.JBox;
+import swingtree.layout.FlowCell;
+import swingtree.layout.LayoutConstraint;
+import swingtree.layout.MigAddConstraint;
+import static swingtree.UI.*;
+
+/// The AG-UI part of a genie's access page: what AG-UI is, whether other chat apps may talk
+/// to the genie and from where, the port, the tokens they sign in with, and the web pages and
+/// names the server takes.
+///
+/// <pre>
+///  what AG-UI is, and that a token lets its holder do what the genie can
+///
+///  WHO MAY TALK TO IT
+///  [Off | On this computer | Open to other machines]
+///  what the chosen part means; under Open, that HTTPS belongs in front
+///
+///  PORT          [7700]
+///
+///  TOKENS
+///  that Genies keeps only a hash of each
+///  ┌──────────────────────────────────────────────────────────────┐
+///  │ 3f9a0c1e7b2d…                                              × │
+///  │ ┌ a new token ──────────────────────────────────────────────┐│
+///  │ │ [••••••••••••••••••••••]  Show  Copy                       ││   while one was just made
+///  │ │ copy it now, as Genies keeps only its hash                 ││
+///  │ │ [QR]  a phone can read it from this code                   ││   while it is on show
+///  │ └───────────────────────────────────────────────────────────┘│
+///  │                                                   New token  │
+///  └──────────────────────────────────────────────────────────────┘
+///
+///  WEB PAGES THAT MAY USE IT     NAMES IT ANSWERS TO              the page sets them side by
+///  [                       ]     [                       ]        side; the names only with Open
+/// </pre>
+///
+/// A new token is made here, from a [java.security.SecureRandom], and only its SHA-256 goes into
+/// the draft, which Save writes into the lamp's file. The token itself is held by this view
+/// alone, to show and copy, and forgotten as its hash is saved, as it leaves the draft, or as
+/// the user leaves the page or this part of it: it is never written anywhere.
+final class AguiPart {
+
+    private static final FlowCell WHOLE = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12));
+    private static final Layout QR_BESIDE = Layout.mig(LayoutConstraint.of("ins 0, gap 14, hidemode 3"), LayoutConstraint.of("[][grow]"), LayoutConstraint.of(""))
+        .withChildConstraints(MigAddConstraint.of("aligny top"), MigAddConstraint.of("growx, wmin 0, aligny top"));
+    private static final Layout QR_ABOVE = Layout.mig(LayoutConstraint.of("ins 0, wrap 1, gap 8, hidemode 3"), LayoutConstraint.of("[grow]"), LayoutConstraint.of(""))
+        .withChildConstraints(MigAddConstraint.of(""), MigAddConstraint.of("growx, wmin 0"));
+    /// From this width up, the three parts of who may talk to it stand in a row: they fit there
+    /// in German, the widest of the languages for them.
+    private static final int SERVE_IN_A_ROW_FROM = 520;
+    /// How many hexadecimal digits of a token's hash a row shows: enough to tell the tokens
+    /// apart, few enough to see that it is not the token.
+    private static final int HASH_SHOWN = 12;
+    private static final int LIST_HEIGHT = 96;
+    /// From this width up, the QR code stands beside what it says; on a narrower page, above it.
+    private static final int QR_BESIDE_ITS_WORDS_FROM = 460;
+
+    private final HostAccessPage page;
+    private final Val<Theme> theme;
+    private final Val<Lang.HostAccessPage> words;
+    // Lenses and views, held as fields: a lens is observed only weakly by its parent.
+    private final Var<HostAccess.Agui> agui;
+    private final Var<HostAccess.Serving> serve;
+    private final Var<String> port;
+    private final Var<String> origins;
+    private final Var<String> hosts;
+    private final Val<Tuple<HashRow>> rows;
+    /// The token just made, which the user copies now or never; empty when there is none. Held
+    /// here alone, never in the state, and never written anywhere.
+    private final Var<String> fresh = Var.of("");
+    /// Its SHA-256, which the draft holds.
+    private final Var<String> freshHash = Var.of("");
+    /// Whether the user asked to see the new token, and its code; and whether they copied it.
+    private final Var<Boolean> shown = Var.of(false);
+    private final Var<Boolean> copied = Var.of(false);
+    private final QrCodeView qr = new QrCodeView();
+
+    AguiPart(HostAccessPage page) {
+        this.page = page;
+        theme = page.theme;
+        words = page.pageWords;
+        agui = page.draft.zoomTo(HostAccess.Rules::agui, HostAccess.Rules::withAgui);
+        serve = agui.zoomTo(HostAccess.Agui::serve, HostAccess.Agui::withServe);
+        port = agui.zoomTo(HostAccess.Agui::port, HostAccess.Agui::withPort);
+        origins = agui.zoomTo(HostAccess.Agui::origins, HostAccess.Agui::withOrigins);
+        hosts = agui.zoomTo(HostAccess.Agui::hosts, HostAccess.Agui::withHosts);
+        rows = page.hostAccess.viewAs(Tuple.classTyped(HashRow.class), it -> it.draft().agui().hashes().mapTo(HashRow.class, hash ->
+            new HashRow(hash, it.saved().agui().hashes().contains(hash))
+        ));
+        // The new token is forgotten once its hash is saved, or has left the draft.
+        Viewable.cast(page.hostAccess).onChange(From.ALL, _ -> {
+            String hash = freshHash.get();
+            if (hash.isEmpty()) return;
+            HostAccess access = page.hostAccess.get();
+            if (!access.draft().agui().hashes().contains(hash) || access.saved().agui().hashes().contains(hash)) forget();
+        });
+        Viewable.cast(shown).onChange(From.ALL, _ -> qr.show(shown.get() ? fresh.get() : ""));
+    }
+
+    /// One token's row: its hash, and whether the lamp's file has it yet.
+    private record HashRow(String hash, boolean saved) {}
+
+    /// Forgets the new token, as leaving the page does.
+    void forget() {
+        shown.set(From.VIEW, false);
+        copied.set(From.VIEW, false);
+        fresh.set(From.VIEW, "");
+        freshHash.set(From.VIEW, "");
+        qr.show("");
+    }
+
+    /// Makes a new token, shows it, and adds its hash to the draft.
+    private void newToken() {
+        forget();
+        HostAccess.AguiToken token = HostAccess.AguiToken.generate();
+        fresh.set(From.VIEW, token.token());
+        freshHash.set(From.VIEW, token.sha256());
+        agui.update(From.VIEW, it -> it.withToken(token.sha256()));
+    }
+
+    /// What AG-UI is, in plain words.
+    UIForAnySwing<?, ?> whatItIs() {
+        return ViewPartsUtil.note(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::AG_UI_LETS_OTHER_CHAT_APPS_TALK_TO_IT), Val.of(true));
+    }
+
+    /// Whether other chat apps may talk to it, and from where: a switch of the three, each
+    /// explained under it as it is chosen.
+    UIForBox<JBox> whoMayTalkToIt() {
+        return page.choice(
+            words.viewAsString(Lang.HostAccessPage::WHO_MAY_TALK_TO_IT),
+            Arrays.stream(HostAccess.Serving.values())
+                .map(it -> ViewPartsUtil.Choice.of(it, words.viewAsString(w -> name(it, w))))
+                .toList(),
+            serve,
+            SERVE_IN_A_ROW_FROM,
+            Viewable.of(String.class, page.genie, words, (it, w) -> meaning(it.hostAccess().draft().agui(), w, it.name()))
+        );
+    }
+
+    private static String name(HostAccess.Serving serving, Lang.HostAccessPage words) {
+        return switch (serving) {
+            case OFF -> words.OFF();
+            case LOCAL -> words.ON_THIS_COMPUTER();
+            case OPEN -> words.OPEN_TO_OTHER_MACHINES();
+        };
+    }
+
+    private static String meaning(HostAccess.Agui agui, Lang.HostAccessPage words, String genie) {
+        return switch (agui.serve()) {
+            case OFF -> words.NO_OTHER_CHAT_APP_CAN_REACH_IT(genie);
+            case LOCAL -> words.CHAT_APPS_ON_THIS_COMPUTER_REACH_IT(genie, agui.portNumber().map(String::valueOf).orElse("…"));
+            case OPEN -> words.OTHER_MACHINES_REACH_IT_TOO_PUT_HTTPS_IN_FRONT(genie);
+        };
+    }
+
+    /// The port it listens on: a short field, and what it is.
+    UIForBox<JBox> port() {
+        return
+            box("ins 0, wrap 1, gap 8, fillx", "[grow]")
+            .add("growx, wmin 0", page.section(words.viewAsString(Lang.HostAccessPage::PORT_ON_THIS_COMPUTER), Val.of(true)))
+            .add("w 120!",
+                textField(port).group(Skin.INPUT)
+                .isEnabledIf(page.changeable)
+                .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(13)))
+            )
+            .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THE_PORT_IT_LISTENS_ON_FROM_1024_TO_65535), Val.of(true)));
+    }
+
+    // ─── tokens ────────────────────────────────────────────────────────────────────────────
+
+    /// The tokens, in a well: a row for each hash, the new token while there is one, and New
+    /// token under them.
+    UIForBox<JBox> tokens() {
+        Val<Boolean> none = rows.viewAs(Boolean.class, Tuple::isEmpty);
+        return
+            box().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 8)
+            .add(WHOLE, page.section(words.viewAsString(Lang.HostAccessPage::TOKENS), Val.of(true)))
+            .add(WHOLE, ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::GENIES_KEEPS_ONLY_A_HASH_OF_EACH_TOKEN), Val.of(true)))
+            .add(WHOLE,
+                panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 0)
+                .withStyle(Themed.of(page.changeable, theme), (themed, it) -> {
+                    Palette p = themed.palette();
+                    return it
+                        .padding(4, 0, 4, 0)
+                        .backgroundColor(themed.item() ? p.RAISED() : p.SMOKE())
+                        .border(1, themed.item() ? p.BORDER() : p.SMOKE())
+                        .borderRadius(12);
+                })
+                .add(WHOLE,
+                    box("ins 4 12 4 12, fillx")
+                    .isVisibleIf(none)
+                    .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::NO_TOKENS_YET), Val.of(true)))
+                )
+                .add(WHOLE,
+                    panel("fillx, wrap 1, ins 0, gap 0", "[grow]")
+                    .withMinSize(0, 0)
+                    .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+                    .addAll("growx, wmin 0", rows, row -> UI.of(UI.use(page.look, () -> hashRow(row).get(JPanel.class))))
+                )
+                .add(WHOLE, newOne().isVisibleIf(fresh.viewAs(Boolean.class, it -> !it.isEmpty())))
+                .add(WHOLE,
+                    box("ins 2 12 2 8, fillx")
+                    .isVisibleIf(page.awake.viewAs(Boolean.class, it -> !it))
+                    .add("right",
+                        button(words.viewAsString(Lang.HostAccessPage::NEW_TOKEN)).group(Skin.QUIET_BUTTON)
+                        .isEnabledIf(page.changeable)
+                        .onClick(_ -> newToken())
+                    )
+                )
+            );
+    }
+
+    /// A token's hash, cut short, with a tag while it is not saved yet, and the button that
+    /// removes it while the genie sleeps.
+    private UIForPanel<JPanel> hashRow(HashRow row) {
+        return
+            panel("fillx, ins 6 12 6 8, gap 10, hidemode 3", "[][grow][]")
+            .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+            .add(
+                label(row.hash().substring(0, Math.min(HASH_SHOWN, row.hash().length())) + "…")
+                .withTooltip(row.hash())
+                .withStyle(Themed.of(page.changeable, theme), (themed, it) -> it.componentFont(f -> f
+                    .family(themed.fonts().MONO()).size(12)
+                    .color(themed.item() ? themed.palette().TEXT() : themed.palette().SUBTEXT())))
+            )
+            .add("growx, wmin 0",
+                box("ins 0").isVisibleIf(!row.saved())
+                .add(ViewPartsUtil.tag(theme, words.viewAsString(Lang.HostAccessPage::NOT_SAVED)))
+            )
+            .add(
+                button("×").group(Skin.ICON_BUTTON)
+                .isVisibleIf(page.awake.viewAs(Boolean.class, it -> !it))
+                .isEnabledIf(page.changeable)
+                .withTooltip(words.viewAsString(Lang.HostAccessPage::REMOVE_THE_TOKEN))
+                .withStyle(theme, (now, it) -> it.padding(0, 6, 0, 6).componentFont(f -> f.family(now.fonts().FONT()).size(14).color(now.palette().SUBTEXT())))
+                .onClick(_ -> agui.update(From.VIEW, it -> it.withoutToken(row.hash())))
+            );
+    }
+
+    /// The token just made: masked until the user shows it, with Copy, the reminder that it is
+    /// shown now or never, and, while it is on show, its QR code.
+    private UIForPanel<JPanel> newOne() {
+        Val<Boolean> qrBeside = page.state.viewAs(Boolean.class, it -> it.area().width() >= QR_BESIDE_ITS_WORDS_FROM);
+        return
+            panel("fillx, wrap 1, ins 8 12 10 12, gap 8, hidemode 3", "[grow]")
+            .withStyle(page.palette, (p, it) -> it
+                .backgroundColor(p.TRANSPARENT())
+                .borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140))
+            )
+            .add("growx, wmin 0",
+                box("ins 0, fillx, gap 6, hidemode 3", "[grow][][]")
+                .add("growx, wmin 0",
+                    passwordField(fresh).group(Skin.INPUT)
+                    .peek(field -> {
+                        field.setEditable(false);
+                        char mask = field.getEchoChar();
+                        Viewable.cast(shown).onChange(From.ALL, it -> field.setEchoChar(shown.get() ? (char) 0 : mask));
+                    })
+                    .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
+                )
+                .add(button(Viewable.of(String.class, shown, words, (on, w) -> on ? w.HIDE() : w.SHOW())).group(Skin.QUIET_BUTTON)
+                    .onClick(_ -> shown.update(From.VIEW, it -> !it)))
+                .add(copy())
+            )
+            .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::COPY_IT_NOW_GENIES_KEEPS_ONLY_ITS_HASH), Palette::BRASS, Val.of(true)))
+            .add("growx, wmin 0",
+                box().withLayout(qrBeside.viewAs(Layout.class, it -> it ? QR_BESIDE : QR_ABOVE))
+                .isVisibleIf(shown)
+                .add(UI.of(qr))
+                .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_PHONE_CAN_READ_IT_FROM_THIS_CODE), Val.of(true)))
+            );
+    }
+
+    private UIForButton<JButton> copy() {
+        return
+            button(Viewable.of(String.class, copied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
+            .onClick(_ -> {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(fresh.get()), null);
+                copied.set(From.VIEW, true);
+            });
+    }
+
+    // ─── web pages and names ───────────────────────────────────────────────────────────────
+
+    /// The web pages that may use the server: a text, one per line.
+    UIForBox<JBox> origins() {
+        return page.text(words.viewAsString(Lang.HostAccessPage::WEB_PAGES_THAT_MAY_USE_IT), origins,
+                words.viewAsString(Lang.HostAccessPage::ONE_PER_LINE_SUCH_AS_HTTPS_CHAT_EXAMPLE_COM), Val.of(true), LIST_HEIGHT);
+    }
+
+    /// The names the server answers to, which only a server open to other machines has: a
+    /// text, one per line.
+    UIForBox<JBox> hosts() {
+        return page.text(words.viewAsString(Lang.HostAccessPage::NAMES_IT_ANSWERS_TO), hosts,
+                words.viewAsString(Lang.HostAccessPage::BESIDES_LOCALHOST_ONE_PER_LINE_SUCH_AS_AGENT_EXAMPLE_COM), Val.of(true), LIST_HEIGHT);
+    }
+
+    /// Whether the server is open to other machines, and so has names to answer to.
+    Val<Boolean> open() { return serve.viewAs(Boolean.class, it -> it == HostAccess.Serving.OPEN); }
+}

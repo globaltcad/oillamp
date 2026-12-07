@@ -28,6 +28,7 @@ import dev.lamp.LampId;
 import dev.lamp.LampJob;
 import dev.lamp.LampJobAuthor;
 import dev.lamp.LampMessage;
+import dev.lamp.LampAguiServing;
 import dev.lamp.LampNetworkDecision;
 import dev.lamp.LampRunOutcome;
 import dev.lamp.LampSave;
@@ -275,6 +276,22 @@ final class LampApiConversionUtil {
         for (HostAccess.McpServer server : servers)
             if (!server.token().isBlank()) tokens.put(server.name().strip(), server.token().strip());
         return Map.copyOf(tokens);
+    }
+
+    /// Whether other chat apps may talk to a lamp's genie, as the page shows it: the lists of
+    /// web pages and names one per line.
+    static HostAccess.Agui agui(Lamp.Agui agui) {
+        return new HostAccess.Agui(HostAccess.Serving.valueOf(agui.serve().name()), String.valueOf(agui.port()),
+                agui.tokensAsSha256(), HostAccess.lines(agui.allowedWebOrigins()), HostAccess.lines(agui.hosts()));
+    }
+
+    /// The `[agui]` table the page shows, as the lamp's file keeps it. Its names are written
+    /// only for a server open to other machines, as oillamp refuses them otherwise; a port
+    /// that is not one, which only a server that is off can have, is written as the default.
+    static Lamp.Agui agui(HostAccess.Agui agui) {
+        return new Lamp.Agui(LampAguiServing.valueOf(agui.serve().name()), agui.portNumber().orElse(7700), agui.hashes(),
+                HostAccess.lines(agui.origins()),
+                agui.serve() == HostAccess.Serving.OPEN ? HostAccess.lines(agui.hosts()) : Tuple.of(String.class));
     }
 
     private static HostAccess.Decision decision(LampNetworkDecision decision) {

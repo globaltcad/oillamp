@@ -7,6 +7,7 @@ import dev.gui.model.HostAccess
 import dev.gui.model.Lang
 import dev.gui.model.Settings
 import dev.lamp.Lamp
+import dev.lamp.LampAguiServing
 import dev.lamp.LampHostAccess
 import dev.lamp.LampNetworkDecision
 import oillamp.ScenarioHost
@@ -21,11 +22,12 @@ import javax.swing.SwingUtilities
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-@Title('Where a genie\'s sandbox may connect to, and the MCP servers it gets, read from its lamp and written into it')
+@Title('Where a genie\'s sandbox may connect to, the MCP servers it gets, and the chat apps that may talk to it, read from its lamp and written into it')
 @Narrative('''
 A genie's sandbox has no network of its own. Every connection a program in it makes goes
 through oillamp's proxy on this computer, which decides with the `[network]` table of the
@@ -52,6 +54,12 @@ token the user pastes for a server is not written there: Genies keeps it itself,
 the model key, and hands it to the lamp with `LampDirectory.mcpToken` each time the genie
 wakes. The servers in the user's own `~/.config/oillamp/config.toml`, which every lamp gets,
 are shown apart, and not changed.
+
+Other chat apps may talk to the genie while it is awake over AG-UI, a server its lamp's session
+runs: the AG-UI part, `GeniesState.AccessTab.AGUI`, shows the `[agui]` table and writes it back
+with its Save, `Genies.saveAgui`, through `LampDirectory.agui(Lamp.Agui)`. Whoever holds one of
+its tokens can do what the genie can, so the file keeps only each token's SHA-256, and so does
+Genies.
 
 Here the app is driven as its window drives it, through `Genies`; its lamps are oillamp's real
 engine, in this JVM, on a simulated machine, with a stand-in pi.
@@ -497,7 +505,179 @@ class Configuring_A_Genies_Connections_Spec extends Specification {
             !Files.exists(sandbox.home.resolve('genies').resolve('mcp-tokens.json'))
     }
 
+    def 'A new AG-UI token is shown once: only its SHA-256 goes into the lamp\'s file, and the token itself is written nowhere'() {
+        reportInfo '''
+            Let's consider a user who wants to talk to Jafar from a chat app on their phone. On the
+            AG-UI part of Jafar's access page, `GeniesState.AccessTab.AGUI`, they choose a server
+            on this computer, `HostAccess.Serving.LOCAL`, and press New token. The page makes the
+            token with `HostAccess.AguiToken.generate()`: 32 bytes from a `SecureRandom`, as 64
+            hexadecimal digits, and its SHA-256. It shows the token once, for the user to copy,
+            and adds only the SHA-256 to the draft, `HostAccess.Agui.withToken`. They press the
+            AG-UI part's Save, `Genies.saveAgui`, while Jafar sleeps. Genies writes `[agui]` with
+            `LampDirectory.agui(Lamp.Agui)`, whose `tokens_as_sha256` holds the hash: oillamp
+            checks a chat app's token against it. The token itself is in no file, neither in
+            the lamp nor on Genies' shelf.
+        '''
+        given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the AG-UI part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the page makes a new token'
+            var token = HostAccess.AguiToken.generate()
+
+        then: 'it is 64 hexadecimal digits, and its SHA-256 is the one oillamp computes from its text'
+            token.token() ==~ /[0-9a-f]{64}/
+            token.sha256() == MessageDigest.getInstance('SHA-256').digest(token.token().getBytes('UTF-8')).encodeHex().toString()
+
+        when: 'the user chooses a server on this computer, the hash goes into the draft, and the user presses the AG-UI part\'s Save'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withAgui(
+                        genie.hostAccess().draft().agui().withServe(HostAccess.Serving.LOCAL).withToken(token.sha256())))) } }
+                app.saveAgui(jafar)
+            }
+
+        then: 'the page shows the server with the hash as the file now has it, with nothing left to save'
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().saved().agui().serve() == HostAccess.Serving.LOCAL && !app.state().get().find(jafar).orElseThrow().hostAccess().busy() }
+            app.state().get().find(jafar).orElseThrow().hostAccess().saved().agui().hashes() == Tuple.of(String, token.sha256())
+            !app.state().get().find(jafar).orElseThrow().hostAccess().changed()
+
+        and: 'the lamp\'s file serves on this computer, on port 7700, with the hash, as the Lamp API reads it'
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).agui() ==
+                new Lamp.Agui(LampAguiServing.LOCAL, 7700, Tuple.of(String, token.sha256()), Tuple.of(String), Tuple.of(String))
+
+        and: 'no file of the lamp, and none on Genies\' shelf, holds the token itself'
+            filesHolding(sandbox.home, token.token()).isEmpty()
+    }
+
+    def 'Undo changes on the AG-UI part takes back its changes only, and a server that is off is not checked'() {
+        reportInfo '''
+            Let's consider a user who, on the AG-UI part of Jafar's access page, types a port that
+            is no port, `80`, while the server is off, `HostAccess.Serving.OFF`. oillamp keeps the
+            values of a server that is off without checking them, so the page names no mistake,
+            `HostAccess.Rules.aguiMistake()`. Once they open the server to other machines, it names
+            the port, since 80 is below 1024. They also let Jafar read files on the Host part.
+            Undo changes on the AG-UI part, `HostAccess.withoutAguiChanges`, puts the `[agui]`
+            table back as the lamp's file has it, off on port 7700, and leaves the Host part's
+            change on the page, not saved yet.
+        '''
+        given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the AG-UI part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user types port 80 while the server is off, and lets Jafar read files on the Host part'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft()
+                        .withAgui(genie.hostAccess().draft().agui().withPort('80'))
+                        .withMay(HostAccess.May.READ))) } }
+            }
+
+        then: 'the AG-UI part has changes to save, and names no mistake'
+            app.state().get().find(jafar).orElseThrow().hostAccess().aguiChanged()
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().aguiMistake().isEmpty()
+
+        when: 'the user opens the server to other machines'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft()
+                        .withAgui(genie.hostAccess().draft().agui().withServe(HostAccess.Serving.OPEN)))) } }
+            }
+
+        then: 'the page names the port'
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().aguiMistake().orElseThrow().words(Lang.ENGLISH) ==
+                '"80" is not a port it can listen on. Write a number from 1024 to 65535.'
+
+        when: 'the user presses Undo changes on the AG-UI part'
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withoutAguiChanges()) } } }
+
+        then: 'the server is off on port 7700 again, and the Host part still lets Jafar read files'
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().agui() == HostAccess.Agui.DEFAULTS
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().may() == HostAccess.May.READ
+    }
+
+    def 'An `[agui]` table that oillamp would refuse is named on the AG-UI part before saving, and Save does not send it'() {
+        reportInfo '''
+            Let's consider a user who turns the AG-UI server on with a mistake that oillamp would
+            refuse: no token, so that no chat app could sign in; a web page given with a path,
+            where only its origin counts; or, for a server open to other machines, a name with
+            capitals, where oillamp takes lowercase host names. The AG-UI part says which, in the
+            language Genies speaks, with `HostAccess.Rules.aguiMistake()`, and its Save,
+            `Genies.saveAgui`, sends nothing while there is one: the lamp's server stays off.
+        '''
+        given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the AG-UI part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user turns the server on with the mistake, and presses Save'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withAgui(agui))) } }
+                app.saveAgui(jafar)
+            }
+
+        then: 'the page names the mistake, and nothing is on its way'
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().aguiMistake().orElseThrow().words(Lang.ENGLISH) == said
+            !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
+
+        and: 'the lamp\'s server is still off, as the Lamp API reads it'
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).agui().serve() == LampAguiServing.OFF
+
+        where:
+            agui                                                                                                                       || said
+            HostAccess.Agui.DEFAULTS.withServe(HostAccess.Serving.LOCAL)                                                               || 'Make a token first: without one, no chat app can sign in.'
+            HostAccess.Agui.DEFAULTS.withServe(HostAccess.Serving.LOCAL).withToken('a' * 64).withOrigins('https://chat.example.com/app') || '"https://chat.example.com/app" is not a web page\'s origin. Write one such as https://chat.example.com, without a path.'
+            HostAccess.Agui.DEFAULTS.withServe(HostAccess.Serving.OPEN).withToken('a' * 64).withHosts('Agent.Example.com')            || '"Agent.Example.com" is not a host name. Write one in lowercase, such as agent.example.com.'
+    }
+
+    def 'While the genie is awake, the AG-UI part\'s Save does not write `[agui]`, and its lamp keeps the server it woke with'() {
+        reportInfo '''
+            Let's consider a user who, while Jafar is awake, turns its AG-UI server on with a new
+            token. A session reads the lamp's file only as it starts, and oillamp refuses to write
+            `[agui]` while one runs; the page only offers Save while the genie sleeps, and says
+            so. Should the AG-UI part's Save, `Genies.saveAgui`, be called while Jafar is awake all
+            the same, Genies sends nothing: nothing is on its way, the page keeps the user's
+            draft, and the lamp's server stays off.
+        '''
+        given: 'Jafar is awake, and the user opened the AG-UI part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user turns the server on with a new token\'s hash, and Save is called'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withAgui(
+                        genie.hostAccess().draft().agui().withServe(HostAccess.Serving.LOCAL).withToken(HostAccess.AguiToken.generate().sha256())))) } }
+                app.saveAgui(jafar)
+            }
+
+        then: 'nothing is on its way, and the page keeps the server as the user\'s draft'
+            !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
+            app.state().get().find(jafar).orElseThrow().hostAccess().aguiChanged()
+
+        and: 'the lamp\'s server is still off, as the Lamp API reads it'
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).agui().serve() == LampAguiServing.OFF
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
+
+    /// The files under `root`, up to a megabyte each, that hold `text`.
+    private static List<Path> filesHolding(Path root, String text) {
+        try (var all = Files.walk(root)) {
+            return all.filter { Files.isRegularFile(it) && !Files.isSymbolicLink(it) && Files.size(it) < 1_000_000 }
+                      .filter { new String(Files.readAllBytes(it), 'ISO-8859-1').contains(text) }
+                      .toList()
+        }
+    }
 
     private void waitUntil(Closure<Boolean> condition) {
         var deadline = System.currentTimeMillis() + 40_000

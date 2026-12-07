@@ -122,6 +122,8 @@ dependencies {
     guiImplementation group: 'com.formdev', name: 'flatlaf-fonts-roboto-mono', version: '3.000'
     // Unpacks Ollama's archive, which is zstd-compressed, in Java: not every computer has zstd.
     guiImplementation group: 'io.airlift', name: 'aircompressor-v3', version: '3.10'
+    // Draws a new AG-UI token as a QR code, for a phone to read it off the screen.
+    guiImplementation group: 'io.nayuki', name: 'qrcodegen', version: '1.8.0'
     testImplementation sourceSets.gui.output
 
     // Test dependencies! : Groovy & Spock
