@@ -358,8 +358,8 @@ final class NotificationsPage {
         if (status == Status.WAITING && notification.about() instanceof Notifications.Question question)
             return
                 box("ins 0, gap 8")
-                .add(button(headerWords.viewAsString(Lang.Header::REFUSE)).group(Skin.QUIET_BUTTON).onClick(_ -> app.decidePermission(genie.get().id(), question.what(), false)))
-                .add(button(headerWords.viewAsString(Lang.Header::ALLOW)).group(Skin.FLAME_BUTTON).onClick(_ -> app.decidePermission(genie.get().id(), question.what(), true)));
+                .add(button(headerWords.viewAsString(Lang.Header::REFUSE)).group(Skin.QUIET_BUTTON).onClick(_ -> app.decidePermission(genie.get().id(), question.id(), false)))
+                .add(button(headerWords.viewAsString(Lang.Header::ALLOW)).group(Skin.FLAME_BUTTON).onClick(_ -> app.decidePermission(genie.get().id(), question.id(), true)));
         if ((status == Status.SHOWN || status == Status.PUT_AWAY) && notification.about() instanceof Notifications.Published server)
             return
                 box("ins 0, gap 8")

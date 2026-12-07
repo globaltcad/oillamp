@@ -702,7 +702,7 @@ public final class GeniesBackend implements Genies {
         if (asleep(id) && access.draft().mistake().isEmpty()) runner(id).hostAccess().save(access.saved(), access.draft());
     }
 
-    @Override public void decidePermission(UUID id, String request, boolean allowed) { runner(id).decidePermission(request, allowed); }
+    @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }
 
     /// While the genie wakes or falls asleep, the chat stays where it is, as the tree does.
     @Override public void openConversation(UUID id, String conversation) {
