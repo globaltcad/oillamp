@@ -222,7 +222,7 @@ class Using_The_Command_Line_Spec extends Specification {
 
         then: 'it prints oillamp\'s version'
             outcome.status() == LampExitStatus.SUCCESS
-            outcome.console().contains('oillamp 0.3.0')
+            outcome.console().contains('oillamp 0.4.0')
 
         and: 'it also prints the version of Java it runs on'
             outcome.console().contains('java ' + Runtime.version())
@@ -243,7 +243,7 @@ class Using_The_Command_Line_Spec extends Specification {
             about.status() == LampExitStatus.SUCCESS
             about.console().contains('WHY IT EXISTS')
             about.console().contains('podman')
-            about.console().contains('oillamp 0.3.0')
+            about.console().contains('oillamp 0.4.0')
 
         when: '`oillamp guide` runs'
             var guide = host.oillamp.run('guide')
@@ -654,7 +654,7 @@ class Using_The_Command_Line_Spec extends Specification {
     def 'The first line of a command that sets up or changes a lamp names oillamp\'s version and the lamp'() {
         reportInfo """
             Commands that set up or change a lamp begin their output with a line that names
-            oillamp, its version and the lamp, such as `oillamp 0.3.0 — ~/lamps/first`. A terminal
+            oillamp, its version and the lamp, such as `oillamp 0.4.0 — ~/lamps/first`. A terminal
             with several sessions in it, or a pasted log, then shows which lamp each part is
             about. `oillamp remove` names how many lamps it was given instead.
         """
@@ -662,11 +662,11 @@ class Using_The_Command_Line_Spec extends Specification {
             var lamp = host.lampPath().toString()
 
         expect: 'the first line of `doctor`, `at --dry-run`, `history save` and `history restore` names the lamp, and that of `remove` the number of lamps'
-            firstLine(host.oillamp.run('doctor', lamp)).endsWith("oillamp 0.3.0 — ${lamp}")
-            firstLine(host.oillamp.run('at', lamp, '--dry-run')).endsWith("oillamp 0.3.0 — ${lamp}")
-            firstLine(host.oillamp.run('history', lamp, 'save')).endsWith("oillamp 0.3.0 — ${lamp}")
-            firstLine(host.oillamp.run('history', lamp, 'restore', 'a1b2c3d4')).endsWith("oillamp 0.3.0 — ${lamp}")
-            firstLine(host.oillamp.run('remove', lamp, host.lampPath('other').toString())).endsWith('oillamp 0.3.0 — 2 lamps')
+            firstLine(host.oillamp.run('doctor', lamp)).endsWith("oillamp 0.4.0 — ${lamp}")
+            firstLine(host.oillamp.run('at', lamp, '--dry-run')).endsWith("oillamp 0.4.0 — ${lamp}")
+            firstLine(host.oillamp.run('history', lamp, 'save')).endsWith("oillamp 0.4.0 — ${lamp}")
+            firstLine(host.oillamp.run('history', lamp, 'restore', 'a1b2c3d4')).endsWith("oillamp 0.4.0 — ${lamp}")
+            firstLine(host.oillamp.run('remove', lamp, host.lampPath('other').toString())).endsWith('oillamp 0.4.0 — 2 lamps')
     }
 
     /** The first line of a command's output that is not blank. */
