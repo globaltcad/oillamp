@@ -205,8 +205,24 @@ record LampTomlConfig(
     /// Whoever can use the server can do what the agent can do, host access included. So every
     /// request needs a token, and a web page also an origin the user allowed.
     public sealed interface AgUi {
-        /// `serve = "off"`: no server, as if oillamp had none. The other keys are not read.
-        record Off() implements AgUi {}
+        /// The port the template writes, which a server turned off keeps where the file has none.
+        int DEFAULT_PORT = 7700;
+
+        /// `serve = "off"`: no server, as if oillamp had none. The other keys are not checked, and
+        /// are kept only for an application that shows them, for when the server is turned on: a
+        /// value that would not be valid is left out, and the port is [#DEFAULT_PORT] where the
+        /// file has none.
+        ///
+        /// @param port       `port`, whatever number it is
+        /// @param tokens     the valid hashes of `tokens_as_sha256`
+        /// @param webOrigins the valid origins of `allowed_web_origins`
+        /// @param hosts      the valid host names of `hosts`
+        record Off(int port, Tuple<TokenSha256> tokens, Tuple<WebOrigin> webOrigins, Tuple<String> hosts) implements AgUi {
+            /// No server, and nothing kept for one.
+            static Off nothing() {
+                return new Off(DEFAULT_PORT, Tuple.of(TokenSha256.class), Tuple.of(WebOrigin.class), Tuple.of(String.class));
+            }
+        }
 
         /// `serve = "local"` or `"open"`: the session serves the agent on `port` of this machine.
         ///

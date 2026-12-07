@@ -357,6 +357,18 @@ public sealed interface LampEvent {
     /// @param userWide the servers `~/.config/oillamp/config.toml` lists, in its order
     record McpSettings(Tuple<Lamp.McpServer> own, Tuple<Lamp.McpServer> userWide) implements LampEvent {}
 
+    /// The values under `[agui]` in a lamp's `oillamp.toml`: whether its session serves the agent
+    /// over AG-UI, and to whom. Reported by `oillamp config <dir> show-effective` and
+    /// `config apply` to an application, after reading them or after writing them.
+    ///
+    /// @param serve             the value of `serve`
+    /// @param port              the value of `port`, 7700 where the file has none
+    /// @param tokensAsSha256    the values of `tokens_as_sha256`, in lowercase
+    /// @param allowedWebOrigins the values of `allowed_web_origins`
+    /// @param hosts             the values of `hosts`
+    record AguiSettings(LampAguiServing serve, int port, Tuple<String> tokensAsSha256,
+                        Tuple<String> allowedWebOrigins, Tuple<String> hosts) implements LampEvent {}
+
     /// The values under `[autosave]` in a lamp's `oillamp.toml`: when oillamp saves the lamp by
     /// itself. Reported by `oillamp config <dir> show-effective` and `config apply` to an
     /// application, after reading them or after writing them.

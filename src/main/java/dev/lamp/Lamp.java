@@ -263,6 +263,16 @@ public final class Lamp implements AutoCloseable {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no MCP servers"));
     }
 
+    /// The values the engine reported as a [LampEvent.AguiSettings].
+    static Agui aguiOf(Ran ran) throws LampFailedException {
+        ran.orThrow();
+        for (LampEvent event : ran.events())
+            if (event instanceof LampEvent.AguiSettings settings)
+                return new Agui(settings.serve(), settings.port(), settings.tokensAsSha256(),
+                                settings.allowedWebOrigins(), settings.hosts());
+        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no AG-UI settings"));
+    }
+
     /// The value the engine reported as a [LampEvent.HistoryGrowthLimit].
     static double maxGrowthOf(Ran ran) throws LampFailedException {
         ran.orThrow();
@@ -470,6 +480,27 @@ public final class Lamp implements AutoCloseable {
     ///                       gives with [LampDirectory#mcpToken(String, String)]
     /// @param description    what the server offers, in a sentence, for the agent; may be empty
     public record McpServer(String name, URI url, String bearerTokenEnv, String description) {}
+
+    /// Whether a lamp's session serves its agent over AG-UI, and to whom: the `[agui]` table of
+    /// its `oillamp.toml`, as [LampDirectory#agui()] reads it and [LampDirectory#agui(Agui)] writes
+    /// it. `docs/AGUI.md` describes the server.
+    ///
+    /// With [LampAguiServing#OFF] the other values are kept for when the server is turned on, and
+    /// not checked; reading leaves out a token hash, web origin or host that would not be valid.
+    /// Otherwise the engine refuses a port outside 1024–65535, no token hash, a hash other than 64
+    /// hexadecimal digits, an origin other than `http://` or `https://` with a host and maybe a
+    /// port, and a host other than a lowercase host name, or any host with [LampAguiServing#LOCAL].
+    ///
+    /// @param serve             `serve`: whether there is a server, and who can reach it
+    /// @param port              `port`: the TCP port on this machine the server listens on
+    /// @param tokensAsSha256    `tokens_as_sha256`: the SHA-256 of each token a client may send,
+    ///                          as 64 hexadecimal digits; the file never holds a token itself
+    /// @param allowedWebOrigins `allowed_web_origins`: the web pages that may use the server,
+    ///                          such as `https://chat.example.com`; apps and scripts need none
+    /// @param hosts             `hosts`: with [LampAguiServing#OPEN], the names the server
+    ///                          answers to besides `localhost`, such as `agent.example.com`
+    public record Agui(LampAguiServing serve, int port, Tuple<String> tokensAsSha256,
+                       Tuple<String> allowedWebOrigins, Tuple<String> hosts) {}
 
     /// The MCP servers a lamp's harnesses get, as [LampDirectory#mcpServers()] reads them: the
     /// lamp's own, and those of `~/.config/oillamp/config.toml`, which every lamp of the user

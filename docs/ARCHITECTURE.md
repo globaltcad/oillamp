@@ -2153,7 +2153,7 @@ stays as a note.
 `--apply-config-toml` as the lamp starts, and `oillamp config <dir> apply <file>` and
 `apply-toml <text>` while it sleeps, which merge the same way and start nothing, refused while a
 session runs. An application's settings pages use `LampDirectory.hostAccess`, `web`, `network`,
-`mcpServers`, `autosave` and `historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
+`mcpServers`, `agui`, `autosave` and `historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
 that no checker instructions show among the machine's processes, and read with
 `config <dir> show-effective`, which reports each group of settings as an event of its own to an
 application.

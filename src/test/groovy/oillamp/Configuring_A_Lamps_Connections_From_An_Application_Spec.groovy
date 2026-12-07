@@ -2,6 +2,7 @@ package oillamp
 
 import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.lamp.Lamp
+import dev.lamp.LampAguiServing
 import dev.lamp.LampDirectory
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
@@ -550,5 +551,138 @@ class Configuring_A_Lamps_Connections_From_An_Application_Spec extends Specifica
         cleanup:
             running?.close()
             server?.stop(0)
+    }
+
+    // ─── the AG-UI server ──────────────────────────────────────────────────────────────────
+
+    def 'An application reads the AG-UI server of a lamp without `[agui]` as off, turns it on with a token, and turns it off again, keeping the token and the port'() {
+        reportInfo """
+            Let's consider a lamp whose `oillamp.toml` has no `[agui]` table, as every lamp made
+            before the table existed. `LampDirectory.agui()` reads `LampAguiServing.OFF`, on the
+            template's port 7700, with no token hashes, web origins or hosts.
+
+            The person turns the server on for programs on this machine, with one token, whose
+            SHA-256 the application writes in `tokens_as_sha256`, and a chat page at
+            `https://chat.example.com`. `LampDirectory.agui(Lamp.Agui)` writes the five keys of
+            `[agui]` and returns them as the file now has them.
+
+            Later the person turns the server off. With `serve = "off"` oillamp does not check the
+            other keys, but keeps them in the file and reads them back, so that a settings page
+            can turn the server on again without the person making a new token.
+        """
+        given: 'a lamp that has run once, whose `oillamp.toml` has no `[agui]` table'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n')
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+            var hash = 'e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b'
+
+        expect: '`LampDirectory.agui()` reads `OFF` on port 7700, with nothing else'
+            settings.agui() == new Lamp.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(String), Tuple.of(String))
+
+        when: 'the application writes `LOCAL` on port 7701, with one token hash and the chat page as a web origin'
+            var on = new Lamp.Agui(LampAguiServing.LOCAL, 7701, Tuple.of(String, hash),
+                    Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
+            var written = settings.agui(on)
+
+        then: 'it gets back what it wrote, and reading again gives the same'
+            written == on
+            settings.agui() == on
+
+        and: 'the file\'s `[agui]` table holds the five keys'
+            var saved = new TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml')))
+            saved.at('/agui/serve').asText() == 'local'
+            saved.at('/agui/port').asInt() == 7701
+            saved.at('/agui/tokens_as_sha256').collect { it.asText() } == [hash]
+            saved.at('/agui/allowed_web_origins').collect { it.asText() } == ['https://chat.example.com']
+            saved.at('/agui/hosts').isEmpty()
+
+        when: 'the application writes the same values with `OFF`'
+            var off = new Lamp.Agui(LampAguiServing.OFF, 7701, on.tokensAsSha256(), on.allowedWebOrigins(), on.hosts())
+            var writtenOff = settings.agui(off)
+
+        then: 'it gets back `OFF` with the port, the token hash and the web origin it had'
+            writtenOff == off
+            settings.agui() == off
+    }
+
+    def '`LampDirectory.agui` refuses #what, and leaves `oillamp.toml` as it was'() {
+        reportInfo """
+            Whoever can use the AG-UI server can do what the agent can do, so when `serve` turns
+            it on, the engine checks `[agui]` strictly, as the lamp's next session would: a port
+            from 1024 to 65535, at least one token hash of 64 hexadecimal digits, web origins
+            without a path, and host names only with `serve = "open"`.
+
+            A value that breaks a rule is refused with a `LampFailedException` with the status
+            `USAGE`, whose problem names the key, and the file is not written.
+        """
+        given: 'a lamp that has run once, with the `oillamp.toml` oillamp wrote for it'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var file = Files.readString(lamp.resolve('oillamp.toml'))
+
+        when: 'the application writes `LOCAL` with #what'
+            Lamp.at(lamp).launchedBy(host.launcher).agui(new Lamp.Agui(LampAguiServing.LOCAL, port,
+                    Tuple.of(String, tokens as String[]), Tuple.of(String), Tuple.of(String, hosts as String[])))
+
+        then: 'it throws a `LampFailedException` with `USAGE`, whose problem names `agui.#key`'
+            var refused = thrown(LampFailedException)
+            refused.status() == LampExitStatus.USAGE
+            refused.problem().whatHappened().contains('agui.' + key)
+
+        and: 'the file is as it was'
+            Files.readString(lamp.resolve('oillamp.toml')) == file
+
+        where:
+            what                               | port | tokens                 | hosts                   || key
+            'port 80'                          | 80   | ['a' * 64]             | []                      || 'port'
+            'no token hash'                    | 7700 | []                     | []                      || 'tokens_as_sha256'
+            'a token instead of its hash'      | 7700 | ['first-client-token'] | []                      || 'tokens_as_sha256'
+            'a host name'                      | 7700 | ['a' * 64]             | ['agent.example.com']   || 'hosts'
+    }
+
+    def '`LampDirectory.agui` refuses to change `[agui]` while a session runs, and the file stays as it was'() {
+        reportInfo """
+            A session starts the AG-UI server as it starts, with what `[agui]` said then. A change
+            while it runs would not reach it, and the file would no longer say what the session
+            serves. So `LampDirectory.agui(Lamp.Agui)` throws a `LampFailedException` with the
+            status `LAMP_BUSY` while a session runs the lamp, and writes nothing. Reading with
+            `LampDirectory.agui()` works all the same.
+        """
+        given: 'a lamp whose session runs'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var file = Files.readString(lamp.resolve('oillamp.toml'))
+            host.machine { it.windowsStayOpenFor(Duration.ofSeconds(60)) }
+            var reported = new CopyOnWriteArrayList<LampEvent>()
+            var oillamp = host.oillamp.observedBy { reported.add(it) }
+            var session = Thread.start { oillamp.run('at', lamp.toString()) }
+            var deadline = System.currentTimeMillis() + 30_000
+            while (!reported.any { it instanceof LampEvent.Summary && it.title() == 'your session is up' }) {
+                assert System.currentTimeMillis() < deadline : 'the session never came up'
+                Thread.sleep(50)
+            }
+            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+
+        when: 'an application writes `LOCAL` with a token hash'
+            settings.agui(new Lamp.Agui(LampAguiServing.LOCAL, 7700, Tuple.of(String, 'a' * 64), Tuple.of(String), Tuple.of(String)))
+
+        then: 'it throws a `LampFailedException` with `LAMP_BUSY`, and the file is as it was'
+            var busy = thrown(LampFailedException)
+            busy.status() == LampExitStatus.LAMP_BUSY
+            Files.readString(lamp.resolve('oillamp.toml')) == file
+
+        and: 'reading still works, and gives `OFF`'
+            settings.agui().serve() == LampAguiServing.OFF
+
+        cleanup:
+            host?.oillamp?.run('stop', lamp.toString())
+            session?.join(20_000)
     }
 }

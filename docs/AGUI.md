@@ -32,6 +32,9 @@ hosts = []             # serve = "open": the host names the server answers to be
 ```
 
 - `serve` follows the staged settings elsewhere in the TOML (`[web] publish`). `"off"` means off.
+  With `"off"` the other keys are not checked, but kept: `show-effective` reports the valid ones,
+  so that an application's settings page (`LampDirectory.agui()` and `agui(Lamp.Agui)`) can turn
+  the server off and on again without a new token.
 - Every request carries `Authorization: Bearer <token>`. The server hashes it with SHA-256 and
   compares the hash with each of `tokens_as_sha256`, in constant time. Only hashes are kept, so a
   shared `oillamp.toml` gives nobody access. A slow password hash is not needed: a token is 32

@@ -493,6 +493,12 @@ final class ConsoleRenderer {
                     area("mcp")
                     + "the lamp's own: " + mcpNames(settings.own()) + "; user-wide: " + mcpNames(settings.userWide())
                 );
+            case LampEvent.AguiSettings settings ->
+                printLine(
+                    area("agui")
+                    + settings.serve().configName() + (settings.serve() == LampAguiServing.OFF ? ""
+                       : " on port " + settings.port() + ", " + settings.tokensAsSha256().size() + " tokens")
+                );
             case LampEvent.AutosaveSettings settings ->
                 printLine(
                     area("autosave")

@@ -90,6 +90,13 @@ final class ConfigSection {
 
     public boolean has(String key) { return node.hasNonNull(key); }
 
+    /// The value at `key` as the file has it, of whatever type, without a problem for any: for a
+    /// value that is kept but not used, such as `[agui]` with `serve = "off"`.
+    public Optional<JsonNode> raw(String key) {
+        JsonNode value = node.get(key);
+        return value == null || value.isNull() ? Optional.empty() : Optional.of(value);
+    }
+
     // ─── scalars ───────────────────────────────────────────────────────────────────────────
 
     public String string(String key, String fallback) {

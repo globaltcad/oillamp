@@ -1652,6 +1652,23 @@ final class CommandExecutionUtil {
         return servers;
     }
 
+    private static LampEvent.AguiSettings aguiSettings(LampTomlConfig.AgUi agui) {
+        return switch (agui) {
+            case LampTomlConfig.AgUi.Off off -> new LampEvent.AguiSettings(LampAguiServing.OFF, off.port(),
+                    off.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),
+                    off.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value), off.hosts());
+            case LampTomlConfig.AgUi.Serving serving -> new LampEvent.AguiSettings(
+                    switch (serving.reach()) {
+                        case LampTomlConfig.AgUi.Reach.Local _ -> LampAguiServing.LOCAL;
+                        case LampTomlConfig.AgUi.Reach.Open _ -> LampAguiServing.OPEN;
+                    },
+                    serving.port(),
+                    serving.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),
+                    serving.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value),
+                    serving.reach() instanceof LampTomlConfig.AgUi.Reach.Open open ? open.hosts() : Tuple.of(String.class));
+        };
+    }
+
     private static LampNetworkDecision networkDecision(Decision decision) {
         return switch (decision) {
             case ALLOW -> LampNetworkDecision.ALLOW;
@@ -2052,8 +2069,8 @@ final class CommandExecutionUtil {
     /// The settings that an application's settings pages read, each as the event of its own, for
     /// `config show-effective` and `config apply` run by an application: what the agent may do on
     /// the host, which web servers the browser may open, where the sandbox may connect to, which
-    /// MCP servers its harnesses get, when oillamp saves the lamp by itself, and how far its history
-    /// may grow.
+    /// MCP servers its harnesses get, whether its session serves the agent over AG-UI, when oillamp
+    /// saves the lamp by itself, and how far its history may grow.
     ///
     /// @param files the files `config` was read from, so that the lamp's own MCP servers can be
     ///              told apart from those of the user-wide file
@@ -2065,6 +2082,7 @@ final class CommandExecutionUtil {
         context.sink().accept(networkSettings(config.network(), config.forwards()));
         context.sink().accept(new LampEvent.McpSettings(mcpServersOf(files, ConfigSource.Kind.LAMP),
                                                          mcpServersOf(files, ConfigSource.Kind.USER_GLOBAL)));
+        context.sink().accept(aguiSettings(config.agui()));
         context.sink().accept(autosaveSettingsFrom(config.autosave()));
         context.sink().accept(new LampEvent.HistoryGrowthLimit(config.history().maxGrowthGb()));
     }

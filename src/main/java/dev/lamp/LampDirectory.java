@@ -809,6 +809,46 @@ public final class LampDirectory {
                 "config", directory.toString(), "apply", "-", "--replace", "network.mcp"));
     }
 
+    /// Reads whether this lamp's session serves its agent over AG-UI, and to whom: `serve`,
+    /// `port`, `tokens_as_sha256`, `allowed_web_origins` and `hosts` in the `[agui]` table of its
+    /// `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads them. With
+    /// `[agui]` in neither file, that is [LampAguiServing#OFF] on port 7700, with no tokens.
+    ///
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running.
+    ///
+    /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
+    ///                     valid; the problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp.Agui agui() throws IOException, InterruptedException, LampFailedException {
+        return Lamp.aguiOf(settings());
+    }
+
+    /// Sets whether this lamp's session serves its agent over AG-UI, and to whom: all five values
+    /// in the `[agui]` table of its `oillamp.toml`. Returns them as the file now has them.
+    ///
+    /// Runs `oillamp config <dir> apply -` as a short-lived engine process, with these keys as TOML
+    /// on its standard input. The engine merges them into the file as `oillamp at --apply-config`
+    /// does, keeping the comments, and writes the file only when the result is a valid
+    /// configuration.
+    ///
+    /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
+    /// reads the file only when it starts.
+    ///
+    /// @param wanted the values to write; see [Lamp.Agui] for what the engine refuses
+    /// @return the values as the file now has them
+    /// @throws LampFailedException when the sandbox is running, or a value is refused; the problem
+    ///                     says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp.Agui agui(Lamp.Agui wanted) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.aguiOf(applied("[agui]\n"
+                + "serve = " + InternalLampUtil.tomlText(wanted.serve().configName()) + "\n"
+                + "port = " + wanted.port() + "\n"
+                + "tokens_as_sha256 = " + InternalLampUtil.tomlList(wanted.tokensAsSha256()) + "\n"
+                + "allowed_web_origins = " + InternalLampUtil.tomlList(wanted.allowedWebOrigins()) + "\n"
+                + "hosts = " + InternalLampUtil.tomlList(wanted.hosts()) + "\n"));
+    }
+
     /// Reads when oillamp saves this lamp by itself: the values in the `[autosave]` table of
     /// its `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads them.
     ///
