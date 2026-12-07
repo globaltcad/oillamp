@@ -45,6 +45,17 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
+    /// The id of a question a running session asks the person, such as `question-3`: a host
+    /// request to allow, with a [LampEvent.HostAccessAsked], or a port to publish, with a
+    /// [LampEvent.WebPortAsked]. Unique within its session, so that an answer reaches the question
+    /// it was given for, and never a later one with the same words.
+    ///
+    /// @throws IllegalArgumentException for an id a question cannot have
+    record Question(String value) implements LampId {
+        public Question { InternalEventJsonUtil.requireId(value, "a question"); }
+        @Override public String toString() { return value; }
+    }
+
     /// The id of a [LampJob], such as `job-3`, unique among the lamp's jobs.
     ///
     /// @throws IllegalArgumentException for an id a job cannot have

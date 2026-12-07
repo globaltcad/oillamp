@@ -283,7 +283,7 @@ class Serving_The_Host_Tools_Over_Mcp_Spec extends Specification {
             !client.answered(command)
 
         when: 'the person says yes'
-            lamp.decidePermission(asked.what(), true)
+            lamp.decidePermission(asked.question(), true)
 
         then: 'the command is answered, under its own id'
             McpClient.text(client.awaitAnswer(command).result as Map).contains('built')
@@ -315,11 +315,11 @@ class Serving_The_Host_Tools_Over_Mcp_Spec extends Specification {
             waitFor(LampEvent.HostAccessRefused) { it.why().contains('withdrew') }
 
         when: 'the program gives the person\'s yes anyway, with `Lamp.decidePermission`'
-            lamp.decidePermission(asked.what(), true)
+            lamp.decidePermission(asked.question(), true)
 
-        then: 'the session says no question waits with that text, and the command never ran'
+        then: 'the session says that no question with that id waits, and the command never ran'
             var closed = thrown(LampFailedException)
-            closed.message.contains('no question waits with that text')
+            closed.message.contains("no question ${asked.question()} waits")
             !Files.exists(project.resolve('too-late'))
     }
 

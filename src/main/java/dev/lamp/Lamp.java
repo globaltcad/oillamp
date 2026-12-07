@@ -609,13 +609,14 @@ public final class Lamp implements AutoCloseable {
     /// Allowing lets that one request go on, or publishes that one port; it allows no other.
     /// A question nobody decides about is answered no after a minute.
     ///
-    /// Runs `oillamp agent <dir> allow|deny -- <request>` as a short-lived engine process.
+    /// Runs `oillamp agent <dir> allow|deny <question>` as a short-lived engine process.
     ///
-    /// @param request the event's `what` ([LampEvent.HostAccessAsked#what()] or
-    ///                [LampEvent.WebPortAsked#what()]), as it was given
-    /// @throws LampFailedException when the session waits on no such request, or is not running
-    public void decidePermission(String request, boolean allowed) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "agent", directory.toString(), allowed ? "allow" : "deny", "--", request).orThrow();
+    /// @param question the question's id, as the event gave it ([LampEvent.HostAccessAsked#question()]
+    ///                 or [LampEvent.WebPortAsked#question()])
+    /// @throws LampFailedException when no such question waits: it was answered already, its
+    ///                     minute ran out, the session never asked it, or the session is not running
+    public void decidePermission(LampId.Question question, boolean allowed) throws IOException, InterruptedException, LampFailedException {
+        runToEnd(launcher, listeners, "agent", directory.toString(), allowed ? "allow" : "deny", question.value()).orThrow();
     }
 
     // ─── runs, and the conversations they write ─────────────────────────────────────────

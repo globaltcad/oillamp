@@ -1725,17 +1725,17 @@ final class CommandExecutionUtil {
     }
 
     /// `oillamp agent <dir> allow <question>` or `deny <question>`: the person's answer to a question the running
-    /// session asked, named by its text: a host request, or publishing a port.
+    /// session asked, named by the id its event gave it: a host request, or publishing a port.
     private static LampExitStatus answer(
         final Machine machine,
         final Context context,
         final Path lampPath,
         final boolean yes,
-        final String question
+        final LampId.Question question
     ) {
         return askTheSession(
                 machine, context, lampPath, yes ? "agent <dir> allow" : "agent <dir> deny",
-                Control.Request.of("answer").with("question", question).with("yes", String.valueOf(yes)),
+                Control.Request.of("answer").with("question", question.value()).with("yes", String.valueOf(yes)),
                 reply -> context.sink().accept(
                         new LampEvent.Ok(
                                 reply.values().get("area").orElse("host access"),

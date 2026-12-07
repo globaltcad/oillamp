@@ -5,6 +5,7 @@ import dev.lamp.LampDirectory
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampFailedException
+import dev.lamp.LampId
 import dev.lamp.LampHostAccess
 import dev.lamp.LampHostAccessGuards
 import sprouts.Tuple
@@ -420,7 +421,7 @@ class Reaching_The_Host_Spec extends Specification {
 
         when: 'the agent reads the note outside the allowlists, and the person says yes'
             var outside = CompletableFuture.supplyAsync { ask('host_read_file', [path: '~/Notes/today.md']) }
-            answer(waitFor(LampEvent.HostAccessAsked) { true }.what(), true)
+            answer(waitFor(LampEvent.HostAccessAsked) { true }.question(), true)
 
         then: 'the checker was told the person decides after it, and the read happened once they said yes'
             StandInChecker.judged(checker.checked[1]).lamp_settings.person_decides_after_you == true
@@ -1071,7 +1072,7 @@ class Reaching_The_Host_Spec extends Specification {
         when: 'the agent reads a note outside the allowlists, and the person says yes'
             var first = CompletableFuture.supplyAsync { ask('host_read_file', [path: '~/Notes/today.md']) }
             var asked = waitFor(LampEvent.HostAccessAsked) { true }
-            answer(asked.what(), true)
+            answer(asked.question(), true)
 
         then: 'the person was told what, and that it lies outside the allowlists, and the read happened'
             asked.tool() == 'host_read_file'
@@ -1081,7 +1082,61 @@ class Reaching_The_Host_Spec extends Specification {
         when: 'it reads it again, and this time the person says no'
             events.clear()
             var second = CompletableFuture.supplyAsync { ask('host_read_file', [path: '~/Notes/today.md']) }
-            answer(waitFor(LampEvent.HostAccessAsked) { true }.what(), false)
+            answer(waitFor(LampEvent.HostAccessAsked) { true }.question(), false)
+
+        then: 'the agent is told the user said no'
+            var refused = second.get(30, TimeUnit.SECONDS)
+            refused.isError
+            McpClient.text(refused).contains('said no')
+    }
+
+    def 'An answer names its question by id, so a second answer to a question already answered is refused and does not decide the next question with the same words'() {
+        reportInfo """
+            Let's consider a person who allows a request of the agent's in a notification, and a
+            moment later clicks Allow on that old notification again. Meanwhile the agent asked
+            for the very same thing once more: the same tool, the same path, the same words.
+
+            Each question the session asks has an id of its own, such as `question-1`, in its
+            `HostAccessAsked` event, and `Lamp.decidePermission` names the question by that id. The
+            second question gets a new id. So the late second answer names a question that no
+            longer waits, and the session refuses it with a `LampFailedException` that says so. The
+            new question still waits for an answer about itself, and here the person refuses it.
+        """
+        given: 'a lamp whose guards end with the user, which lets the agent reach its Documents, and a note outside them'
+            Files.createDirectories(host.home.resolve('Notes'))
+            Files.writeString(host.home.resolve('Notes/today.md'), 'Call the bank.')
+            givenHostAccess(folders: [host.home.resolve('Documents')], guards: 'allowlists_checker_user')
+            start()
+
+        when: 'the agent reads the note, and the person allows it by the question\'s id'
+            var first = CompletableFuture.supplyAsync { ask('host_read_file', [path: '~/Notes/today.md']) }
+            var askedFirst = waitFor(LampEvent.HostAccessAsked) { true }
+            answer(askedFirst.question(), true)
+
+        then: 'the read happened'
+            !first.get(30, TimeUnit.SECONDS).isError
+
+        when: 'the agent asks to read the same note again'
+            events.clear()
+            var second = CompletableFuture.supplyAsync { ask('host_read_file', [path: '~/Notes/today.md']) }
+            var askedSecond = waitFor(LampEvent.HostAccessAsked) { true }
+
+        then: 'the new question has the same words as the first, and an id of its own'
+            askedSecond.what() == askedFirst.what()
+            askedSecond.question() != askedFirst.question()
+
+        when: 'the person allows the first question again'
+            answer(askedFirst.question(), true)
+
+        then: 'the session refuses that answer, since no question with that id waits any more'
+            var late = thrown(LampFailedException)
+            late.problem().whatHappened().contains("no question ${askedFirst.question()} waits")
+
+        and: 'the new question still waits'
+            !second.isDone()
+
+        when: 'the person refuses the new question by its own id'
+            answer(askedSecond.question(), false)
 
         then: 'the agent is told the user said no'
             var refused = second.get(30, TimeUnit.SECONDS)
@@ -1425,7 +1480,7 @@ class Reaching_The_Host_Spec extends Specification {
             say yes, and the agent gets the note.
 
             Both answers go back the same way, with `Lamp.decidePermission`, naming the question
-            by the words the event gave.
+            by the id the event gave it.
         """
         given: 'a lamp whose program let the agent run commands in its Documents, with the person as the last guard'
             Files.createDirectories(host.home.resolve('Notes'))
@@ -1441,7 +1496,7 @@ class Reaching_The_Host_Spec extends Specification {
         when: 'the agent asks to run a command, and the person says no'
             var command = CompletableFuture.supplyAsync { ask('host_bash', [command: 'rm -rf build', cwd: '~/Documents']) }
             var askedAboutTheCommand = waitFor(LampEvent.HostAccessAsked) { it.tool() == 'host_bash' }
-            answer(askedAboutTheCommand.what(), false)
+            answer(askedAboutTheCommand.question(), false)
 
         then: 'the person saw the whole command and where it would run, and the agent heard their no'
             askedAboutTheCommand.what() == 'run in ~/Documents: rm -rf build'
@@ -1453,7 +1508,7 @@ class Reaching_The_Host_Spec extends Specification {
             checker.verdict = StandInChecker.ALLOW_PASSIVE
             var read = CompletableFuture.supplyAsync { ask('host_read_file', [path: '~/Notes/today.md']) }
             var askedAboutTheNote = waitFor(LampEvent.HostAccessAsked) { it.tool() == 'host_read_file' }
-            answer(askedAboutTheNote.what(), true)
+            answer(askedAboutTheNote.question(), true)
 
         then: 'the person was told the note lies outside the allowlists, and the agent got it'
             askedAboutTheNote.what().contains('outside the lamp\'s allowlists')
@@ -1622,8 +1677,8 @@ class Reaching_The_Host_Spec extends Specification {
     }
 
     /** The person's decision, as a program built on oillamp gives it. */
-    private void answer(String request, boolean allowed) {
-        lamp.decidePermission(request, allowed)
+    private void answer(LampId.Question question, boolean allowed) {
+        lamp.decidePermission(question, allowed)
     }
 
     private <T extends LampEvent> T waitFor(Class<T> type, Closure<Boolean> which) {

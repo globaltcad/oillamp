@@ -125,9 +125,9 @@ class The_Event_Wire_Format_Spec extends Specification {
                     Tuple.of(LampWebPort))),
             new LampEvent.WebPublished(WEB_PORT, false),
             new LampEvent.WebPublished(AGENTS_WEB_PORT, true),
-            new LampEvent.WebPortAsked(5173, 'publish port 5173 (npm run dev) from the sandbox to this machine\'s browser',
+            new LampEvent.WebPortAsked(new LampId.Question('question-1'), 5173, 'publish port 5173 (npm run dev) from the sandbox to this machine\'s browser',
                                        'npm run dev'),
-            new LampEvent.WebPortAsked(5174, 'publish port 5174 from the sandbox to this machine\'s browser', ''),
+            new LampEvent.WebPortAsked(new LampId.Question('question-2'), 5174, 'publish port 5174 from the sandbox to this machine\'s browser', ''),
             new LampEvent.SessionOpened('20260928-120000', Tuple.of(String, 'ssh', '-T', 'lamp-k3v7x2ab'),
                                         Path.of('/run/user/1000/oillamp/k3v7x2ab/sockets/infra/vnc.sock'), 1920, 1080),
             new LampEvent.LookAtDesktop('the chart you asked for'),
@@ -206,7 +206,7 @@ class The_Event_Wire_Format_Spec extends Specification {
                     new LampHostVerdict(false, LampHostRisk.ADDITIVE, 'Writes outside the allowed root.'),
                     Duration.ofSeconds(2)),
             new LampEvent.HostAccessRefused(Optional.of(new LampId.Run('run-12')), 'host_read_file', 'that path is outside the lamp\'s allowlists'),
-            new LampEvent.HostAccessAsked(Optional.of(new LampId.Run('run-12')), 'host_run', 'run `inkscape report.svg`, in ~/Documents'),
+            new LampEvent.HostAccessAsked(new LampId.Question('question-3'), Optional.of(new LampId.Run('run-12')), 'host_run', 'run `inkscape report.svg`, in ~/Documents'),
             new LampEvent.HostAccessSettings(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
                     Tuple.of(String, '~', '/srv/data'), Tuple.of(String, '~/Documents'),
                     '{"may_read": ["~/Documents"]}\nAnd nothing private.'),
@@ -304,8 +304,8 @@ class The_Event_Wire_Format_Spec extends Specification {
                             Duration.parse('PT0.223431727S'), 0, Tuple.of(LampWebPort, LEGACY_WEB_PORT)))
             '{"type":"WebPublished","port":{"name":"opencode","sandboxPort":4096,"hostPort":46457,"link":"http://5vjhpyiq.localhost:46457/"},"openedByTheAgent":false}' |
                     new LampEvent.WebPublished(LEGACY_WEB_PORT, false)
-            '{"type":"WebPortAsked","sandboxPort":5173,"what":"Publish port 5173?"}' |
-                    new LampEvent.WebPortAsked(5173, 'Publish port 5173?', '')
+            '{"type":"WebPortAsked","question":"question-1","sandboxPort":5173,"what":"Publish port 5173?"}' |
+                    new LampEvent.WebPortAsked(new LampId.Question('question-1'), 5173, 'Publish port 5173?', '')
     }
 
 }

@@ -376,9 +376,12 @@ interrupting for, and only when the lamp's `guards` are `"allowlists_checker_use
 - an allowed request outside the allowlists.
 
 The session reports `LampEvent.HostAccessAsked`, the terminal prints it, and an application shows
-it. The answer comes back on the session's control socket, as `{"op":"answer",
-"question":"<what the event said>","yes":"true"}`; an application sends it with
-`Lamp.decidePermission(request, allowed)`, and a person with `oillamp agent <dir> allow|deny "<question>"`. The session asks one question at a time, and
+it. The `HostAccessAsked` event carries the question's id, such as `question-3`, unique within the
+session. The answer comes back on the session's control socket, as `{"op":"answer",
+"question":"question-3","yes":"true"}`; an application sends it with
+`Lamp.decidePermission(question, allowed)`, and a person with `oillamp agent <dir> allow|deny <question>`.
+An answer to a question that no longer waits is refused, so it never decides a later question with
+the same words. The session asks one question at a time, and
 only while it is running; a question that cannot be asked now is declined at once, with the
 reason, rather than left hanging. No answer within 60 s is a denial, and so is a session ending.
 Each question is its own: a yes once is not a yes for the next one.

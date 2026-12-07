@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 import dev.lamp.LampHostAccess;
+import dev.lamp.LampId;
 import dev.lamp.LampHostAccessGuards;
 import dev.lamp.LampWebPublishing;
 
@@ -125,9 +126,9 @@ sealed interface Command {
     record Model(Path lamp, String model, CliOptions options) implements Command {}
     /// The new instructions are in the variable that [CliOptions#instructionsEnv()] names.
     record Instructions(Path lamp, CliOptions options) implements Command {}
-    /// The person's answer to a host-access question, named by its text as the event gave it:
-    /// `oillamp agent <dir> allow "<question>"` when `yes`, `deny` otherwise.
-    record Answer(Path lamp, boolean yes, String question, CliOptions options) implements Command {}
+    /// The person's answer to a question a running session asks, named by the id the event gave
+    /// it: `oillamp agent <dir> allow <question>` when `yes`, `deny` otherwise.
+    record Answer(Path lamp, boolean yes, LampId.Question question, CliOptions options) implements Command {}
     /// `oillamp agent <dir> tool-result <call>`: the answer to a client tool's call that the run in
     /// progress waits for; the answer itself comes on standard input. `run` limits it to the call
     /// of that run.
@@ -572,8 +573,13 @@ sealed interface Command {
             case "agent allow", "agent deny" -> {
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp " + asWritten + "` needs the question as the session asked it", usageOf(asWritten)));
-                yield Result.ok(new Answer(Path.of(rest.first()), command.equals("agent allow"), rest.get(1), options));
+                            "`oillamp " + asWritten + "` needs the id of the question, such as question-3, as the session gave it",
+                            usageOf(asWritten)));
+                if (!rest.get(1).matches("question-[1-9][0-9]*"))
+                    yield Result.err(ProblemCatalogUtil.usage("`oillamp " + asWritten + "` \"" + rest.get(1)
+                            + "\": expected the id of a question, such as question-3, as the session gave it", usageOf(asWritten)));
+                yield Result.ok(new Answer(Path.of(rest.first()), command.equals("agent allow"),
+                        new LampId.Question(rest.get(1)), options));
             }
             case "agent tool-result" -> {
                 if (rest.size() < 2)
@@ -839,10 +845,12 @@ sealed interface Command {
                     Have a running session's agent follow the instructions this variable
                     holds from its next run on, in place of the ones it had, as `at
                     --instructions-env` would have: in new conversations and in old ones.
-              agent <dir> allow "<question>"
-                    Answer yes to a running session's host-access question, as it asked it.
-              agent <dir> deny "<question>"
-                    Answer no to a running session's host-access question, as it asked it.
+              agent <dir> allow <question>
+                    Answer yes to a question a running session asks: a host request, or a
+                    port to publish. <question> is the id the session gave it, such as
+                    question-3.
+              agent <dir> deny <question>
+                    Answer no to such a question, by its id.
               agent <dir> tool-result <call> [--failed] [--run <run>]
                     Answer the call of a tool a client provides, which the agent waits for,
                     with the text on standard input. --failed gives it as the tool's error;

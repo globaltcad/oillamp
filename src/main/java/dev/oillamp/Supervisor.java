@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 import dev.lamp.LampEvent;
+import dev.lamp.LampId;
 import dev.lamp.LampPrompt;
 import dev.lamp.LampExitStatus;
 import dev.lamp.LampProblem;
@@ -118,15 +119,18 @@ final class Supervisor {
     private boolean desktopAnswering = true;
     private boolean shellAnswering = true;
     private boolean briefed;
-    /// The questions waiting for the person, by the text they were shown. Each is answered by
-    /// the control request `answer`, declined by the state machine when nobody can be asked,
-    /// times out after [Question#PATIENCE], or is refused when the session ends; however it
-    /// ends, it leaves this map and the state machine hears that it is closed.
+    /// The questions waiting for the person, by the text they were shown, so that the same
+    /// question is not asked twice at once. Each is answered by the control request `answer`,
+    /// which names its id, declined by the state machine when nobody can be asked, times out
+    /// after [Question#PATIENCE], or is refused when the session ends; however it ends, it leaves
+    /// this map and the state machine hears that it is closed.
     private final java.util.concurrent.ConcurrentHashMap<String, Waiting> questions =
             new java.util.concurrent.ConcurrentHashMap<>();
+    /// How many questions this session has asked, which numbers the next one's id.
+    private final java.util.concurrent.atomic.AtomicInteger questionsAsked = new java.util.concurrent.atomic.AtomicInteger();
 
-    /// A question that waits for the person, and the answer it will get.
-    private record Waiting(Question question, java.util.concurrent.CompletableFuture<Boolean> answer) {}
+    /// A question that waits for the person, its id, and the answer it will get.
+    private record Waiting(LampId.Question id, Question question, java.util.concurrent.CompletableFuture<Boolean> answer) {}
 
     /// What became of the ports the agent started listening on during the session, with
     /// `web.publish` `any` or `ask`. One value, swapped whole: the watcher and the person's answers
@@ -418,7 +422,7 @@ final class Supervisor {
     /// already waits is not asked twice; it is declined.
     private java.util.concurrent.CompletableFuture<Boolean> awaitAnswered(Question question) {
         var answer = new java.util.concurrent.CompletableFuture<Boolean>();
-        Waiting waiting = new Waiting(question, answer);
+        Waiting waiting = new Waiting(new LampId.Question("question-" + questionsAsked.incrementAndGet()), question, answer);
         if (questions.putIfAbsent(question.text(), waiting) != null)
             return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException(
                     "the person is already being asked about the same request"));
@@ -432,11 +436,13 @@ final class Supervisor {
     }
 
     /// How the person is shown a question: the public event the terminal prints, `oillamp follow`
-    /// relays and an application renders.
-    private static LampEvent shown(Question question) {
-        return switch (question) {
-            case Question.HostRequest request -> new LampEvent.HostAccessAsked(HostAccess.runIdOf(request.run()), request.tool(), request.what());
-            case Question.PublishPort publish -> new LampEvent.WebPortAsked(publish.sandboxPort(), publish.text(), publish.program());
+    /// relays and an application renders, with the id the answer names.
+    private static LampEvent shown(Waiting waiting) {
+        return switch (waiting.question()) {
+            case Question.HostRequest request ->
+                    new LampEvent.HostAccessAsked(waiting.id(), HostAccess.runIdOf(request.run()), request.tool(), request.what());
+            case Question.PublishPort publish ->
+                    new LampEvent.WebPortAsked(waiting.id(), publish.sandboxPort(), publish.text(), publish.program());
         };
     }
 
@@ -449,7 +455,8 @@ final class Supervisor {
             case SessionAction.BeginShutdown shutdown -> beginShutdown(shutdown.reason());
             // The state machine decided the person should be asked; here it is turned into the
             // event the terminal shows (and `oillamp follow` relays, and an application renders).
-            case SessionAction.AskTheUser asked -> sink.accept(shown(asked.question()));
+            case SessionAction.AskTheUser asked -> Optional.ofNullable(questions.get(asked.question().text()))
+                    .ifPresent(waiting -> sink.accept(shown(waiting)));
             case SessionAction.DeclineQuestion declined -> Optional.ofNullable(questions.get(declined.question().text()))
                     .ifPresent(waiting -> waiting.answer().completeExceptionally(new IllegalStateException(declined.why())));
             // Handled by the loop, which records the exit code. Listed so that a new kind of action
@@ -1636,18 +1643,22 @@ final class Supervisor {
                         out.write(event.get().toJson());
                 }
             });
-            // The answer to a question the person was asked, named by the text they were shown.
-            // The state machine closes it, and whoever asked hears the answer.
+            // The answer to a question the person was asked, named by the id the event gave it.
+            // An id that no longer waits, answered or timed out, is refused, so a late answer never
+            // reaches a later question with the same words. The state machine closes the question,
+            // and whoever asked hears the answer.
             case "answer" -> {
-                String question = request.arguments().get("question").orElse("");
-                if (question.isEmpty()) yield Control.Reply.failed("say which question, as the event names it");
-                var waiting = questions.get(question);
-                if (waiting == null) yield Control.Reply.failed("no question waits with that text");
+                String id = request.arguments().get("question").orElse("");
+                if (id.isEmpty()) yield Control.Reply.failed("say which question, by the id the event gave it, such as question-3");
+                var waiting = questions.values().stream().filter(asked -> asked.id().value().equals(id)).findFirst();
+                if (waiting.isEmpty())
+                    yield Control.Reply.failed("no question " + id + " waits: it was answered already, its minute "
+                            + "ran out, or this session never asked it");
                 boolean yes = request.flag("yes");
                 // Closing the question tells the state machine; see awaitAnswered.
-                waiting.answer().complete(yes);
-                yield Control.Reply.ok().with("question", question).with("answer", yes ? "yes" : "no")
-                        .with("area", waiting.question().area());
+                waiting.get().answer().complete(yes);
+                yield Control.Reply.ok().with("question", id).with("answer", yes ? "yes" : "no")
+                        .with("area", waiting.get().question().area());
             }
             case "schedule-changed" -> {
                 runs.scheduleChanged();

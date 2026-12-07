@@ -1554,8 +1554,8 @@ published or asked about. Under `ask` only the allowed ports count. A port liste
 is outside the limit.
 
 With `ask`, a new port is first a `Question.PublishPort` (see "Asking the person"), shown as
-`LampEvent.WebPortAsked(sandboxPort, what, program)` and answered like a host request, with
-`oillamp agent <dir> allow|deny -- <what>` or `Lamp.decidePermission`. A yes publishes it. A no, or no
+`LampEvent.WebPortAsked(question, sandboxPort, what, program)` and answered like a host request,
+by its id, with `oillamp agent <dir> allow|deny <question>` or `Lamp.decidePermission`. A yes publishes it. A no, or no
 answer within the patience, is remembered for the session, and the port is not asked about again.
 A question declined unasked, because another one waits or the session is not running, is no
 answer: the port is offered again on a later look. The supervisor keeps all of this in one value,
@@ -2060,8 +2060,12 @@ what the person sees and answers by, and also its key while it waits.
 3. The supervisor turns `AskTheUser` into the public event for that kind of question, with an
    exhaustive switch: `LampEvent.HostAccessAsked` for a host request, `LampEvent.WebPortAsked`
    for a port.
-4. The answer comes back on the control socket as the request `answer`, naming the question's text,
-   from `oillamp agent <dir> allow|deny -- <text>` or `Lamp.decidePermission`. No answer within
+4. The supervisor gives each waiting question an id, `question-<n>`, counted per session, which
+   `HostAccessAsked` and `WebPortAsked` carry. The answer comes back on the control socket as the
+   request `answer`, naming that id, from `oillamp agent <dir> allow|deny <question>` or
+   `Lamp.decidePermission`. An id that no longer waits, answered or timed out, is refused, so a late
+   answer never decides a later question with the same words; the text only keeps the same question
+   from being asked twice at once. No answer within
    `Question.PATIENCE` (60 s) is a no, and so is the session ending.
 5. However it ends, the future posts `SessionEvent.UserAnswered`; the state machine clears `asked`
    and announces the answer in the question's area (`host access` for a host request, `web` for a

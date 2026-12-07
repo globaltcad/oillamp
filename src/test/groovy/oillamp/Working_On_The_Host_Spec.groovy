@@ -247,7 +247,7 @@ class Working_On_The_Host_Spec extends Specification {
         when: 'the agent asks to run a command, and the person says yes'
             var first = CompletableFuture.supplyAsync { useTool('host_bash', [command: 'touch first', cwd: '~/project']) }
             var asked = waitFor(LampEvent.HostAccessAsked) { true }
-            lamp.decidePermission(asked.what(), true)
+            lamp.decidePermission(asked.question(), true)
 
         then: 'the person was shown the whole command and where it runs, and it ran'
             asked.tool() == 'host_bash'
@@ -258,7 +258,7 @@ class Working_On_The_Host_Spec extends Specification {
         when: 'it asks to run another, and the person says no'
             events.clear()
             var second = CompletableFuture.supplyAsync { useTool('host_bash', [command: 'touch second', cwd: '~/project']) }
-            lamp.decidePermission(waitFor(LampEvent.HostAccessAsked) { true }.what(), false)
+            lamp.decidePermission(waitFor(LampEvent.HostAccessAsked) { true }.question(), false)
 
         then: 'the agent is told the person said no, and the command did not run'
             var refused = second.get(30, TimeUnit.SECONDS)
@@ -292,7 +292,7 @@ class Working_On_The_Host_Spec extends Specification {
             !Files.exists(project.resolve('second'))
 
         when: 'the person allows the first, and the agent asks for a third'
-            lamp.decidePermission(asked.what(), true)
+            lamp.decidePermission(asked.question(), true)
             var firstAnswer = first.get(30, TimeUnit.SECONDS)
             events.clear()
             var third = CompletableFuture.supplyAsync { useTool('host_bash', [command: 'touch third', cwd: '~/project']) }
@@ -304,7 +304,7 @@ class Working_On_The_Host_Spec extends Specification {
 
         cleanup:
             events.findAll { it instanceof LampEvent.HostAccessAsked }.each {
-                try { lamp.decidePermission(it.what(), false) } catch (Exception answeredAlready) { }
+                try { lamp.decidePermission(it.question(), false) } catch (Exception answeredAlready) { }
             }
             third?.get(30, TimeUnit.SECONDS)
     }

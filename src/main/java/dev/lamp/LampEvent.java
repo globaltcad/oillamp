@@ -90,18 +90,19 @@ public sealed interface LampEvent {
     record WebPublished(LampWebPort port, boolean openedByTheAgent) implements LampEvent {}
 
     /// The agent listens on a new port in the sandbox, and the user is asked whether to publish it
-    /// to this machine's browser (`web.publish = "ask"`). [Lamp#decidePermission] with `what`
-    /// answers, as does `oillamp agent <dir> allow|deny -- <what>`. A yes publishes it, and
+    /// to this machine's browser (`web.publish = "ask"`). [Lamp#decidePermission] with `question`
+    /// answers, as does `oillamp agent <dir> allow|deny <question>`. A yes publishes it, and
     /// [WebPublished] follows; a no, or no answer within a minute, keeps it unpublished, and the
     /// session does not ask about that port again.
     ///
+    /// @param question    the question's id, which the answer names
     /// @param sandboxPort the port inside the sandbox, such as `5173`
-    /// @param what        the question, in words, and the text to answer it by. It names the
-    ///                    program too, when it is known
+    /// @param what        the question, in words, to show the person. It names the program too,
+    ///                    when it is known
     /// @param program     the command line of the program that listens on the port, such as
     ///                    `python3 -m http.server 5173`, as [LampWebPort#program()] says it; empty
     ///                    when it is not known
-    record WebPortAsked(int sandboxPort, String what, String program) implements LampEvent {}
+    record WebPortAsked(LampId.Question question, int sandboxPort, String what, String program) implements LampEvent {}
 
     /// The agent asks the user to look at its desktop, because it shows them something there.
     /// An application that shows the desktop can open it now.
@@ -306,10 +307,12 @@ public sealed interface LampEvent {
     record HostAccessRefused(Optional<LampId.Run> run, String tool, String why) implements LampEvent {}
 
     /// The user is being asked about a request the checker allowed, and needs to look. The answer
-    /// goes back on the session's control socket as `answer`, naming `what`; [Lamp#decidePermission] sends it.
+    /// names `question`: [Lamp#decidePermission] sends it, as does
+    /// `oillamp agent <dir> allow|deny <question>`.
     ///
-    /// @param what what is about to happen, in words, and where
-    record HostAccessAsked(Optional<LampId.Run> run, String tool, String what) implements LampEvent {}
+    /// @param question the question's id, which the answer names
+    /// @param what     what is about to happen, in words, and where, to show the person
+    record HostAccessAsked(LampId.Question question, Optional<LampId.Run> run, String tool, String what) implements LampEvent {}
 
     /// The values a person decides on in the `[host_access]` table of a lamp's `oillamp.toml`.
     /// Reported by `oillamp config <dir> show-effective` and `config apply` to an application, after

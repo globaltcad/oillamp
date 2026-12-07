@@ -450,19 +450,18 @@ final class ConsoleRenderer {
                     + colour(YELLOW, "✗ refused ") + refused.tool() + ": "
                     + shortened(refused.why(), 120)
                 );
+            // Each question says how to answer it, by its id.
             case LampEvent.HostAccessAsked asked ->
                 printLine(
                     area("host access")
                     + colour(YELLOW, "◉ ") + "the agent asks you to allow " + asked.tool() + ": "
-                    + shortened(asked.what(), 120)
+                    + shortened(asked.what(), 120) + " `oillamp agent <dir> allow|deny " + asked.question() + "`"
                 );
-            // The question names the agent's program, so it is quoted for a shell, where the
-            // person pastes the answer.
             case LampEvent.WebPortAsked asked ->
                 printLine(
                     area("web")
                     + colour(YELLOW, "◉ ") + "the agent listens on port " + asked.sandboxPort() + ": "
-                    + asked.what() + "? `oillamp agent <dir> allow|deny -- " + RuntimeEnvFileUtil.quote(asked.what()) + "`"
+                    + asked.what() + "? `oillamp agent <dir> allow|deny " + asked.question() + "`"
                 );
             case LampEvent.HostAccessSettings settings ->
                 printLine(

@@ -1125,3 +1125,14 @@ gets its own options and usage lines. `answer yes|no` and `answer tool` were two
 word; `allow`, `deny` and `tool-result` say what each does. No aliases, for the reason the history
 actions have none. The `Lamp` API is unchanged: it starts the engine with the new words. The
 earlier entries name the commands as they were written then.
+
+## A question is answered by its id (2026-12-07)
+
+A question the session asks the person, a host request to allow or a port to publish, used to be
+answered by its text. Two questions with the same words could not be told apart: a late answer to
+one that had been answered or had timed out decided the next one with the same words, which the
+person never saw. Now the supervisor gives each waiting question an id, `question-<n>` per session
+(`LampId.Question`), which `HostAccessAsked` and `WebPortAsked` carry; `oillamp agent <dir> allow|deny
+<question>` and `Lamp.decidePermission(LampId.Question, boolean)` name it, and an id that no longer
+waits is refused. The text still keeps the same question from being asked twice at once.
+

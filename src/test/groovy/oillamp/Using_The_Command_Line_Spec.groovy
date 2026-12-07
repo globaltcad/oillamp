@@ -124,9 +124,9 @@ class Using_The_Command_Line_Spec extends Specification {
             'agent LAMP conversations c1 extra' | "'extra'"                               | 'oillamp agent <dir> conversations'
             'agent LAMP cancel run-1 extra'    | "'extra'"                                | 'oillamp agent <dir> cancel'
             'agent LAMP schedule remove job-1 extra' | "'extra'"                          | 'oillamp agent <dir> schedule'
-            'agent LAMP allow publish extra'   | "'extra'"                                | 'oillamp agent <dir> allow'
+            'agent LAMP allow question-1 extra' | "'extra'"                                | 'oillamp agent <dir> allow'
             'agent LAMP tool-result call-1 extra' | "'extra'"                             | 'oillamp agent <dir> tool-result <call>'
-            'agent LAMP deny publish --failed' | "`oillamp agent <dir> deny` does not take --failed" | 'oillamp agent <dir> deny'
+            'agent LAMP deny question-1 --failed' | "`oillamp agent <dir> deny` does not take --failed" | 'oillamp agent <dir> deny'
             'agent LAMP cancel --run run-1'    | "`oillamp agent <dir> cancel` does not take --run" | 'oillamp agent <dir> cancel'
             'stop LAMP -y'                     | "`oillamp stop` does not take --yes"     | 'oillamp stop <dir>'
             'history LAMP -m note'             | '--message only goes with `oillamp history <dir> save`' | 'oillamp history <dir> save'
@@ -201,8 +201,8 @@ class Using_The_Command_Line_Spec extends Specification {
                      'follow LAMP --embedded', 'agent LAMP cancel --embedded', 'agent LAMP model azure/gpt-6.1-sol --embedded',
                      'agent LAMP conversations --embedded',
                      'agent LAMP schedule --embedded', 'agent LAMP schedule add --at in-2h --expires in-3d hello',
-                     'agent LAMP prompt --no-wait --embedded hello', 'agent LAMP allow publish --embedded',
-                     'agent LAMP deny publish --embedded', 'agent LAMP tool-result call-1 --failed --run run-1 --embedded']
+                     'agent LAMP prompt --no-wait --embedded hello', 'agent LAMP allow question-1 --embedded',
+                     'agent LAMP deny question-1 --embedded', 'agent LAMP tool-result call-1 --failed --run run-1 --embedded']
     }
 
     def '`oillamp at` without a directory is a usage error, not a crash'() {
@@ -809,8 +809,8 @@ class Using_The_Command_Line_Spec extends Specification {
         where:
             line                    | complaint
             'agent LAMP prompt'     | '`oillamp agent <dir> prompt` needs a message for the agent, in quotes'
-            'agent LAMP allow'      | '`oillamp agent <dir> allow` needs the question as the session asked it'
-            'agent LAMP deny'       | '`oillamp agent <dir> deny` needs the question as the session asked it'
+            'agent LAMP allow'      | '`oillamp agent <dir> allow` needs the id of the question, such as question-3, as the session gave it'
+            'agent LAMP deny'       | '`oillamp agent <dir> deny` needs the id of the question, such as question-3, as the session gave it'
             'agent LAMP tool-result' | '`oillamp agent <dir> tool-result` needs the id of the tool call it answers'
             'history LAMP restore'  | '`oillamp history <dir> restore` needs the snapshot to go back to'
             'config LAMP apply-toml' | '`oillamp config <dir> apply-toml` needs the TOML text'
@@ -974,8 +974,8 @@ class Using_The_Command_Line_Spec extends Specification {
                     'prompt, cancel, conversations, model, instructions, allow, deny, tool-result and schedule')
             ['oillamp agent <dir> prompt [--in <conversation>', 'oillamp agent <dir> cancel [<run>]',
              'oillamp agent <dir> conversations [<conversation>]', 'oillamp agent <dir> model <id>',
-             'oillamp agent <dir> instructions --instructions-env <name>', 'oillamp agent <dir> allow "<question>"',
-             'oillamp agent <dir> deny "<question>"', 'oillamp agent <dir> tool-result <call> [--failed] [--run <run>]',
+             'oillamp agent <dir> instructions --instructions-env <name>', 'oillamp agent <dir> allow <question>',
+             'oillamp agent <dir> deny <question>', 'oillamp agent <dir> tool-result <call> [--failed] [--run <run>]',
              'oillamp agent <dir> schedule [add | remove <job>'].every { outcome.console().contains(it) }
 
         and: 'no lamp directory was created'

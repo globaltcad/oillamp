@@ -5,15 +5,16 @@ import java.time.Duration;
 /// Something the session asks the person, who answers yes or no.
 ///
 /// A question arrives on the session's event queue, and [SessionMachine] decides whether it can
-/// be asked: one at a time, and only while the session runs. The supervisor shows it to the
-/// person as a public event, and the person answers by its [#text()], which is also how the
-/// supervisor tells waiting questions apart.
+/// be asked: one at a time, and only while the session runs. The supervisor gives it an id, shows
+/// it to the person as a public event with that id, and the person answers by the id. Its
+/// [#text()] is what the person is shown, and how the supervisor keeps the same question from
+/// being asked twice at once.
 sealed interface Question {
 
     /// How long the person has to answer. No answer is a no.
     Duration PATIENCE = Duration.ofSeconds(60);
 
-    /// What the person is shown, and answers by.
+    /// What the person is shown.
     String text();
 
     /// Where the session's remark about the answer belongs, such as `host access`.
