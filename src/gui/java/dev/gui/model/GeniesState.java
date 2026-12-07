@@ -128,8 +128,12 @@ public record GeniesState(
     public enum AccessTab {
         /// What its agent may do on this computer: `[host_access]`.
         HOST,
-        /// Which web servers in its sandbox this computer's browser may open: `[web]`.
-        WEB
+        /// Where its sandbox may connect to, `[network]`, and which web servers in it this
+        /// computer's browser may open, `[web]`.
+        WEB,
+        /// The MCP servers of its lamp, `[[network.mcp]]`, with the tokens the user pasted for
+        /// them, which Genies keeps itself.
+        MCP
     }
 
     /// The selection when there is no genie.

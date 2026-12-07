@@ -4262,6 +4262,339 @@ public enum Lang {
             };
         }
 
+        public String CANNOT_NAME_AN_MCP_SERVER(String name) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + name + "\" cannot name an MCP server. Use up to 32 lowercase letters, digits and dashes, other than oillamp.";
+                case GERMAN -> "„" + name + "“ taugt nicht als Name eines MCP-Servers. Nimm bis zu 32 Kleinbuchstaben, Ziffern und Bindestriche, aber nicht oillamp.";
+                case SPANISH -> "«" + name + "» no sirve como nombre de un servidor MCP. Usa hasta 32 minúsculas, cifras y guiones, salvo oillamp.";
+                case JAPANESE -> "「" + name + "」は MCP サーバーの名前に使えません。oillamp 以外で、小文字・数字・ハイフン 32 文字までにしてください。";
+                case CHINESE -> "“" + name + "”不能用作 MCP 服务器的名字。请用最多 32 个小写字母、数字和连字符，且不能是 oillamp。";
+            };
+        }
+
+        public String TWO_MCP_SERVERS_ARE_CALLED(String name) {
+            return switch (lang) {
+                case ENGLISH -> "Two MCP servers are called \"" + name + "\". Give each a name of its own.";
+                case GERMAN -> "Zwei MCP-Server heißen „" + name + "“. Gib jedem einen eigenen Namen.";
+                case SPANISH -> "Dos servidores MCP se llaman «" + name + "». Dale a cada uno su propio nombre.";
+                case JAPANESE -> "2 つの MCP サーバーが「" + name + "」という名前です。それぞれ別の名前にしてください。";
+                case CHINESE -> "有两个 MCP 服务器都叫“" + name + "”。请给每个起不同的名字。";
+            };
+        }
+
+        public String IS_NOT_AN_MCP_SERVERS_ADDRESS(String url) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + url + "\" is not an MCP server's address. Write one starting with https:// or http://.";
+                case GERMAN -> "„" + url + "“ ist keine Adresse eines MCP-Servers. Schreib eine, die mit https:// oder http:// beginnt.";
+                case SPANISH -> "«" + url + "» no es la dirección de un servidor MCP. Escribe una que empiece por https:// o http://.";
+                case JAPANESE -> "「" + url + "」は MCP サーバーのアドレスではありません。https:// か http:// で始まるアドレスを書いてください。";
+                case CHINESE -> "“" + url + "”不是 MCP 服务器的地址。请写以 https:// 或 http:// 开头的地址。";
+            };
+        }
+
+        public String IS_NOT_THE_NAME_OF_AN_ENVIRONMENT_VARIABLE(String name) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + name + "\" is not the name of an environment variable. Use letters, digits and underscores, such as WIKI_TOKEN.";
+                case GERMAN -> "„" + name + "“ ist kein Name einer Umgebungsvariable. Nimm Buchstaben, Ziffern und Unterstriche, etwa WIKI_TOKEN.";
+                case SPANISH -> "«" + name + "» no es el nombre de una variable de entorno. Usa letras, cifras y guiones bajos, como WIKI_TOKEN.";
+                case JAPANESE -> "「" + name + "」は環境変数の名前ではありません。WIKI_TOKEN のように、英字・数字・アンダースコアを使ってください。";
+                case CHINESE -> "“" + name + "”不是环境变量的名字。请用字母、数字和下划线，如 WIKI_TOKEN。";
+            };
+        }
+
+        public String THE_DESCRIPTION_OF_IS_TOO_LONG(String name) {
+            return switch (lang) {
+                case ENGLISH -> "The description of \"" + name + "\" is too long. Keep it to one line of up to 300 characters.";
+                case GERMAN -> "Die Beschreibung von „" + name + "“ ist zu lang. Halte sie bei einer Zeile mit höchstens 300 Zeichen.";
+                case SPANISH -> "La descripción de «" + name + "» es demasiado larga. Déjala en una línea de hasta 300 caracteres.";
+                case JAPANESE -> "「" + name + "」の説明が長すぎます。1 行、300 文字以内にしてください。";
+                case CHINESE -> "“" + name + "”的描述太长了。请保持在一行、300 个字符以内。";
+            };
+        }
+
+        /// The MCP part's button.
+        public String MCP() {
+            return switch (lang) {
+                case ENGLISH -> "MCP";
+                case GERMAN -> "MCP";
+                case SPANISH -> "MCP";
+                case JAPANESE -> "MCP";
+                case CHINESE -> "MCP";
+            };
+        }
+
+        /// The MCP part's title.
+        public String MCP_SERVERS() {
+            return switch (lang) {
+                case ENGLISH -> "MCP servers";
+                case GERMAN -> "MCP-Server";
+                case SPANISH -> "Servidores MCP";
+                case JAPANESE -> "MCP サーバー";
+                case CHINESE -> "MCP 服务器";
+            };
+        }
+
+        /// The MCP part's button's tooltip.
+        public String MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE() {
+            return switch (lang) {
+                case ENGLISH -> "MCP servers: tools for the genie from services elsewhere";
+                case GERMAN -> "MCP-Server: Werkzeuge für den Dschinn von Diensten anderswo";
+                case SPANISH -> "Servidores MCP: herramientas para el genio de servicios externos";
+                case JAPANESE -> "MCP サーバー：外部サービスからジーニーに渡すツール";
+                case CHINESE -> "MCP 服务器：来自外部服务、供精灵使用的工具";
+            };
+        }
+
+        public String AN_MCP_SERVER_GIVES_IT_TOOLS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "An MCP server is a service that gives " + genie + " tools it does not have built in, such as searching your team's wiki. oillamp connects to it from this computer and passes the agent's requests on, so they go out from this computer, not through the sandbox's network rules.";
+                case GERMAN -> "Ein MCP-Server ist ein Dienst, der " + genie + " Werkzeuge gibt, die er nicht eingebaut hat, etwa die Suche im Wiki deines Teams. oillamp verbindet sich von diesem Rechner aus mit ihm und reicht die Anfragen des Agenten weiter. Sie gehen also von diesem Rechner aus, nicht durch die Netzwerkregeln der Sandbox.";
+                case SPANISH -> "Un servidor MCP es un servicio que da a " + genie + " herramientas que no trae de serie, como buscar en la wiki de tu equipo. oillamp se conecta a él desde este equipo y le pasa las peticiones del agente, así que salen de este equipo, no por las reglas de red del sandbox.";
+                case JAPANESE -> "MCP サーバーは、" + genie + " に組み込まれていないツール（チームの Wiki の検索など）を渡すサービスです。oillamp がこのコンピューターから接続し、エージェントのリクエストを中継します。そのためリクエストはサンドボックスのネットワークルールを通らず、このコンピューターから送られます。";
+                case CHINESE -> "MCP 服务器是一种服务，为 " + genie + " 提供它本身没有的工具，比如搜索你们团队的 wiki。oillamp 从这台电脑连接它，并转发智能体的请求，所以这些请求从这台电脑发出，不经过沙盒的网络规则。";
+            };
+        }
+
+        public String ITS_OWN_SERVERS() {
+            return switch (lang) {
+                case ENGLISH -> "ITS OWN SERVERS";
+                case GERMAN -> "SEINE EIGENEN SERVER";
+                case SPANISH -> "SUS PROPIOS SERVIDORES";
+                case JAPANESE -> "このジーニーのサーバー";
+                case CHINESE -> "它自己的服务器";
+            };
+        }
+
+        public String NO_MCP_SERVERS_OF_ITS_OWN() {
+            return switch (lang) {
+                case ENGLISH -> "None of its own yet.";
+                case GERMAN -> "Noch keine eigenen.";
+                case SPANISH -> "Aún ninguno propio.";
+                case JAPANESE -> "まだありません。";
+                case CHINESE -> "还没有自己的。";
+            };
+        }
+
+        public String CLICK_A_SERVER_TO_CHANGE_IT() {
+            return switch (lang) {
+                case ENGLISH -> "Kept in its lamp, apart from a pasted token. Click a server to change it.";
+                case GERMAN -> "In seiner Lampe gespeichert, bis auf ein eingefügtes Token. Klick einen Server an, um ihn zu ändern.";
+                case SPANISH -> "Se guardan en su lámpara, salvo un token pegado. Haz clic en un servidor para cambiarlo.";
+                case JAPANESE -> "貼り付けたトークン以外は、ランプに保存されます。サーバーをクリックすると変更できます。";
+                case CHINESE -> "除粘贴的令牌外，都保存在它的灯里。点击一个服务器即可修改。";
+            };
+        }
+
+        public String NEW_SERVER() {
+            return switch (lang) {
+                case ENGLISH -> "New server";
+                case GERMAN -> "Neuer Server";
+                case SPANISH -> "Nuevo servidor";
+                case JAPANESE -> "新しいサーバー";
+                case CHINESE -> "新服务器";
+            };
+        }
+
+        public String REMOVE_THE_SERVER() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the server";
+                case GERMAN -> "Server entfernen";
+                case SPANISH -> "Quitar el servidor";
+                case JAPANESE -> "サーバーを削除";
+                case CHINESE -> "删除服务器";
+            };
+        }
+
+        public String NO_NAME() {
+            return switch (lang) {
+                case ENGLISH -> "no name yet";
+                case GERMAN -> "noch ohne Namen";
+                case SPANISH -> "aún sin nombre";
+                case JAPANESE -> "名前なし";
+                case CHINESE -> "尚未命名";
+            };
+        }
+
+        public String ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Address";
+                case GERMAN -> "Adresse";
+                case SPANISH -> "Dirección";
+                case JAPANESE -> "アドレス";
+                case CHINESE -> "地址";
+            };
+        }
+
+        public String SUCH_AS_MCP_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Such as https://mcp.example.com/mcp";
+                case GERMAN -> "Etwa https://mcp.example.com/mcp";
+                case SPANISH -> "Por ejemplo https://mcp.example.com/mcp";
+                case JAPANESE -> "例：https://mcp.example.com/mcp";
+                case CHINESE -> "如 https://mcp.example.com/mcp";
+            };
+        }
+
+        public String WHAT_THE_HARNESSES_CALL_IT_SUCH_AS_WIKI() {
+            return switch (lang) {
+                case ENGLISH -> "What the agent calls it, such as wiki";
+                case GERMAN -> "Wie der Agent ihn nennt, etwa wiki";
+                case SPANISH -> "Cómo lo llama el agente, por ejemplo wiki";
+                case JAPANESE -> "エージェントが呼ぶ名前。例：wiki";
+                case CHINESE -> "智能体对它的称呼，如 wiki";
+            };
+        }
+
+        public String DESCRIPTION() {
+            return switch (lang) {
+                case ENGLISH -> "Description";
+                case GERMAN -> "Beschreibung";
+                case SPANISH -> "Descripción";
+                case JAPANESE -> "説明";
+                case CHINESE -> "描述";
+            };
+        }
+
+        public String WHAT_IT_OFFERS_IN_A_SENTENCE_FOR_THE_AGENT() {
+            return switch (lang) {
+                case ENGLISH -> "What it offers, in a sentence, for the agent; may be empty";
+                case GERMAN -> "Was er bietet, in einem Satz, für den Agenten; darf leer bleiben";
+                case SPANISH -> "Qué ofrece, en una frase, para el agente; puede quedar vacío";
+                case JAPANESE -> "提供するものを 1 文で（エージェント向け）。空でも構いません";
+                case CHINESE -> "用一句话向智能体说明它提供什么；可以留空";
+            };
+        }
+
+        public String TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Token";
+                case GERMAN -> "Token";
+                case SPANISH -> "Token";
+                case JAPANESE -> "トークン";
+                case CHINESE -> "令牌";
+            };
+        }
+
+        public String PASTE_IT_HERE() {
+            return switch (lang) {
+                case ENGLISH -> "Pasted here, Genies keeps it in a file only you can read, never in the lamp's file. It wins over the variable.";
+                case GERMAN -> "Hier eingefügt, bewahrt Genies es in einer Datei auf, die nur du lesen kannst, nie in der Datei der Lampe. Es geht der Variable vor.";
+                case SPANISH -> "Pegado aquí, Genies lo guarda en un archivo que solo tú puedes leer, nunca en el archivo de la lámpara. Tiene prioridad sobre la variable.";
+                case JAPANESE -> "ここに貼り付けると、Genies はあなただけが読めるファイルに保存します。ランプのファイルには書きません。変数より優先されます。";
+                case CHINESE -> "粘贴在这里时，Genies 会把它保存在只有你能读的文件里，绝不写进灯的文件。它优先于变量。";
+            };
+        }
+
+        public String OR_FROM_A_VARIABLE() {
+            return switch (lang) {
+                case ENGLISH -> "Or from a variable";
+                case GERMAN -> "Oder aus einer Variable";
+                case SPANISH -> "O de una variable";
+                case JAPANESE -> "または変数から";
+                case CHINESE -> "或来自变量";
+            };
+        }
+
+        public String OILLAMP_READS_THIS_VARIABLE_WHEN_IT_WAKES(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "oillamp reads this variable from its own environment when " + genie + " wakes, such as WIKI_TOKEN.";
+                case GERMAN -> "oillamp liest diese Variable aus seiner eigenen Umgebung, wenn " + genie + " aufwacht, etwa WIKI_TOKEN.";
+                case SPANISH -> "oillamp lee esta variable de su propio entorno cuando " + genie + " despierta, por ejemplo WIKI_TOKEN.";
+                case JAPANESE -> "" + genie + " が起きるとき、oillamp が自分の環境からこの変数を読みます。例：WIKI_TOKEN。";
+                case CHINESE -> "" + genie + " 醒来时，oillamp 会从它自己的环境里读取这个变量，如 WIKI_TOKEN。";
+            };
+        }
+
+        public String SHOW() {
+            return switch (lang) {
+                case ENGLISH -> "Show";
+                case GERMAN -> "Zeigen";
+                case SPANISH -> "Mostrar";
+                case JAPANESE -> "表示";
+                case CHINESE -> "显示";
+            };
+        }
+
+        public String HIDE() {
+            return switch (lang) {
+                case ENGLISH -> "Hide";
+                case GERMAN -> "Verbergen";
+                case SPANISH -> "Ocultar";
+                case JAPANESE -> "隠す";
+                case CHINESE -> "隐藏";
+            };
+        }
+
+        public String TOKEN_PASTED() {
+            return switch (lang) {
+                case ENGLISH -> "token pasted";
+                case GERMAN -> "Token eingefügt";
+                case SPANISH -> "token pegado";
+                case JAPANESE -> "トークン貼り付け済み";
+                case CHINESE -> "已粘贴令牌";
+            };
+        }
+
+        public String TOKEN_FROM(String variable) {
+            return switch (lang) {
+                case ENGLISH -> "token from " + variable;
+                case GERMAN -> "Token aus " + variable;
+                case SPANISH -> "token de " + variable;
+                case JAPANESE -> "トークン：" + variable;
+                case CHINESE -> "令牌来自 " + variable;
+            };
+        }
+
+        public String NO_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "no token";
+                case GERMAN -> "kein Token";
+                case SPANISH -> "sin token";
+                case JAPANESE -> "トークンなし";
+                case CHINESE -> "无令牌";
+            };
+        }
+
+        public String FOR_ALL_YOUR_LAMPS() {
+            return switch (lang) {
+                case ENGLISH -> "FOR ALL YOUR LAMPS";
+                case GERMAN -> "FÜR ALLE DEINE LAMPEN";
+                case SPANISH -> "PARA TODAS TUS LÁMPARAS";
+                case JAPANESE -> "すべてのランプ用";
+                case CHINESE -> "用于你所有的灯";
+            };
+        }
+
+        public String FROM_YOUR_OWN_CONFIG_A_SERVER_OF_ITS_OWN_REPLACES_ONE() {
+            return switch (lang) {
+                case ENGLISH -> "From your ~/.config/oillamp/config.toml, which every lamp of yours gets; change them there. A server of its own with the same name replaces one of these.";
+                case GERMAN -> "Aus deiner ~/.config/oillamp/config.toml, die jede deiner Lampen bekommt; ändere sie dort. Ein eigener Server mit demselben Namen ersetzt einen von diesen.";
+                case SPANISH -> "De tu ~/.config/oillamp/config.toml, que reciben todas tus lámparas; cámbialos allí. Un servidor propio con el mismo nombre sustituye a uno de estos.";
+                case JAPANESE -> "~/.config/oillamp/config.toml から。あなたのすべてのランプが使います。変更はそこで行ってください。同じ名前のこのジーニーのサーバーが、これらを置き換えます。";
+                case CHINESE -> "来自你的 ~/.config/oillamp/config.toml，你所有的灯都会用到；请在那里修改。它自己的同名服务器会替换其中的一个。";
+            };
+        }
+
+        public String NONE_FOR_ALL_YOUR_LAMPS() {
+            return switch (lang) {
+                case ENGLISH -> "None: your ~/.config/oillamp/config.toml lists no MCP servers.";
+                case GERMAN -> "Keine: Deine ~/.config/oillamp/config.toml nennt keine MCP-Server.";
+                case SPANISH -> "Ninguno: tu ~/.config/oillamp/config.toml no lista servidores MCP.";
+                case JAPANESE -> "ありません。~/.config/oillamp/config.toml に MCP サーバーはありません。";
+                case CHINESE -> "没有：你的 ~/.config/oillamp/config.toml 没有列出 MCP 服务器。";
+            };
+        }
+
+        public String REPLACED_BY_ITS_OWN() {
+            return switch (lang) {
+                case ENGLISH -> "replaced by its own";
+                case GERMAN -> "durch einen eigenen ersetzt";
+                case SPANISH -> "sustituido por uno propio";
+                case JAPANESE -> "このジーニーのもので置き換え";
+                case CHINESE -> "被它自己的替换";
+            };
+        }
+
         // ─── saving ────────────────────────────────────────────────────────────────────────
 
         public String UNDO_CHANGES() {

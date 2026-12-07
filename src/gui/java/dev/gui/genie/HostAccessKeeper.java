@@ -36,12 +36,21 @@ public final class HostAccessKeeper {
     private final Path directory;
     private final LampDirectory lamp;
     private final Consumer<UnaryOperator<Genie>> changes;
+    /// Where the MCP tokens the user pasted are kept, apart from the lamp.
+    private final McpTokens tokens;
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("host-access").factory());
 
     /// @param lamp the genie's lamp, unlit: [LampLighter#unlit]
     public HostAccessKeeper(Path directory, LampDirectory lamp, Consumer<UnaryOperator<Genie>> changes) {
+        this(directory, lamp, McpTokens.NONE, changes);
+    }
+
+    /// As [#HostAccessKeeper(Path, LampDirectory, Consumer)], with the MCP tokens the user pasted
+    /// kept in `tokens`.
+    public HostAccessKeeper(Path directory, LampDirectory lamp, McpTokens tokens, Consumer<UnaryOperator<Genie>> changes) {
         this.directory = directory;
         this.lamp = lamp;
+        this.tokens = tokens;
         this.changes = changes;
     }
 
@@ -55,9 +64,12 @@ public final class HostAccessKeeper {
                 return;
             }
             try {
+                Lamp.McpServers servers = lamp.mcpServers();
                 HostAccess.Rules read = LampApiConversionUtil.rules(lamp.hostAccess(), LampApiConversionUtil.web(lamp.web()))
-                        .withNetwork(LampApiConversionUtil.network(lamp.network()));
-                change(it -> it.readAs(true, read));
+                        .withNetwork(LampApiConversionUtil.network(lamp.network()))
+                        .withMcpServers(LampApiConversionUtil.mcpServers(servers.own(), tokens.of(directory)));
+                Tuple<HostAccess.McpServer> userWide = LampApiConversionUtil.mcpServers(servers.userWide(), Map.of());
+                change(it -> it.withUserWideMcp(userWide).readAs(true, read));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withProblem(new HostAccess.Problem.CouldNotRead(reason(failed))));
             } catch (InterruptedException interrupted) {
@@ -71,8 +83,9 @@ public final class HostAccessKeeper {
     /// so that a value the file takes from `~/.config/oillamp/config.toml`, for want of one of
     /// its own, keeps following that.
     ///
-    /// `[web]` goes first, then `[network]`: oillamp may refuse a port or a rule the user typed,
-    /// and then nothing after it is written.
+    /// `[web]` goes first, then `[network]`, then `[host_access]`, then the MCP servers, with the
+    /// tokens the user pasted for them, which go to Genies' own file, never to the lamp's: oillamp
+    /// may refuse a port, a rule or a server the user typed, and then nothing after it is written.
     /// Should oillamp then refuse `[host_access]`, the file keeps the `[web]` table it was given,
     /// and the page shows that table as saved, beside why the rest could not be. The page then
     /// shows each table it wrote as the file has it, or says why it could not be written. A table
@@ -82,6 +95,7 @@ public final class HostAccessKeeper {
         boolean webChanged = !wanted.web().equals(saved.web());
         boolean networkChanged = !wanted.network().equals(saved.network());
         boolean hostAccessChanged = !saved.withHostAccessOf(wanted).equals(saved);
+        boolean mcpChanged = !wanted.mcpServers().equals(saved.mcpServers());
         change(it -> it.withBusy(true).noProblem());
         work.execute(() -> {
             HostAccess.Rules written = saved;
@@ -92,8 +106,14 @@ public final class HostAccessKeeper {
                     written = written.withNetwork(LampApiConversionUtil.network(lamp.network(LampApiConversionUtil.network(wanted.network()))));
                 if (hostAccessChanged)
                     written = written.withHostAccessOf(LampApiConversionUtil.rules(lamp.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web()));
+                if (mcpChanged) {
+                    Lamp.McpServers servers = lamp.mcpServers(LampApiConversionUtil.mcpServers(wanted.mcpServers()));
+                    Map<String, String> pasted = LampApiConversionUtil.tokens(wanted.mcpServers());
+                    tokens.keep(directory, pasted);
+                    written = written.withMcpServers(LampApiConversionUtil.mcpServers(servers.own(), pasted));
+                }
                 HostAccess.Rules all = written;
-                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged, networkChanged)));
+                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged, networkChanged, mcpChanged)));
             } catch (IOException | LampFailedException failed) {
                 HostAccess.Rules part = written;
                 change(it -> it.withSaved(part).withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
@@ -105,10 +125,11 @@ public final class HostAccessKeeper {
 
     /// What the page shows once `written` is in the lamp's file: each table as the file has it
     /// where it was written, and as the user left it in `draft` where it was not.
-    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web, boolean network) {
+    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web, boolean network, boolean mcp) {
         HostAccess.Rules shown = hostAccess ? draft.withHostAccessOf(written) : draft;
         shown = web ? shown.withWeb(written.web()) : shown;
-        return network ? shown.withNetwork(written.network()) : shown;
+        shown = network ? shown.withNetwork(written.network()) : shown;
+        return mcp ? shown.withMcpServers(written.mcpServers()) : shown;
     }
 
     /// What the agent asked of each tool in each run, as [LampEvent.HostAccessRequested] said,

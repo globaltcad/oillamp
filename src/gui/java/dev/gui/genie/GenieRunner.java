@@ -146,7 +146,7 @@ public final class GenieRunner {
         this.changes = changes;
         this.schedule = new ScheduleKeeper(lighter.unlit(directory), changes);
         this.history = new HistoryKeeper(directory, lighter.unlit(directory), changes);
-        this.hostAccess = new HostAccessKeeper(directory, lighter.unlit(directory), changes);
+        this.hostAccess = new HostAccessKeeper(directory, lighter.unlit(directory), lighter.mcpTokens(), changes);
     }
 
     /// The genie's schedule, which can be read and changed awake or asleep.

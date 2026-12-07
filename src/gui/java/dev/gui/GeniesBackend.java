@@ -711,6 +711,14 @@ public final class GeniesBackend implements Genies {
             runner(id).hostAccess().save(access.saved(), access.saved().withWebOf(access.draft()));
     }
 
+    /// As [#saveHostAccess], for the MCP part alone: the lamp's own MCP servers, and the tokens
+    /// the user pasted for them, which Genies keeps itself.
+    @Override public void saveMcp(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (asleep(id) && access.draft().mcpMistake().isEmpty())
+            runner(id).hostAccess().save(access.saved(), access.saved().withMcpServers(access.draft().mcpServers()));
+    }
+
     @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }
 
     /// While the genie wakes or falls asleep, the chat stays where it is, as the tree does.

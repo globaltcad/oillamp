@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -236,6 +238,34 @@ public final class Shelf {
                 .put("model", settings.local().model().strip());
         write("settings.json", file);
     }
+
+    /// The MCP tokens the user pasted, in `mcp-tokens.json`, a file only this user can read,
+    /// as the settings with their keys are.
+    public McpTokens mcpTokens() {
+        return new McpTokens() {
+            @Override public Map<String, String> of(Path lamp) {
+                Map<String, String> tokens = new LinkedHashMap<>();
+                read(MCP_TOKENS).path(lamp.toAbsolutePath().normalize().toString()).properties()
+                        .forEach(it -> tokens.put(it.getKey(), it.getValue().asText()));
+                return Map.copyOf(tokens);
+            }
+            @Override public void keep(Path lamp, Map<String, String> tokens) throws IOException {
+                synchronized (Shelf.this) {
+                    JsonNode file = read(MCP_TOKENS);
+                    ObjectNode all = file instanceof ObjectNode it ? it : JSON.createObjectNode();
+                    String key = lamp.toAbsolutePath().normalize().toString();
+                    if (tokens.isEmpty()) all.remove(key);
+                    else {
+                        ObjectNode those = all.putObject(key);
+                        tokens.forEach(those::put);
+                    }
+                    write(MCP_TOKENS, all);
+                }
+            }
+        };
+    }
+
+    private static final String MCP_TOKENS = "mcp-tokens.json";
 
     private JsonNode read(String name) {
         try {

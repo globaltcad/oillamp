@@ -34,7 +34,7 @@ public interface Genies {
     /// is in its state too. [Main] gives it its window.
     static Genies open(Shelf shelf, ErrorLog errors) {
         Function<String, Optional<String>> environment = name -> Optional.ofNullable(System.getenv(name));
-        return GeniesBackend.open(shelf, errors, new LampLighterImpl(), environment, SystemLook.ofThisComputer(environment));
+        return GeniesBackend.open(shelf, errors, new LampLighterImpl(shelf.mcpTokens()), environment, SystemLook.ofThisComputer(environment));
     }
 
     /// The app as [#open(Shelf, ErrorLog)] opens it, from the shelf in `directory` as if Genies had
@@ -54,7 +54,7 @@ public interface Genies {
         Shelf shelf = new Shelf(directory);
         shelf.keep(genies);
         shelf.keep(settings);
-        return GeniesBackend.open(shelf, new ErrorLog(shelf.errorLog()), new LampLighterImpl(launcher), environment, SystemLook.ofEnvironment(environment));
+        return GeniesBackend.open(shelf, new ErrorLog(shelf.errorLog()), new LampLighterImpl(launcher, shelf.mcpTokens()), environment, SystemLook.ofEnvironment(environment));
     }
 
     /// Everything the window shows. The window changes it through lenses, such as a draft, the
@@ -194,6 +194,13 @@ public interface Genies {
     /// left them. Only while it sleeps, and only without a
     /// [dev.gui.model.HostAccess.Rules#webMistake()].
     void saveWeb(UUID genie);
+
+    /// Writes the lamp's own MCP servers, as the MCP part of the genie's access page shows them,
+    /// into its lamp's `[[network.mcp]]`, and keeps the tokens the user pasted for them in
+    /// Genies' own file, which only this user can read: never in the lamp's. The other tables
+    /// stay as the file has them, and on the page as the user left them. Only while it sleeps,
+    /// and only without a [dev.gui.model.HostAccess.Rules#mcpMistake()].
+    void saveMcp(UUID genie);
 
     /// The user allows or refuses a request the genie's lamp asked them about, named by the id
     /// the lamp gave the question.

@@ -31,6 +31,8 @@ import sprouts.Tuple;
 ///                  when it did not
 /// @param webPorts  the web servers in its sandbox that this computer's browser can open now, as
 ///                  the lamp's session said last; none while the lamp is out
+/// @param userWideMcp the MCP servers `~/.config/oillamp/config.toml` lists for every lamp of
+///                  the user, which Genies shows and does not change
 public record HostAccess(
     boolean read,
     boolean lamp,
@@ -38,7 +40,8 @@ public record HostAccess(
     Rules draft,
     boolean busy,
     Optional<Problem> problem,
-    Tuple<WebPort> webPorts
+    Tuple<WebPort> webPorts,
+    Tuple<McpServer> userWideMcp
 ) {
 
     /// What failed last, which the page says until the next save. Each says why in `reason`, in
@@ -63,7 +66,7 @@ public record HostAccess(
         }
     }
 
-    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class));
+    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class));
 
     /// What the agent may do on this computer: `may` in the lamp's file. A ladder: each step
     /// allows everything the one before it does, and more.
@@ -109,8 +112,10 @@ public record HostAccess(
     ///                            own words, as they wrote them; unused with [Guards#ALLOWLISTS]
     /// @param web                 which web servers in its sandbox this computer's browser may open
     /// @param network             where its sandbox may connect to: `[network]`
+    /// @param mcpServers          the lamp's own MCP servers, `[[network.mcp]]`, each with the
+    ///                            token the user pasted for it, which Genies keeps apart
     public record Rules(May may, Guards guards, String readAllowlist, String changeAllowlist, String checkerInstructions, Web web,
-                        Network network) {
+                        Network network, Tuple<McpServer> mcpServers) {
 
         /// What oillamp's file says when nobody changed it: off, with the checker among the
         /// guards should it be turned on, and the whole home folder in both allowlists; and
@@ -120,20 +125,24 @@ public record HostAccess(
         /// The host access and the web servers, with the other tables as oillamp's file has them
         /// when nobody changed them.
         public Rules(May may, Guards guards, String readAllowlist, String changeAllowlist, String checkerInstructions, Web web) {
-            this(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, Network.DEFAULTS);
+            this(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, Network.DEFAULTS, Tuple.of(McpServer.class));
         }
 
-        public Rules withMay(May may)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
-        public Rules withGuards(Guards guards)                        { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
-        public Rules withReadAllowlist(String readAllowlist)          { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
-        public Rules withChangeAllowlist(String changeAllowlist)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
-        public Rules withCheckerInstructions(String checkerInstructions) { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
-        public Rules withWeb(Web web)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
-        public Rules withNetwork(Network network)                     { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network); }
+        public Rules withMay(May may)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withGuards(Guards guards)                        { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withReadAllowlist(String readAllowlist)          { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withChangeAllowlist(String changeAllowlist)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withCheckerInstructions(String checkerInstructions) { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withWeb(Web web)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withNetwork(Network network)                     { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+        public Rules withMcpServers(Tuple<McpServer> mcpServers)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers); }
+
+        /// With `server` in place of the one at `index`.
+        public Rules withMcpServer(int index, McpServer server) { return withMcpServers(mcpServers.setAt(index, server)); }
 
         /// These rules with the `[host_access]` table of `other`.
         public Rules withHostAccessOf(Rules other) {
-            return new Rules(other.may, other.guards, other.readAllowlist, other.changeAllowlist, other.checkerInstructions, web, network);
+            return new Rules(other.may, other.guards, other.readAllowlist, other.changeAllowlist, other.checkerInstructions, web, network, mcpServers);
         }
 
         /// These rules with the tables of the Web part, `[web]` and `[network]`, of `other`.
@@ -163,7 +172,26 @@ public record HostAccess(
         /// What keeps these rules from being saved, as oillamp would refuse them; empty when
         /// nothing does. The first one found: in `[host_access]`, then in `[web]`.
         public Optional<Mistake> mistake() {
-            return hostAccessMistake().or(this::webMistake);
+            return hostAccessMistake().or(this::webMistake).or(this::mcpMistake);
+        }
+
+        /// What keeps the lamp's own MCP servers from being saved: the first server, from the
+        /// top, with a name, an address, a token variable or a description that oillamp would
+        /// refuse, or with the name of one above it.
+        public Optional<Mistake> mcpMistake() {
+            for (int i = 0; i < mcpServers.size(); i++) {
+                McpServer server = mcpServers.get(i);
+                String name = server.name().strip();
+                if (!name.matches(McpServer.NAME) || name.equals("oillamp")) return Optional.of(new Mistake.NotAServerName(name));
+                for (int j = 0; j < i; j++)
+                    if (mcpServers.get(j).name().strip().equals(name)) return Optional.of(new Mistake.ServerListedTwice(name));
+                if (server.address().isEmpty()) return Optional.of(new Mistake.NotAServerAddress(server.url().strip()));
+                if (!server.tokenEnv().isBlank() && !server.tokenEnv().strip().matches(McpServer.VARIABLE))
+                    return Optional.of(new Mistake.NotAVariable(server.tokenEnv().strip()));
+                if (server.description().strip().contains("\n") || server.description().strip().length() > McpServer.LONGEST_DESCRIPTION)
+                    return Optional.of(new Mistake.DescriptionTooLong(name));
+            }
+            return Optional.empty();
         }
 
         /// What keeps the `[host_access]` table of these rules from being saved, as
@@ -229,6 +257,17 @@ public record HostAccess(
         /// A network of a network rule that is not an address with a prefix length, such as
         /// `10.0.0.0/8`.
         record NotANetwork(String line) implements Mistake {}
+        /// An MCP server's name that is not up to 32 lowercase letters, digits and dashes, or is
+        /// `oillamp`, which oillamp's own tools have.
+        record NotAServerName(String name) implements Mistake {}
+        /// Two MCP servers of the lamp with the same name.
+        record ServerListedTwice(String name) implements Mistake {}
+        /// An MCP server's address that is not `http://` or `https://` with a host.
+        record NotAServerAddress(String url) implements Mistake {}
+        /// A token variable that is not the name of an environment variable.
+        record NotAVariable(String name) implements Mistake {}
+        /// A description of the MCP server `name` of more than one line or 300 characters.
+        record DescriptionTooLong(String name) implements Mistake {}
 
         /// What is wrong, in `lang`.
         default String words(Lang lang) {
@@ -242,22 +281,38 @@ public record HostAccess(
                 case NotAHost it -> words.IS_NOT_A_HOST_WRITE_A_NAME_A_STAR_DOT_AND_A_NAME_OR_A_STAR(it.line());
                 case NotAPortOrRange it -> words.IS_NOT_A_PORT_WRITE_A_NUMBER_OR_A_RANGE(it.line());
                 case NotANetwork it -> words.IS_NOT_A_NETWORK_WRITE_AN_ADDRESS_WITH_ITS_PREFIX(it.line());
+                case NotAServerName it -> words.CANNOT_NAME_AN_MCP_SERVER(it.name());
+                case ServerListedTwice it -> words.TWO_MCP_SERVERS_ARE_CALLED(it.name());
+                case NotAServerAddress it -> words.IS_NOT_AN_MCP_SERVERS_ADDRESS(it.url());
+                case NotAVariable it -> words.IS_NOT_THE_NAME_OF_AN_ENVIRONMENT_VARIABLE(it.name());
+                case DescriptionTooLong it -> words.THE_DESCRIPTION_OF_IS_TOO_LONG(it.name());
             };
         }
     }
 
-    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts); }
+    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
     /// With `saved` as what the lamp's file has, and the page still showing its draft.
-    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts); }
-    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts); }
-    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts); }
-    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts); }
-    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts); }
+    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
+    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
+    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp); }
+    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp); }
+    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
 
     /// Read from the lamp, or saved to it: what the page shows is what the file has.
     public HostAccess readAs(boolean lamp, Rules rules) {
-        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts);
+        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp);
     }
+
+    /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
+    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers); }
+
+    /// Whether the page shows MCP servers, or tokens for them, that the lamp and Genies do not
+    /// keep yet: the MCP part.
+    public boolean mcpChanged() { return !draft.mcpServers().equals(saved.mcpServers()); }
+
+    /// With the lamp's own MCP servers and their tokens on the page as they are kept, and the
+    /// other tables as the user left them.
+    public HostAccess withoutMcpChanges() { return withDraft(draft.withMcpServers(saved.mcpServers())); }
 
     /// Whether the page shows rules the lamp's file does not have yet.
     public boolean changed() { return !draft.equals(saved); }
@@ -504,5 +559,53 @@ public record HostAccess(
             if (name.isBlank() || !number.matches("[0-9]{1,5}") || !to.matches("[^\\s:]+:[0-9]{1,5}")) return Optional.empty();
             return Optional.of(new Forward(name.strip(), Integer.parseInt(number), to));
         }
+    }
+
+    // ─── MCP servers ───────────────────────────────────────────────────────────────────────
+
+    /// An MCP server, as the page edits it: one `[[network.mcp]]` entry, and the token the user
+    /// pasted for it in Genies, if any.
+    ///
+    /// oillamp, on this computer, sends the agent's requests on to [#url()], and adds the token
+    /// there: the pasted [#token()] if there is one, otherwise the one in the variable
+    /// [#tokenEnv()] names in oillamp's environment as the genie wakes. The pasted token is never
+    /// written into the lamp's file; Genies keeps it in a file only this user can read.
+    ///
+    /// @param name        what the agent's harnesses call it, such as `wiki`
+    /// @param url         where oillamp sends the requests, as the user typed it
+    /// @param description what it offers, in a sentence, for the agent; may be empty
+    /// @param tokenEnv    `bearer_token_env`: the variable that holds its token; may be empty
+    /// @param token       the token the user pasted; empty when there is none
+    public record McpServer(String name, String url, String description, String tokenEnv, String token) {
+
+        /// A name oillamp takes: up to 32 lowercase letters, digits and dashes.
+        public static final String NAME = "[a-z0-9][a-z0-9-]{0,31}";
+        static final String VARIABLE = "[A-Za-z_][A-Za-z0-9_]*";
+        static final int LONGEST_DESCRIPTION = 300;
+
+        /// A new server, at the bottom of the list, which the user fills in.
+        public static final McpServer NEW = new McpServer("", "", "", "", "");
+
+        public McpServer withName(String name)               { return new McpServer(name, url, description, tokenEnv, token); }
+        public McpServer withUrl(String url)                 { return new McpServer(name, url, description, tokenEnv, token); }
+        public McpServer withDescription(String description) { return new McpServer(name, url, description, tokenEnv, token); }
+        public McpServer withTokenEnv(String tokenEnv)       { return new McpServer(name, url, description, tokenEnv, token); }
+        public McpServer withToken(String token)             { return new McpServer(name, url, description, tokenEnv, token); }
+
+        /// Its address, if what the user typed is one oillamp takes: `http://` or `https://`
+        /// with a host.
+        public Optional<URI> address() {
+            try {
+                URI uri = new URI(url.strip());
+                String scheme = uri.getScheme();
+                if (scheme == null || !(scheme.equals("http") || scheme.equals("https")) || uri.getHost() == null) return Optional.empty();
+                return Optional.of(uri);
+            } catch (java.net.URISyntaxException notOne) {
+                return Optional.empty();
+            }
+        }
+
+        /// Whether oillamp has a token to send it: a pasted one, or a variable to read one from.
+        public boolean hasToken() { return !token.isBlank() || !tokenEnv.isBlank(); }
     }
 }

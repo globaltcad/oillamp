@@ -18,12 +18,14 @@ import spock.lang.Title
 import sprouts.Tuple
 
 import javax.swing.SwingUtilities
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-@Title('Where a genie\'s sandbox may connect to, read from its lamp and written into it')
+@Title('Where a genie\'s sandbox may connect to, and the MCP servers it gets, read from its lamp and written into it')
 @Narrative('''
 A genie's sandbox has no network of its own. Every connection a program in it makes goes
 through oillamp's proxy on this computer, which decides with the `[network]` table of the
@@ -42,6 +44,14 @@ and `LampDirectory.web(Lamp.Web)`:
 
 The model service, the MCP servers and the forwards are not connections through the proxy:
 oillamp makes them itself, so the rules never stop them, and Shut off leaves them working.
+
+An MCP server gives the genie's agent tools it does not have built in. The MCP part of the
+access page, `GeniesState.AccessTab.MCP`, shows the lamp's own servers, `[[network.mcp]]`, and
+writes them back with its Save, `Genies.saveMcp`, through `LampDirectory.mcpServers(Tuple)`. A
+token the user pastes for a server is not written there: Genies keeps it itself, as it keeps
+the model key, and hands it to the lamp with `LampDirectory.mcpToken` each time the genie
+wakes. The servers in the user's own `~/.config/oillamp/config.toml`, which every lamp gets,
+are shown apart, and not changed.
 
 Here the app is driven as its window drives it, through `Genies`; its lamps are oillamp's real
 engine, in this JVM, on a simulated machine, with a stand-in pi.
@@ -275,6 +285,216 @@ class Configuring_A_Genies_Connections_Spec extends Specification {
 
         and: 'the lamp\'s file still allows the internet, as the Lamp API reads it'
             Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).network().byDefault() == LampNetworkDecision.ALLOW
+    }
+
+    def 'The MCP part shows the lamp\'s own MCP servers apart from the user\'s servers for all lamps, which a server of its own with the same name replaces'() {
+        reportInfo '''
+            Let's consider a user whose `~/.config/oillamp/config.toml` lists two MCP servers that
+            every lamp of theirs gets, `docs` and `calendar`, while Jafar's lamp lists a server
+            of its own, also called `docs`, which a program wrote with the Lamp API. When the user
+            opens the MCP part of Jafar's access page, `GeniesState.AccessTab.MCP`, Genies reads
+            both lists with `LampDirectory.mcpServers()`. The page shows the lamp's own servers in
+            the draft, `HostAccess.Rules.mcpServers()`, which the user may change, and the user's
+            servers for all lamps apart, in `HostAccess.userWideMcp()`, which Genies only shows:
+            they belong to the user's own file. The lamp's own `docs` replaces the user's `docs`
+            in Jafar's sessions.
+        '''
+        given: 'the user\'s own file lists `docs` and `calendar` for all their lamps'
+            sandbox.givenGlobalConfig("""\
+                [[network.mcp]]
+                name = "docs"
+                url = "https://docs.example.com/mcp"
+
+                [[network.mcp]]
+                name = "calendar"
+                url = "https://calendar.example.com/mcp"
+                bearer_token_env = "CALENDAR_TOKEN"
+                """.stripIndent())
+
+        and: 'Jafar woke once, so it has a lamp, and sleeps, and a program gave the lamp a `docs` of its own'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher)
+                .mcpServers(Tuple.of(Lamp.McpServer, new Lamp.McpServer('docs', URI.create('http://127.0.0.1:7801/mcp'), '', 'Our own docs')))
+
+        when: 'the user opens the MCP part of Jafar\'s access page'
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.MCP) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        then: 'the draft holds the lamp\'s own `docs`, without a pasted token'
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().mcpServers() ==
+                Tuple.of(HostAccess.McpServer, new HostAccess.McpServer('docs', 'http://127.0.0.1:7801/mcp', 'Our own docs', '', ''))
+
+        and: 'the user\'s servers for all lamps are shown apart, `calendar` with the variable its token comes from'
+            app.state().get().find(jafar).orElseThrow().hostAccess().userWideMcp() == Tuple.of(HostAccess.McpServer,
+                new HostAccess.McpServer('docs', 'https://docs.example.com/mcp', '', '', ''),
+                new HostAccess.McpServer('calendar', 'https://calendar.example.com/mcp', '', 'CALENDAR_TOKEN', ''))
+    }
+
+    def 'A token pasted for an MCP server is kept by Genies in a file only the user can read, reaches the engine as the genie wakes, and never enters oillamp.toml'() {
+        reportInfo '''
+            Let's consider a user who gives Jafar the team wiki as an MCP server. On the MCP part
+            of its access page they add a server, name it `wiki`, type its address, and paste its
+            token, `HostAccess.McpServer.token()`, rather than naming a variable that holds it.
+            They press the MCP part's Save, `Genies.saveMcp`, while Jafar sleeps. Genies writes the
+            server into the lamp's `[[network.mcp]]` with `LampDirectory.mcpServers(Tuple)`,
+            without any token, and keeps the pasted token in its own `mcp-tokens.json`, a file
+            only this user may read or write, as it keeps the model key. When Jafar wakes, Genies
+            hands the token to the lamp with `LampDirectory.mcpToken("wiki", token)`, and the
+            engine gets it in its environment, as `OILLAMP_MCP_TOKEN_WIKI`, never on its command
+            line. oillamp adds it to the agent's requests on this computer, so it never enters
+            the sandbox.
+        '''
+        given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the MCP part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.MCP) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user adds `wiki` with its address and a pasted token, and presses the MCP part\'s Save'
+            var wiki = HostAccess.McpServer.NEW.withName('wiki').withUrl('https://wiki.example.com/mcp').withToken('tok-pasted-7f3a')
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withMcpServers(
+                        genie.hostAccess().draft().mcpServers().add(wiki)))) } }
+                app.saveMcp(jafar)
+            }
+
+        then: 'the page shows `wiki` with its token as kept, with nothing left to save'
+            waitUntil { !app.state().get().find(jafar).orElseThrow().hostAccess().saved().mcpServers().isEmpty() && !app.state().get().find(jafar).orElseThrow().hostAccess().busy() }
+            app.state().get().find(jafar).orElseThrow().hostAccess().saved().mcpServers() == Tuple.of(HostAccess.McpServer, wiki)
+            !app.state().get().find(jafar).orElseThrow().hostAccess().changed()
+
+        and: 'the lamp\'s file lists `wiki` without a token variable, and holds no token, as the Lamp API reads it'
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).mcpServers().own() ==
+                Tuple.of(Lamp.McpServer, new Lamp.McpServer('wiki', URI.create('https://wiki.example.com/mcp'), '', ''))
+            !Files.readString(app.lampOf(jafar).resolve('oillamp.toml')).contains('tok-pasted-7f3a')
+
+        and: 'Genies\' own `mcp-tokens.json` holds the token, readable and writable by this user only'
+            var kept = sandbox.home.resolve('genies').resolve('mcp-tokens.json')
+            Files.readString(kept).contains('tok-pasted-7f3a')
+            PosixFilePermissions.toString(Files.getPosixFilePermissions(kept)) == 'rw-------'
+
+        when: 'Jafar wakes'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+
+        then: 'the engine that runs its session has the token in its environment, and only the variable\'s name on its command line'
+            var engine = sandbox.engines.find { it.arguments.contains('--mcp-token-env') }
+            engine.arguments.contains('wiki=OILLAMP_MCP_TOKEN_WIKI')
+            !engine.arguments.any { it.contains('tok-pasted-7f3a') }
+            engine.environment['OILLAMP_MCP_TOKEN_WIKI'] == 'tok-pasted-7f3a'
+    }
+
+    def 'Undo changes on the MCP part takes back the servers and tokens the user changed, and leaves the other parts\' changes'() {
+        reportInfo '''
+            Let's consider a user who, on the MCP part of Jafar's access page, adds a server with a
+            pasted token, and on the Web part shuts the internet off, without saving either. The
+            MCP part has changes to save, `HostAccess.mcpChanged()`. Undo changes on the MCP part,
+            `HostAccess.withoutMcpChanges`, puts the lamp's own servers back as the lamp and
+            Genies keep them, here none, and so drops the pasted token; Shut off stays on the
+            Web part, not saved yet.
+        '''
+        given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the MCP part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.MCP) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user adds a server with a pasted token, and shuts the internet off on the Web part'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft()
+                        .withMcpServers(Tuple.of(HostAccess.McpServer, HostAccess.McpServer.NEW.withName('wiki').withUrl('https://wiki.example.com/mcp').withToken('tok-pasted-7f3a')))
+                        .withNetwork(genie.hostAccess().draft().network().withByDefault(HostAccess.Decision.DENY)))) } }
+            }
+
+        then: 'both parts have changes to save'
+            app.state().get().find(jafar).orElseThrow().hostAccess().mcpChanged()
+            app.state().get().find(jafar).orElseThrow().hostAccess().webChanged()
+
+        when: 'the user presses Undo changes on the MCP part'
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withoutMcpChanges()) } } }
+
+        then: 'the lamp has no servers of its own on the page, and the internet is still shut off on the Web part'
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().mcpServers().isEmpty()
+            !app.state().get().find(jafar).orElseThrow().hostAccess().mcpChanged()
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().network().byDefault() == HostAccess.Decision.DENY
+    }
+
+    def 'An MCP server that oillamp would refuse is named on the MCP part before saving, and Save does not send it'() {
+        reportInfo '''
+            Let's consider a user who adds an MCP server that oillamp would refuse to write into
+            the lamp's file: a name other than up to 32 lowercase letters, digits and dashes, or
+            the name `oillamp`, which oillamp's own tools have; an address that is not `http://`
+            or `https://` with a host; or a token variable that is not the name of an environment
+            variable. The MCP part says which, in the language Genies speaks, with
+            `HostAccess.Rules.mcpMistake()`, and its Save, `Genies.saveMcp`, sends nothing while
+            there is one: the lamp's file lists no servers.
+        '''
+        given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the MCP part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.MCP) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user adds the server with the mistake, and presses Save'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withMcpServers(Tuple.of(HostAccess.McpServer, server)))) } }
+                app.saveMcp(jafar)
+            }
+
+        then: 'the page names the mistake, and nothing is on its way'
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().mcpMistake().orElseThrow().words(Lang.ENGLISH) == said
+            !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
+
+        and: 'the lamp\'s file lists no MCP servers of its own, as the Lamp API reads it'
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).mcpServers().own().isEmpty()
+
+        where:
+            server                                                                                                       || said
+            HostAccess.McpServer.NEW.withName('Team Wiki').withUrl('https://wiki.example.com/mcp')                       || '"Team Wiki" cannot name an MCP server. Use up to 32 lowercase letters, digits and dashes, other than oillamp.'
+            HostAccess.McpServer.NEW.withName('oillamp').withUrl('https://wiki.example.com/mcp')                         || '"oillamp" cannot name an MCP server. Use up to 32 lowercase letters, digits and dashes, other than oillamp.'
+            HostAccess.McpServer.NEW.withName('wiki').withUrl('wiki.example.com/mcp')                                    || '"wiki.example.com/mcp" is not an MCP server\'s address. Write one starting with https:// or http://.'
+            HostAccess.McpServer.NEW.withName('wiki').withUrl('https://wiki.example.com/mcp').withTokenEnv('WIKI-TOKEN') || '"WIKI-TOKEN" is not the name of an environment variable. Use letters, digits and underscores, such as WIKI_TOKEN.'
+    }
+
+    def 'While the genie is awake, the MCP part\'s Save writes neither its servers nor their tokens'() {
+        reportInfo '''
+            Let's consider a user who, while Jafar is awake, adds an MCP server with a pasted token
+            on the MCP part of its access page. A session reads the lamp's MCP servers and their
+            tokens only as it starts, and oillamp refuses to change `[[network.mcp]]` while one
+            runs; the page only offers Save while the genie sleeps, and says so. Should the MCP
+            part's Save, `Genies.saveMcp`, be called while Jafar is awake all the same, Genies
+            sends nothing and keeps nothing: nothing is on its way, the page keeps the user's
+            draft, the lamp's file lists no server, and Genies keeps no token.
+        '''
+        given: 'Jafar is awake, and the user opened the MCP part of its access page'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.MCP) } }
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
+
+        when: 'the user adds a server with a pasted token, and Save is called'
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withMcpServers(Tuple.of(HostAccess.McpServer,
+                        HostAccess.McpServer.NEW.withName('wiki').withUrl('https://wiki.example.com/mcp').withToken('tok-pasted-7f3a'))))) } }
+                app.saveMcp(jafar)
+            }
+
+        then: 'nothing is on its way, and the page keeps the server as the user\'s draft'
+            !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
+            app.state().get().find(jafar).orElseThrow().hostAccess().mcpChanged()
+
+        and: 'the lamp\'s file lists no server, and Genies keeps no token'
+            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).mcpServers().own().isEmpty()
+            !Files.exists(sandbox.home.resolve('genies').resolve('mcp-tokens.json'))
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

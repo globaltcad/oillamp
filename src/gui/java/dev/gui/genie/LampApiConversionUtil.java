@@ -8,6 +8,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Optional;
 
 import dev.gui.model.Conversation;
@@ -252,6 +253,28 @@ final class LampApiConversionUtil {
                 network.rules().mapTo(Lamp.Network.Rule.class, rule -> new Lamp.Network.Rule(rule.label().strip(), decision(rule.action()),
                         rule.hostList(), rule.portList(), rule.cidrList())),
                 network.forwards().mapTo(Lamp.Network.Forward.class, forward -> new Lamp.Network.Forward(forward.name(), forward.port(), forward.target())));
+    }
+
+    /// The MCP servers a lamp's files list, as the page shows them, each with the token pasted
+    /// for it among `pasted`, by name, if any.
+    static Tuple<HostAccess.McpServer> mcpServers(Tuple<Lamp.McpServer> servers, Map<String, String> pasted) {
+        return servers.mapTo(HostAccess.McpServer.class, server -> new HostAccess.McpServer(server.name(), server.url().toString(),
+                server.description(), server.bearerTokenEnv(), pasted.getOrDefault(server.name(), "")));
+    }
+
+    /// The MCP servers the page shows, as the lamp's file keeps them: without the tokens pasted
+    /// for them, which never go there.
+    static Tuple<Lamp.McpServer> mcpServers(Tuple<HostAccess.McpServer> servers) {
+        return servers.mapTo(Lamp.McpServer.class, server -> new Lamp.McpServer(server.name().strip(),
+                server.address().orElseThrow(), server.tokenEnv().strip(), server.description().strip()));
+    }
+
+    /// The tokens pasted for `servers`, by name; a server without one has none.
+    static Map<String, String> tokens(Tuple<HostAccess.McpServer> servers) {
+        Map<String, String> tokens = new LinkedHashMap<>();
+        for (HostAccess.McpServer server : servers)
+            if (!server.token().isBlank()) tokens.put(server.name().strip(), server.token().strip());
+        return Map.copyOf(tokens);
     }
 
     private static HostAccess.Decision decision(LampNetworkDecision decision) {

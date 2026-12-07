@@ -5,12 +5,14 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import dev.gui.desktop.Desktop;
 import dev.gui.model.Genie;
+import dev.gui.model.HostAccess;
 import dev.gui.model.LampWindow;
 import dev.gui.model.Lang;
 import dev.gui.model.Settings;
@@ -40,16 +42,26 @@ import dev.lamp.LampWallpaper;
 public final class LampLighterImpl implements LampLighter {
 
     private final Optional<LampLauncher> launcher;
+    private final McpTokens tokens;
 
     /// Starts each lamp's engine in a process of its own, from this application's classpath.
-    public LampLighterImpl() { this(Optional.empty()); }
+    public LampLighterImpl() { this(Optional.empty(), McpTokens.NONE); }
 
     /// Starts each lamp's engine with `launcher`, as the scenarios do, to run it in their own JVM.
-    public LampLighterImpl(LampLauncher launcher) { this(Optional.of(launcher)); }
+    public LampLighterImpl(LampLauncher launcher) { this(Optional.of(launcher), McpTokens.NONE); }
 
-    private LampLighterImpl(Optional<LampLauncher> launcher) {
+    /// As [#LampLighterImpl()], handing each lamp the MCP tokens `tokens` keeps for it.
+    public LampLighterImpl(McpTokens tokens) { this(Optional.empty(), tokens); }
+
+    /// As [#LampLighterImpl(LampLauncher)], handing each lamp the MCP tokens `tokens` keeps for it.
+    public LampLighterImpl(LampLauncher launcher, McpTokens tokens) { this(Optional.of(launcher), tokens); }
+
+    private LampLighterImpl(Optional<LampLauncher> launcher, McpTokens tokens) {
         this.launcher = launcher;
+        this.tokens = tokens;
     }
+
+    @Override public McpTokens mcpTokens() { return tokens; }
 
     /// The first start of any lamp builds the sandbox image, which takes several minutes, and
     /// longer on a slow network.
@@ -74,6 +86,7 @@ public final class LampLighterImpl implements LampLighter {
             throw new Failed(new Genie.Broke.NotAModelsName(settings.model().strip()), wrong);
         }
         return light(
+                directory,
                 lampDir
                     .instructions(GenieInstructionsUtil.about(name, lang))
                     .enableScheduling()
@@ -97,12 +110,16 @@ public final class LampLighterImpl implements LampLighter {
         final Consumer<LampEvent> events,
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
-        return light(unlit(directory), settings, key, progress, events, starting);
+        return light(directory, unlit(directory), settings, key, progress, events, starting);
     }
 
     /// A lamp put out while it starts ends its engine at once, which the engine takes for being
     /// asked to stop starting: it removes what it started, and so does not run.
+    ///
+    /// The MCP tokens kept for the lamp in `directory` go with it, each as
+    /// [LampDirectory#mcpToken], which the engine gets in its environment, not in a file.
     private Lit light(
+        final Path directory,
         final LampDirectory unlit,
         final Settings settings,
         final String key,
@@ -111,7 +128,11 @@ public final class LampLighterImpl implements LampLighter {
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
         AtomicReference<String> problem = new AtomicReference<>("");
-        Lamp lamp = unlit
+        LampDirectory withTokens = unlit;
+        for (Map.Entry<String, String> token : tokens.of(directory).entrySet())
+            if (token.getKey().matches(HostAccess.McpServer.NAME) && !token.getValue().isBlank())
+                withTokens = withTokens.mcpToken(token.getKey(), token.getValue());
+        Lamp lamp = withTokens
                 .modelService(URI.create(settings.service().strip()))
                 .modelKey(key)
                 .onEvent(event -> {
