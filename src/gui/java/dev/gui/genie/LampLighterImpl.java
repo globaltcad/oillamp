@@ -167,8 +167,8 @@ public final class LampLighterImpl implements LampLighter {
                     throws IOException, InterruptedException, LampFailedException { lamp.useModel(model); }
             @Override public void useInstructions(String text)
                     throws IOException, InterruptedException, LampFailedException { lamp.useInstructions(text); }
-            @Override public void decidePermission(String request, boolean allowed)
-                    throws IOException, InterruptedException, LampFailedException { lamp.decidePermission(new LampId.Question(request), allowed); }
+            @Override public void decidePermission(LampId.Question question, boolean allowed)
+                    throws IOException, InterruptedException, LampFailedException { lamp.decidePermission(question, allowed); }
             @Override public void open(LampWindow window) throws IOException, InterruptedException, LampFailedException {
                 switch (window) {
                     case SHELL -> lamp.openShell();

@@ -1234,7 +1234,7 @@ public final class GeniesView extends JPanel {
                 button(Viewable.of(String.class, link, headerWords, (isLink, words) -> isLink ? words.DISMISS() : words.REFUSE())).group(Skin.QUIET_BUTTON)
                 .onClick(_ -> {
                     switch (banner.get()) {
-                        case Banner.Asking asking -> app.decidePermission(genie.get().id(), asking.question().what(), false);
+                        case Banner.Asking asking -> app.decidePermission(genie.get().id(), asking.question().id(), false);
                         case Banner.Link shownLink -> genie.update(From.VIEW, it -> it.withNotifications(it.notifications().putAway(shownLink.shown())));
                         case Banner.Nothing _ -> {}
                     }
@@ -1245,7 +1245,7 @@ public final class GeniesView extends JPanel {
                 .withTooltip(Viewable.of(String.class, link, headerWords, (isLink, words) -> isLink ? words.OPEN_IT_IN_YOUR_BROWSER() : ""))
                 .onClick(_ -> {
                     switch (banner.get()) {
-                        case Banner.Asking asking -> app.decidePermission(genie.get().id(), asking.question().what(), true);
+                        case Banner.Asking asking -> app.decidePermission(genie.get().id(), asking.question().id(), true);
                         case Banner.Link shownLink -> app.openInBrowser(shownLink.server().link());
                         case Banner.Nothing _ -> {}
                     }
