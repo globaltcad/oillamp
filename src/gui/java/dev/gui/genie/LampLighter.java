@@ -160,7 +160,7 @@ public interface LampLighter {
         void useInstructions(String text) throws IOException, InterruptedException, LampFailedException;
 
         /// See [Lamp#decidePermission]: the user allows or refuses a request the lamp asked them about.
-        void decidePermission(String request, boolean allowed) throws IOException, InterruptedException, LampFailedException;
+        void decidePermission(LampId.Question question, boolean allowed) throws IOException, InterruptedException, LampFailedException;
 
         /// Opens `window` onto the sandbox on the user's desktop. See [Lamp#openShell],
         /// [Lamp#openViewer] and [Lamp#openFollower]. A lamp that opens none says so.

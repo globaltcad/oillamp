@@ -416,7 +416,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             void cancel(LampId.Run run) { lit.cancel(run) }
             void useModel(String model) { lit.useModel(model) }
             void useInstructions(String text) { lit.useInstructions(text) }
-            void decidePermission(String request, boolean allowed) { lit.decidePermission(request, allowed) }
+            void decidePermission(dev.lamp.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
             void close() { closed << 'closed'; lit.close() }
             void leaveRunning() { lit.leaveRunning() }
         }

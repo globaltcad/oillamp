@@ -188,8 +188,9 @@ public interface Genies {
     /// and only rules without a [dev.gui.model.HostAccess.Rules#mistake()].
     void saveHostAccess(UUID genie);
 
-    /// The user allows or refuses a request the genie's lamp asked them about, named by its words.
-    void decidePermission(UUID genie, String request, boolean allowed);
+    /// The user allows or refuses a request the genie's lamp asked them about, named by the id
+    /// the lamp gave the question.
+    void decidePermission(UUID genie, String question, boolean allowed);
 
     /// Reads the genie's home folder `folder`, by names below its home, into its [Genie#home]:
     /// the folders in it, and theirs. With an empty `folder`, the home itself, which the app
