@@ -15,17 +15,22 @@ final class GeneratedFileTextUtil {
 
     private GeneratedFileTextUtil() {}
 
-    /// The commented configuration written into a new lamp.
+    /// The documentation of a lamp's `oillamp.toml`: every setting with its default value and its
+    /// comment, in the order the file has them. [TomlConfigFileWriterUtil] lays out every lamp's file
+    /// after it: a setting the lamp sets becomes an active line, and every other one is commented
+    /// out with `# `, so that the file shows the default without setting it.
     ///
     /// Every value here must match [ConfigDefaultsUtil#lampConfig()]. A scenario in
-    /// `Configuring_A_Lamp_Spec` checks this, because many users read this file as the
-    /// documentation of the settings.
+    /// `Writing_The_Lamp_File_Spec` checks this, because many users read the file as the
+    /// documentation of the settings. An example that is not a default is a comment indented
+    /// further, `#   key = …`, so that it is never taken for a commented-out default.
     public static String defaultConfig() {
         LampTomlConfig.HostAccess defaults = ConfigDefaultsUtil.lampConfig().hostAccess();
         return """
             # oillamp lamp configuration. Edited by you, never visible to the agent.
-            # Changes take effect at the next `oillamp at`. Arrays, and web.ports, replace (not merge
-            # with) values from ~/.config/oillamp/config.toml.
+            # Changes take effect at the next `oillamp at`. A setting commented out with `# ` shows its
+            # default: this lamp then takes it from ~/.config/oillamp/config.toml, or else the default.
+            # Arrays, and web.ports, replace (not merge with) values from that file.
             schema_version = 1
 
             [display]
@@ -52,7 +57,8 @@ final class GeneratedFileTextUtil {
 
             [terminal]
             profile = "auto"          # "auto" | "ptyxis" | "gnome-terminal" | "kgx" | "konsole" | "kitty" | "foot" | "alacritty" | "wezterm" | "xterm"
-            # command = ["myterm", "--title", "{title}", "--", "{cmd}"]   # custom terminal; overrides profile
+            # A terminal of your own, which overrides profile:
+            #   command = ["myterm", "--title", "{title}", "--", "{cmd}"]
 
             # Records the sandbox desktop to .oillamp/recordings/<session>.mkv, so you can watch
             # what an agent did. Off by default: it is a continuous recording of the screen, which
@@ -85,11 +91,11 @@ final class GeneratedFileTextUtil {
             console_denied = true
 
             # Rules are evaluated top to bottom; the first match wins. Put allow-exceptions ABOVE the deny rules.
-            # [[network.rules]]
-            # label  = "internal maven mirror"
-            # action = "allow"
-            # hosts  = ["nexus.corp.example.com"]
-            # ports  = [443]
+            #   [[network.rules]]
+            #   label  = "internal maven mirror"
+            #   action = "allow"
+            #   hosts  = ["nexus.corp.example.com"]
+            #   ports  = [443]
 
             # Eden AI is only used through its EU endpoint, api.eu.edenai.run. Remove this rule to allow the global one.
             [[network.rules]]
@@ -105,27 +111,27 @@ final class GeneratedFileTextUtil {
                       "::1/128", "::/128", "fc00::/7", "fe80::/10"]
 
             # Example: allow-list mode — set default = "deny" above and list what is allowed:
-            # [[network.rules]]
-            # label  = "package registries"
-            # action = "allow"
-            # hosts  = ["registry.npmjs.org", "repo1.maven.org", "*.pythonhosted.org", "pypi.org"]
+            #   [[network.rules]]
+            #   label  = "package registries"
+            #   action = "allow"
+            #   hosts  = ["registry.npmjs.org", "repo1.maven.org", "*.pythonhosted.org", "pypi.org"]
 
             # Forwards expose one fixed target at 127.0.0.1:<port> inside the sandbox (not subject to rules).
-            # [[network.forwards]]
-            # name   = "llm"
-            # port   = 8000
-            # target = "llm.corp.example.com:8000"
+            #   [[network.forwards]]
+            #   name   = "llm"
+            #   port   = 8000
+            #   target = "llm.corp.example.com:8000"
 
             # MCP servers that pi and opencode in the sandbox get, with their tools, at every start
             # (not subject to rules). oillamp sends each request on to `url` from this machine,
             # and adds the token from `bearer_token_env` (a variable of the environment oillamp is
             # started from) when one is named; the token never enters the sandbox. Entries in
             # ~/.config/oillamp/config.toml are added to these; one here with the same name replaces it.
-            # [[network.mcp]]
-            # name             = "my-knowledge-mcp"
-            # url              = "https://mc.example.com/mcp"
-            # bearer_token_env = ""       # "" = the server needs no token
-            # description      = "My agent manuals"
+            #   [[network.mcp]]
+            #   name             = "my-knowledge-mcp"
+            #   url              = "https://mc.example.com/mcp"
+            #   bearer_token_env = ""       # "" = the server needs no token
+            #   description      = "My agent manuals"
 
             # Web servers inside the sandbox that you can open in your browser. Each listed port gets a
             # link such as http://<lamp id>.localhost:41237/ when the session starts; the port on
@@ -156,11 +162,11 @@ final class GeneratedFileTextUtil {
                                           # proxy (Caddy, nginx, a tunnel) serving it over HTTPS under
                                           # your domain. oillamp speaks plain HTTP: without HTTPS in
                                           # front, the tokens cross the network readable
-            # port = 7700                 # the port on this machine; needed unless "off"
-            # tokens_as_sha256 = []       # the SHA-256 of each token, as 64 hex digits; at least one
-            # allowed_web_origins = []    # web pages that may use the server, such as
+            port = 7700                   # the port on this machine; needed unless "off"
+            tokens_as_sha256 = []         # the SHA-256 of each token, as 64 hex digits; at least one
+            allowed_web_origins = []      # web pages that may use the server, such as
                                           # "https://chat.example.com"; apps and scripts need no entry
-            # hosts = []                  # with "open": the names it answers to besides localhost,
+            hosts = []                    # with "open": the names it answers to besides localhost,
                                           # such as "agent.example.com"
 
             [llm]

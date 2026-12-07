@@ -240,7 +240,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             directory.historyMaxGrowthGb() == 0.5d
             def after = Files.readString(lamp.resolve('oillamp.toml'))
             after.contains('max_growth_gb  = 0.5      # GB beyond the first snapshot; 0 = never delete snapshots\n')
-            after.readLines().findAll { !it.startsWith('max_growth_gb') } == before.readLines().findAll { !it.startsWith('max_growth_gb') }
+            after.readLines().findAll { !(it ==~ /(# )?max_growth_gb.*/) } == before.readLines().findAll { !(it ==~ /(# )?max_growth_gb.*/) }
 
         and: '`oillamp history <dir> max-growth` says the same'
             def shown = host.oillamp.run('history', lamp.toString(), 'max-growth')

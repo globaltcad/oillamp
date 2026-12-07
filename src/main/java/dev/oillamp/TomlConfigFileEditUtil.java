@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SequencedMap;
@@ -197,8 +198,10 @@ final class TomlConfigFileEditUtil {
 
     /// `file` with each key of `values` under `[table]` set to its value, which is already
     /// written as TOML, such as `true` or a quoted string. A key that is there is replaced where
-    /// it is, the lines of a multi-line value with it, and a bare value keeps its comment; one that is not goes right under the
-    /// table's header, in the order given; a file without the table gets one at its end.
+    /// it is, the lines of a multi-line value with it, and a bare value keeps its comment. A key
+    /// that is only commented out with its default, `# key = …`, is set on that line. Any other goes
+    /// right under the table's header, in the order given; a file without the table gets one at
+    /// its end.
     static String withValues(String file, String table, SequencedMap<String, String> values) {
         Pattern wanted = Pattern.compile("\\s*\\[\\s*" + Pattern.quote(table) + "\\s*\\]\\s*(#.*)?");
         List<String> lines = new ArrayList<>(file.lines().toList());
@@ -241,6 +244,29 @@ final class TomlConfigFileEditUtil {
             }
             rows.add(line);
             open = stillOpen(line, open);
+        }
+        // A key that is only commented out with its default, as oillamp writes a setting the file
+        // does not set, is set on that line, with its comment in the same column.
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (found.contains(entry.getKey())) continue;
+            for (int row = 0; row < rows.size(); row++) {
+                String line = rows.get(row);
+                String code = TomlConfigFileLayout.uncommented(line);
+                if (!line.startsWith("#") || code.isEmpty() || Character.isWhitespace(code.charAt(0))
+                        || !keyOf(code).filter(entry.getKey()::equals).isPresent()) continue;
+                int last = row;
+                for (String still = stillOpen(code, ""); !still.isEmpty() && last + 1 < rows.size(); )
+                    still = stillOpen(TomlConfigFileLayout.uncommented(rows.get(++last)), still);
+                Matcher bare = BARE.matcher(code);
+                String rest = bare.matches() && !bare.group(3).isBlank()
+                        ? " ".repeat(line.length() - code.length()) + bare.group(3) : bare.matches() ? bare.group(3) : "";
+                String set = bare.matches() ? bare.group(1) + inColumn(entry.getValue(), bare.group(2), rest)
+                                            : entry.getKey() + " = " + entry.getValue();
+                rows.subList(row, last + 1).clear();
+                rows.add(row, set);
+                found.add(entry.getKey());
+                break;
+            }
         }
         for (String key : values.sequencedKeySet().reversed())
             if (!found.contains(key)) rows.addFirst(key + " = " + values.get(key));

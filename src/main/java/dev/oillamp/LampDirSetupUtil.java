@@ -80,7 +80,7 @@ final class LampDirSetupUtil {
 
         Optional<String> initialToml = applied.updatedToml().isPresent()
                                                 ? Optional.empty()
-                                                : Optional.of(GeneratedFileTextUtil.defaultConfig());
+                                                : Optional.of(TomlConfigFileWriterUtil.newLampFile());
 
         Result<Plan> skeleton = LampPlanUtil.planSkeleton(
                                                     new LampPlanUtil.Inputs(
@@ -167,7 +167,7 @@ final class LampDirSetupUtil {
                 return Result.err(ProblemCatalogUtil.lampNotWritable(lampConfig, "is a symbolic link; edit its target directly"));
 
             boolean missing = Files.notExists(lampConfig);
-            String base = missing ? "schema_version = " + LampTomlConfig.SCHEMA_VERSION + "\n" : Files.readString(lampConfig);
+            String base = missing ? TomlConfigFileWriterUtil.newLampFile() : Files.readString(lampConfig);
             Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(lampConfig, base), overlay.get());
 
             Tuple<ConfigSource> sources = configurationFiles(home, lampConfig)

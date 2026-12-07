@@ -746,8 +746,8 @@ final class ConfigLoadingUtil {
                         .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin()).root();
                 try {
                     if (merged.equals(original)) return Result.ok(base.text());
-                    String text = writeLampToml((ObjectNode) merged);
-                    if (!TOML.readTree(text).equals(merged))
+                    String text = TomlConfigFileWriterUtil.written(base.text(), (ObjectNode) merged);
+                    if (!withoutEmptyTables(TOML.readTree(text)).equals(withoutEmptyTables(merged)))
                         return Result.err(ProblemCatalogUtil.configUnparseable(overlay.origin(),
                                 "the merged settings cannot be written back as equivalent TOML"));
                     return Result.ok(text);
@@ -766,57 +766,14 @@ final class ConfigLoadingUtil {
         }
     }
 
-    /// Keep named MCP servers in the array-of-tables form that `oillamp mcp add/remove` edits.
-    private static String writeLampToml(ObjectNode merged) {
-        ObjectNode document = merged.deepCopy();
-        JsonNode network = document.path("network");
-        JsonNode servers = network.path("mcp");
-        boolean namedServers = network instanceof ObjectNode && servers.isArray() && !servers.isEmpty();
-        if (namedServers)
-            for (JsonNode server : servers) namedServers &= server.isObject();
-        if (namedServers && network instanceof ObjectNode table) {
-            table.remove("mcp");
-            if (table.isEmpty()) document.remove("network");
-        }
-        StringBuilder text = new StringBuilder();
-        appendSettings(text, document, false);
-        for (var entry : document.properties()) {
-            if (entry.getValue() instanceof ObjectNode table && entry.getKey().matches("[A-Za-z0-9_-]+")) {
-                text.append("\n[").append(entry.getKey()).append("]\n");
-                appendSettings(text, table, true);
-            }
-        }
-        if (namedServers)
-            for (JsonNode server : servers)
-                appendSettings(text.append("\n[[network.mcp]]\n"), (ObjectNode) server, true);
-        return text.toString();
-    }
-
-    private static void appendSettings(StringBuilder out, ObjectNode table, boolean includeObjects) {
-        for (var entry : table.properties()) {
-            if (!includeObjects && entry.getValue().isObject() && entry.getKey().matches("[A-Za-z0-9_-]+")) continue;
-            out.append(tomlKey(entry.getKey())).append(" = ").append(tomlValue(entry.getValue())).append('\n');
-        }
-    }
-
-    private static String tomlKey(String key) {
-        return key.matches("[A-Za-z0-9_-]+") ? key : TomlConfigFileEditUtil.basic(key);
-    }
-
-    private static String tomlValue(JsonNode value) {
-        if (value.isTextual()) return TomlConfigFileEditUtil.basic(value.asText());
-        var parts = new java.util.ArrayList<String>();
-        if (value.isObject()) {
-            for (var entry : value.properties()) parts.add(tomlKey(entry.getKey()) + " = " + tomlValue(entry.getValue()));
-            return "{ " + String.join(", ", parts) + " }";
-        }
-        if (value.isArray()) {
-            for (JsonNode element : value) parts.add(tomlValue(element));
-            return "[" + String.join(", ", parts) + "]";
-        }
-        // Jackson normalizes 1.0 to the decimal 1; keep it a TOML float on readback.
-        if (value.isFloatingPointNumber() && value.asText().matches("-?[0-9]+")) return value.asText() + ".0";
-        return value.asText();
+    /// `settings` without the tables that set nothing, such as `[display]` with every setting
+    /// commented out: a header alone sets nothing.
+    private static JsonNode withoutEmptyTables(JsonNode settings) {
+        if (!(settings instanceof ObjectNode object)) return settings;
+        ObjectNode kept = object.deepCopy();
+        for (var field : object.properties())
+            if (field.getValue() instanceof ObjectNode table && table.isEmpty()) kept.remove(field.getKey());
+        return kept;
     }
 
     private static String names(Tuple<Forward> forwards) {

@@ -702,7 +702,7 @@ class Setting_Up_A_Lamp_Spec extends Specification {
 
         and: 'the user has changed the display width in `oillamp.toml`, and the agent has written a file into its workspace'
             var settings = lamp.resolve('oillamp.toml')
-            Files.writeString(settings, Files.readString(settings).replace('width  = 1920', 'width  = 2560'))
+            Files.writeString(settings, Files.readString(settings).replace('# width  = 1920', 'width  = 2560'))
             Files.writeString(agentHome.resolve('workspace/notes.md'), 'work in progress')
             var identityBefore = Files.readString(lamp.resolve('.oillamp/lamp.json'))
             var keyBefore = Files.readString(lamp.resolve('.oillamp/keys/client_ed25519'))

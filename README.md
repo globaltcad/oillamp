@@ -474,8 +474,10 @@ sandbox.
 
 ## ⚙️ Configuring a lamp
 
-Every lamp has an `oillamp.toml` that the agent cannot see or change. A normal first start
-writes a commented example of the settings. To save specific settings on the first start or
+Every lamp has an `oillamp.toml` that the agent cannot see or change. It names every setting
+with a comment that explains it. A setting the lamp does not set is commented out with its
+default, `# width  = 1920`: the lamp then takes it from `~/.config/oillamp/config.toml`, or else
+the default. Remove the `# ` and change the value to set it for this lamp. To save specific settings on the first start or
 update them later, use `oillamp at <dir> --apply-config-toml <text>`. A few settings you can change:
 
 ```toml

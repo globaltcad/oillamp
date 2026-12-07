@@ -161,7 +161,7 @@ known lifetime:
 
 | Place | Written by | Read by | Lifetime |
 |---|---|---|---|
-| `<lamp>/oillamp.toml` | you; created from a template if missing | every command that reads configuration | until `oillamp remove` |
+| `<lamp>/oillamp.toml` | you; written by `TomlConfigFileWriterUtil` if missing, with every setting documented | every command that reads configuration | until `oillamp remove` |
 | `<lamp>/.oillamp/lamp.json` | `LampPlanUtil` (identity); `Supervisor` (`lastSessionAt`) | every command that names the lamp | until `oillamp remove` |
 | `<lamp>/.oillamp/lock` | `LampLock`; the kernel holds the lock | `CommandExecutionUtil.at` | the lock ends with the process, however it ends |
 | `<lamp>/.oillamp/session.json` | `Supervisor`, after its sockets are bound | `CommandExecutionUtil.at` on a busy lamp | deleted at shutdown; a killed supervisor leaves it |
@@ -2124,9 +2124,22 @@ the lamp's file before starting the sandbox. For example, a setup file can suppl
 `[[network.mcp]]` entries on the lamp's first start. MCP servers merge by name, with a
 supplied entry replacing the entire entry of the same name; `network.rules` is replaced
 as a whole if supplied. User-wide values that the lamp inherits are not copied into its
-file. Oillamp validates the effective settings before saving, and a changed file is
-rewritten as TOML, so its formatting and comments may be lost. `--dry-run` previews the
+file. Oillamp validates the effective settings before saving. `--dry-run` previews the
 merged settings without saving them.
+
+**How the file is written.** A lamp's `oillamp.toml` is also the documentation of the settings, so
+oillamp writes every setting into it, laid out after the template in `GeneratedFileTextUtil`: a
+setting the lamp sets is an active line with the template's comment beside it, and every other
+one is commented out with its default, `# width  = 1920`, which shows it without setting it, so
+that the user-wide file still reaches the lamp. `TomlConfigFileWriterUtil` writes the whole file
+anew, for a new lamp and whenever applied TOML changes one; `TomlConfigFileLayout` reads the file it
+replaces line by line and gives each comment to the part it belongs to: a comment directly above a
+table's header, a setting or an array's table, a comment beside a value, or notes that stand
+apart after an empty line. The file's comments win over the template's, so a user's comment stays
+with its setting, and a comment whose part is gone, or a commented-out rule that is not a default,
+stays as a note. The single-key commands (`oillamp web`, `host-access`, `history autosave`,
+`mcp add`) instead edit lines in place with `TomlConfigFileEditUtil`, which switches a commented-out
+default on where it is.
 
 "Used" says whether the code acts on the setting today. Settings marked "no" are accepted and
 checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.

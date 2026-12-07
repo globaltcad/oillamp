@@ -582,7 +582,8 @@ class Configuring_A_Lamp_Spec extends Specification {
         and: '`oillamp.toml` contains the deny fallback but no desktop settings or network rules, and the agent guide names the inherited mirror rule'
             var saved = new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml')))
             saved.at('/network/default').asText() == 'deny'
-            saved.at('/display').isMissingNode()
+            saved.at('/display/width').isMissingNode()
+            saved.at('/display/height').isMissingNode()
             saved.at('/network/rules').isMissingNode()
             var guide = Files.list(lamp).withCloseable { entries ->
                 entries.filter { it.fileName.toString().startsWith('agent-lamp-') }
@@ -894,7 +895,8 @@ class Configuring_A_Lamp_Spec extends Specification {
             host.oillamp.run('at', dark.toString(), '--apply-config-toml', 'display.wallpaper = "waves-dark"')
 
         then: 'the overlay saves no background setting and the sandbox receives `#15121c`, the colour of `waves-dark`'
-            !Files.readString(dark.resolve('oillamp.toml')).contains('background')
+            new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(Files.readString(dark.resolve('oillamp.toml')))
+                    .at('/display/background').isMissingNode()
             Files.readString(dark.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_BACKGROUND='#15121c'")
 
         when: 'the user tries to start the existing lamp with `display.background = "navy"`'
@@ -1407,8 +1409,9 @@ class Configuring_A_Lamp_Spec extends Specification {
     def 'A new lamp\'s `oillamp.toml` lets the agent do nothing on the host, and says next to each allowlist that a folder includes everything below it'() {
         reportInfo """
             A new lamp's `oillamp.toml` has the `[host_access]` table written out with its default
-            values and a comment next to each key, because most users read that file as the
-            documentation of the settings. By default the agent may do nothing on the host,
+            values, each in a commented-out line, and a comment next to each key, because most users
+            read that file as the documentation of the settings. By default the agent may do nothing
+            on the host,
             `may = "nothing"`; the guards are the allowlists and then the checker,
             `guards = "allowlists_checker"`, for the day the user lets it do more; and both
             allowlists hold `~`, the user's home. The comments next to the allowlists say what a
@@ -1423,12 +1426,12 @@ class Configuring_A_Lamp_Spec extends Specification {
             var file = Files.readString(lamp.resolve('oillamp.toml'))
             var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
 
-        then: 'the file lets the agent do nothing, behind the allowlists and the checker, with `~` in both allowlists and no checker instructions yet'
-            file.contains('may                  = "nothing"                   # what the agent may do here: "nothing",\n')
-            file.contains('guards               = "allowlists_checker"        # what each request passes first:\n')
-            file.contains('read_allowlist       = ["~"]                       # folders it may read: "~", "~/…" or\n')
-            file.contains('change_allowlist     = ["~"]                       # folders it may read and change, and run\n')
-            file.contains("checker_instructions = '''\n'''\n")
+        then: 'the file shows the defaults in commented-out lines: the agent may do nothing, behind the allowlists and the checker, with `~` in both allowlists and no checker instructions yet'
+            file.contains('\n# may                  = "nothing"                 # what the agent may do here: "nothing",\n')
+            file.contains('\n# guards               = "allowlists_checker"      # what each request passes first:\n')
+            file.contains('\n# read_allowlist       = ["~"]                     # folders it may read: "~", "~/…" or\n')
+            file.contains('\n# change_allowlist     = ["~"]                     # folders it may read and change, and run\n')
+            file.contains("\n# checker_instructions = '''\n# '''\n")
 
         and: 'the comments next to both allowlists say that a folder includes everything below it, and that a link cannot lead out'
             file.count('Each includes everything\n' + ' ' * 51 + '# below it') == 2
@@ -2297,17 +2300,20 @@ class Configuring_A_Lamp_Spec extends Specification {
             cleared.console().contains('publish off, no ports listed')
     }
 
-    def 'Writing `[web]` into the commented `oillamp.toml` of a new lamp changes the values of `publish` and `ports` in their columns, and no other line'() {
+    def 'Writing `[web]` into the commented `oillamp.toml` of a new lamp turns on the lines of `publish` and `ports` with their comments in their columns, and changes no other line'() {
         reportInfo """
             A new lamp's `oillamp.toml` is a commented file that oillamp writes, and then the
-            person's own. In its `[web]` table, `publish` and `ports` each have a comment beside
-            them, in a column, that explains the value. `LampDirectory.web(Lamp.Web)` replaces the
-            two values and nothing else: each comment stays in its column, and every other line of
-            the file stays as it was.
+            person's own. In its `[web]` table, `publish` and `ports` are commented-out lines that
+            show their defaults, `# publish = "listed"` and `# ports   = { opencode = 4096 }`, each
+            with a comment beside it, in a column, that explains the value.
+            `LampDirectory.web(Lamp.Web)` sets the two values on those lines and nothing else: it
+            removes the `# `, writes the new value, and pads it so that each comment stays in its
+            column. Every other line of the file stays as it was.
 
-            Here an application writes `LampWebPublishing.ANY` with no listed ports. `"any"` is
-            three characters shorter than `"listed"`, and `{}` seventeen shorter than
-            `{ opencode = 4096 }`, so each new value is followed by that many more spaces.
+            Here an application writes `LampWebPublishing.ANY` with no listed ports. `publish = "any"`
+            is five characters shorter than `# publish = "listed"`, and `ports   = {}` nineteen
+            shorter than `# ports   = { opencode = 4096 }`, so each new value is followed by that
+            many more spaces.
         """
         given: 'a new lamp that has run once, with the `oillamp.toml` oillamp wrote for it'
             var lamp = aLampThatHasRun()
@@ -2321,12 +2327,12 @@ class Configuring_A_Lamp_Spec extends Specification {
         then: 'it gets back `ANY` with no ports'
             written == new Lamp.Web(LampWebPublishing.ANY, Tuple.of(Lamp.Web.ListedPort))
 
-        and: 'the file differs from before only in the two values, each padded so that its comment stays in its column'
-            before.count { it.startsWith('publish = "listed"') } == 1
-            before.count { it.startsWith('ports   = { opencode = 4096 }') } == 1
+        and: 'the file differs from before only in the two lines, each turned on and padded so that its comment stays in its column'
+            before.count { it.startsWith('# publish = "listed"') } == 1
+            before.count { it.startsWith('# ports   = { opencode = 4096 }') } == 1
             Files.readAllLines(file) == before.collect {
-                it.startsWith('publish = "listed"') ? 'publish = "any"   ' + it.substring('publish = "listed"'.length())
-                : it.startsWith('ports   = { opencode = 4096 }') ? 'ports   = {}' + ' ' * 17 + it.substring('ports   = { opencode = 4096 }'.length())
+                it.startsWith('# publish = "listed"') ? 'publish = "any"' + ' ' * 5 + it.substring('# publish = "listed"'.length())
+                : it.startsWith('# ports   = { opencode = 4096 }') ? 'ports   = {}' + ' ' * 19 + it.substring('# ports   = { opencode = 4096 }'.length())
                 : it
             }
     }

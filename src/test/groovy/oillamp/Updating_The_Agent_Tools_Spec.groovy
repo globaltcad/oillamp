@@ -130,7 +130,7 @@ class Updating_The_Agent_Tools_Spec extends Specification {
         and: 'then `jq` is added to `image.extra_apt_packages`, so the next start must build the image again'
             var config = lamp.resolve('oillamp.toml')
             Files.writeString(config, Files.readString(config)
-                    .replace('extra_apt_packages = []', 'extra_apt_packages = ["jq"]'))
+                    .replace('# extra_apt_packages = []', 'extra_apt_packages = ["jq"]'))
 
         when: '`oillamp at --dry-run` plans the next session'
             var next = host.oillamp.run('at', lamp.toString(), '--dry-run', '--verbose')
@@ -366,7 +366,7 @@ class Updating_The_Agent_Tools_Spec extends Specification {
         """
         given: 'the lamp asks for opencode #version'
             var config = lamp.resolve('oillamp.toml')
-            Files.writeString(config, Files.readString(config).replace('opencode = "latest"', "opencode = \"$version\""))
+            Files.writeString(config, Files.readString(config).replace('# versions = ', 'versions = ').replace('opencode = "latest"', "opencode = \"$version\""))
 
         when: '`oillamp update --verbose` is run'
             var update = host.oillamp.run('update', lamp.toString(), '--verbose')
@@ -534,7 +534,7 @@ class Updating_The_Agent_Tools_Spec extends Specification {
         when: '`jq` is added to `image.extra_apt_packages`, so the next start builds an image too'
             var config = lamp.resolve('oillamp.toml')
             Files.writeString(config, Files.readString(config)
-                    .replace('extra_apt_packages = []', 'extra_apt_packages = ["jq"]'))
+                    .replace('# extra_apt_packages = []', 'extra_apt_packages = ["jq"]'))
             var rebuilt = host.oillamp.run('at', lamp.toString())
 
         then: 'that start says the same'
@@ -567,7 +567,7 @@ class Updating_The_Agent_Tools_Spec extends Specification {
 
     private void pinPiTo(String version) {
         var config = lamp.resolve('oillamp.toml')
-        Files.writeString(config, Files.readString(config).replace('pi = "latest"', "pi = \"$version\""))
+        Files.writeString(config, Files.readString(config).replace('# versions = ', 'versions = ').replace('pi = "latest"', "pi = \"$version\""))
     }
 
     private static void standIn(Path bin, String name, String body) {
