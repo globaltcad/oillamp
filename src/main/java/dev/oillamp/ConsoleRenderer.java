@@ -488,6 +488,11 @@ final class ConsoleRenderer {
                     + settings.rules().size() + (settings.rules().size() == 1 ? " rule, " : " rules, ")
                     + settings.forwards().size() + (settings.forwards().size() == 1 ? " forward" : " forwards")
                 );
+            case LampEvent.McpSettings settings ->
+                printLine(
+                    area("mcp")
+                    + "the lamp's own: " + mcpNames(settings.own()) + "; user-wide: " + mcpNames(settings.userWide())
+                );
             case LampEvent.AutosaveSettings settings ->
                 printLine(
                     area("autosave")
@@ -839,4 +844,9 @@ final class ConsoleRenderer {
         System.out.flush();
         activityShown = false;
     }
+
+    private static String mcpNames(Tuple<Lamp.McpServer> servers) {
+        return servers.isEmpty() ? "none" : String.join(", ", servers.mapTo(String.class, Lamp.McpServer::name));
+    }
+
 }

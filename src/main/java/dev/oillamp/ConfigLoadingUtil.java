@@ -367,6 +367,15 @@ final class ConfigLoadingUtil {
         return servers;
     }
 
+    /// The MCP servers that one file lists itself, before any merging, such as the lamp's own
+    /// beside those of the user-wide file. An entry that is not valid is left out, and so is
+    /// everything of a file that is not TOML: [#loadAndParseTomlFromDiskAndDefaults] is what
+    /// reports those.
+    static Tuple<McpServer> mcpServersIn(ConfigSource source) {
+        if (!(parseToml(source) instanceof Result.Ok<JsonNode>(JsonNode parsed, Tuple<LampProblem> _))) return Tuple.of(McpServer.class);
+        return readMcpServers(ConfigSection.root(ConfigTree.of(parsed, source.origin())).table("network"));
+    }
+
     /// Two forwards sharing a name or a port would make the sandbox's port map ambiguous.
     private static String firstClashWith(Tuple<Forward> existing, Forward candidate) {
         for (Forward other : existing) {
@@ -742,6 +751,13 @@ final class ConfigLoadingUtil {
     /// Merge only the lamp's own TOML with the supplied overlay. The caller validates the result
     /// against the user-wide file separately, so inherited values never get copied into the lamp.
     static Result<String> mergeLampToml(ConfigSource base, ConfigSource overlay) {
+        return mergeLampToml(base, overlay, Tuple.of(String.class));
+    }
+
+    /// [#mergeLampToml(ConfigSource, ConfigSource)], except that at the key paths in
+    /// `replacedWhole` the overlay's value replaces the file's as a whole, or removes it where the
+    /// overlay has none; see [ConfigTree#mergedWith(JsonNode, java.nio.file.Path, Tuple)].
+    static Result<String> mergeLampToml(ConfigSource base, ConfigSource overlay, Tuple<String> replacedWhole) {
         return parseToml(base).flatMap(original -> {
             Tuple<LampProblem> problems = checkSchemaVersion(base, original);
             if (!problems.isEmpty()) return Result.err(problems);
@@ -751,7 +767,7 @@ final class ConfigLoadingUtil {
                     if (!overlayProblems.isEmpty()) return Result.err(overlayProblems);
                 }
                 JsonNode merged = ConfigTree.of(HostAccessUpgradeUtil.upgraded(original), base.origin())
-                        .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin()).root();
+                        .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin(), replacedWhole).root();
                 try {
                     if (merged.equals(original)) return Result.ok(base.text());
                     String text = TomlConfigFileWriterUtil.written(base.text(), (ObjectNode) merged);

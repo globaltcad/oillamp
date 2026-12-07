@@ -243,4 +243,217 @@ class Configuring_A_Lamps_Connections_From_An_Application_Spec extends Specifica
             host?.oillamp?.run('stop', lamp.toString())
             session?.join(20_000)
     }
+
+    // ─── the MCP servers ───────────────────────────────────────────────────────────────────
+
+    def 'An application reads a lamp\'s own MCP servers apart from those of `~/.config/oillamp/config.toml`, and removes one of the lamp\'s own, while the user-wide ones stay untouched'() {
+        reportInfo """
+            Let's consider a person whose `~/.config/oillamp/config.toml` lists the company's
+            "my-knowledge-mcp" for every lamp, and a lamp whose `oillamp.toml` lists two servers of
+            its own, "drawings" and "tickets", the latter with its token in `TICKETS_TOKEN`.
+
+            `LampDirectory.mcpServers()` reads the two files' servers apart: `own()` holds the
+            lamp's, `userWide()` the user-wide file's, so that a settings page can show the
+            user-wide ones without offering to change them.
+
+            The person removes "drawings" in the settings page. The application writes the lamp's
+            own list with `LampDirectory.mcpServers(Tuple)`, holding only "tickets". Applied TOML
+            merges MCP servers by name, which could never remove one, so the method runs
+            `oillamp config <dir> apply - --replace network.mcp`, whose list replaces the file's
+            as a whole. The lamp's file then lists only "tickets", with its token variable, and
+            `~/.config/oillamp/config.toml` is byte for byte as it was.
+        """
+        given: 'a user-wide file with "my-knowledge-mcp"'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var userWideText = '''\
+                [[network.mcp]]
+                name = "my-knowledge-mcp"
+                url  = "https://knowledge.corp.example.com/mcp"
+                '''.stripIndent()
+            host.givenGlobalConfig(userWideText)
+
+        and: 'a lamp that has run once, whose file lists "drawings" and "tickets" with a token variable'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, '''\
+                schema_version = 1
+
+                [[network.mcp]]
+                name        = "drawings"
+                url         = "https://drawings.corp.example.com/mcp"
+                description = "The plant's technical drawings"
+
+                [[network.mcp]]
+                name             = "tickets"
+                url              = "https://tickets.corp.example.com/mcp"
+                bearer_token_env = "TICKETS_TOKEN"
+                '''.stripIndent())
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+
+        when: 'the application reads the MCP servers'
+            var read = settings.mcpServers()
+
+        then: '`own()` holds the lamp\'s two servers, as its file lists them, and `userWide()` the user\'s one'
+            read.own() == Tuple.of(Lamp.McpServer,
+                    new Lamp.McpServer('drawings', URI.create('https://drawings.corp.example.com/mcp'), '', 'The plant\'s technical drawings'),
+                    new Lamp.McpServer('tickets', URI.create('https://tickets.corp.example.com/mcp'), 'TICKETS_TOKEN', ''))
+            read.userWide() == Tuple.of(Lamp.McpServer,
+                    new Lamp.McpServer('my-knowledge-mcp', URI.create('https://knowledge.corp.example.com/mcp'), '', ''))
+
+        when: 'the application writes the lamp\'s own list without "drawings"'
+            var written = settings.mcpServers(read.own().removeIf { it.name() == 'drawings' })
+
+        then: 'it gets back "tickets" as the lamp\'s only server, and the user\'s server as before'
+            written.own().toList()*.name() == ['tickets']
+            written.userWide() == read.userWide()
+
+        and: 'the lamp\'s file lists only "tickets", with its token variable'
+            var saved = new TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml')))
+            saved.at('/network/mcp').collect { it.get('name').asText() } == ['tickets']
+            saved.at('/network/mcp/0/bearer_token_env').asText() == 'TICKETS_TOKEN'
+
+        and: 'the user-wide file is as it was'
+            Files.readString(host.home.resolve('.config/oillamp/config.toml')) == userWideText
+
+        when: 'the application writes an empty list'
+            var none = settings.mcpServers(Tuple.of(Lamp.McpServer))
+
+        then: 'the lamp has no servers of its own, the file lists none, and the user\'s server is still read'
+            none.own().isEmpty()
+            new TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml'))).at('/network/mcp').isMissingNode()
+            none.userWide().toList()*.name() == ['my-knowledge-mcp']
+    }
+
+    def 'Writing a lamp\'s MCP servers keeps the person\'s comment above the table of a server that stays'() {
+        reportInfo """
+            Let's consider a lamp whose `oillamp.toml` lists "wiki" and "tickets", each with a
+            comment of the person's own directly above its `[[network.mcp]]` table. An application
+            writes the lamp's own servers with `LampDirectory.mcpServers(Tuple)`, holding only
+            "wiki", unchanged.
+
+            `oillamp config <dir> apply` writes the whole file anew, and gives each comment of the
+            person to the table it was written above. So the comment above "wiki" stays directly
+            above its table, while "tickets" and its table are gone.
+        """
+        given: 'a lamp whose file lists "wiki" and "tickets", each below a comment of the person\'s own'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, '''\
+                schema_version = 1
+
+                # The team's wiki, read only.
+                [[network.mcp]]
+                name = "wiki"
+                url  = "https://wiki.corp.example.com/mcp"
+
+                # The ticket system.
+                [[network.mcp]]
+                name = "tickets"
+                url  = "https://tickets.corp.example.com/mcp"
+                '''.stripIndent())
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+
+        when: 'the application writes the lamp\'s own servers as only "wiki"'
+            Lamp.at(lamp).launchedBy(host.launcher).mcpServers(Tuple.of(Lamp.McpServer,
+                    new Lamp.McpServer('wiki', URI.create('https://wiki.corp.example.com/mcp'), '', '')))
+            var lines = Files.readAllLines(lamp.resolve('oillamp.toml'))
+
+        then: 'the comment about the wiki is still directly above the table of "wiki"'
+            var wiki = lines.findIndexOf { it ==~ /name\s+= "wiki"/ }
+            lines[wiki - 1] == '[[network.mcp]]'
+            lines[wiki - 2] == '# The team\'s wiki, read only.'
+
+        and: '"tickets" is gone'
+            !lines.any { it.contains('tickets.corp.example.com') }
+    }
+
+    def '`oillamp config <dir> apply-toml --replace network.mcp` replaces the MCP servers of `oillamp.toml` as a whole, while `oillamp at --apply-config-toml` still merges them by name'() {
+        reportInfo """
+            Applied TOML merges `[[network.mcp]]` by each server's `name`: a server of the TOML
+            replaces the file's server of the same name, and the file's other servers stay. That
+            is how `oillamp at --apply-config-toml` and plain `oillamp config <dir> apply-toml`
+            work, so a setup script can add one server without knowing the others.
+
+            `--replace <key path>` on `oillamp config <dir> apply` and `apply-toml` makes the
+            TOML's value at that key path replace the file's as a whole instead. Here a lamp lists
+            "wiki" and "tickets". `oillamp at --apply-config-toml` with "drawings" adds it beside
+            them. `oillamp config <dir> apply-toml --replace network.mcp` with "drawings" alone
+            then leaves the file listing only "drawings".
+        """
+        given: 'a lamp that has run once, whose file lists "wiki" and "tickets"'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, '''\
+                schema_version = 1
+
+                [[network.mcp]]
+                name = "wiki"
+                url  = "https://wiki.corp.example.com/mcp"
+
+                [[network.mcp]]
+                name = "tickets"
+                url  = "https://tickets.corp.example.com/mcp"
+                '''.stripIndent())
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var drawings = '[[network.mcp]]\nname = "drawings"\nurl = "https://drawings.corp.example.com/mcp"\n'
+
+        when: '`oillamp at <dir> --apply-config-toml` runs with "drawings"'
+            assert host.oillamp.run('at', lamp.toString(), '--apply-config-toml', drawings).succeeded()
+
+        then: 'the file lists "wiki", "tickets" and "drawings"'
+            new TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml'))).at('/network/mcp')
+                    .collect { it.get('name').asText() } == ['wiki', 'tickets', 'drawings']
+
+        when: '`oillamp config <dir> apply-toml --replace network.mcp` runs with "drawings" alone'
+            var replaced = host.oillamp.run('config', lamp.toString(), 'apply-toml', drawings, '--replace', 'network.mcp')
+
+        then: 'it succeeds, and the file lists only "drawings"'
+            replaced.succeeded()
+            new TomlMapper().readTree(Files.readString(lamp.resolve('oillamp.toml'))).at('/network/mcp')
+                    .collect { it.get('name').asText() } == ['drawings']
+    }
+
+    def '`LampDirectory.mcpServers` refuses to change the MCP servers while a session runs, and the file stays as it was'() {
+        reportInfo """
+            A session gives the harnesses the MCP servers as it starts, and its MCP relay sends
+            requests only to the servers it read then. So `LampDirectory.mcpServers(Tuple)` throws
+            a `LampFailedException` with the status `LAMP_BUSY` while a session runs the lamp, and
+            writes nothing. Reading with `LampDirectory.mcpServers()` works all the same.
+        """
+        given: 'a lamp whose file lists "wiki", and whose session runs'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n\n[[network.mcp]]\nname = "wiki"\nurl = "https://wiki.corp.example.com/mcp"\n')
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var file = Files.readString(lamp.resolve('oillamp.toml'))
+            host.machine { it.windowsStayOpenFor(Duration.ofSeconds(60)) }
+            var reported = new CopyOnWriteArrayList<LampEvent>()
+            var oillamp = host.oillamp.observedBy { reported.add(it) }
+            var session = Thread.start { oillamp.run('at', lamp.toString()) }
+            var deadline = System.currentTimeMillis() + 30_000
+            while (!reported.any { it instanceof LampEvent.Summary && it.title() == 'your session is up' }) {
+                assert System.currentTimeMillis() < deadline : 'the session never came up'
+                Thread.sleep(50)
+            }
+            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+
+        when: 'an application writes an empty list'
+            settings.mcpServers(Tuple.of(Lamp.McpServer))
+
+        then: 'it throws a `LampFailedException` with `LAMP_BUSY`, and the file is as it was'
+            var busy = thrown(LampFailedException)
+            busy.status() == LampExitStatus.LAMP_BUSY
+            Files.readString(lamp.resolve('oillamp.toml')) == file
+
+        and: 'reading still works, and gives "wiki"'
+            settings.mcpServers().own().toList()*.name() == ['wiki']
+
+        cleanup:
+            host?.oillamp?.run('stop', lamp.toString())
+            session?.join(20_000)
+    }
 }

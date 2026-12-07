@@ -338,7 +338,8 @@ oillamp agent <dir> schedule [add ...]   # list or change the jobs that wake the
 oillamp recordings <dir>         # list screen recordings (if recording is on)
 oillamp config <dir> check       # validate the lamp's oillamp.toml
 oillamp config <dir> show-effective  # the settings a session would use, every file merged
-oillamp config <dir> apply-toml '<toml>'  # change settings while the lamp sleeps; apply <file> reads a file
+oillamp config <dir> apply-toml '<toml>'  # change settings while the lamp sleeps; apply <file> reads a file;
+                                          # --replace network.mcp sets the lamp's MCP servers exactly
 oillamp guide                    # a first session, step by step, in your terminal
 oillamp about                    # why oillamp exists and what it is built from
 ```

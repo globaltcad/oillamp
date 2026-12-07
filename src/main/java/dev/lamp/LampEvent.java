@@ -349,6 +349,14 @@ public sealed interface LampEvent {
     record NetworkSettings(LampNetworkDecision byDefault, boolean logAllowed, boolean consoleDenied,
                            Tuple<Lamp.Network.Rule> rules, Tuple<Lamp.Network.Forward> forwards) implements LampEvent {}
 
+    /// The MCP servers under `[[network.mcp]]` that a lamp's harnesses get, each file's apart.
+    /// Reported by `oillamp config <dir> show-effective` and `config apply` to an application,
+    /// after reading them or after writing them.
+    ///
+    /// @param own      the servers the lamp's `oillamp.toml` lists, in its order
+    /// @param userWide the servers `~/.config/oillamp/config.toml` lists, in its order
+    record McpSettings(Tuple<Lamp.McpServer> own, Tuple<Lamp.McpServer> userWide) implements LampEvent {}
+
     /// The values under `[autosave]` in a lamp's `oillamp.toml`: when oillamp saves the lamp by
     /// itself. Reported by `oillamp config <dir> show-effective` and `config apply` to an
     /// application, after reading them or after writing them.

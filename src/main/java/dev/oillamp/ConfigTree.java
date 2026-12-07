@@ -27,6 +27,11 @@ import sprouts.Tuple;
 /// adds its own beside them; an entry of the later file with the same `name` replaces the earlier
 /// entry as a whole, so that no key of one server, such as its token variable, sticks to another.
 ///
+/// Applied TOML can name key paths whose value it **replaces as a whole**, whatever these rules say
+/// for them: `oillamp config <dir> apply --replace network.mcp` writes exactly the MCP servers the
+/// TOML lists, so a server it leaves out is removed, and the file loses the key when the TOML lists
+/// none.
+///
 /// The file of origin is kept for every key path, so a problem can name the file the bad value
 /// came from.
 record ConfigTree(JsonNode root, Association<String, Path> origins) {
@@ -43,11 +48,47 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
 
     /// Merges `later` on top of this tree.
     public ConfigTree mergedWith(JsonNode later, Path origin) {
-        JsonNode merged = merge(root, later, "");
-        Association<String, Path> recorded = recordOrigins(origins, "", later, origin);
+        return mergedWith(later, origin, Tuple.of(String.class));
+    }
+
+    /// Merges `later` on top of this tree, except at the key paths in `replacedWhole`: there the
+    /// value of `later` replaces this tree's as a whole, and where `later` has none, this tree's
+    /// value is removed.
+    public ConfigTree mergedWith(JsonNode later, Path origin, Tuple<String> replacedWhole) {
+        JsonNode base = root;
+        Association<String, Path> kept = origins;
+        for (String keyPath : replacedWhole) {
+            if (at(later, keyPath).isEmpty()) base = without(base, keyPath);
+            kept = withoutOriginsAt(kept, keyPath);
+        }
+        JsonNode merged = merge(base, later, "", replacedWhole);
+        Association<String, Path> recorded = recordOrigins(kept, "", later, origin);
         for (String keyPath : BY_NAME_ARRAYS)
-            recorded = originsByName(recorded, keyPath, at(root, keyPath), at(later, keyPath), origin);
+            if (!replacedWhole.contains(keyPath))
+                recorded = originsByName(recorded, keyPath, at(base, keyPath), at(later, keyPath), origin);
         return new ConfigTree(merged, recorded);
+    }
+
+    /// `node` without the value at `keyPath`, if it has one there.
+    private static JsonNode without(JsonNode node, String keyPath) {
+        int dot = keyPath.lastIndexOf('.');
+        Optional<JsonNode> parent = dot < 0 ? Optional.of(node) : at(node, keyPath.substring(0, dot));
+        if (parent.isEmpty() || !(parent.get() instanceof ObjectNode)) return node;
+        ObjectNode copy = (ObjectNode) node.deepCopy();
+        JsonNode copiedParent = dot < 0 ? copy : at(copy, keyPath.substring(0, dot)).orElseThrow();
+        ((ObjectNode) copiedParent).remove(keyPath.substring(dot + 1));
+        return copy;
+    }
+
+    /// `recorded` without the origins of the value at `keyPath` and of everything inside it.
+    private static Association<String, Path> withoutOriginsAt(Association<String, Path> recorded, String keyPath) {
+        Association<String, Path> kept = Association.between(String.class, Path.class);
+        for (Pair<String, Path> entry : recorded) {
+            String path = entry.first();
+            if (!path.equals(keyPath) && !path.startsWith(keyPath + ".") && !path.startsWith(keyPath + "["))
+                kept = kept.put(path, entry.second());
+        }
+        return kept;
     }
 
     /// The origins of an array merged by name, element by element in the merged order: an
@@ -123,7 +164,8 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         }
     }
 
-    private static JsonNode merge(JsonNode base, JsonNode later, String keyPath) {
+    private static JsonNode merge(JsonNode base, JsonNode later, String keyPath, Tuple<String> replacedWhole) {
+        if (replacedWhole.contains(keyPath)) return later;
         if (BY_NAME_ARRAYS.contains(keyPath)) return mergedByName(base, later);
         if (!(base instanceof ObjectNode baseObject) || !(later instanceof ObjectNode laterObject)
                 || WHOLE_TABLES.contains(keyPath))
@@ -132,7 +174,7 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         for (Map.Entry<String, JsonNode> field : laterObject.properties()) {
             JsonNode existing = result.get(field.getKey());
             String child = keyPath.isEmpty() ? field.getKey() : keyPath + "." + field.getKey();
-            result.set(field.getKey(), existing == null ? field.getValue() : merge(existing, field.getValue(), child));
+            result.set(field.getKey(), existing == null ? field.getValue() : merge(existing, field.getValue(), child, replacedWhole));
         }
         return result;
     }

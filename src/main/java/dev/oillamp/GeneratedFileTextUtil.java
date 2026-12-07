@@ -393,7 +393,8 @@ final class GeneratedFileTextUtil {
                                     tool-result)  options="$options --failed --run" ;;
                                 esac ;;
                             recordings)    options="$options --open --prune --dry-run" ;;
-                            doctor|config) options="$options --dry-run --no-install" ;;
+                            doctor)        options="$options --dry-run --no-install" ;;
+                            config)        options="$options --dry-run --no-install --replace" ;;
                             update)        options="$options --system --dry-run --no-install" ;;
                         esac
                         COMPREPLY=($(compgen -W "$options" -- "$current"))

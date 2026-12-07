@@ -249,6 +249,15 @@ public final class Lamp implements AutoCloseable {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no network settings"));
     }
 
+    /// The servers the engine reported as a [LampEvent.McpSettings].
+    static McpServers mcpServersOf(Ran ran) throws LampFailedException {
+        ran.orThrow();
+        for (LampEvent event : ran.events())
+            if (event instanceof LampEvent.McpSettings(Tuple<McpServer> own, Tuple<McpServer> userWide))
+                return new McpServers(own, userWide);
+        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no MCP servers"));
+    }
+
     /// The value the engine reported as a [LampEvent.HistoryGrowthLimit].
     static double maxGrowthOf(Ran ran) throws LampFailedException {
         ran.orThrow();
@@ -431,6 +440,45 @@ public final class Lamp implements AutoCloseable {
         /// @param target where it leads, as `host:port`, such as `llm.corp.example.com:8000`
         public record Forward(String name, int port, String target) {}
     }
+
+    /// An MCP server that a lamp's harnesses get, pi and opencode alike: one `[[network.mcp]]`
+    /// entry of its `oillamp.toml` or of `~/.config/oillamp/config.toml`, as
+    /// [LampDirectory#mcpServers()] reads them and [LampDirectory#mcpServers(Tuple)] writes the
+    /// lamp's own.
+    ///
+    /// MCP, the Model Context Protocol, is how a harness finds tools it does not have built in.
+    /// The harnesses inside the sandbox never connect to [#url()] themselves: oillamp, on the
+    /// host, sends each of their requests on to it, and adds the token when the server has one.
+    /// The token never enters the sandbox. A session sets the servers up in both harnesses as it
+    /// starts, and takes away any that the files no longer list.
+    ///
+    /// The engine refuses a name other than up to 32 lowercase letters, digits and dashes, the
+    /// name `oillamp`, which its host tools have, an address other than `http://` or `https://`
+    /// with a host, a token variable that is not the name of an environment variable, a
+    /// description of more than one line or 300 characters, and a name listed twice.
+    ///
+    /// @param name           what the harnesses call the server, such as `my-knowledge-mcp`
+    /// @param url            where oillamp sends the requests, such as `https://mcp.corp.example.com/mcp`
+    /// @param bearerTokenEnv the variable, in the environment the engine is started from, that
+    ///                       holds the token oillamp sends as `Authorization: Bearer <token>`;
+    ///                       empty for a server that needs none, or whose token the application
+    ///                       gives with [LampDirectory#mcpToken(String, String)]
+    /// @param description    what the server offers, in a sentence, for the agent; may be empty
+    public record McpServer(String name, URI url, String bearerTokenEnv, String description) {}
+
+    /// The MCP servers a lamp's harnesses get, as [LampDirectory#mcpServers()] reads them: the
+    /// lamp's own, and those of `~/.config/oillamp/config.toml`, which every lamp of the user
+    /// gets. A session gives the harnesses both, the user-wide ones first; a server of the lamp's
+    /// own replaces the user-wide one of the same name as a whole.
+    ///
+    /// An application changes only the lamp's own, with [LampDirectory#mcpServers(Tuple)]. The
+    /// user-wide ones belong to the person's own file, for every lamp, so it shows them without
+    /// changing them.
+    ///
+    /// @param own      the servers the lamp's `oillamp.toml` lists, in its order
+    /// @param userWide the servers `~/.config/oillamp/config.toml` lists, in its order, the ones
+    ///                 that a server of the lamp's own replaces among them
+    public record McpServers(Tuple<McpServer> own, Tuple<McpServer> userWide) {}
 
 
     // ─── conversations ─────────────────────────────────────────────────────────────────────

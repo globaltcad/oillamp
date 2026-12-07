@@ -41,7 +41,11 @@ sealed interface Command {
     /// `oillamp config <dir> apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
     /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it, without
     /// starting the lamp.
-    record ApplyConfig(Path lamp, ConfigText toml, CliOptions options) implements Command {}
+    ///
+    /// @param replacedWhole `--replace`: the key paths, such as `network.mcp`, at which the TOML's
+    ///                      value replaces the file's as a whole instead of merging into it, and
+    ///                      removes it where the TOML has none
+    record ApplyConfig(Path lamp, ConfigText toml, Tuple<String> replacedWhole, CliOptions options) implements Command {}
 
     /// Where the TOML that `oillamp config <dir> apply` merges comes from.
     sealed interface ConfigText {
@@ -248,6 +252,8 @@ sealed interface Command {
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--mount-workspace-to" -> ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at"));
+            case "--replace" -> ProblemCatalogUtil.usage(
+                    "--replace needs the key paths to replace whole, for example --replace network.mcp", usageOf("config"));
             case "--run" -> ProblemCatalogUtil.usage(
                     "--run needs the run whose tool call this answers, for example --run run-3", usageOf("agent <dir> tool-result"));
             default -> ProblemCatalogUtil.usage(
@@ -359,6 +365,17 @@ sealed interface Command {
                 if (rest.size() > 2 && !action.equals("apply") && !action.equals("apply-toml"))
                     yield Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> " + action + "` takes nothing "
                             + "after it, but was given '" + rest.get(2) + "'", usageOf("config")));
+                Optional<String> replace = values.get("--replace");
+                if (replace.isPresent() && !action.equals("apply") && !action.equals("apply-toml"))
+                    yield Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> " + action + "` does not take "
+                            + "--replace; only apply and apply-toml do", usageOf("config")));
+                Tuple<String> replacedWhole = Tuple.of(String.class);
+                for (String keyPath : replace.map(paths -> paths.split(",", -1)).orElse(new String[0])) {
+                    if (!keyPath.strip().matches("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*"))
+                        yield Result.err(ProblemCatalogUtil.usage("--replace \"" + replace.get() + "\": expected "
+                                + "dotted key paths separated by commas, such as network.mcp", usageOf("config")));
+                    replacedWhole = replacedWhole.add(keyPath.strip());
+                }
                 yield switch (action) {
                     case "check"          -> Result.ok(new Config(Path.of(rest.first()), Config.Action.CHECK, options));
                     case "show-effective" ->
@@ -366,11 +383,13 @@ sealed interface Command {
                     case "path"           -> Result.ok(new Config(Path.of(rest.first()), Config.Action.PATH, options));
                     case "apply" -> rest.size() == 3
                             ? Result.ok(new ApplyConfig(Path.of(rest.first()), rest.get(2).equals("-")
-                                    ? new ConfigText.StandardInput() : new ConfigText.File(Path.of(rest.get(2))), options))
+                                    ? new ConfigText.StandardInput() : new ConfigText.File(Path.of(rest.get(2))),
+                                    replacedWhole, options))
                             : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply` needs a TOML file, "
                                     + "or - to read the TOML from standard input", usageOf("config")));
                     case "apply-toml" -> rest.size() == 3
-                            ? Result.ok(new ApplyConfig(Path.of(rest.first()), new ConfigText.Inline(rest.get(2)), options))
+                            ? Result.ok(new ApplyConfig(Path.of(rest.first()), new ConfigText.Inline(rest.get(2)),
+                                    replacedWhole, options))
                             : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply-toml` needs the TOML "
                                     + "text", usageOf("config")));
                     default -> Result.err(ProblemCatalogUtil.usage("'" + action + "' is not a config action",
@@ -606,7 +625,7 @@ sealed interface Command {
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
                 .put("recordings", ValueSet.of("--open", "--prune", "--dry-run"))
                 .put("doctor",     ValueSet.of("--dry-run", "--no-install"))
-                .put("config",     ValueSet.of("--dry-run", "--no-install", "--embedded"))
+                .put("config",     ValueSet.of("--dry-run", "--no-install", "--embedded", "--replace"))
                 .put("history",    ValueSet.of("--message", "--all", "--delete", "--yes", "--embedded"))
                 // `agent <dir>` with no action: every option of an action, so that what is missing
                 // is the action, not the option.
@@ -637,7 +656,7 @@ sealed interface Command {
     ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
             "--checker-instructions-env", "--in", "--after", "--instead-of",
-            "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run");
+            "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run", "--replace");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
     ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore",
@@ -872,10 +891,15 @@ sealed interface Command {
                     Check the host, and the lamp if one is given. Changes nothing.
               config <dir> (check | show-effective | path)
                     Validate the configuration, print it, or print its path.
-              config <dir> (apply <file> | apply-toml <text>)
+              config <dir> (apply <file> | apply-toml <text>) [--replace <key>[,<key>...]]
                     Merge TOML into a sleeping lamp's oillamp.toml, as at --apply-config and
                     --apply-config-toml do, without starting it; `apply -` reads the TOML from
                     standard input. Refused while a session runs; the next start reads it.
+                      --replace <key>[,<key>...]
+                                      at each of these dotted key paths, such as network.mcp,
+                                      the TOML's value replaces the file's as a whole instead
+                                      of merging into it, so that MCP servers it leaves out
+                                      are removed; where the TOML has none, the file's is removed
               guide
                     A first session, step by step.
               about

@@ -1642,6 +1642,16 @@ final class CommandExecutionUtil {
         );
     }
 
+    /// The MCP servers that the file of `kind` among `files` lists itself.
+    private static Tuple<Lamp.McpServer> mcpServersOf(Tuple<ConfigSource> files, ConfigSource.Kind kind) {
+        Tuple<Lamp.McpServer> servers = Tuple.of(Lamp.McpServer.class);
+        for (ConfigSource file : files.retainIf(source -> source.kind() == kind))
+            for (McpServer server : ConfigLoadingUtil.mcpServersIn(file))
+                servers = servers.add(new Lamp.McpServer(server.name(), server.url(), server.bearerTokenEnv(),
+                                                         server.description()));
+        return servers;
+    }
+
     private static LampNetworkDecision networkDecision(Decision decision) {
         return switch (decision) {
             case ALLOW -> LampNetworkDecision.ALLOW;
@@ -1718,7 +1728,7 @@ final class CommandExecutionUtil {
         try {
             String file = FilesystemUtil.readString(layout.config()).orElse("");
             Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(layout.config(), file),
-                    ConfigSource.overlay(origin, toml));
+                    ConfigSource.overlay(origin, toml), asked.replacedWhole());
             Result<LampTomlConfig> after = merged.flatMap(text -> ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(
                     LampDirSetupUtil.configurationFiles(home(machine), layout.config())
                             .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
@@ -1733,7 +1743,10 @@ final class CommandExecutionUtil {
                 FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
             context.sink().acceptProblems(after.warnings());
             context.sink().accept(new LampEvent.Answer(describe(config)));
-            if (context.cliOptions().embedded()) reportSettings(context, config);
+            if (context.cliOptions().embedded())
+                reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), layout.config())
+                        .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
+                        .add(ConfigSource.lamp(layout.config(), changed)));
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
@@ -2031,20 +2044,27 @@ final class CommandExecutionUtil {
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
         context.sink().acceptProblems(loaded.warnings());
         context.sink().accept(new LampEvent.Answer(describe(config)));
-        if (context.cliOptions().embedded()) reportSettings(context, config);
+        if (context.cliOptions().embedded())
+            reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), lampPath.resolve("oillamp.toml")));
         return LampExitStatus.SUCCESS;
     }
 
     /// The settings that an application's settings pages read, each as the event of its own, for
     /// `config show-effective` and `config apply` run by an application: what the agent may do on
-    /// the host, which web servers the browser may open, where the sandbox may connect to, when
-    /// oillamp saves the lamp by itself, and how far its history may grow.
-    private static void reportSettings(Context context, LampTomlConfig config) {
+    /// the host, which web servers the browser may open, where the sandbox may connect to, which
+    /// MCP servers its harnesses get, when oillamp saves the lamp by itself, and how far its history
+    /// may grow.
+    ///
+    /// @param files the files `config` was read from, so that the lamp's own MCP servers can be
+    ///              told apart from those of the user-wide file
+    private static void reportSettings(Context context, LampTomlConfig config, Tuple<ConfigSource> files) {
         LampTomlConfig.HostAccess access = config.hostAccess();
         context.sink().accept(new LampEvent.HostAccessSettings(access.may(), access.guards(),
                 access.readAllowlist(), access.changeAllowlist(), access.checkerInstructions()));
         context.sink().accept(webSettings(config.web()));
         context.sink().accept(networkSettings(config.network(), config.forwards()));
+        context.sink().accept(new LampEvent.McpSettings(mcpServersOf(files, ConfigSource.Kind.LAMP),
+                                                         mcpServersOf(files, ConfigSource.Kind.USER_GLOBAL)));
         context.sink().accept(autosaveSettingsFrom(config.autosave()));
         context.sink().accept(new LampEvent.HistoryGrowthLimit(config.history().maxGrowthGb()));
     }

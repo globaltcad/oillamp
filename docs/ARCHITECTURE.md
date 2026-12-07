@@ -1433,6 +1433,14 @@ name** (`ConfigTree.BY_NAME_ARRAYS`): a lamp gets the user's servers and its own
 entry replaces the user's of the same name as a whole. The name `oillamp` is reserved for the host
 tools' server. `McpServer` says what makes an entry wrong, for the loader.
 
+Applied TOML merges the servers by name too, so it can add or change a server but not remove one.
+`oillamp config <dir> apply --replace network.mcp` has the TOML's list replace the lamp's as a
+whole instead, and removes it where the TOML lists none (`ConfigTree.mergedWith` with the key paths
+to replace whole). `LampDirectory.mcpServers(Tuple)` writes the lamp's own list that way, and
+`LampDirectory.mcpServers()` reads it apart from the user-wide file's servers, which
+`show-effective` reports beside it in `LampEvent.McpSettings` (`ConfigLoadingUtil.mcpServersIn`
+reads each file's servers alone). The user-wide file is never written.
+
 The sandbox reaches every server at `http://127.0.0.1:3130/<name>`. When the lamp lists any, the
 entrypoint starts socat on that port, connected to `sockets/host/mcp.sock` (`OILLAMP_MCP_PORT` in
 `runtime.env`). On the host, `Egress.handleMcp` reads the first segment of the path as the
@@ -2118,7 +2126,9 @@ For provisioning, `oillamp at <dir> --apply-config <file>` or
 the lamp's file before starting the sandbox. For example, a setup file can supply
 `[[network.mcp]]` entries on the lamp's first start. MCP servers merge by name, with a
 supplied entry replacing the entire entry of the same name; `network.rules` is replaced
-as a whole if supplied. User-wide values that the lamp inherits are not copied into its
+as a whole if supplied. `oillamp config <dir> apply --replace <key>[,<key>...]` replaces the value
+at each key path as a whole instead of merging, or removes it where the TOML has none, such as
+`--replace network.mcp` to set the lamp's MCP servers exactly. User-wide values that the lamp inherits are not copied into its
 file. Oillamp validates the effective settings before saving. `--dry-run` previews the
 merged settings without saving them.
 
@@ -2138,7 +2148,7 @@ stays as a note.
 `--apply-config-toml` as the lamp starts, and `oillamp config <dir> apply <file>` and
 `apply-toml <text>` while it sleeps, which merge the same way and start nothing, refused while a
 session runs. An application's settings pages use `LampDirectory.hostAccess`, `web`, `network`,
-`autosave` and `historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
+`mcpServers`, `autosave` and `historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
 that no checker instructions show among the machine's processes, and read with
 `config <dir> show-effective`, which reports each group of settings as an event of its own to an
 application.

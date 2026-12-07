@@ -717,6 +717,57 @@ public final class LampDirectory {
         return Lamp.networkOf(applied(toml.toString()));
     }
 
+    /// Reads the MCP servers this lamp's harnesses get: those `[[network.mcp]]` lists in its
+    /// `oillamp.toml`, and apart from them those it lists in `~/.config/oillamp/config.toml`.
+    ///
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running.
+    ///
+    /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
+    ///                     valid; the problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp.McpServers mcpServers() throws IOException, InterruptedException, LampFailedException {
+        return Lamp.mcpServersOf(settings());
+    }
+
+    /// Sets the MCP servers of this lamp's own `oillamp.toml` to exactly `own`, in its order: a
+    /// server it leaves out is removed from the file, and with none, the file lists none. The
+    /// servers of `~/.config/oillamp/config.toml` stay as they are, and the lamp still gets them.
+    /// Returns the servers as the files now have them.
+    ///
+    /// Runs `oillamp config <dir> apply - --replace network.mcp` as a short-lived engine process,
+    /// with the servers as TOML on its standard input. Applied TOML merges MCP servers by name, so
+    /// it could add or change a server but never remove one; `--replace network.mcp` has the
+    /// TOML's list replace the file's as a whole instead. The engine keeps the file's comments,
+    /// and writes the file only when the result is a valid configuration.
+    ///
+    /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
+    /// reads the file only when it starts.
+    ///
+    /// @param own the lamp's own servers; see [Lamp.McpServer] for what the engine refuses
+    /// @return the servers as the files now have them
+    /// @throws LampFailedException when the sandbox is running, or a server is refused; the
+    ///                     problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp.McpServers mcpServers(Tuple<Lamp.McpServer> own) throws IOException, InterruptedException, LampFailedException {
+        StringBuilder toml = new StringBuilder();
+        if (!own.isEmpty()) {
+            toml.append("[network]\nmcp = [\n");
+            for (Lamp.McpServer server : own) {
+                toml.append("  { name = ").append(InternalLampUtil.tomlText(server.name()))
+                    .append(", url = ").append(InternalLampUtil.tomlText(server.url().toString()));
+                if (!server.bearerTokenEnv().isEmpty())
+                    toml.append(", bearer_token_env = ").append(InternalLampUtil.tomlText(server.bearerTokenEnv()));
+                if (!server.description().isEmpty())
+                    toml.append(", description = ").append(InternalLampUtil.tomlText(server.description()));
+                toml.append(" },\n");
+            }
+            toml.append("]\n");
+        }
+        return Lamp.mcpServersOf(InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(toml.toString()),
+                "config", directory.toString(), "apply", "-", "--replace", "network.mcp"));
+    }
+
     /// Reads when oillamp saves this lamp by itself: the values in the `[autosave]` table of
     /// its `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads them.
     ///

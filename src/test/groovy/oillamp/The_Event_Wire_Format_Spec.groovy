@@ -220,6 +220,8 @@ class The_Event_Wire_Format_Spec extends Specification {
                         new Lamp.Network.Rule('private ranges', dev.lamp.LampNetworkDecision.DENY, Tuple.of(String),
                             Tuple.of(String), Tuple.of(String, '10.0.0.0/8', 'fc00::/7'))),
                     Tuple.of(Lamp.Network.Forward, new Lamp.Network.Forward('llm', 8000, 'llm.corp.example.com:8000'))),
+            new LampEvent.McpSettings(Tuple.of(Lamp.McpServer, new Lamp.McpServer('tickets', URI.create('https://tickets.corp.example.com/mcp'),
+                    'TICKETS_TOKEN', 'The "ticket" system')), Tuple.of(Lamp.McpServer)),
             new LampEvent.NetworkSettings(dev.lamp.LampNetworkDecision.ALLOW, true, false,
                     Tuple.of(Lamp.Network.Rule), Tuple.of(Lamp.Network.Forward)),
             new LampEvent.AutosaveSettings(false, true, true, false, 10),

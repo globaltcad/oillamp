@@ -101,7 +101,9 @@ and an entry with the same `name` replaces the user's as a whole.
 adds a server of its own; replacing the array would make each lamp repeat the company's list.
 Each entry has a name, so the merge is one anyone can reason about. Replacing an entry whole,
 rather than key by key, keeps one server's token variable from sticking to another. *Given up:* a
-lamp cannot take away a server that only the user's file lists.
+lamp cannot take away a server that only the user's file lists. Applied TOML merges by name as
+well, so to remove one of the lamp's own servers, `oillamp config <dir> apply --replace network.mcp`
+replaces the lamp's list as a whole; it is how `LampDirectory.mcpServers(Tuple)` writes it.
 
 ### Web servers in the sandbox are published to the browser at a level you choose
 
