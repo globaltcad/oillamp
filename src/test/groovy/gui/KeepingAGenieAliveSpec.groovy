@@ -214,7 +214,7 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
             runner.sleep()
             waitUntil { genie.phase() == Genie.Phase.ASLEEP }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
@@ -240,7 +240,7 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
             var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
 
@@ -280,7 +280,7 @@ class KeepingAGenieAliveSpec extends Specification {
             awake()
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY }
-            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
             var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
             say('take your time')
@@ -393,7 +393,7 @@ class KeepingAGenieAliveSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
-            assert host.oillamp.run('prompt', lamp.toString(), 'from a terminal').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
 
         then:
             waitUntil { genie.conversations().all().size() == 2 }
