@@ -336,6 +336,19 @@ public sealed interface LampEvent {
     /// @param ports   the ports `ports` lists, sorted by name
     record WebSettings(LampWebPublishing publish, Tuple<Lamp.Web.ListedPort> ports) implements LampEvent {}
 
+    /// The values under `[network]` in a lamp's `oillamp.toml`, apart from its MCP servers: where
+    /// the sandbox may connect to. Reported by `oillamp config <dir> show-effective` and
+    /// `config apply` to an application, after reading them or after writing them.
+    ///
+    /// @param byDefault     the value of `default`
+    /// @param logAllowed    the value of `log_allowed`
+    /// @param consoleDenied the value of `console_denied`
+    /// @param rules         `[[network.rules]]`, in their order; oillamp's shipped rules when the
+    ///                      files list none
+    /// @param forwards      `[[network.forwards]]`
+    record NetworkSettings(LampNetworkDecision byDefault, boolean logAllowed, boolean consoleDenied,
+                           Tuple<Lamp.Network.Rule> rules, Tuple<Lamp.Network.Forward> forwards) implements LampEvent {}
+
     /// The values under `[autosave]` in a lamp's `oillamp.toml`: when oillamp saves the lamp by
     /// itself. Reported by `oillamp config <dir> show-effective` and `config apply` to an
     /// application, after reading them or after writing them.

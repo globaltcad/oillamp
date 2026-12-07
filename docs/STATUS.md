@@ -67,7 +67,7 @@ implements their contracts. The spikes pass on the development machine.
 | `oillamp agent <dir> allow\|deny <question>` | Works in the scenarios: answers a question of a running session, a host request or a port to publish, by its id; an answer to a question that no longer waits is refused. Also `Lamp.decidePermission`. |
 | `oillamp agent <dir> conversations [<conversation>]` | Works in the scenarios, on session files written in pi's format. |
 | `oillamp config <dir> check \| show-effective \| path` | Works. Reads the global file and the lamp's, as `at` does. |
-| `oillamp config <dir> apply <file> \| apply-toml <text>` | Works in the scenarios: merges TOML into a sleeping lamp's `oillamp.toml` as `at --apply-config` does, keeping the comments, and refuses what `oillamp.toml` would refuse; `apply -` reads standard input. The settings pages of an application use it through `LampDirectory.hostAccess`, `web`, `autosave` and `historyMaxGrowthGb`. |
+| `oillamp config <dir> apply <file> \| apply-toml <text>` | Works in the scenarios: merges TOML into a sleeping lamp's `oillamp.toml` as `at --apply-config` does, keeping the comments, and refuses what `oillamp.toml` would refuse; `apply -` reads standard input. The settings pages of an application use it through `LampDirectory.hostAccess`, `web`, `network`, `autosave` and `historyMaxGrowthGb`. |
 | `oillamp completion bash` | Works. |
 | `oillamp version`, `oillamp help`, `oillamp guide`, `oillamp about` | Work. |
 | `--verbose` | Works. |

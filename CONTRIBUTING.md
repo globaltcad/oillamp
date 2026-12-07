@@ -160,6 +160,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Following_A_Session_Spec` | `follow` |
 | `Embedding_A_Session_Spec` | `oillamp at --embedded`, started by another application |
 | `The_Event_Wire_Format_Spec` | the one-line JSON events between the engine and an application |
+| `Configuring_A_Lamps_Connections_From_An_Application_Spec` | `LampDirectory.network`: reading and writing `[network]` from an application, its lists written whole, refused while a session runs |
 | `Holding_A_Lamp_Spec` | an application holding a lamp through `dev.lamp.Lamp` |
 | `Choosing_The_Model_For_A_Lamp_Spec` | an application choosing the model service and key |
 | `Choosing_The_Agents_Model_Spec` | `--model`, `oillamp agent <dir> model` and the Lamp API's: one model for every run, old conversations too, written as pi's default; how a model gets from an application to an answer; with a stand-in pi that keeps track of its model |

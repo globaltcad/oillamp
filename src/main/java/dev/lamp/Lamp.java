@@ -239,6 +239,16 @@ public final class Lamp implements AutoCloseable {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no web settings"));
     }
 
+    /// The values the engine reported as a [LampEvent.NetworkSettings].
+    static Network networkOf(Ran ran) throws LampFailedException {
+        ran.orThrow();
+        for (LampEvent event : ran.events())
+            if (event instanceof LampEvent.NetworkSettings settings)
+                return new Network(settings.byDefault(), settings.logAllowed(), settings.consoleDenied(),
+                                   settings.rules(), settings.forwards());
+        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no network settings"));
+    }
+
     /// The value the engine reported as a [LampEvent.HistoryGrowthLimit].
     static double maxGrowthOf(Ran ran) throws LampFailedException {
         ran.orThrow();
@@ -364,6 +374,62 @@ public final class Lamp implements AutoCloseable {
                     throw new IllegalArgumentException("a listed port's name cannot hold a comma or an equals sign: " + name);
             }
         }
+    }
+
+    /// Where the sandbox may connect to: the `[network]` table of a lamp's `oillamp.toml`, as
+    /// [LampDirectory#network()] reads it and [LampDirectory#network(Network)] writes it. MCP
+    /// servers, `[[network.mcp]]`, are not part of it: [LampDirectory#mcpServers()] has them.
+    ///
+    /// Every connection from the sandbox goes through oillamp's egress proxy, on the host, which
+    /// checks the rules from top to bottom; the first rule that matches decides, and `byDefault`
+    /// decides for a connection that no rule matches. A forward is a fixed way to one address,
+    /// outside the rules.
+    ///
+    /// The rules and the forwards are lists that replace each other as a whole: writing a
+    /// `Network` writes both lists exactly as it holds them, so a rule or forward it leaves out
+    /// is gone from the file. A lamp whose file has no rules has oillamp's shipped ones, which
+    /// refuse Eden AI's global endpoint and private, internal and loopback networks, and reading
+    /// gives those.
+    ///
+    /// @param byDefault     `default`: what happens to a connection no rule matches
+    /// @param logAllowed    `log_allowed`: whether the network log records allowed connections
+    ///                      too, not only refused ones
+    /// @param consoleDenied `console_denied`: whether a refused connection is reported as it
+    ///                      happens, in the session's events
+    /// @param rules         `[[network.rules]]`, in the order they are checked
+    /// @param forwards      `[[network.forwards]]`
+    public record Network(LampNetworkDecision byDefault, boolean logAllowed, boolean consoleDenied,
+                          Tuple<Rule> rules, Tuple<Forward> forwards) {
+
+        /// One entry of `[[network.rules]]`. Every criterion it lists must match a connection
+        /// for the rule to match; an empty list is no criterion, and a rule without any matches
+        /// every connection.
+        ///
+        /// The engine refuses a blank label, a host other than an exact name, `*.example.com`
+        /// or `*`, a port other than a number from 1 to 65535 or a range such as `8000-8100`,
+        /// and a network other than an address with a prefix length, such as `10.0.0.0/8`.
+        ///
+        /// @param label  what the network log and the refused program's `403` quote
+        /// @param action what happens to a connection the rule matches
+        /// @param hosts  the host names it matches, such as `nexus.corp.example.com` or
+        ///               `*.example.com`
+        /// @param ports  the ports it matches, such as `443` or `8000-8100`
+        /// @param cidrs  the networks it matches, such as `10.0.0.0/8` or `fc00::/7`
+        public record Rule(String label, LampNetworkDecision action, Tuple<String> hosts,
+                           Tuple<String> ports, Tuple<String> cidrs) {}
+
+        /// One entry of `[[network.forwards]]`: a fixed way from `127.0.0.1:<port>` inside the
+        /// sandbox to one address the host can reach, such as a company's model server. The rules
+        /// do not apply to it.
+        ///
+        /// The engine refuses a name other than lowercase letters, digits and dashes, a port
+        /// outside 1024–65535 or one of oillamp's own in the sandbox (3128, 3129 and 3130), a
+        /// target other than `host:port`, and a name or port that two forwards share.
+        ///
+        /// @param name   what the forward is for, such as `llm`
+        /// @param port   the port inside the sandbox
+        /// @param target where it leads, as `host:port`, such as `llm.corp.example.com:8000`
+        public record Forward(String name, int port, String target) {}
     }
 
 

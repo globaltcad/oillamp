@@ -657,6 +657,66 @@ public final class LampDirectory {
                         port -> InternalLampUtil.tomlText(port.name()) + " = " + port.sandboxPort())) + " }\n"));
     }
 
+    /// Reads where this lamp's sandbox may connect to: `default`, `log_allowed`,
+    /// `console_denied`, the rules and the forwards in the `[network]` table of its
+    /// `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads them. With
+    /// no rules in either file, the rules are oillamp's shipped ones.
+    ///
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running.
+    ///
+    /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
+    ///                     valid; the problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp.Network network() throws IOException, InterruptedException, LampFailedException {
+        return Lamp.networkOf(settings());
+    }
+
+    /// Sets where this lamp's sandbox may connect to: `default`, `log_allowed`, `console_denied`,
+    /// the rules and the forwards in the `[network]` table of its `oillamp.toml`. The two lists
+    /// are written whole, so the file then has exactly the rules and forwards `wanted` holds, in
+    /// its order. The MCP servers stay as they are. Returns the values as the file now has them.
+    ///
+    /// Runs `oillamp config <dir> apply -` as a short-lived engine process, with these keys as TOML
+    /// on its standard input. The engine merges them into the file as `oillamp at --apply-config`
+    /// does, keeping the comments, and writes the file only when the result is a valid
+    /// configuration.
+    ///
+    /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
+    /// reads the file only when it starts.
+    ///
+    /// @param wanted the values to write; see [Lamp.Network.Rule] and [Lamp.Network.Forward] for
+    ///               what the engine refuses
+    /// @return the values as the file now has them
+    /// @throws LampFailedException when the sandbox is running, or a rule or forward is refused; the
+    ///                     problem says which
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp.Network network(Lamp.Network wanted) throws IOException, InterruptedException, LampFailedException {
+        StringBuilder toml = new StringBuilder("[network]\n")
+                .append("default = ").append(InternalLampUtil.tomlText(wanted.byDefault().configName())).append('\n')
+                .append("log_allowed = ").append(wanted.logAllowed()).append('\n')
+                .append("console_denied = ").append(wanted.consoleDenied()).append('\n')
+                .append("rules = [\n");
+        for (Lamp.Network.Rule rule : wanted.rules()) {
+            toml.append("  { label = ").append(InternalLampUtil.tomlText(rule.label()))
+                .append(", action = ").append(InternalLampUtil.tomlText(rule.action().configName()));
+            if (!rule.hosts().isEmpty()) toml.append(", hosts = ").append(InternalLampUtil.tomlList(rule.hosts()));
+            if (!rule.ports().isEmpty())
+                toml.append(", ports = [").append(String.join(", ", rule.ports().mapTo(String.class,
+                        // A port is a number in the file, as people write it; a range is text.
+                        port -> port.matches("[1-9][0-9]{0,4}") ? port : InternalLampUtil.tomlText(port)))).append(']');
+            if (!rule.cidrs().isEmpty()) toml.append(", cidrs = ").append(InternalLampUtil.tomlList(rule.cidrs()));
+            toml.append(" },\n");
+        }
+        toml.append("]\nforwards = [\n");
+        for (Lamp.Network.Forward forward : wanted.forwards())
+            toml.append("  { name = ").append(InternalLampUtil.tomlText(forward.name()))
+                .append(", port = ").append(forward.port())
+                .append(", target = ").append(InternalLampUtil.tomlText(forward.target())).append(" },\n");
+        toml.append("]\n");
+        return Lamp.networkOf(applied(toml.toString()));
+    }
+
     /// Reads when oillamp saves this lamp by itself: the values in the `[autosave]` table of
     /// its `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads them.
     ///

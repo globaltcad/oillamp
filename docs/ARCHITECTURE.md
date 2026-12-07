@@ -2137,8 +2137,8 @@ stays as a note.
 **One way to change settings.** Every change goes this way: `oillamp at --apply-config` and
 `--apply-config-toml` as the lamp starts, and `oillamp config <dir> apply <file>` and
 `apply-toml <text>` while it sleeps, which merge the same way and start nothing, refused while a
-session runs. An application's settings pages use `LampDirectory.hostAccess`, `web`, `autosave` and
-`historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
+session runs. An application's settings pages use `LampDirectory.hostAccess`, `web`, `network`,
+`autosave` and `historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
 that no checker instructions show among the machine's processes, and read with
 `config <dir> show-effective`, which reports each group of settings as an event of its own to an
 application.

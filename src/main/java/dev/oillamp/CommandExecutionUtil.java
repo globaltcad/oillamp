@@ -1629,6 +1629,26 @@ final class CommandExecutionUtil {
         );
     }
 
+    private static LampEvent.NetworkSettings networkSettings(NetworkPolicy policy, Tuple<Forward> forwards) {
+        return new LampEvent.NetworkSettings(
+                networkDecision(policy.defaultDecision()), policy.logAllowed(), policy.consoleDenied(),
+                policy.rules().mapTo(Lamp.Network.Rule.class, rule -> new Lamp.Network.Rule(
+                        rule.label(), networkDecision(rule.action()),
+                        rule.hosts().mapTo(String.class, HostPattern::text),
+                        rule.ports().mapTo(String.class, PortRange::toString),
+                        rule.cidrs().mapTo(String.class, Cidr::toString))),
+                forwards.mapTo(Lamp.Network.Forward.class,
+                        forward -> new Lamp.Network.Forward(forward.name(), forward.port(), forward.target().toString()))
+        );
+    }
+
+    private static LampNetworkDecision networkDecision(Decision decision) {
+        return switch (decision) {
+            case ALLOW -> LampNetworkDecision.ALLOW;
+            case DENY -> LampNetworkDecision.DENY;
+        };
+    }
+
     private static LampEvent.AutosaveSettings autosaveSettingsFrom(LampTomlConfig.Autosave autosave) {
         return new LampEvent.AutosaveSettings(
                 autosave.startup(), autosave.shutdown(),
@@ -2017,13 +2037,14 @@ final class CommandExecutionUtil {
 
     /// The settings that an application's settings pages read, each as the event of its own, for
     /// `config show-effective` and `config apply` run by an application: what the agent may do on
-    /// the host, which web servers the browser may open, when oillamp saves the lamp by itself, and
-    /// how far its history may grow.
+    /// the host, which web servers the browser may open, where the sandbox may connect to, when
+    /// oillamp saves the lamp by itself, and how far its history may grow.
     private static void reportSettings(Context context, LampTomlConfig config) {
         LampTomlConfig.HostAccess access = config.hostAccess();
         context.sink().accept(new LampEvent.HostAccessSettings(access.may(), access.guards(),
                 access.readAllowlist(), access.changeAllowlist(), access.checkerInstructions()));
         context.sink().accept(webSettings(config.web()));
+        context.sink().accept(networkSettings(config.network(), config.forwards()));
         context.sink().accept(autosaveSettingsFrom(config.autosave()));
         context.sink().accept(new LampEvent.HistoryGrowthLimit(config.history().maxGrowthGb()));
     }

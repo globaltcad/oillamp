@@ -481,6 +481,13 @@ final class ConsoleRenderer {
                        : "listed " + String.join(", ", settings.ports().mapTo(String.class,
                                                                               port -> port.name() + " " + port.sandboxPort())))
                 );
+            case LampEvent.NetworkSettings settings ->
+                printLine(
+                    area("network")
+                    + "default " + settings.byDefault().configName() + ", "
+                    + settings.rules().size() + (settings.rules().size() == 1 ? " rule, " : " rules, ")
+                    + settings.forwards().size() + (settings.forwards().size() == 1 ? " forward" : " forwards")
+                );
             case LampEvent.AutosaveSettings settings ->
                 printLine(
                     area("autosave")
