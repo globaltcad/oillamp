@@ -102,6 +102,7 @@ final class ProblemCatalogUtil {
     public static final Code NET_WEB_NOT_PUBLISHED = new Code("OIL-NET-012");
     public static final Code NET_WEB_NOT_ANSWERING = new Code("OIL-NET-013");
     public static final Code NET_WEB_TOO_MANY      = new Code("OIL-NET-014");
+    public static final Code NET_MCP_TOKEN_UNUSED  = new Code("OIL-NET-015");
     public static final Code AGUI_NOT_STARTED      = new Code("OIL-AGUI-001");
     public static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
     public static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
@@ -166,6 +167,16 @@ final class ProblemCatalogUtil {
                 "`[agui]` in oillamp.toml asks for the server, and a session without it would leave its clients unanswered")
             .withFix(Fix.of("choose another `port` in `[agui]`, or stop the program that listens on " + port))
             .withFix(Fix.of("or set `serve = \"off\"` in `[agui]` to start the session without the server"));
+    }
+
+    /// An application gave a token for an MCP server that the lamp does not have.
+    public static LampProblem mcpTokenForNoServer(String server, Tuple<McpServer> servers) {
+        return warning(NET_MCP_TOKEN_UNUSED, "A token for an MCP server the lamp does not have",
+                "the application gave a token for the MCP server \"" + server + "\", but the lamp lists "
+              + (servers.isEmpty() ? "no MCP servers" : "only " + String.join(", ", servers.mapTo(String.class, McpServer::name)))
+              + "; the token is not used",
+                "a token goes only to the server it was given for, so it is not sent anywhere else")
+            .withFix(Fix.of("add the server to `[[network.mcp]]` in the lamp's oillamp.toml, or check its name"));
     }
 
     /// The session published as many ports during the session as it will, and publishes no more.

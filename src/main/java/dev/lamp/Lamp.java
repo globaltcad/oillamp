@@ -80,6 +80,10 @@ public final class Lamp implements AutoCloseable {
     /// [LampDirectory#checkerInstructions(String)], or written with
     /// [LampDirectory#hostAccess(HostAccess)].
     static final String CHECKER_INSTRUCTIONS_VARIABLE = "OILLAMP_CHECKER_INSTRUCTIONS";
+    /// The start of the variables in the engine's environment that hold the tokens given with
+    /// [LampDirectory#mcpToken(String, String)]; the server's name follows, in capitals, with
+    /// `_` for `-`, such as `OILLAMP_MCP_TOKEN_MY_WIKI` for `my-wiki`.
+    static final String MCP_TOKEN_VARIABLE_PREFIX = "OILLAMP_MCP_TOKEN_";
     /// The longest instructions, in bytes of UTF-8. The engine checks the same.
     static final int LONGEST_INSTRUCTIONS = 64 * 1024;
     /// What a model's id may be: printable ASCII without spaces, as every service names its
@@ -133,7 +137,8 @@ public final class Lamp implements AutoCloseable {
     public static LampDirectory at(Path directory) {
         return new LampDirectory(directory.toAbsolutePath(), List.of(), Lamp::sameJava,
                             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
-                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                            sprouts.Association.betweenSorted(String.class, String.class));
     }
 
     /// Everything an engine said, and how it ended.

@@ -249,6 +249,8 @@ sealed interface Command {
             case "--checker-instructions-env" -> ProblemCatalogUtil.usage(
                     "--checker-instructions-env needs a value, for example --checker-instructions-env MY_RULES",
                     usageOf(positional.isEmpty() ? "at" : positional.first()));
+            case "--mcp-token-env" -> ProblemCatalogUtil.usage(
+                    "--mcp-token-env needs a value, for example --mcp-token-env wiki=WIKI_TOKEN", usageOf("at"));
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--mount-workspace-to" -> ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at"));
@@ -297,6 +299,25 @@ sealed interface Command {
                   + "environment variable, such as OILLAMP_CHECKER_INSTRUCTIONS", usageOf(positional.isEmpty() ? "at" : positional.first())));
         if (instructionsForTheChecker.isPresent())
             options = options.withHostAccess(Optional.of(new CliOptions.HostAccessGrant(instructionsForTheChecker.get())));
+
+        // The tokens an application gave for MCP servers: each server's name and the variable that
+        // holds its token, such as `wiki=OILLAMP_MCP_TOKEN_WIKI,tickets=OILLAMP_MCP_TOKEN_TICKETS`.
+        Optional<String> mcpTokenEnvs = values.get("--mcp-token-env");
+        if (mcpTokenEnvs.isPresent()) {
+            Association<String, String> tokenEnvs = Association.betweenSorted(String.class, String.class);
+            for (String pair : mcpTokenEnvs.get().split(",", -1)) {
+                int equals = pair.indexOf('=');
+                String server = equals < 0 ? "" : pair.substring(0, equals);
+                String variable = equals < 0 ? "" : pair.substring(equals + 1);
+                if (McpServer.nameProblem(server).isPresent() || !ConfigLoadingUtil.isVariableName(variable)
+                        || tokenEnvs.containsKey(server))
+                    return Result.err(ProblemCatalogUtil.usage("--mcp-token-env \"" + mcpTokenEnvs.get() + "\": expected "
+                            + "<server>=<variable> pairs separated by commas, each server once, such as "
+                            + "wiki=OILLAMP_MCP_TOKEN_WIKI", usageOf("at")));
+                tokenEnvs = tokenEnvs.put(server, variable);
+            }
+            options = options.withMcpTokenEnvs(tokenEnvs);
+        }
 
         if (positional.isEmpty()) return Result.ok(new NoCommand(options));
 
@@ -618,7 +639,7 @@ sealed interface Command {
                 .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-shell", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
-                                                "--checker-instructions-env", "--apply-config", "--apply-config-toml",
+                                                "--checker-instructions-env", "--mcp-token-env", "--apply-config", "--apply-config-toml",
                                                 "--mount-workspace-to", "--spawn-opencode-web"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
@@ -655,7 +676,7 @@ sealed interface Command {
     /// The cliOptions that take a value.
     ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
-            "--checker-instructions-env", "--in", "--after", "--instead-of",
+            "--checker-instructions-env", "--mcp-token-env", "--in", "--after", "--instead-of",
             "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run", "--replace");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
@@ -717,7 +738,8 @@ sealed interface Command {
               at <dir> [--init] [--dry-run] [--no-install] [--no-viewer] [--no-shell] [--no-windows]
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
-                       [--checker-instructions-env <name>] [--apply-config <file> | --apply-config-toml <text>]
+                       [--checker-instructions-env <name>] [--mcp-token-env <server>=<name>[,...]]
+                       [--apply-config <file> | --apply-config-toml <text>]
                        [--mount-workspace-to <host-dir>] [--spawn-opencode-web]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
@@ -759,6 +781,10 @@ sealed interface Command {
                                       holds, in place of checker_instructions under [host_access].
                                       The feature must be on in the lamp's file; the model that
                                       judges is the file's checker_model, or else the agent's
+                      --mcp-token-env <server>=<name>[,<server>=<name>...]
+                                      send each MCP server the token in its variable, in place
+                                      of the one its bearer_token_env names, for this session.
+                                      A server the lamp does not have is warned about
                       --apply-config <file>, --apply-config-toml <text>
                                       merge a TOML file or inline TOML into the lamp's
                                       oillamp.toml, then start with the result. Uses the usual

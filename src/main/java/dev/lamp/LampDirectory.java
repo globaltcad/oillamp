@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import sprouts.Association;
 import sprouts.Tuple;
 
 /// A lamp's directory, whether or not a session runs it: what can be done to the lamp at rest,
@@ -30,7 +31,7 @@ import sprouts.Tuple;
 ///
 /// - [#onEvent] and [#launchedBy] apply to everything this directory does: the session that
 ///   [#start] or [#join] opens, and every command below.
-/// - [#modelService], [#modelKey], [#model], [#instructions], [#checkerInstructions],
+/// - [#modelService], [#modelKey], [#mcpToken], [#model], [#instructions], [#checkerInstructions],
 ///   [#enableScheduling], [#wallpaper], [#background], [#applyConfig] and [#applyConfigToml]
 ///   only say how [#start] starts a session. Nothing is written to the lamp before then, and
 ///   [#join] ignores them: the session it joins keeps the settings it was started with.
@@ -58,6 +59,8 @@ public final class LampDirectory {
     private final Optional<String> background;
     private final Optional<Path> configFile;
     private final Optional<String> configToml;
+    /// The tokens from [#mcpToken], by server name.
+    private final Association<String, String> mcpTokens;
 
     /// What the checker judges the agent's host requests against.
     ///
@@ -86,7 +89,8 @@ public final class LampDirectory {
             final Optional<LampWallpaper> wallpaper,
             final Optional<String> background,
             final Optional<Path> configFile,
-            final Optional<String> configToml
+            final Optional<String> configToml,
+            final Association<String, String> mcpTokens
     ) {
         this.directory = directory;
         this.listeners = listeners;
@@ -101,6 +105,7 @@ public final class LampDirectory {
         this.background = background;
         this.configFile = configFile;
         this.configToml = configToml;
+        this.mcpTokens = mcpTokens;
     }
 
     /// Receives every event the engine reports, in order, from the moment it starts.
@@ -115,7 +120,7 @@ public final class LampDirectory {
         List<Consumer<LampEvent>> more = new ArrayList<>(listeners);
         more.add(listener);
         return new LampDirectory(directory, List.copyOf(more), launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
     }
 
     /// Starts the engine with `launcher` instead of the default, which runs `java` from this
@@ -123,7 +128,7 @@ public final class LampDirectory {
     /// tests, or for an application that runs the engine some other way.
     public LampDirectory launchedBy(LampLauncher launcher) {
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
     }
 
     /// Sends the sandbox's model requests to `service`, in place of the lamp's `model.service`:
@@ -135,7 +140,7 @@ public final class LampDirectory {
     /// models are all offered, since its model list names no regions.
     public LampDirectory modelService(URI service) {
         return new LampDirectory(directory, listeners, launcher, Optional.of(service), modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
     }
 
     /// Uses `key` for the sandbox's model requests, in place of the one in the variable the
@@ -145,7 +150,29 @@ public final class LampDirectory {
     public LampDirectory modelKey(String key) {
         if (key.isBlank()) throw new IllegalArgumentException("a model key cannot be blank");
         return new LampDirectory(directory, listeners, launcher, modelService, Optional.of(key.strip()), model,
-                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
+    }
+
+    /// Sends `token` to the MCP server `server` of the lamp, as `Authorization: Bearer <token>`,
+    /// in place of the token in the variable its `bearer_token_env` names, for the session
+    /// [#start] starts. For an application that keeps the person's tokens itself, such as in the
+    /// desktop's secret store. Each server keeps the last token given for it.
+    ///
+    /// Like the [model key][#modelKey], the token goes to the engine in its environment, never on
+    /// its command line or into a file, and oillamp's MCP relay adds it on the host, so it never
+    /// enters the sandbox. A token for a server the lamp does not list is not used, and the
+    /// session says so with a [LampEvent.Warning] with the problem `OIL-NET-015`.
+    ///
+    /// @param server the server's `name`, as `[[network.mcp]]` lists it, such as `my-wiki`
+    /// @throws IllegalArgumentException when `server` is not up to 32 lowercase letters, digits
+    ///                                  and dashes, which no server's name is, or `token` is blank
+    public LampDirectory mcpToken(String server, String token) {
+        if (!server.matches("[a-z0-9][a-z0-9-]{0,31}"))
+            throw new IllegalArgumentException("not the name of an MCP server: \"" + server + "\"");
+        if (token.isBlank()) throw new IllegalArgumentException("a token for an MCP server cannot be blank");
+        Association<String, String> more = mcpTokens.put(server, token.strip());
+        return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml, more);
     }
 
     /// Lets jobs on the schedule wake the agent in the session [#start] starts, as
@@ -153,7 +180,7 @@ public final class LampDirectory {
     /// changed.
     public LampDirectory enableScheduling() {
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, true, checkerInstructions, wallpaper, background, configFile, configToml);
+                instructions, true, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
     }
 
     /// Has the agent answer every question with `id`, a model as the service names it, such
@@ -176,7 +203,7 @@ public final class LampDirectory {
         if (!id.matches(Lamp.MODEL_ID))
             throw new IllegalArgumentException("not a model as a service names it: \"" + id + "\"");
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, Optional.of(id),
-                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
     }
 
     /// Tells the agent `text` in addition to pi's own instructions, for the whole session:
@@ -196,7 +223,7 @@ public final class LampDirectory {
     public LampDirectory instructions(String text) {
         Lamp.checkInstructions(text);
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                Optional.of(text), scheduling, checkerInstructions, wallpaper, background, configFile, configToml);
+                Optional.of(text), scheduling, checkerInstructions, wallpaper, background, configFile, configToml, mcpTokens);
     }
 
     /// Says, for the session [#start] starts, what the checker judges the agent's requests to the
@@ -224,7 +251,7 @@ public final class LampDirectory {
     public LampDirectory checkerInstructions(String text) {
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
                 instructions, scheduling, Optional.of(new CheckerInstructions(text)), wallpaper, background,
-                configFile, configToml);
+                configFile, configToml, mcpTokens);
     }
 
     /// Gives a new lamp `wallpaper`, the picture behind the sandbox desktop's windows, in place
@@ -237,7 +264,7 @@ public final class LampDirectory {
     /// overlay with [#applyConfig] or [#applyConfigToml], only that overlay is used.
     public LampDirectory wallpaper(LampWallpaper wallpaper) {
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, Optional.of(wallpaper), background, configFile, configToml);
+                instructions, scheduling, checkerInstructions, Optional.of(wallpaper), background, configFile, configToml, mcpTokens);
     }
 
     /// Gives a new lamp `colour`, such as `#15121c`, as the background colour its wallpaper is
@@ -254,7 +281,7 @@ public final class LampDirectory {
         if (!LampWallpaper.isColour(colour))
             throw new IllegalArgumentException("not a colour such as \"#15121c\": " + colour);
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, Optional.of(colour), configFile, configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, Optional.of(colour), configFile, configToml, mcpTokens);
     }
 
     /// When [#start] launches the engine, it reads `file` as a TOML overlay, as with
@@ -269,7 +296,7 @@ public final class LampDirectory {
         if (configToml.isPresent())
             throw new IllegalArgumentException("choose either applyConfig or applyConfigToml");
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, background, Optional.of(file), configToml);
+                instructions, scheduling, checkerInstructions, wallpaper, background, Optional.of(file), configToml, mcpTokens);
     }
 
     /// Gives [#start] `toml` to merge into the lamp's `oillamp.toml`, as with
@@ -282,7 +309,7 @@ public final class LampDirectory {
         if (configFile.isPresent())
             throw new IllegalArgumentException("choose either applyConfig or applyConfigToml");
         return new LampDirectory(directory, listeners, launcher, modelService, modelKey, model,
-                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, Optional.of(toml));
+                instructions, scheduling, checkerInstructions, wallpaper, background, configFile, Optional.of(toml), mcpTokens);
     }
 
     /// Starts the engine, and returns at once. The sandbox is running when
@@ -297,6 +324,12 @@ public final class LampDirectory {
         instructions.ifPresent(_ -> arguments.addAll(List.of("--instructions-env", Lamp.INSTRUCTIONS_VARIABLE)));
         checkerInstructions.ifPresent(_ -> arguments.addAll(List.of("--checker-instructions-env",
                 Lamp.CHECKER_INSTRUCTIONS_VARIABLE)));
+        if (!mcpTokens.isEmpty()) {
+            List<String> serversAndVariables = new ArrayList<>();
+            for (var serverAndToken : mcpTokens)
+                serversAndVariables.add(serverAndToken.first() + "=" + mcpTokenVariable(serverAndToken.first()));
+            arguments.addAll(List.of("--mcp-token-env", String.join(",", serversAndVariables)));
+        }
         if (scheduling) arguments.add("--enable-scheduling");
         Map<String, String> environment = new HashMap<>();
         if (configFile.isPresent()) {
@@ -313,12 +346,20 @@ public final class LampDirectory {
             environment.put(CONFIG_IF_ABSENT_VARIABLE, "1");
         }
         modelKey.ifPresent(key -> environment.put(Lamp.MODEL_KEY_VARIABLE, key));
+        for (var serverAndToken : mcpTokens)
+            environment.put(mcpTokenVariable(serverAndToken.first()), serverAndToken.second());
         instructions.ifPresent(text -> environment.put(Lamp.INSTRUCTIONS_VARIABLE, text));
         checkerInstructions.ifPresent(given -> environment.put(Lamp.CHECKER_INSTRUCTIONS_VARIABLE, given.text()));
         Process engine = launcher.launch(List.copyOf(arguments), Map.copyOf(environment));
         Lamp lamp = new Lamp(directory, launcher, engine, listeners, true);
         Thread.ofVirtual().name("lamp-events-" + directory.getFileName()).start(lamp::readEvents);
         return lamp;
+    }
+
+    /// The variable in the engine's environment that holds the token for `server`, such as
+    /// `OILLAMP_MCP_TOKEN_MY_WIKI` for `my-wiki`.
+    private static String mcpTokenVariable(String server) {
+        return Lamp.MCP_TOKEN_VARIABLE_PREFIX + server.toUpperCase(java.util.Locale.ROOT).replace('-', '_');
     }
 
     /// Joins the session already running this lamp, whoever started it: this application

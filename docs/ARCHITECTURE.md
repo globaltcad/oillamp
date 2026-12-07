@@ -1448,7 +1448,12 @@ server's name, adds the rest of the path and the query to the server's own path,
 request to the server's `url`: over TLS, with the certificate checked against the host name, for
 `https`, however its scheme is capitalised. It sets the server's own `Host`, drops the sandbox's `Authorization`, and adds
 `Authorization: Bearer <token>` when `bearer_token_env` names a variable, read from the
-supervisor's environment as each request arrives. The answer streams back, so a server that
+supervisor's environment as each request arrives. An application can keep a server's token itself
+and give it with `LampDirectory.mcpToken(server, token)`: the token goes into the engine's
+environment as `OILLAMP_MCP_TOKEN_<NAME>`, and `--mcp-token-env <server>=<variable>` names only the
+variable, which `LampDirSetupUtil` puts in place of the server's `bearer_token_env` for the session
+(and so among the variables a host command does not get). A token for a server the lamp does not
+list is the warning `OIL-NET-015`. The answer streams back, so a server that
 answers with server-sent events works; once the harness ends its side of the connection, the
 server has a second to finish before the relay closes its connection too, so a stream the harness
 gave up does not hold a connection while the server stays quiet. A name the lamp does not list is answered 404; a token
@@ -2324,6 +2329,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-NET-012` | Warning: a web server in the sandbox could not be published; the session carries on without its link. |
 | `OIL-NET-013` | Warning: nothing in the sandbox took a connection to a published web server; start the server. |
 | `OIL-NET-014` | Warning: the session published as many ports the agent opened as it will (16); further ones are neither published nor asked about. |
+| `OIL-NET-015` | Warning: an application gave a token for an MCP server the lamp does not list; the token is not used. |
 | `OIL-SESSION-001` | No session is running for this lamp. |
 | `OIL-SESSION-002` | The session's control socket does not answer. |
 | `OIL-SESSION-003` | The running session refused the request (for example, it is shutting down). |

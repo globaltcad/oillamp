@@ -57,7 +57,8 @@ final class LampDirSetupUtil {
                         ? tomlConfFromDisk.schedule().switchedOn()
                         : tomlConfFromDisk.schedule()
                 )
-                .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value());
+                .withHostAccess(((Result.Ok<LampTomlConfig.HostAccess>) access).value())
+                .withMcpServers(withApplicationTokens(context, tomlConfFromDisk.mcpServers()));
 
         describeConfiguration(context, config);
 
@@ -414,6 +415,19 @@ final class LampDirSetupUtil {
         if (lampText.isPresent())
             sources = sources.add(ConfigSource.lamp(lampConfig, lampText.get()));
         return sources;
+    }
+
+    /// `servers`, each with the variable that holds the token an application gave for it with
+    /// `--mcp-token-env`, where it gave one, in place of the variable its `bearer_token_env` names.
+    /// A token for a server the lamp does not have is warned about and not used.
+    private static Tuple<McpServer> withApplicationTokens(Context context, Tuple<McpServer> servers) {
+        Association<String, String> tokenEnvs = context.cliOptions().mcpTokenEnvs();
+        for (String server : tokenEnvs.keySet())
+            if (!servers.any(listed -> listed.name().equals(server)))
+                context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.mcpTokenForNoServer(server, servers)));
+        return servers.mapTo(McpServer.class, server -> tokenEnvs.get(server.name())
+                .map(variable -> new McpServer(server.name(), server.url(), variable, server.description()))
+                .orElse(server));
     }
 
     private static void describeConfiguration(Context context, LampTomlConfig config) {

@@ -456,4 +456,99 @@ class Configuring_A_Lamps_Connections_From_An_Application_Spec extends Specifica
             host?.oillamp?.run('stop', lamp.toString())
             session?.join(20_000)
     }
+
+    // ─── a token for an MCP server, kept by the application ───────────────────────────────
+
+    def 'An application gives the token for an MCP server with `LampDirectory.mcpToken`, and the server receives it, while neither the sandbox, the engine\'s command line nor `oillamp.toml` holds it'() {
+        reportInfo """
+            Let's consider an application that keeps the token for the company's wiki server in
+            its own secret store, rather than in an environment variable the lamp's
+            `bearer_token_env` could name. It gives the token to `LampDirectory.mcpToken(String,
+            String)` before `start()`. Like the model key, the token goes to the engine in its
+            environment, as `OILLAMP_MCP_TOKEN_WIKI`, and only that variable's name goes on its
+            command line, with `--mcp-token-env wiki=OILLAMP_MCP_TOKEN_WIKI`, since every user of
+            the machine can read a process's command line.
+
+            The lamp's file lists "wiki" with `bearer_token_env = "WIKI_TOKEN"`, and that variable
+            holds an old token on the host. The application's token wins: oillamp's MCP relay sends
+            it to the server as `Authorization: Bearer <token>`. The harnesses in the sandbox reach
+            the server only through the relay, so the token never enters the sandbox: neither
+            the sandbox's `runtime.env` nor pi's MCP extension holds it, and neither does
+            `oillamp.toml`.
+
+            The application also gives a token for "drawings", which the lamp does not list. That
+            token is not used, and the session warns with `OIL-NET-015`.
+        """
+        given: 'a stand-in MCP server on this machine\'s loopback, which keeps the `Authorization` header of each request'
+            var host = new ScenarioHost(tmp)
+            host.machine { it.reallyRuns('ssh-keygen') }
+            var authorizations = new CopyOnWriteArrayList<String>()
+            var server = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
+            server.createContext('/') { exchange ->
+                authorizations << String.valueOf(exchange.requestHeaders.getFirst('Authorization'))
+                exchange.requestBody.readAllBytes()
+                byte[] body = '{"jsonrpc":"2.0","id":1,"result":{}}'.bytes
+                exchange.sendResponseHeaders(200, body.length)
+                exchange.responseBody.withCloseable { it.write(body) }
+            }
+            server.start()
+
+        and: 'a lamp whose file lists "wiki" at the stand-in server, with its token in `WIKI_TOKEN`, which holds an old token'
+            host.machine { it.environmentVariable('WIKI_TOKEN', 'old-token-from-the-environment') }
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, """\
+                schema_version = 1
+
+                [[network.mcp]]
+                name             = "wiki"
+                url              = "http://127.0.0.1:${server.address.port}/mcp"
+                bearer_token_env = "WIKI_TOKEN"
+                """.stripIndent())
+
+        when: 'the application starts the lamp with a token for "wiki" and one for "drawings"'
+            var events = new CopyOnWriteArrayList<LampEvent>()
+            var running = Lamp.at(lamp).onEvent { events << it }
+                    .mcpToken('wiki', 'tok-from-the-application-7f3a')
+                    .mcpToken('drawings', 'tok-for-a-server-the-lamp-lacks')
+                    .launchedBy(host.launcher).start()
+
+        then: 'the session is running'
+            running.awaitRunning(Duration.ofSeconds(30))
+
+        and: 'the engine\'s command line names each server\'s variable, but no token, and its environment holds the tokens'
+            var engine = host.engines.first()
+            engine.arguments.containsAll(['--mcp-token-env', 'drawings=OILLAMP_MCP_TOKEN_DRAWINGS,wiki=OILLAMP_MCP_TOKEN_WIKI'])
+            !engine.arguments.any { it.contains('tok-') }
+            engine.environment == [OILLAMP_MCP_TOKEN_WIKI: 'tok-from-the-application-7f3a',
+                                   OILLAMP_MCP_TOKEN_DRAWINGS: 'tok-for-a-server-the-lamp-lacks']
+
+        and: 'the session warned with `OIL-NET-015` about "drawings"'
+            events.any { it instanceof LampEvent.Warning && it.problem().code().value() == 'OIL-NET-015'
+                         && it.problem().whatHappened().contains('"drawings"') }
+
+        when: 'a request for "wiki" arrives at the MCP relay, as socat in the sandbox sends it'
+            Path socket
+            try (var lamps = Files.list(host.runtime.resolve('oillamp'))) {
+                socket = lamps.findFirst().orElseThrow().resolve('sockets/host/mcp.sock')
+            }
+            var channel = java.nio.channels.SocketChannel.open(StandardProtocolFamily.UNIX)
+            channel.connect(UnixDomainSocketAddress.of(socket))
+            channel.write(java.nio.ByteBuffer.wrap(('POST /wiki HTTP/1.1\r\nHost: 127.0.0.1:3130\r\n'
+                    + 'Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}').bytes))
+            var answer = new String(java.nio.channels.Channels.newInputStream(channel).readAllBytes())
+            channel.close()
+
+        then: 'the server answered, and received the application\'s token, not the old one'
+            answer.startsWith('HTTP/1.1 200')
+            authorizations == ['Bearer tok-from-the-application-7f3a']
+
+        and: 'neither the sandbox\'s `runtime.env`, nor pi\'s MCP extension in the agent\'s home, nor `oillamp.toml` holds the token'
+            !Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains('tok-from-the-application')
+            !Files.readString(Lamp.agentHome(lamp).orElseThrow().resolve('.pi/agent/extensions/oillamp-mcp.js')).contains('tok-from-the-application')
+            !Files.readString(lamp.resolve('oillamp.toml')).contains('tok-from-the-application')
+
+        cleanup:
+            running?.close()
+            server?.stop(0)
+    }
 }

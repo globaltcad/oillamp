@@ -2,6 +2,8 @@ package dev.oillamp;
 
 import java.util.Optional;
 
+import sprouts.Association;
+
 /// The cliOptions from the command line.
 ///
 /// @param debug            `--debug`; currently has no effect beyond turning on `verbose`
@@ -22,6 +24,9 @@ import java.util.Optional;
 ///                    whatever oillamp.toml says
 /// @param instructionsEnv  `--instructions-env`: the environment variable that holds what the
 ///                    agent is told in addition to pi's own instructions, for this session
+/// @param mcpTokenEnvs     `--mcp-token-env`: for each MCP server, by name, the environment variable
+///                    that holds the token an application gave for it, in place of the variable
+///                    its `bearer_token_env` names, for this session
 record CliOptions(
         boolean verbose,
         boolean debug,
@@ -34,7 +39,8 @@ record CliOptions(
         ModelOverride model,
         boolean enableScheduling,
         Optional<String> instructionsEnv,
-        Optional<HostAccessGrant> hostAccess
+        Optional<HostAccessGrant> hostAccess,
+        Association<String, String> mcpTokenEnvs
 ) {
 
     /// What an application asked for through the `Lamp` API, in front of the lamp's file: the
@@ -46,54 +52,58 @@ record CliOptions(
 
     public static CliOptions defaults() {
         return new CliOptions(false, false, false, true, false, true, true, false, ModelOverride.NONE, false,
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Association.betweenSorted(String.class, String.class));
     }
 
     public CliOptions withInstructionsEnv(Optional<String> instructionsEnv) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withModel(ModelOverride model) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withDryRun(boolean dryRun) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withAutoInstall(boolean autoInstall) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withInit(boolean init) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withVerbose(boolean verbose) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withDebug(boolean debug) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withViewer(boolean openViewer) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withWindows(boolean openWindows) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withEmbedded(boolean embedded) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withHostAccess(Optional<HostAccessGrant> hostAccess) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
+    }
+
+    public CliOptions withMcpTokenEnvs(Association<String, String> mcpTokenEnvs) {
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 
     public CliOptions withScheduling(boolean enableScheduling) {
-        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess);
+        return new CliOptions(verbose, debug, dryRun, autoInstall, init, openViewer, openWindows, embedded, model, enableScheduling, instructionsEnv, hostAccess, mcpTokenEnvs);
     }
 }
