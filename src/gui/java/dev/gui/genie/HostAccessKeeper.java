@@ -72,7 +72,9 @@ public final class HostAccessKeeper {
     /// `[web]` goes first: oillamp may refuse a port the user typed, and then nothing is written.
     /// Should oillamp then refuse `[host_access]`, the file keeps the `[web]` table it was given,
     /// and the page shows that table as saved, beside why the rest could not be. The page then
-    /// shows what the file has, or says why it could not be written.
+    /// shows each table it wrote as the file has it, or says why it could not be written. A table
+    /// it did not write, the page keeps showing as the user left it: each part of the page saves
+    /// its own tables, and the user's changes on another part wait for that part's Save.
     public void save(HostAccess.Rules saved, HostAccess.Rules wanted) {
         boolean webChanged = !wanted.web().equals(saved.web());
         boolean hostAccessChanged = !wanted.withWeb(saved.web()).equals(saved);
@@ -85,7 +87,7 @@ public final class HostAccessKeeper {
                 if (hostAccessChanged)
                     written = LampApiConversionUtil.rules(lamp.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web());
                 HostAccess.Rules all = written;
-                change(it -> it.readAs(true, all));
+                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged)));
             } catch (IOException | LampFailedException failed) {
                 HostAccess.Rules part = written;
                 change(it -> it.withSaved(part).withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
@@ -93,6 +95,14 @@ public final class HostAccessKeeper {
                 Thread.currentThread().interrupt();
             }
         });
+    }
+
+    /// What the page shows once `written` is in the lamp's file: the `[host_access]` table and
+    /// the `[web]` table as the file has them where they were written, and as the user left them
+    /// in `draft` where they were not.
+    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web) {
+        HostAccess.Rules shown = hostAccess ? written.withWeb(draft.web()) : draft;
+        return web ? shown.withWeb(written.web()) : shown;
     }
 
     /// What the agent asked of each tool in each run, as [LampEvent.HostAccessRequested] said,

@@ -184,9 +184,15 @@ public interface Genies {
     /// the branch. The user confirmed. Only while it sleeps.
     void reset(UUID genie, String moment);
 
-    /// Writes the rules the genie's host access page shows into its lamp. Only while it sleeps,
-    /// and only rules without a [dev.gui.model.HostAccess.Rules#mistake()].
+    /// Writes the `[host_access]` table the genie's access page shows into its lamp, and leaves
+    /// its `[web]` table as the file has it, and on the page as the user left it. Only while it
+    /// sleeps, and only without a [dev.gui.model.HostAccess.Rules#hostAccessMistake()].
     void saveHostAccess(UUID genie);
+
+    /// Writes the `[web]` table the genie's access page shows into its lamp, and leaves its
+    /// `[host_access]` table as the file has it, and on the page as the user left it. Only while
+    /// it sleeps, and only without a [dev.gui.model.HostAccess.Rules#webMistake()].
+    void saveWeb(UUID genie);
 
     /// The user allows or refuses a request the genie's lamp asked them about, named by the id
     /// the lamp gave the question.

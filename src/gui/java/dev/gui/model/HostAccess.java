@@ -144,9 +144,15 @@ public record HostAccess(
         }
 
         /// What keeps these rules from being saved, as oillamp would refuse them; empty when
-        /// nothing does. The first one found: a folder of the read allowlist, then of the change
-        /// allowlist, then the checker instructions.
+        /// nothing does. The first one found: in `[host_access]`, then in `[web]`.
         public Optional<Mistake> mistake() {
+            return hostAccessMistake().or(this::webMistake);
+        }
+
+        /// What keeps the `[host_access]` table of these rules from being saved, as
+        /// [#mistake()]: a folder of the read allowlist, then of the change allowlist, then the
+        /// checker instructions.
+        public Optional<Mistake> hostAccessMistake() {
             for (String folder : readFolders().addAll(changeFolders())) {
                 if (folder.contains(":")) return Optional.of(new Mistake.HoldsAColon(folder));
                 if (!folder.equals("~") && !folder.startsWith("~/") && !folder.startsWith("/"))
@@ -154,6 +160,12 @@ public record HostAccess(
             }
             if (on() && guards.checks() && checkerInstructions.isBlank())
                 return Optional.of(new Mistake.NoCheckerInstructions());
+            return Optional.empty();
+        }
+
+        /// What keeps the `[web]` table of these rules from being saved, as [#mistake()]: the
+        /// name of a listed port.
+        public Optional<Mistake> webMistake() {
             for (ListedPort port : web.ports())
                 if (!port.name().matches(ListedPort.NAME))
                     return Optional.of(new Mistake.NotAPortName(port.name()));
@@ -209,6 +221,21 @@ public record HostAccess(
 
     /// Whether the page shows rules the lamp's file does not have yet.
     public boolean changed() { return !draft.equals(saved); }
+
+    /// Whether the page shows a `[host_access]` table the lamp's file does not have yet: one of
+    /// the five settings in it differs.
+    public boolean hostAccessChanged() { return !draft.withWeb(saved.web()).equals(saved); }
+
+    /// Whether the page shows a `[web]` table the lamp's file does not have yet.
+    public boolean webChanged() { return !draft.web().equals(saved.web()); }
+
+    /// With the `[host_access]` table on the page as the lamp's file has it, and the `[web]`
+    /// table as the user left it: Undo changes on the part of the page that shows the first.
+    public HostAccess withoutHostAccessChanges() { return withDraft(saved.withWeb(draft.web())); }
+
+    /// With the `[web]` table on the page as the lamp's file has it, and the `[host_access]`
+    /// table as the user left it.
+    public HostAccess withoutWebChanges() { return withDraft(draft.withWeb(saved.web())); }
 
     /// Where this computer's browser opens `listed`, a port the lamp's file lists, while its
     /// session published it; empty while it did not, such as with publishing off.

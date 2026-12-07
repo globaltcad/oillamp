@@ -696,10 +696,19 @@ public final class GeniesBackend implements Genies {
     // ─── the host access ───────────────────────────────────────────────────────────────────
 
     /// Not while the genie is awake or waking: its lamp read the file as it woke. Nor rules
-    /// with a mistake, which oillamp would refuse; the page says what it is.
+    /// with a mistake, which oillamp would refuse; the page says what it is. The draft of the
+    /// `[web]` table is not sent: the file's own goes with it, unchanged.
     @Override public void saveHostAccess(UUID id) {
         HostAccess access = state.get().find(id).orElseThrow().hostAccess();
-        if (asleep(id) && access.draft().mistake().isEmpty()) runner(id).hostAccess().save(access.saved(), access.draft());
+        if (asleep(id) && access.draft().hostAccessMistake().isEmpty())
+            runner(id).hostAccess().save(access.saved(), access.draft().withWeb(access.saved().web()));
+    }
+
+    /// As [#saveHostAccess], for the `[web]` table alone.
+    @Override public void saveWeb(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (asleep(id) && access.draft().webMistake().isEmpty())
+            runner(id).hostAccess().save(access.saved(), access.saved().withWeb(access.draft().web()));
     }
 
     @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }

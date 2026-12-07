@@ -3230,6 +3230,70 @@ public enum Lang {
             };
         }
 
+        public String WEB_ACCESS() {
+            return switch (lang) {
+                case ENGLISH -> "Web access";
+                case GERMAN -> "Webzugriff";
+                case SPANISH -> "Acceso web";
+                case JAPANESE -> "Web へのアクセス";
+                case CHINESE -> "网络访问";
+            };
+        }
+
+        /// The button of the part of the page that shows the host access.
+        public String HOST() {
+            return switch (lang) {
+                case ENGLISH -> "Host";
+                case GERMAN -> "Rechner";
+                case SPANISH -> "Equipo";
+                case JAPANESE -> "ホスト";
+                case CHINESE -> "主机";
+            };
+        }
+
+        /// The button of the part of the page that shows the web servers.
+        public String WEB() {
+            return switch (lang) {
+                case ENGLISH -> "Web";
+                case GERMAN -> "Web";
+                case SPANISH -> "Web";
+                case JAPANESE -> "Web";
+                case CHINESE -> "网络";
+            };
+        }
+
+        public String HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER() {
+            return switch (lang) {
+                case ENGLISH -> "Host access: what the genie may do on this computer";
+                case GERMAN -> "Rechnerzugriff: was der Dschinn auf diesem Rechner darf";
+                case SPANISH -> "Acceso al equipo: lo que el genio puede hacer en este equipo";
+                case JAPANESE -> "ホストへのアクセス：ジーニーがこのコンピューターでしてよいこと";
+                case CHINESE -> "主机访问：精灵在这台电脑上可以做什么";
+            };
+        }
+
+        public String WEB_ACCESS_WHICH_WEB_SERVERS_IN_ITS_SANDBOX_YOUR_BROWSER_MAY_OPEN() {
+            return switch (lang) {
+                case ENGLISH -> "Web access: which web servers in its sandbox your browser may open";
+                case GERMAN -> "Webzugriff: welche Webserver in seiner Sandbox dein Browser öffnen darf";
+                case SPANISH -> "Acceso web: qué servidores web de su sandbox puede abrir tu navegador";
+                case JAPANESE -> "Web へのアクセス：サンドボックス内のどの Web サーバーをブラウザーで開けるか";
+                case CHINESE -> "网络访问：你的浏览器可以打开它沙盒中的哪些网页服务器";
+            };
+        }
+
+        /// What a part's button says to a pointer that rests on it, `what`, while the part has
+        /// changes the user did not save yet.
+        public String NOT_SAVED_YET(String what) {
+            return switch (lang) {
+                case ENGLISH -> what + " (changes not saved yet)";
+                case GERMAN -> what + " (Änderungen noch nicht gespeichert)";
+                case SPANISH -> what + " (cambios aún sin guardar)";
+                case JAPANESE -> what + "（未保存の変更があります）";
+                case CHINESE -> what + "（有尚未保存的更改）";
+            };
+        }
+
         public String READING_THE_HOST_ACCESS() {
             return switch (lang) {
                 case ENGLISH -> "Reading the host access…";

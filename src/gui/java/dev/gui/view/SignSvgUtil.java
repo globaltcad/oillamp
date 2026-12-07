@@ -24,6 +24,9 @@ final class SignSvgUtil {
     static final String HISTORY = "<path d='M2.5 8a5.5 5.5 0 1 0 1.6-3.9'/><path d='M3.8 1.8v2.6h2.6'/><path d='M8 5v3.2l2.2 1.4'/>";
     /// A house: the user's own computer, as the genie's host access reaches it.
     static final String HOST_ACCESS = "<path d='M2.5 7.5L8 2.8l5.5 4.7'/><path d='M4 6.3V13.5h8V6.3'/><path d='M6.6 13.5v-3.6h2.8v3.6'/>";
+    /// A globe: the web, and the web servers in a genie's sandbox that this computer's browser
+    /// may open.
+    static final String WEB = "<circle cx='8' cy='8' r='6'/><path d='M2 8h12'/><path d='M8 2c1.7 1.8 2.5 3.8 2.5 6S9.7 12.2 8 14C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2z'/>";
     /// A terminal's prompt: what is reached at a terminal, with `oillamp`'s own commands.
     static final String TERMINAL = "<rect x='1.5' y='2.5' width='13' height='11' rx='1.5'/><path d='M4.5 6l2.5 2-2.5 2M8.5 10.5h3'/>";
     static final String DESKTOP = "<rect x='1.5' y='2.5' width='13' height='8.5' rx='1.5'/><path d='M8 11v3M5.5 14h5'/>";
@@ -63,8 +66,13 @@ final class SignSvgUtil {
     /// A bell: what a genie's lamp asked and told the user. With a dot of `dot` on it, when given:
     /// something new needs a look.
     static String bell(Optional<Color> dot) {
-        String bell = "<path d='M4 11V7.2a4 4 0 0 1 8 0V11l1.3 1.5H2.7z'/><path d='M6.6 14.2a1.5 1.5 0 0 0 2.8 0'/>";
-        return dot.map(it -> bell + String.format("<circle cx='12.4' cy='3.6' r='2.6' fill='#%02x%02x%02x' stroke='none'/>", it.getRed(), it.getGreen(), it.getBlue())).orElse(bell);
+        return marked("<path d='M4 11V7.2a4 4 0 0 1 8 0V11l1.3 1.5H2.7z'/><path d='M6.6 14.2a1.5 1.5 0 0 0 2.8 0'/>", dot);
+    }
+
+    /// `drawing`, one of the signs above, with a dot of `dot` at its top right, when given, as
+    /// the bell has one: something there needs a look.
+    static String marked(String drawing, Optional<Color> dot) {
+        return dot.map(it -> drawing + String.format("<circle cx='12.4' cy='3.6' r='2.6' fill='#%02x%02x%02x' stroke='none'/>", it.getRed(), it.getGreen(), it.getBlue())).orElse(drawing);
     }
 
     /// `drawing`, one of the signs above, in `colour`, sixteen units square.
