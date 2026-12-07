@@ -701,14 +701,14 @@ public final class GeniesBackend implements Genies {
     @Override public void saveHostAccess(UUID id) {
         HostAccess access = state.get().find(id).orElseThrow().hostAccess();
         if (asleep(id) && access.draft().hostAccessMistake().isEmpty())
-            runner(id).hostAccess().save(access.saved(), access.draft().withWeb(access.saved().web()));
+            runner(id).hostAccess().save(access.saved(), access.saved().withHostAccessOf(access.draft()));
     }
 
-    /// As [#saveHostAccess], for the `[web]` table alone.
+    /// As [#saveHostAccess], for the tables of the Web part alone: `[web]` and `[network]`.
     @Override public void saveWeb(UUID id) {
         HostAccess access = state.get().find(id).orElseThrow().hostAccess();
         if (asleep(id) && access.draft().webMistake().isEmpty())
-            runner(id).hostAccess().save(access.saved(), access.saved().withWeb(access.draft().web()));
+            runner(id).hostAccess().save(access.saved(), access.saved().withWebOf(access.draft()));
     }
 
     @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }

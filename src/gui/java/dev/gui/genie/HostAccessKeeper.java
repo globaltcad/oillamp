@@ -24,7 +24,8 @@ import sprouts.Tuple;
 
 /// Reads a genie's host access from its lamp, and writes the rules its page shows into it, with
 /// [LampDirectory#hostAccess()] and [LampDirectory#hostAccess(Lamp.HostAccess)] for
-/// `[host_access]`, and [LampDirectory#web()] and [LampDirectory#web(Lamp.Web)] for `[web]`.
+/// `[host_access]`, [LampDirectory#web()] and [LampDirectory#web(Lamp.Web)] for `[web]`, and
+/// [LampDirectory#network()] and [LampDirectory#network(Lamp.Network)] for `[network]`.
 /// Writing needs the genie asleep; the page only offers it then. Also hears the requests the
 /// genie's lamp asks the user while it is awake, and the web servers it published.
 ///
@@ -54,7 +55,8 @@ public final class HostAccessKeeper {
                 return;
             }
             try {
-                HostAccess.Rules read = LampApiConversionUtil.rules(lamp.hostAccess(), LampApiConversionUtil.web(lamp.web()));
+                HostAccess.Rules read = LampApiConversionUtil.rules(lamp.hostAccess(), LampApiConversionUtil.web(lamp.web()))
+                        .withNetwork(LampApiConversionUtil.network(lamp.network()));
                 change(it -> it.readAs(true, read));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withProblem(new HostAccess.Problem.CouldNotRead(reason(failed))));
@@ -69,7 +71,8 @@ public final class HostAccessKeeper {
     /// so that a value the file takes from `~/.config/oillamp/config.toml`, for want of one of
     /// its own, keeps following that.
     ///
-    /// `[web]` goes first: oillamp may refuse a port the user typed, and then nothing is written.
+    /// `[web]` goes first, then `[network]`: oillamp may refuse a port or a rule the user typed,
+    /// and then nothing after it is written.
     /// Should oillamp then refuse `[host_access]`, the file keeps the `[web]` table it was given,
     /// and the page shows that table as saved, beside why the rest could not be. The page then
     /// shows each table it wrote as the file has it, or says why it could not be written. A table
@@ -77,17 +80,20 @@ public final class HostAccessKeeper {
     /// its own tables, and the user's changes on another part wait for that part's Save.
     public void save(HostAccess.Rules saved, HostAccess.Rules wanted) {
         boolean webChanged = !wanted.web().equals(saved.web());
-        boolean hostAccessChanged = !wanted.withWeb(saved.web()).equals(saved);
+        boolean networkChanged = !wanted.network().equals(saved.network());
+        boolean hostAccessChanged = !saved.withHostAccessOf(wanted).equals(saved);
         change(it -> it.withBusy(true).noProblem());
         work.execute(() -> {
             HostAccess.Rules written = saved;
             try {
                 if (webChanged)
                     written = written.withWeb(LampApiConversionUtil.web(lamp.web(LampApiConversionUtil.web(wanted.web()))));
+                if (networkChanged)
+                    written = written.withNetwork(LampApiConversionUtil.network(lamp.network(LampApiConversionUtil.network(wanted.network()))));
                 if (hostAccessChanged)
-                    written = LampApiConversionUtil.rules(lamp.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web());
+                    written = written.withHostAccessOf(LampApiConversionUtil.rules(lamp.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web()));
                 HostAccess.Rules all = written;
-                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged)));
+                change(it -> it.readAs(true, all).withDraft(shown(it.draft(), all, hostAccessChanged, webChanged, networkChanged)));
             } catch (IOException | LampFailedException failed) {
                 HostAccess.Rules part = written;
                 change(it -> it.withSaved(part).withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
@@ -97,12 +103,12 @@ public final class HostAccessKeeper {
         });
     }
 
-    /// What the page shows once `written` is in the lamp's file: the `[host_access]` table and
-    /// the `[web]` table as the file has them where they were written, and as the user left them
-    /// in `draft` where they were not.
-    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web) {
-        HostAccess.Rules shown = hostAccess ? written.withWeb(draft.web()) : draft;
-        return web ? shown.withWeb(written.web()) : shown;
+    /// What the page shows once `written` is in the lamp's file: each table as the file has it
+    /// where it was written, and as the user left it in `draft` where it was not.
+    private static HostAccess.Rules shown(HostAccess.Rules draft, HostAccess.Rules written, boolean hostAccess, boolean web, boolean network) {
+        HostAccess.Rules shown = hostAccess ? draft.withHostAccessOf(written) : draft;
+        shown = web ? shown.withWeb(written.web()) : shown;
+        return network ? shown.withNetwork(written.network()) : shown;
     }
 
     /// What the agent asked of each tool in each run, as [LampEvent.HostAccessRequested] said,

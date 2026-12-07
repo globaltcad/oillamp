@@ -103,8 +103,19 @@ final class HostAccessPage {
      *      saving                  12        12     12      12       12
      *
      *      Web
+     *      internet access         12        12     12      12       12
+     *      network rules           12        12     12      12       12
+     *      forwards                12        12     12      12       12
      *      web servers             12        12     12      12       12
+     *      the network log         12        12     12      12       12
      *      saving                  12        12     12      12       12
+     *
+     *  The Web part reads as a connection goes: out of the sandbox, through the switch and the
+     *  rules, or past them by a forward; then in, from the browser, to the web servers; and
+     *  last, what the log keeps of it all. Its network parts are [NetworkPart]'s, which says
+     *  how they lay out. The web servers' switch and their list stand one under the other at
+     *  every width, as the long question above the switch would otherwise run into the list's
+     *  heading beside it.
      *
      *  Each switch has its heading above it and what the chosen part means under it. Its parts
      *  stand in a row on a page at least as wide as their row, in the widest of the languages,
@@ -149,7 +160,6 @@ final class HostAccessPage {
     private static final FlowCell INSTRUCTIONS = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(4).veryLarge(4).oversize(4));
     /// The name and the port of a port to add: side by side on a wide row, one under the other on a narrow one.
     private static final FlowCell FIELD = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(6).veryLarge(6).oversize(6));
-    private static final FlowCell LAY_WEBSERVER = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(6).veryLarge(5).oversize(4));
     /// How tall each allowlist is, so that the two line up side by side, and the checker instructions
     private static final int ALLOWLIST_HEIGHT = 92;
     private static final int INSTRUCTIONS_HEIGHT = ALLOWLIST_HEIGHT;
@@ -231,17 +241,17 @@ final class HostAccessPage {
             .withChildConstraints(MigAddConstraint.of(mistake), MigAddConstraint.of(undo), MigAddConstraint.of(save));
     }
 
-    private final Var<GeniesState> state;
+    final Var<GeniesState> state;
     /// The colours and the fonts of the state, and the colours alone.
-    private final Val<Theme> theme;
-    private final Val<Palette> palette;
-    private final Genies app;
-    private final Look look;
+    final Val<Theme> theme;
+    final Val<Palette> palette;
+    final Genies app;
+    final Look look;
 
     // Lenses and views, held as fields: a lens is observed only weakly by its parent.
-    private final Var<Genie> genie;
-    private final Var<HostAccess> hostAccess;
-    private final Var<HostAccess.Rules> draft;
+    final Var<Genie> genie;
+    final Var<HostAccess> hostAccess;
+    final Var<HostAccess.Rules> draft;
     private final Var<HostAccess.May> may;
     private final Var<HostAccess.Guards> guards;
     private final Var<String> readAllowlist;
@@ -249,16 +259,16 @@ final class HostAccessPage {
     private final Var<String> checkerInstructions;
     private final Var<HostAccess.Web> web;
     private final Var<HostAccess.Publish> publish;
-    private final Val<String> genieName;
+    final Val<String> genieName;
     /// The words of the page, unlike [#checkerInstructions], which are the user's own.
-    private final Val<Lang.HostAccessPage> pageWords;
+    final Val<Lang.HostAccessPage> pageWords;
     private final Val<Lang.Header> headerWords;
     /// Whether the rules may be changed now: the genie sleeps, has a lamp, and nothing is on its way.
-    private final Val<Boolean> changeable;
+    final Val<Boolean> changeable;
     /// Whether a checker reads the instructions: not with the allowlists alone.
     private final Val<Boolean> checked;
     /// Whether the genie is awake, or on its way there or back: its lamp may have web servers open.
-    private final Val<Boolean> awake;
+    final Val<Boolean> awake;
     /// The rows of the ports the lamp's file lists, and of the ones its agent opened this session.
     private final Val<Tuple<PortRow>> listedRows;
     private final Val<Tuple<PortRow>> openedRows;
@@ -268,6 +278,8 @@ final class HostAccessPage {
     private final Val<GeniesState.AccessTab> tab;
     /// The port the user types to add it to the list, before they add it.
     private final Var<String> newName = Var.of("");
+    /// The network part of the Web part: the `[network]` table.
+    private final NetworkPart network;
     private final Var<String> newPort = Var.of("");
     /// Whether the user wants the explanation unfolded, and how far it has unfolded on its way there.
     private final Var<Boolean> explained = Var.of(false);
@@ -302,6 +314,7 @@ final class HostAccessPage {
         );
         portInOneLine = state.viewAs(Boolean.class, it -> it.area().width() >= PORT_IN_ONE_LINE_FROM);
         tab = state.viewAs(GeniesState.AccessTab.class, GeniesState::accessTab);
+        network = new NetworkPart(this);
     }
 
     UIForAnySwing<?, ?> view(Val<Boolean> visible) {
@@ -325,7 +338,7 @@ final class HostAccessPage {
     }
 
     /// Whether the page shows the part `tab`.
-    private Val<Boolean> shows(GeniesState.AccessTab tab) {
+    Val<Boolean> shows(GeniesState.AccessTab tab) {
         return this.tab.viewAs(Boolean.class, it -> it == tab);
     }
 
@@ -387,7 +400,11 @@ final class HostAccessPage {
     private UIForPanel<JPanel> web(UIForPanel<JPanel> page, Val<Boolean> shown) {
         return
             page
+            .add(WHOLE, network.internetAccess().isVisibleIf(shown))
+            .add(WHOLE, network.rules().isVisibleIf(shown))
+            .add(WHOLE, network.forwards().isVisibleIf(shown))
             .add(WHOLE, webServers().isVisibleIf(shown))
+            .add(WHOLE, network.log().isVisibleIf(shown))
             .add(WHOLE, saving(Part.of(GeniesState.AccessTab.WEB)).isVisibleIf(shown));
     }
 
@@ -507,7 +524,7 @@ final class HostAccessPage {
         /// Every part, in the order of their buttons.
         static final List<Part> ALL = List.of(
             new Part(GeniesState.AccessTab.HOST, SignSvgUtil.HOST_ACCESS, Lang.HostAccessPage::HOST, Lang.HostAccessPage::HOST_ACCESS, Lang.HostAccessPage::HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER, HostAccess::hostAccessChanged, HostAccess.Rules::hostAccessMistake, HostAccess::withoutHostAccessChanges, Genies::saveHostAccess),
-            new Part(GeniesState.AccessTab.WEB, SignSvgUtil.WEB, Lang.HostAccessPage::WEB, Lang.HostAccessPage::WEB_ACCESS, Lang.HostAccessPage::WEB_ACCESS_WHICH_WEB_SERVERS_IN_ITS_SANDBOX_YOUR_BROWSER_MAY_OPEN, HostAccess::webChanged, HostAccess.Rules::webMistake, HostAccess::withoutWebChanges, Genies::saveWeb)
+            new Part(GeniesState.AccessTab.WEB, SignSvgUtil.WEB, Lang.HostAccessPage::WEB, Lang.HostAccessPage::WEB_ACCESS, Lang.HostAccessPage::WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN, HostAccess::webChanged, HostAccess.Rules::webMistake, HostAccess::withoutWebChanges, Genies::saveWeb)
         );
 
         static Part of(GeniesState.AccessTab tab) {
@@ -738,7 +755,7 @@ final class HostAccessPage {
     /// A choice of the page: its heading, a switch of parts, and what the chosen part means, one
     /// under the other. The parts stand in a row on a page at least `inARowFrom` wide, and one
     /// under the other, as wide as the page, on a narrower one.
-    private <T> UIForBox<JBox> choice(Val<String> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
+    <T> UIForBox<JBox> choice(Val<String> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
         Val<Boolean> inARow = state.viewAs(Boolean.class, it -> it.area().width() >= inARowFrom);
         return
             box().withLayout(inARow.viewAs(Layout.class, it -> it ? PARTS_IN_A_ROW : PARTS_ONE_UNDER_THE_OTHER))
@@ -768,7 +785,7 @@ final class HostAccessPage {
         return
             box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
             .withPrefSize(REFERENCE, 0)
-            .add(LAY_WEBSERVER,
+            .add(WHOLE,
                 choice(
                     pageWords.viewAsString(Lang.HostAccessPage::WHICH_WEB_SERVERS_IN_ITS_SANDBOX_MAY_YOUR_BROWSER_OPEN),
                     Arrays.stream(HostAccess.Publish.values())
@@ -783,8 +800,8 @@ final class HostAccessPage {
                     Viewable.of(String.class, genie, pageWords, (it, page) -> meaning(it.hostAccess().draft().web().publish(), page, it.name()))
                 )
             )
-            .add(LAY_WEBSERVER,
-                box(INS(0, 18, 0, 0)).withFlowLayout(HorizontalAlignment.LEFT, 0, 8)
+            .add(WHOLE,
+                box().withFlowLayout(HorizontalAlignment.LEFT, 0, 8)
                 .add(WHOLE,
                     box("ins 2 0 0 0, fillx")
                     .add("growx, wmin 0", section(pageWords.viewAsString(Lang.HostAccessPage::LISTED_IN_ITS_LAMP), Val.of(true)))
@@ -1043,12 +1060,12 @@ final class HostAccessPage {
 
     /// A section's heading, dimmed while nothing under it can be changed, or while what is under
     /// it is not `used`. Wrapped, rather than cut short, on a narrow page.
-    private UIForAnySwing<?, ?> section(Val<String> heading, Val<Boolean> used) {
+    UIForAnySwing<?, ?> section(Val<String> heading, Val<Boolean> used) {
         return heading(heading, Viewable.of(Boolean.class, changeable, used, (a, b) -> a && b));
     }
 
     /// A section's heading, dimmed unless `lit`.
-    private UIForBox<JBox> heading(Val<String> heading, Val<Boolean> lit) {
+    UIForBox<JBox> heading(Val<String> heading, Val<Boolean> lit) {
         Val<Heading> shown = Viewable.of(Heading.class, heading, lit, Heading::new);
         return
             box().withMinSize(0, 30)

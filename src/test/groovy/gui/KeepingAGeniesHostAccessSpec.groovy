@@ -47,8 +47,8 @@ in the genie's sandbox this computer's browser may open, and Genies writes them 
 
 The page shows each table in a part of its own, behind a button at its top right, and the
 user picks the part on show, `GeniesState.accessTab()`: `HOST` for `[host_access]`, `WEB` for
-`[web]`. Each part has its own Save, `Genies.saveHostAccess` and `Genies.saveWeb`, which
-writes that part's table only; what the user changed on the other part stays on the page,
+`[web]` and `[network]`. Each part has its own Save, `Genies.saveHostAccess` and
+`Genies.saveWeb`, which writes that part's tables only; what the user changed on the other part stays on the page,
 not saved yet.
 
 While the genie is awake, its lamp has web servers open to this computer's browser, which

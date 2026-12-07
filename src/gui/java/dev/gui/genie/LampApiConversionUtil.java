@@ -27,6 +27,7 @@ import dev.lamp.LampId;
 import dev.lamp.LampJob;
 import dev.lamp.LampJobAuthor;
 import dev.lamp.LampMessage;
+import dev.lamp.LampNetworkDecision;
 import dev.lamp.LampRunOutcome;
 import dev.lamp.LampSave;
 import dev.lamp.LampSaveKind;
@@ -234,6 +235,37 @@ final class LampApiConversionUtil {
     static Lamp.Web web(HostAccess.Web web) {
         return new Lamp.Web(publish(web.publish()),
                 web.ports().mapTo(Lamp.Web.ListedPort.class, port -> new Lamp.Web.ListedPort(port.name(), port.sandboxPort())));
+    }
+
+    /// Where a lamp's sandbox may connect to, as the page shows it: each list of a rule one item
+    /// per line.
+    static HostAccess.Network network(Lamp.Network network) {
+        return new HostAccess.Network(decision(network.byDefault()), network.logAllowed(), network.consoleDenied(),
+                network.rules().mapTo(HostAccess.Rule.class, rule -> new HostAccess.Rule(rule.label(), decision(rule.action()),
+                        HostAccess.lines(rule.hosts()), HostAccess.lines(rule.ports()), HostAccess.lines(rule.cidrs()))),
+                network.forwards().mapTo(HostAccess.Forward.class, forward -> new HostAccess.Forward(forward.name(), forward.port(), forward.target())));
+    }
+
+    /// The network policy the page shows, as the lamp's file keeps it under `[network]`.
+    static Lamp.Network network(HostAccess.Network network) {
+        return new Lamp.Network(decision(network.byDefault()), network.logAllowed(), network.consoleDenied(),
+                network.rules().mapTo(Lamp.Network.Rule.class, rule -> new Lamp.Network.Rule(rule.label().strip(), decision(rule.action()),
+                        rule.hostList(), rule.portList(), rule.cidrList())),
+                network.forwards().mapTo(Lamp.Network.Forward.class, forward -> new Lamp.Network.Forward(forward.name(), forward.port(), forward.target())));
+    }
+
+    private static HostAccess.Decision decision(LampNetworkDecision decision) {
+        return switch (decision) {
+            case ALLOW -> HostAccess.Decision.ALLOW;
+            case DENY -> HostAccess.Decision.DENY;
+        };
+    }
+
+    private static LampNetworkDecision decision(HostAccess.Decision decision) {
+        return switch (decision) {
+            case ALLOW -> LampNetworkDecision.ALLOW;
+            case DENY -> LampNetworkDecision.DENY;
+        };
     }
 
     /// The web servers a lamp's session published, as the page lists them.

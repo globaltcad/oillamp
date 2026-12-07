@@ -3272,13 +3272,13 @@ public enum Lang {
             };
         }
 
-        public String WEB_ACCESS_WHICH_WEB_SERVERS_IN_ITS_SANDBOX_YOUR_BROWSER_MAY_OPEN() {
+        public String WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN() {
             return switch (lang) {
-                case ENGLISH -> "Web access: which web servers in its sandbox your browser may open";
-                case GERMAN -> "Webzugriff: welche Webserver in seiner Sandbox dein Browser öffnen darf";
-                case SPANISH -> "Acceso web: qué servidores web de su sandbox puede abrir tu navegador";
-                case JAPANESE -> "Web へのアクセス：サンドボックス内のどの Web サーバーをブラウザーで開けるか";
-                case CHINESE -> "网络访问：你的浏览器可以打开它沙盒中的哪些网页服务器";
+                case ENGLISH -> "Web access: where its sandbox may connect to, and which of its web servers your browser may open";
+                case GERMAN -> "Webzugriff: wohin sich seine Sandbox verbinden darf, und welche ihrer Webserver dein Browser öffnen darf";
+                case SPANISH -> "Acceso web: adónde puede conectarse su sandbox, y qué servidores web de él puede abrir tu navegador";
+                case JAPANESE -> "Web へのアクセス：サンドボックスの接続先と、ブラウザーで開ける Web サーバー";
+                case CHINESE -> "网络访问：它的沙盒可以连接到哪里，以及你的浏览器可以打开其中哪些网页服务器";
             };
         }
 
@@ -3863,6 +3863,402 @@ public enum Lang {
                 case SPANISH -> "«" + name + "» no sirve como nombre de puerto. Usa hasta 32 letras minúsculas, dígitos y guiones.";
                 case JAPANESE -> "「" + name + "」はポート名に使えません。小文字の英字・数字・ハイフンを 32 文字までで書いてください。";
                 case CHINESE -> "“" + name + "”不能作为端口名称。请使用最多 32 个小写字母、数字和连字符。";
+            };
+        }
+
+        public String RULE_HAS_NO_NAME_GIVE_IT_ONE(int number) {
+            return switch (lang) {
+                case ENGLISH -> "Rule " + number + " has no name. Give it one: the network log quotes it.";
+                case GERMAN -> "Regel " + number + " hat keinen Namen. Gib ihr einen: Das Netzwerkprotokoll nennt ihn.";
+                case SPANISH -> "La regla " + number + " no tiene nombre. Ponle uno: el registro de red lo cita.";
+                case JAPANESE -> "ルール " + number + " に名前がありません。名前を付けてください。ネットワークの記録に使われます。";
+                case CHINESE -> "规则 " + number + " 没有名字。请给它起一个：网络日志会引用它。";
+            };
+        }
+
+        public String IS_NOT_A_HOST_WRITE_A_NAME_A_STAR_DOT_AND_A_NAME_OR_A_STAR(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a host. Write a name such as pypi.org, *. and a name, or *.";
+                case GERMAN -> "„" + line + "“ ist kein Host. Schreib einen Namen wie pypi.org, *. und einen Namen, oder *.";
+                case SPANISH -> "«" + line + "» no es un host. Escribe un nombre como pypi.org, *. y un nombre, o *.";
+                case JAPANESE -> "「" + line + "」はホスト名ではありません。pypi.org のような名前、*. と名前、または * を書いてください。";
+                case CHINESE -> "“" + line + "”不是主机。请写一个名字，如 pypi.org，或 *. 加名字，或 *。";
+            };
+        }
+
+        public String IS_NOT_A_PORT_WRITE_A_NUMBER_OR_A_RANGE(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a port. Write a number from 1 to 65535, or a range such as 8000-8100.";
+                case GERMAN -> "„" + line + "“ ist kein Port. Schreib eine Zahl von 1 bis 65535 oder einen Bereich wie 8000-8100.";
+                case SPANISH -> "«" + line + "» no es un puerto. Escribe un número del 1 al 65535, o un rango como 8000-8100.";
+                case JAPANESE -> "「" + line + "」はポートではありません。1〜65535 の数か、8000-8100 のような範囲を書いてください。";
+                case CHINESE -> "“" + line + "”不是端口。请写 1 到 65535 之间的数字，或像 8000-8100 这样的范围。";
+            };
+        }
+
+        public String IS_NOT_A_NETWORK_WRITE_AN_ADDRESS_WITH_ITS_PREFIX(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a network. Write an address with its prefix length, such as 10.0.0.0/8.";
+                case GERMAN -> "„" + line + "“ ist kein Netz. Schreib eine Adresse mit Präfixlänge, etwa 10.0.0.0/8.";
+                case SPANISH -> "«" + line + "» no es una red. Escribe una dirección con su prefijo, como 10.0.0.0/8.";
+                case JAPANESE -> "「" + line + "」はネットワークではありません。10.0.0.0/8 のように、プレフィックス長付きのアドレスを書いてください。";
+                case CHINESE -> "“" + line + "”不是网络。请写带前缀长度的地址，如 10.0.0.0/8。";
+            };
+        }
+
+        public String INTERNET_ACCESS() {
+            return switch (lang) {
+                case ENGLISH -> "INTERNET ACCESS";
+                case GERMAN -> "INTERNETZUGANG";
+                case SPANISH -> "ACCESO A INTERNET";
+                case JAPANESE -> "インターネットへのアクセス";
+                case CHINESE -> "互联网访问";
+            };
+        }
+
+        /// What no rule decides: it may go out.
+        public String ALLOWED() {
+            return switch (lang) {
+                case ENGLISH -> "Allowed";
+                case GERMAN -> "Erlaubt";
+                case SPANISH -> "Permitido";
+                case JAPANESE -> "許可";
+                case CHINESE -> "允许";
+            };
+        }
+
+        /// What no rule decides: it may not go out.
+        public String SHUT_OFF() {
+            return switch (lang) {
+                case ENGLISH -> "Shut off";
+                case GERMAN -> "Abgeschaltet";
+                case SPANISH -> "Cortado";
+                case JAPANESE -> "遮断";
+                case CHINESE -> "切断";
+            };
+        }
+
+        public String ITS_SANDBOX_MAY_REACH_ANY_SITE_THAT_NO_RULE_BELOW_REFUSES(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "The sandbox of " + genie + " may reach any site on the internet that no rule below refuses.";
+                case GERMAN -> "Die Sandbox von " + genie + " erreicht jede Seite im Internet, die keine Regel unten verweigert.";
+                case SPANISH -> "El sandbox de " + genie + " puede llegar a cualquier sitio de internet que ninguna regla de abajo rechace.";
+                case JAPANESE -> "" + genie + " のサンドボックスは、下のルールが拒否しないインターネット上のどのサイトにも接続できます。";
+                case CHINESE -> "" + genie + " 的沙盒可以访问互联网上任何未被下面规则拒绝的网站。";
+            };
+        }
+
+        public String ITS_SANDBOX_REACHES_ONLY_WHAT_A_RULE_BELOW_ALLOWS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "The sandbox of " + genie + " reaches nothing on the internet but what a rule below allows. Its model, its MCP servers and the forwards still work: they do not go through the rules.";
+                case GERMAN -> "Die Sandbox von " + genie + " erreicht im Internet nur, was eine Regel unten erlaubt. Sein Modell, seine MCP-Server und die Weiterleitungen gehen weiter: Für sie gelten die Regeln nicht.";
+                case SPANISH -> "El sandbox de " + genie + " no llega a nada de internet salvo lo que permita una regla de abajo. Su modelo, sus servidores MCP y los reenvíos siguen funcionando: no pasan por las reglas.";
+                case JAPANESE -> "" + genie + " のサンドボックスは、下のルールが許可したもの以外、インターネットに接続できません。モデル、MCP サーバー、転送はそのまま使えます。これらはルールを通らないからです。";
+                case CHINESE -> "" + genie + " 的沙盒只能访问下面规则允许的内容。它的模型、MCP 服务器和转发仍然可用：它们不经过这些规则。";
+            };
+        }
+
+        public String RULES_CHECKED_FROM_THE_TOP() {
+            return switch (lang) {
+                case ENGLISH -> "RULES, CHECKED FROM THE TOP";
+                case GERMAN -> "REGELN, VON OBEN GEPRÜFT";
+                case SPANISH -> "REGLAS, DE ARRIBA ABAJO";
+                case JAPANESE -> "ルール（上から順に確認）";
+                case CHINESE -> "规则（从上往下检查）";
+            };
+        }
+
+        public String THE_FIRST_RULE_THAT_MATCHES_DECIDES_PUT_EXCEPTIONS_THAT_ALLOW_ABOVE() {
+            return switch (lang) {
+                case ENGLISH -> "The first rule that matches a connection decides. Put the exceptions that allow above the rules that refuse. Click a rule to change it.";
+                case GERMAN -> "Die erste Regel, die auf eine Verbindung passt, entscheidet. Setz Ausnahmen, die erlauben, über die Regeln, die verweigern. Klick eine Regel an, um sie zu ändern.";
+                case SPANISH -> "Decide la primera regla que coincide con una conexión. Pon las excepciones que permiten por encima de las reglas que rechazan. Haz clic en una regla para cambiarla.";
+                case JAPANESE -> "接続に最初に当てはまったルールが決めます。許可する例外は、拒否するルールより上に置いてください。ルールをクリックすると変更できます。";
+                case CHINESE -> "第一条匹配连接的规则说了算。把允许的例外放在拒绝的规则上面。点击一条规则即可修改。";
+            };
+        }
+
+        public String NO_RULES_THE_CHOICE_ABOVE_DECIDES_EVERY_CONNECTION() {
+            return switch (lang) {
+                case ENGLISH -> "No rules: the choice above decides every connection.";
+                case GERMAN -> "Keine Regeln: Die Wahl oben entscheidet über jede Verbindung.";
+                case SPANISH -> "Sin reglas: la elección de arriba decide cada conexión.";
+                case JAPANESE -> "ルールはありません。すべての接続を上の選択が決めます。";
+                case CHINESE -> "没有规则：每个连接都由上面的选择决定。";
+            };
+        }
+
+        public String NEW_RULE() {
+            return switch (lang) {
+                case ENGLISH -> "New rule";
+                case GERMAN -> "Neue Regel";
+                case SPANISH -> "Nueva regla";
+                case JAPANESE -> "新しいルール";
+                case CHINESE -> "新规则";
+            };
+        }
+
+        /// A rule's action.
+        public String ALLOW() {
+            return switch (lang) {
+                case ENGLISH -> "Allow";
+                case GERMAN -> "Erlauben";
+                case SPANISH -> "Permitir";
+                case JAPANESE -> "許可";
+                case CHINESE -> "允许";
+            };
+        }
+
+        /// A rule's action.
+        public String REFUSE() {
+            return switch (lang) {
+                case ENGLISH -> "Refuse";
+                case GERMAN -> "Verweigern";
+                case SPANISH -> "Rechazar";
+                case JAPANESE -> "拒否";
+                case CHINESE -> "拒绝";
+            };
+        }
+
+        /// What a rule without hosts, networks and ports matches.
+        public String EVERY_CONNECTION() {
+            return switch (lang) {
+                case ENGLISH -> "every connection";
+                case GERMAN -> "jede Verbindung";
+                case SPANISH -> "cada conexión";
+                case JAPANESE -> "すべての接続";
+                case CHINESE -> "所有连接";
+            };
+        }
+
+        public String NO_NAME_YET() {
+            return switch (lang) {
+                case ENGLISH -> "no name yet";
+                case GERMAN -> "noch ohne Namen";
+                case SPANISH -> "aún sin nombre";
+                case JAPANESE -> "名前なし";
+                case CHINESE -> "尚未命名";
+            };
+        }
+
+        public String RULE_NUMBERED(int number) {
+            return switch (lang) {
+                case ENGLISH -> "RULE " + number;
+                case GERMAN -> "REGEL " + number;
+                case SPANISH -> "REGLA " + number;
+                case JAPANESE -> "ルール " + number;
+                case CHINESE -> "规则 " + number;
+            };
+        }
+
+        public String CHECK_IT_EARLIER() {
+            return switch (lang) {
+                case ENGLISH -> "Check it earlier";
+                case GERMAN -> "Früher prüfen";
+                case SPANISH -> "Comprobarla antes";
+                case JAPANESE -> "先に確認する";
+                case CHINESE -> "提前检查";
+            };
+        }
+
+        public String CHECK_IT_LATER() {
+            return switch (lang) {
+                case ENGLISH -> "Check it later";
+                case GERMAN -> "Später prüfen";
+                case SPANISH -> "Comprobarla después";
+                case JAPANESE -> "後で確認する";
+                case CHINESE -> "推后检查";
+            };
+        }
+
+        public String REMOVE_THE_RULE() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the rule";
+                case GERMAN -> "Regel entfernen";
+                case SPANISH -> "Quitar la regla";
+                case JAPANESE -> "ルールを削除";
+                case CHINESE -> "删除规则";
+            };
+        }
+
+        public String HOSTS() {
+            return switch (lang) {
+                case ENGLISH -> "Hosts";
+                case GERMAN -> "Hosts";
+                case SPANISH -> "Hosts";
+                case JAPANESE -> "ホスト";
+                case CHINESE -> "主机";
+            };
+        }
+
+        public String NETWORKS() {
+            return switch (lang) {
+                case ENGLISH -> "Networks";
+                case GERMAN -> "Netze";
+                case SPANISH -> "Redes";
+                case JAPANESE -> "ネットワーク";
+                case CHINESE -> "网络";
+            };
+        }
+
+        public String PORTS() {
+            return switch (lang) {
+                case ENGLISH -> "Ports";
+                case GERMAN -> "Ports";
+                case SPANISH -> "Puertos";
+                case JAPANESE -> "ポート";
+                case CHINESE -> "端口";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_PYPI_ORG_OR_STAR_PYTHONHOSTED_ORG() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as pypi.org or *.pythonhosted.org";
+                case GERMAN -> "Einer pro Zeile, etwa pypi.org oder *.pythonhosted.org";
+                case SPANISH -> "Uno por línea, como pypi.org o *.pythonhosted.org";
+                case JAPANESE -> "1 行に 1 つ。例：pypi.org、*.pythonhosted.org";
+                case CHINESE -> "每行一个，如 pypi.org 或 *.pythonhosted.org";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_10_0_0_0_8() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as 10.0.0.0/8";
+                case GERMAN -> "Eins pro Zeile, etwa 10.0.0.0/8";
+                case SPANISH -> "Una por línea, como 10.0.0.0/8";
+                case JAPANESE -> "1 行に 1 つ。例：10.0.0.0/8";
+                case CHINESE -> "每行一个，如 10.0.0.0/8";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_443_OR_8000_8100() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as 443 or 8000-8100";
+                case GERMAN -> "Einer pro Zeile, etwa 443 oder 8000-8100";
+                case SPANISH -> "Uno por línea, como 443 o 8000-8100";
+                case JAPANESE -> "1 行に 1 つ。例：443、8000-8100";
+                case CHINESE -> "每行一个，如 443 或 8000-8100";
+            };
+        }
+
+        public String A_LIST_LEFT_EMPTY_MATCHES_ANY() {
+            return switch (lang) {
+                case ENGLISH -> "A list left empty matches anything; a rule matches a connection that all its lists match.";
+                case GERMAN -> "Eine leere Liste passt auf alles; eine Regel passt auf eine Verbindung, auf die alle ihre Listen passen.";
+                case SPANISH -> "Una lista vacía coincide con todo; una regla coincide con una conexión que coincide con todas sus listas.";
+                case JAPANESE -> "空のリストは何にでも当てはまります。すべてのリストに当てはまる接続に、ルールが当てはまります。";
+                case CHINESE -> "空列表匹配一切；一个连接只有匹配规则的所有列表，规则才匹配它。";
+            };
+        }
+
+        public String FORWARDS() {
+            return switch (lang) {
+                case ENGLISH -> "FORWARDS";
+                case GERMAN -> "WEITERLEITUNGEN";
+                case SPANISH -> "REENVÍOS";
+                case JAPANESE -> "転送";
+                case CHINESE -> "转发";
+            };
+        }
+
+        public String NOTHING_IS_FORWARDED() {
+            return switch (lang) {
+                case ENGLISH -> "Nothing is forwarded.";
+                case GERMAN -> "Nichts wird weitergeleitet.";
+                case SPANISH -> "No se reenvía nada.";
+                case JAPANESE -> "転送はありません。";
+                case CHINESE -> "没有转发。";
+            };
+        }
+
+        public String EACH_A_FIXED_WAY_FROM_A_PORT_IN_THE_SANDBOX_TO_ONE_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Each a fixed way from a port in the sandbox to one address this computer reaches, such as a company's model server. The rules above do not apply to them.";
+                case GERMAN -> "Jede ein fester Weg von einem Port in der Sandbox zu einer Adresse, die dieser Rechner erreicht, etwa dem Modellserver einer Firma. Die Regeln oben gelten für sie nicht.";
+                case SPANISH -> "Cada uno, un camino fijo de un puerto del sandbox a una dirección que este equipo alcanza, como el servidor de modelos de una empresa. Las reglas de arriba no se les aplican.";
+                case JAPANESE -> "それぞれ、サンドボックス内のポートから、このコンピューターが届く 1 つのアドレス（会社のモデルサーバーなど）への固定の道です。上のルールは適用されません。";
+                case CHINESE -> "每个都是从沙盒里的一个端口到这台电脑能访问的某个地址（如公司的模型服务器）的固定通道。上面的规则不适用于它们。";
+            };
+        }
+
+        public String TARGET() {
+            return switch (lang) {
+                case ENGLISH -> "Target";
+                case GERMAN -> "Ziel";
+                case SPANISH -> "Destino";
+                case JAPANESE -> "転送先";
+                case CHINESE -> "目标";
+            };
+        }
+
+        public String WHERE_IT_LEADS_AS_HOST_AND_PORT() {
+            return switch (lang) {
+                case ENGLISH -> "Where it leads, as host:port, such as llm.corp.example.com:8000";
+                case GERMAN -> "Wohin sie führt, als Host:Port, etwa llm.corp.example.com:8000";
+                case SPANISH -> "Adónde lleva, como host:puerto, por ejemplo llm.corp.example.com:8000";
+                case JAPANESE -> "転送先。host:port の形で。例：llm.corp.example.com:8000";
+                case CHINESE -> "通往哪里，写成 主机:端口，如 llm.corp.example.com:8000";
+            };
+        }
+
+        public String WHAT_IT_IS_FOR_SUCH_AS_LLM() {
+            return switch (lang) {
+                case ENGLISH -> "What it is for, such as llm";
+                case GERMAN -> "Wofür sie ist, etwa llm";
+                case SPANISH -> "Para qué es, como llm";
+                case JAPANESE -> "用途。例：llm";
+                case CHINESE -> "用途，如 llm";
+            };
+        }
+
+        public String REMOVE_THE_FORWARD() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the forward";
+                case GERMAN -> "Weiterleitung entfernen";
+                case SPANISH -> "Quitar el reenvío";
+                case JAPANESE -> "転送を削除";
+                case CHINESE -> "删除转发";
+            };
+        }
+
+        public String THE_NETWORK_LOG() {
+            return switch (lang) {
+                case ENGLISH -> "THE NETWORK LOG";
+                case GERMAN -> "DAS NETZWERKPROTOKOLL";
+                case SPANISH -> "EL REGISTRO DE RED";
+                case JAPANESE -> "ネットワークの記録";
+                case CHINESE -> "网络日志";
+            };
+        }
+
+        public String LOG_ALLOWED_CONNECTIONS_TOO() {
+            return switch (lang) {
+                case ENGLISH -> "Log allowed connections too";
+                case GERMAN -> "Auch erlaubte Verbindungen protokollieren";
+                case SPANISH -> "Registrar también las conexiones permitidas";
+                case JAPANESE -> "許可した接続も記録する";
+                case CHINESE -> "也记录允许的连接";
+            };
+        }
+
+        public String REPORT_REFUSED_CONNECTIONS_AS_THEY_HAPPEN() {
+            return switch (lang) {
+                case ENGLISH -> "Report refused connections as they happen";
+                case GERMAN -> "Verweigerte Verbindungen sofort melden";
+                case SPANISH -> "Avisar de las conexiones rechazadas al momento";
+                case JAPANESE -> "拒否した接続をその場で知らせる";
+                case CHINESE -> "拒绝连接时立即报告";
+            };
+        }
+
+        /// Closes the open rule.
+        public String DONE() {
+            return switch (lang) {
+                case ENGLISH -> "Done";
+                case GERMAN -> "Fertig";
+                case SPANISH -> "Listo";
+                case JAPANESE -> "完了";
+                case CHINESE -> "完成";
             };
         }
 
