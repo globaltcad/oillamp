@@ -97,7 +97,7 @@ sealed interface Command {
         }
     }
     record Schedule(Path lamp, Schedule.Action action, CliOptions options) implements Command {
-        /// What `oillamp schedule <dir>` is asked to do; `ListJobs` when nothing is asked.
+        /// What `oillamp agent <dir> schedule` is asked to do; `ListJobs` when nothing is asked.
         sealed interface Action {
             record ListJobs() implements Schedule.Action {}
             record Add(String prompt, Optional<String> cron, Optional<String> at,
@@ -110,13 +110,13 @@ sealed interface Command {
         }
     }
     record Conversations(Path lamp, Optional<String> conversation, CliOptions options) implements Command {}
-    /// `oillamp prompt <dir> "<message>"`. `conversation` is the one `--in` names, by its id or
+    /// `oillamp agent <dir> prompt "<message>"`. `conversation` is the one `--in` names, by its id or
     /// the start of it; without one the message starts a new conversation. `after` names a
     /// message of the agent's in it to continue after; `insteadOf` a message to the agent, to
     /// send this one instead of.
     record Prompt(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
                   Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements Command {}
-    /// `oillamp prompt <dir> --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
+    /// `oillamp agent <dir> prompt --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
     /// writes it, comes on standard input. What a program built on oillamp sends.
     record PromptFromStdin(Path lamp, boolean waitForAnswer, CliOptions options) implements Command {}
     record Cancel(Path lamp, Optional<String> run, CliOptions options) implements Command {}
@@ -125,10 +125,12 @@ sealed interface Command {
     record Model(Path lamp, String model, CliOptions options) implements Command {}
     /// The new instructions are in the variable that [CliOptions#instructionsEnv()] names.
     record Instructions(Path lamp, CliOptions options) implements Command {}
-    /// The person's answer to a host-access question, named by its text as the event gave it.
+    /// The person's answer to a host-access question, named by its text as the event gave it:
+    /// `oillamp agent <dir> allow "<question>"` when `yes`, `deny` otherwise.
     record Answer(Path lamp, boolean yes, String question, CliOptions options) implements Command {}
-    /// The answer to a client tool's call that the run in progress waits for; the answer itself
-    /// comes on standard input. `run` limits it to the call of that run.
+    /// `oillamp agent <dir> tool-result <call>`: the answer to a client tool's call that the run in
+    /// progress waits for; the answer itself comes on standard input. `run` limits it to the call
+    /// of that run.
     record AnswerTool(Path lamp, String toolCallId, boolean failed, Optional<String> run, CliOptions options) implements Command {}
 
 
@@ -221,15 +223,15 @@ sealed interface Command {
                     "--message needs the text to save with, for example --message \"before the upgrade\"",
                     usageOf("history <dir> save"));
             case "--in" -> ProblemCatalogUtil.usage(
-                    "--in needs a conversation, as `oillamp conversations` lists them", usageOf("prompt"));
+                    "--in needs a conversation, as `oillamp agent <dir> conversations` lists them", usageOf("agent <dir> prompt"));
             case "--after", "--instead-of" -> ProblemCatalogUtil.usage(pending.get()
-                    + " needs a message id, as `oillamp conversations <dir> <conversation>` shows them", usageOf("prompt"));
+                    + " needs a message id, as `oillamp agent <dir> conversations <conversation>` shows them", usageOf("agent <dir> prompt"));
             case "--cron" -> ProblemCatalogUtil.usage(
-                    "--cron needs a value, for example --cron \"0 9 * * 1-5\"", usageOf("schedule"));
+                    "--cron needs a value, for example --cron \"0 9 * * 1-5\"", usageOf("agent <dir> schedule"));
             case "--at" -> ProblemCatalogUtil.usage(
-                    "--at needs a value, for example --at \"2026-10-01 09:00\"", usageOf("schedule"));
+                    "--at needs a value, for example --at \"2026-10-01 09:00\"", usageOf("agent <dir> schedule"));
             case "--expires" -> ProblemCatalogUtil.usage(
-                    "--expires needs a value, for example --expires \"in 14d\"", usageOf("schedule"));
+                    "--expires needs a value, for example --expires \"in 14d\"", usageOf("agent <dir> schedule"));
             case "--model-service" -> ProblemCatalogUtil.usage(
                     "--model-service needs a value, for example --model-service https://api.eu.edenai.run",
                     usageOf("at"));
@@ -245,6 +247,8 @@ sealed interface Command {
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--mount-workspace-to" -> ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at"));
+            case "--run" -> ProblemCatalogUtil.usage(
+                    "--run needs the run whose tool call this answers, for example --run run-3", usageOf("agent <dir> tool-result"));
             default -> ProblemCatalogUtil.usage(
                     "--open needs the session to play, for example --open 20260101-120000",
                     "oillamp recordings <dir> [--open <session>] [--prune]");
@@ -291,6 +295,19 @@ sealed interface Command {
 
         String command = positional.first();
         Tuple<String> rest = positional.removeFirst();
+        // `agent <dir> <action>` is read as the command `agent <action>` on <dir>, so that each
+        // action has its own options, arguments and usage lines, as a command of its own has.
+        // An action oillamp does not know is refused here, before anything else is checked.
+        if (command.equals("agent") && rest.size() > 1) {
+            String action = rest.get(1);
+            if (!AGENT_ACTIONS.contains(action))
+                return Result.err(ProblemCatalogUtil.usage("'" + action + "' is not something "
+                        + "`oillamp agent <dir>` does; it does " + AGENT_ACTIONS_IN_WORDS, usageOf("agent")));
+            command = "agent " + action;
+            rest = rest.removeAt(1);
+        }
+        // How the command is written in what oillamp says about it, such as `agent <dir> prompt`.
+        String asWritten = command.startsWith("agent ") ? "agent <dir> " + command.substring("agent ".length()) : command;
 
         Optional<ValueSet<String>> takes = OPTIONS_OF.get(command);
         if (takes.isPresent()) {
@@ -298,7 +315,7 @@ sealed interface Command {
                     .filter(option -> !takes.get().contains(option)).findFirst();
             if (misplaced.isPresent())
                 return Result.err(ProblemCatalogUtil.usage(
-                        "`oillamp " + command + "` does not take " + misplaced.get(), usageOf(command)));
+                        "`oillamp " + asWritten + "` does not take " + misplaced.get(), usageOf(asWritten)));
             if (NEEDS_A_LAMP.contains(command) && rest.isEmpty())
                 return Result.err(ProblemCatalogUtil.usage(
                         "`oillamp " + command + "` needs the path of a lamp directory",
@@ -313,11 +330,11 @@ sealed interface Command {
             int allowed = MOST_ARGUMENTS.get(command).orElse(Integer.MAX_VALUE);
             if (rest.size() > allowed && allowed == 0)
                 return Result.err(ProblemCatalogUtil.usage(
-                        "`oillamp " + command + "` takes no arguments, but was given "
-                      + rest.join(" "), usageOf(command)));
+                        "`oillamp " + asWritten + "` takes no arguments, but was given "
+                      + rest.join(" "), usageOf(asWritten)));
             if (rest.size() > allowed)
-                return Result.err(ProblemCatalogUtil.usage("`oillamp " + command
-                      + "` was given more than it takes, starting with '" + rest.get(allowed) + "'", usageOf(command)));
+                return Result.err(ProblemCatalogUtil.usage("`oillamp " + asWritten
+                      + "` was given more than it takes, starting with '" + rest.get(allowed) + "'", usageOf(asWritten)));
         }
 
         return switch (command) {
@@ -470,7 +487,11 @@ sealed interface Command {
                             + "`oillamp history <dir>` does", usageOf("history")));
                 };
             }
-            case "schedule" -> {
+            // `oillamp agent <dir>` alone: the action was left out. One that oillamp does not know
+            // was refused above.
+            case "agent" -> Result.err(ProblemCatalogUtil.usage("`oillamp agent <dir>` needs what the agent is "
+                    + "to do: " + AGENT_ACTIONS_IN_WORDS, usageOf("agent")));
+            case "agent schedule" -> {
                 String action = rest.size() > 1 ? rest.get(1) : "list";
                 Optional<String> argument = rest.size() > 2 ? Optional.of(rest.get(2)) : Optional.empty();
                 Optional<String> cron = values.get("--cron");
@@ -479,14 +500,14 @@ sealed interface Command {
                 boolean needsArgument = ValueSet.of("add", "remove", "enable", "disable").contains(action);
                 if (needsArgument && argument.isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(action.equals("add")
-                            ? "`oillamp schedule <dir> add` needs the prompt the agent is woken with, in quotes"
-                            : "`oillamp schedule <dir> " + action + "` needs the job, such as job-3", usageOf("schedule")));
+                            ? "`oillamp agent <dir> schedule add` needs the prompt the agent is woken with, in quotes"
+                            : "`oillamp agent <dir> schedule " + action + "` needs the job, such as job-3", usageOf(asWritten)));
                 if (!needsArgument && argument.isPresent())
-                    yield Result.err(ProblemCatalogUtil.usage("`oillamp schedule <dir> " + action
-                            + "` takes nothing more, but was given '" + argument.get() + "'", usageOf("schedule")));
+                    yield Result.err(ProblemCatalogUtil.usage("`oillamp agent <dir> schedule " + action
+                            + "` takes nothing more, but was given '" + argument.get() + "'", usageOf(asWritten)));
                 if (!action.equals("add") && (cron.isPresent() || at.isPresent() || expires.isPresent()))
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "--cron, --at and --expires only go with `oillamp schedule <dir> add`", usageOf("schedule")));
+                            "--cron, --at and --expires only go with `oillamp agent <dir> schedule add`", usageOf(asWritten)));
                 String job = argument.orElse("");
                 Optional<Schedule.Action> chosen = switch (action) {
                     case "list"    -> Optional.of(new Schedule.Action.ListJobs());
@@ -500,61 +521,65 @@ sealed interface Command {
                 };
                 if (chosen.isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "'" + action + "' is not something `oillamp schedule` does", usageOf("schedule")));
+                            "'" + action + "' is not something `oillamp agent <dir> schedule` does", usageOf(asWritten)));
                 yield Result.ok(new Schedule(Path.of(rest.first()), chosen.get(), options));
             }
-            case "conversations" -> Result.ok(new Conversations(Path.of(rest.first()),
+            case "agent conversations" -> Result.ok(new Conversations(Path.of(rest.first()),
                     rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
-            case "prompt" -> {
+            case "agent prompt" -> {
                 Optional<String> in = values.get("--in");
                 if (promptFromInput) {
                     if (rest.size() > 1 || in.isPresent() || values.get("--after").isPresent() || values.get("--instead-of").isPresent())
                         yield Result.err(ProblemCatalogUtil.usage(
                                 "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
-                                usageOf("prompt")));
+                                usageOf(asWritten)));
                     yield Result.ok(new PromptFromStdin(Path.of(rest.first()), wait, options));
                 }
                 Optional<String> after = values.get("--after");
                 Optional<String> insteadOf = values.get("--instead-of");
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp prompt` needs a message for the agent, in quotes", usageOf("prompt")));
+                            "`oillamp agent <dir> prompt` needs a message for the agent, in quotes", usageOf(asWritten)));
                 if ((after.isPresent() || insteadOf.isPresent()) && in.isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "--after and --instead-of name a message of the conversation that --in names", usageOf("prompt")));
+                            "--after and --instead-of name a message of the conversation that --in names", usageOf(asWritten)));
                 if (after.isPresent() && insteadOf.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "a message goes either after the agent's or instead of a message to the agent, not both", usageOf("prompt")));
+                            "a message goes either after the agent's or instead of a message to the agent, not both", usageOf(asWritten)));
                 yield Result.ok(new Prompt(Path.of(rest.first()), rest.get(1), in, after, insteadOf,
                         wait, options));
             }
-            case "model" -> {
+            case "agent model" -> {
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp model` needs the model, as the service names it, such as azure/gpt-6.1-sol",
-                            usageOf("model")));
+                            "`oillamp agent <dir> model` needs the model, as the service names it, such as azure/gpt-6.1-sol",
+                            usageOf(asWritten)));
                 Optional<String> wrong = ModelOverride.idProblem(rest.get(1));
                 if (wrong.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp model` \"" + rest.get(1) + "\": " + wrong.get(), usageOf("model")));
+                            "`oillamp agent <dir> model` \"" + rest.get(1) + "\": " + wrong.get(), usageOf(asWritten)));
                 yield Result.ok(new Model(Path.of(rest.first()), rest.get(1), options));
             }
-            case "instructions" -> {
+            case "agent instructions" -> {
                 if (options.instructionsEnv().isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp instructions` needs the variable that holds them, such as --instructions-env MY_INSTRUCTIONS",
-                            usageOf("instructions")));
+                            "`oillamp agent <dir> instructions` needs the variable that holds them, such as --instructions-env MY_INSTRUCTIONS",
+                            usageOf(asWritten)));
                 yield Result.ok(new Instructions(Path.of(rest.first()), options));
             }
-            case "cancel" -> Result.ok(new Cancel(Path.of(rest.first()),
+            case "agent cancel" -> Result.ok(new Cancel(Path.of(rest.first()),
                     rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
-            case "answer" -> {
-                if (rest.size() == 3 && rest.get(1).equals("tool"))
-                    yield Result.ok(new AnswerTool(Path.of(rest.first()), rest.get(2), failed, values.get("--run"), options));
-                if (rest.size() < 3 || !(rest.get(1).equals("yes") || rest.get(1).equals("no")))
+            case "agent allow", "agent deny" -> {
+                if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
-                            "`oillamp answer` needs yes or no, and the question as the session asked it", usageOf("answer")));
-                yield Result.ok(new Answer(Path.of(rest.first()), rest.get(1).equals("yes"), rest.get(2), options));
+                            "`oillamp " + asWritten + "` needs the question as the session asked it", usageOf(asWritten)));
+                yield Result.ok(new Answer(Path.of(rest.first()), command.equals("agent allow"), rest.get(1), options));
+            }
+            case "agent tool-result" -> {
+                if (rest.size() < 2)
+                    yield Result.err(ProblemCatalogUtil.usage(
+                            "`oillamp agent <dir> tool-result` needs the id of the tool call it answers", usageOf(asWritten)));
+                yield Result.ok(new AnswerTool(Path.of(rest.first()), rest.get(1), failed, values.get("--run"), options));
             }
             default -> Result.err(ProblemCatalogUtil.usage("'" + command + "' is not an oillamp command", usage()));
         };
@@ -577,13 +602,20 @@ sealed interface Command {
                 .put("doctor",     ValueSet.of("--dry-run", "--no-install"))
                 .put("config",     ValueSet.of("--dry-run", "--no-install", "--embedded"))
                 .put("history",    ValueSet.of("--message", "--all", "--delete", "--yes", "--embedded"))
-                .put("schedule",   ValueSet.of("--cron", "--at", "--expires", "--embedded"))
-                .put("prompt",     ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
-                .put("cancel",     ValueSet.of("--embedded"))
-                .put("model",      ValueSet.of("--embedded"))
-                .put("instructions", ValueSet.of("--instructions-env", "--embedded"))
-                .put("answer",     ValueSet.of("--failed", "--run", "--embedded"))
-                .put("conversations", ValueSet.of("--embedded"))
+                // `agent <dir>` with no action: every option of an action, so that what is missing
+                // is the action, not the option.
+                .put("agent",      ValueSet.of("--cron", "--at", "--expires", "--in", "--after", "--instead-of",
+                                               "--no-wait", "--prompt-stdin", "--instructions-env", "--failed",
+                                               "--run", "--embedded"))
+                .put("agent schedule", ValueSet.of("--cron", "--at", "--expires", "--embedded"))
+                .put("agent prompt",   ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
+                .put("agent cancel",   ValueSet.of("--embedded"))
+                .put("agent model",    ValueSet.of("--embedded"))
+                .put("agent instructions", ValueSet.of("--instructions-env", "--embedded"))
+                .put("agent allow",    ValueSet.of("--embedded"))
+                .put("agent deny",     ValueSet.of("--embedded"))
+                .put("agent tool-result", ValueSet.of("--failed", "--run", "--embedded"))
+                .put("agent conversations", ValueSet.of("--embedded"))
                 .put("shell",      ValueSet.of("--window", "--embedded"))
                 .put("stop",       ValueSet.of("--embedded"))
                 .put("status",     ValueSet.of("--embedded"))
@@ -605,11 +637,19 @@ sealed interface Command {
     ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore",
                                                    "branches", "branch", "switch", "reset", "prune");
 
+    /// What `oillamp agent <dir>` does: each action talks to the lamp's agent, or to the schedule
+    /// that wakes it.
+    ValueSet<String> AGENT_ACTIONS = ValueSet.of("prompt", "cancel", "conversations", "model",
+                                                 "instructions", "allow", "deny", "tool-result", "schedule");
+
+    /// [#AGENT_ACTIONS] as a usage error lists them.
+    String AGENT_ACTIONS_IN_WORDS = "prompt, cancel, conversations, model, instructions, allow, deny, "
+                                  + "tool-result and schedule";
+
     /// The commands that take a lamp directory and cannot do without it.
     ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
             "at", "view", "shell", "stop", "status", "follow", "recordings", "config", "remove",
-            "history", "schedule", "prompt", "conversations", "cancel", "model", "instructions", "update",
-            "answer");
+            "history", "agent", "update");
 
     /// The commands that work on one lamp. `remove` takes several.
     ValueSet<String> ONE_LAMP_ONLY = ValueSet.of(
@@ -618,8 +658,12 @@ sealed interface Command {
     /// How many arguments may follow the other commands.
     Association<String, Integer> MOST_ARGUMENTS =
             Association.between(String.class, Integer.class)
-                .put("config", 3).put("completion", 1).put("schedule", 3).put("prompt", 2)
-                .put("conversations", 2).put("cancel", 2).put("model", 2).put("instructions", 1).put("answer", 3)
+                .put("config", 3).put("completion", 1)
+                // The lamp, and what follows the action: `agent <dir> schedule remove job-1` gives
+                // `schedule` the lamp, `remove` and the job.
+                .put("agent schedule", 3).put("agent prompt", 2).put("agent conversations", 2)
+                .put("agent cancel", 2).put("agent model", 2).put("agent instructions", 1)
+                .put("agent allow", 2).put("agent deny", 2).put("agent tool-result", 2)
                 // The lamp, `branch`, the branch's name and the snapshot it starts at, and one more,
                 // so that `branch` itself says what it was given too many of.
                 .put("history", 5)
@@ -771,18 +815,11 @@ sealed interface Command {
                     this by itself. The setting is how far the history may grow beyond its
                     first snapshot, on all branches together. The snapshots saved longest ago
                     go first; every branch's newest snapshot is kept.
-              schedule <dir> [add | remove <job> | enable <job> | disable <job> | pause | resume]
-                    List the jobs that wake the agent while a session runs, or change them.
-                    Jobs run only in a session started with --enable-scheduling, or with
-                    `enabled = true` under [schedule] in oillamp.toml.
-                      add (--cron "<expression>" | --at <time>) [--expires <time>] "<prompt>"
-                                      --cron "0 9 * * 1-5" repeats, as cron would; --at runs once,
-                                      at "2026-10-01 09:00" on this machine's clock or "in 2h"
-              prompt <dir> [--in <conversation> [--after <message> | --instead-of <message>]] [--no-wait] "<message>"
+              agent <dir> prompt [--in <conversation> [--after <message> | --instead-of <message>]] [--no-wait] "<message>"
                     Wake the agent in a running session with a message, and print its answer.
                     If it is busy, the message waits its turn.
                       --in            continue that conversation where it stands, instead of
-                                      starting a new one; `oillamp conversations` lists them
+                                      starting a new one; `agent <dir> conversations` lists them
                       --after         continue after that message of the agent's, such as an
                                       earlier answer
                       --instead-of    send this instead of that message to the agent, leaving
@@ -790,24 +827,33 @@ sealed interface Command {
                       --no-wait       say which run answers it, and return at once
                       --prompt-stdin  read the whole prompt from standard input, as a program
                                       built on oillamp writes it (LampPrompt.toJson)
-              cancel <dir> [<run>]
+              agent <dir> cancel [<run>]
                     Stop the run the agent is working on, or a run that is still waiting.
-              model <dir> <id>
+              agent <dir> conversations [<conversation>]
+                    List the agent's conversations, or show one, with the ids of its entries.
+              agent <dir> model <id>
                     Have a running session's agent answer with this model from its next run
                     on, as `at --model` would have: in new conversations and in old ones, and
                     as pi's default. A run in progress finishes on the model it started with.
-              instructions <dir> --instructions-env <name>
+              agent <dir> instructions --instructions-env <name>
                     Have a running session's agent follow the instructions this variable
                     holds from its next run on, in place of the ones it had, as `at
                     --instructions-env` would have: in new conversations and in old ones.
-              conversations <dir> [<conversation>]
-                    List the agent's conversations, or show one, with the ids of its entries.
-              answer <dir> (yes | no) "<question>"
-                    Answer a running session's host-access question, as it asked it.
-              answer <dir> tool <call> [--failed] [--run <run>]
+              agent <dir> allow "<question>"
+                    Answer yes to a running session's host-access question, as it asked it.
+              agent <dir> deny "<question>"
+                    Answer no to a running session's host-access question, as it asked it.
+              agent <dir> tool-result <call> [--failed] [--run <run>]
                     Answer the call of a tool a client provides, which the agent waits for,
                     with the text on standard input. --failed gives it as the tool's error;
                     --run answers only a call of that run.
+              agent <dir> schedule [add | remove <job> | enable <job> | disable <job> | pause | resume]
+                    List the jobs that wake the agent while a session runs, or change them.
+                    Jobs run only in a session started with --enable-scheduling, or with
+                    `enabled = true` under [schedule] in oillamp.toml.
+                      add (--cron "<expression>" | --at <time>) [--expires <time>] "<prompt>"
+                                      --cron "0 9 * * 1-5" repeats, as cron would; --at runs once,
+                                      at "2026-10-01 09:00" on this machine's clock or "in 2h"
               recordings <dir> [--open <session>] [--prune]
                     List this lamp's screen recordings. --open plays one, --prune
                     applies the configured retention now instead of at the next start.

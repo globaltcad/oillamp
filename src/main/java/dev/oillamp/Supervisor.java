@@ -104,7 +104,7 @@ final class Supervisor {
     /// that, and for good when opening failed. Set once by the starting thread, and read by the
     /// event loop and the shutdown sequence, so it is `volatile` for the same reason as `state`.
     private volatile Optional<Served> served = Optional.empty();
-    /// Every time the agent is woken, by a job or by `oillamp prompt`.
+    /// Every time the agent is woken, by a job or by `oillamp agent <dir> prompt`.
     private final AgentRunner runs;
     /// Everyone following the session with `oillamp follow`. Every event passes through it.
     private final Followers followers = new Followers();
@@ -1343,10 +1343,10 @@ final class Supervisor {
     private String scheduleLine() {
         String lamp = lampStartupSnapshot.layout().root().toString();
         if (!lampStartupSnapshot.config().schedule().enabled())
-            return "schedule       off — jobs do not run; `oillamp prompt " + lamp + " \"…\"` still wakes the agent";
+            return "schedule       off — jobs do not run; `oillamp agent " + lamp + " prompt \"…\"` still wakes the agent";
         int jobs = new ScheduleBook(lampStartupSnapshot.layout()).read().map(schedule -> schedule.jobs().size()).orElseGet(_ -> 0);
         return "schedule       on — " + jobs + (jobs == 1 ? " job" : " jobs") + " may wake the agent while this "
-             + "session runs; `oillamp schedule " + lamp + "` lists them";
+             + "session runs; `oillamp agent " + lamp + " schedule` lists them";
     }
 
     /// How long one `podman wait` is left waiting before it is started again.
@@ -1551,7 +1551,7 @@ final class Supervisor {
                         ? openExtraWindow("an extra shell, in a new terminal window", shell)
                         : Control.Reply.ok().withArgv(shell);
             }
-            // Answered once the run has ended, which is what `oillamp prompt` waits for. Checked now,
+            // Answered once the run has ended, which is what `oillamp agent <dir> prompt` waits for. Checked now,
             // so that the program that sent it learns at once, and again when its turn comes.
             case "prompt" -> {
                 if (!state.isLive()) yield Control.Reply.failed("this session is already ending");
@@ -1657,7 +1657,7 @@ final class Supervisor {
         };
     }
 
-    /// The most of an agent's answer sent back to `oillamp prompt`. The whole of it is in the event
+    /// The most of an agent's answer sent back to `oillamp agent <dir> prompt`. The whole of it is in the event
     /// the session reports, and a control reply is one line of limited length.
     private static final int ANSWER_SENT = 64 * 1024;
 

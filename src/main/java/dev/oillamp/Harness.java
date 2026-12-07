@@ -31,7 +31,7 @@ import dev.lamp.LampAgentProgress;
 /// what it should remember from earlier runs is in the prompt. Only a question asked in a
 /// conversation continues that one.
 ///
-/// A session given a model with `--model`, or later with `oillamp model`, has every run answered
+/// A session given a model with `--model`, or later with `oillamp agent <dir> model`, has every run answered
 /// by it, in a new conversation and in an old one alike. Two things see to that:
 ///
 /// - [#prepare] and [#useModel] write the model into pi's settings in the agent's home as pi's
@@ -52,7 +52,7 @@ import dev.lamp.LampAgentProgress;
 /// the run fails, and says which of the models pi offers are most like the one given.
 ///
 /// A session given instructions has [#prepare] write them where pi adds them to its system
-/// prompt, and [#useInstructions] writes them again when `oillamp instructions` gives it new
+/// prompt, and [#useInstructions] writes them again when `oillamp agent <dir> instructions` gives it new
 /// ones. pi reads that file whenever it starts or opens a conversation, which every run does
 /// first, so new instructions hold from the next run on, in old conversations too. Both files are pi's own, in `~/.pi/agent`; [PiSetupUtil] decides what goes into them.
 ///
@@ -576,7 +576,7 @@ final class Harness implements AutoCloseable {
     /// Writes the session's model, as it is now, as pi's default into its settings, keeping
     /// everything else in them; without a model, leaves them alone.
     ///
-    /// [#prepare] runs as the sandbox comes up, and [#useModel] whenever `oillamp model` asks, on
+    /// [#prepare] runs as the sandbox comes up, and [#useModel] whenever `oillamp agent <dir> model` asks, on
     /// another thread, so the two can overlap. Each reads the settings, changes them and writes
     /// them back, so this is one at a time, and writes [#model] as it is when its turn comes, not
     /// the model its caller had: whichever write comes last then holds the newest model, and an

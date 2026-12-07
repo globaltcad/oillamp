@@ -35,7 +35,7 @@ import sprouts.Association;
 import sprouts.Tuple;
 
 /// Hands prompts to the agent (pi, in the sandbox) one at a time, and waits for each answer.
-/// Prompts come from two places: jobs on the schedule that are due, and `oillamp prompt`. They wait in
+/// Prompts come from two places: jobs on the schedule that are due, and `oillamp agent <dir> prompt`. They wait in
 /// one queue, so a question asked while a job is being worked on waits until it is done. Handling
 /// one prompt is called a run (`run-12`).
 ///

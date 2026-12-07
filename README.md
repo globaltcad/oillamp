@@ -231,10 +231,10 @@ enabled = true
 Then add jobs:
 
 ```sh
-oillamp schedule ~/lamps/first add --cron "0 9 * * 1-5" "Check the nightly build and fix what broke"
-oillamp schedule ~/lamps/first add --at "in 2h" "Write up what you found today"
-oillamp schedule ~/lamps/first                       # list the jobs, and when each runs next
-oillamp prompt ~/lamps/first "What are you working on?" # wake it now, and print its answer
+oillamp agent ~/lamps/first schedule add --cron "0 9 * * 1-5" "Check the nightly build and fix what broke"
+oillamp agent ~/lamps/first schedule add --at "in 2h" "Write up what you found today"
+oillamp agent ~/lamps/first schedule                         # list the jobs, and when each runs next
+oillamp agent ~/lamps/first prompt "What are you working on?" # wake it now, and print its answer
 ```
 
 The agent is pi, which the session starts and keeps. It works on one thing at a time; anything that
@@ -253,7 +253,7 @@ oillamp at ~/lamps/first --model azure/gpt-6.1-sol
 The session also writes it as pi's default, in `~/.pi/agent/settings.json` in the sandbox, so a
 new conversation starts on it. The earlier answers keep the model that gave them. A model the
 service does not offer fails the run, and says so. A running session takes another model with
-`oillamp model ~/lamps/first <id>`, from its next run on; the sandbox keeps running.
+`oillamp agent ~/lamps/first model <id>`, from its next run on; the sandbox keeps running.
 
 To tell the agent something for the whole session, in addition to pi's own instructions, put it
 in a variable and name the variable:
@@ -284,7 +284,7 @@ them: the agent may have only a few jobs, which run at most every 15 minutes and
 days, and it cannot touch yours. Jobs only run while the session runs: nothing wakes a lamp that
 is not lit. A run the session finds more than 30 minutes late (`max_delay_minutes` under
 `[schedule]`, 0 for no limit) is missed rather than made late: an hourly job on a lamp started after
-a weekend runs at its next full hour. `oillamp schedule <dir> pause` stops all runs without stopping
+a weekend runs at its next full hour. `oillamp agent <dir> schedule pause` stops all runs without stopping
 the session; after `resume`, each repeating job runs at its next time from then.
 
 ### 8. Delete it when you are done 🧹
@@ -328,12 +328,13 @@ oillamp history <dir> switch <name>       # go to a branch (stop the session fir
 oillamp history <dir> reset <snapshot> [--yes]       # move the branch back, dropping what came after
 oillamp history <dir> branch --delete <name> [--yes] # delete a branch
 oillamp history <dir> prune [--yes]       # delete old snapshots to fit max_growth_gb (stop first)
-oillamp schedule <dir> [add ...] # list or change the jobs that wake the agent
-oillamp prompt <dir> "<prompt>"     # wake the agent in a running session, print its answer
-oillamp cancel <dir> [<run>]     # stop the agent's run
-oillamp model <dir> <id>         # answer with this model from the next run on, without restarting
-oillamp instructions <dir> --instructions-env <name> # follow new instructions from the next run on
-oillamp conversations <dir> [<id>] # list the agent's conversations, or show one
+oillamp agent <dir> prompt "<prompt>"    # wake the agent in a running session, print its answer
+oillamp agent <dir> cancel [<run>]       # stop the agent's run
+oillamp agent <dir> conversations [<id>] # list the agent's conversations, or show one
+oillamp agent <dir> model <id>           # answer with this model from the next run on, without restarting
+oillamp agent <dir> instructions --instructions-env <name> # follow new instructions from the next run on
+oillamp agent <dir> allow "<question>"   # say yes to the session's question, as it asked it; deny says no
+oillamp agent <dir> schedule [add ...]   # list or change the jobs that wake the agent
 oillamp recordings <dir>         # list screen recordings (if recording is on)
 oillamp config <dir> check       # validate the lamp's oillamp.toml
 oillamp config <dir> show-effective  # the settings a session would use, every file merged

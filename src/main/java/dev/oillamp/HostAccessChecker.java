@@ -121,7 +121,7 @@ final class HostAccessChecker {
     }
 
     /// The checker a session starts with. The model is the lamp's `checker_model` when it names
-    /// one, and otherwise the model the agent answers with, followed as `oillamp model` changes
+    /// one, and otherwise the model the agent answers with, followed as `oillamp agent <dir> model` changes
     /// it. A session with neither does not get this far; see [LampDirSetupUtil].
     ///
     /// @param agentsModel the model the agent's next run is answered by

@@ -29,7 +29,7 @@ question. pi, the harness that runs the agent, keeps every conversation as a tre
 the questions and the answers, so none of that loses anything: each is a new branch of the tree.
 The session opens the conversation, moves to the right entry, and asks.
 
-- `oillamp prompt <lamp> <question>` starts a new conversation.
+- `oillamp agent <lamp> prompt <question>` starts a new conversation.
 - `--in <conversation>` continues one, after its last answer.
 - `--after <answer>` asks from an earlier answer, and `--instead-of <question>` in place of an
   earlier question.
@@ -78,16 +78,16 @@ class Asking_In_A_Conversation_Spec extends Specification {
         }
     }
 
-    def '`oillamp prompt` without `--in` starts a new conversation, and its run says which'() {
+    def '`oillamp agent <dir> prompt` without `--in` starts a new conversation, and its run says which'() {
         reportInfo """
-            Let's consider `oillamp prompt` given only a question, with no `--in` naming a
+            Let's consider `oillamp agent <dir> prompt` given only a question, with no `--in` naming a
             conversation. The session starts a new conversation for it, which takes the question as
             its title. The event that ends the run, `RunFinished`, carries the conversation's id, so
             that an application built on oillamp's Java API can find the conversation with
             `Lamp.conversation` and show it.
         """
-        when: '`oillamp prompt <lamp> "Name a colour"` is run'
-            var colourAsked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+        when: '`oillamp agent <lamp> prompt "Name a colour"` is run'
+            var colourAsked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
 
         then: 'the run finished, and the conversation its `RunFinished` event names has the question as its title, then the answer'
             colourAsked.succeeded()
@@ -98,9 +98,9 @@ class Asking_In_A_Conversation_Spec extends Specification {
             questionsAndAnswers(conversation.line()) == ['Name a colour', 'Blue.']
     }
 
-    def '`oillamp prompt --in` adds the question after the conversation\'s last answer, exactly as written'() {
+    def '`oillamp agent <dir> prompt --in` adds the question after the conversation\'s last answer, exactly as written'() {
         reportInfo """
-            The next question in a chat goes after the last answer. Here `oillamp prompt --in` names
+            The next question in a chat goes after the last answer. Here `oillamp agent <dir> prompt --in` names
             the conversation by only the first 13 characters of its id. What is asked reaches the
             agent exactly as written, never wrapped in anything, because the chat shows it as the
             asker's message. Only a scheduled job's run gets the agent's notes and recent runs put
@@ -108,13 +108,13 @@ class Asking_In_A_Conversation_Spec extends Specification {
             if a question were wrapped.
         """
         given: 'a conversation started with "Name a colour"'
-            var colourAsked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var colourAsked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
             assert colourAsked.succeeded()
             var colourRun = colourAsked.events().find { it instanceof LampEvent.RunFinished }
             var first = colourRun.conversation().orElseThrow()
 
-        when: '`oillamp prompt --in <first 13 characters of its id> "Name a fruit"` is run'
-            var second = host.oillamp.run('prompt', lamp.toString(), '--in', first.value().take(13), 'Name a fruit')
+        when: '`oillamp agent <dir> prompt --in <first 13 characters of its id> "Name a fruit"` is run'
+            var second = host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', first.value().take(13), 'Name a fruit')
 
         then: 'it prints the answer, and the agent received both questions exactly as written'
             second.succeeded()
@@ -136,11 +136,11 @@ class Asking_In_A_Conversation_Spec extends Specification {
             now runs through the new question.
         """
         given: 'a conversation of "Name a colour", then "Name a fruit"'
-            var colourAsked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var colourAsked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
             assert colourAsked.succeeded()
             var colourRun = colourAsked.events().find { it instanceof LampEvent.RunFinished }
             var conversation = colourRun.conversation().orElseThrow()
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a fruit').succeeded()
             var fruit = question(conversation, 'Name a fruit')
 
         when: '`LampDirectory.prompt` asks "Name an animal" instead of "Name a fruit"'
@@ -156,25 +156,25 @@ class Asking_In_A_Conversation_Spec extends Specification {
             tree.children(fruit.parent().orElseThrow())*.message()*.text() == ['Name a fruit', 'Name an animal']
     }
 
-    def '`oillamp prompt --after` an earlier answer starts a branch there'() {
+    def '`oillamp agent <dir> prompt --after` an earlier answer starts a branch there'() {
         reportInfo """
             Going back to an earlier answer and asking from there is how someone explores another
             direction. Let's consider a conversation of "Name a colour", answered "Blue.", then
-            "Name a fruit". `oillamp prompt --in <conversation> --after <answer>`, with the id of
+            "Name a fruit". `oillamp agent <dir> prompt --in <conversation> --after <answer>`, with the id of
             "Blue.", asks "Name a tree" from there. The conversation forks after "Blue.": its
             current line runs through the new question, and "Name a fruit" with its answer stays on
             a branch of its own.
         """
         given: 'a conversation of "Name a colour", then "Name a fruit"'
-            var colourAsked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var colourAsked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
             assert colourAsked.succeeded()
             var colourRun = colourAsked.events().find { it instanceof LampEvent.RunFinished }
             var conversation = colourRun.conversation().orElseThrow()
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a fruit').succeeded()
             var blue = answerTo(conversation, 'Name a colour')
 
-        when: '`oillamp prompt --in <conversation> --after <id of "Blue."> "Name a tree"` is run'
-            var asked = host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), '--after', blue.id().value(), 'Name a tree')
+        when: '`oillamp agent <dir> prompt --in <conversation> --after <id of "Blue."> "Name a tree"` is run'
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), '--after', blue.id().value(), 'Name a tree')
 
         then: 'the current line runs through "Name a tree", and both questions follow "Blue."'
             asked.succeeded()
@@ -183,9 +183,9 @@ class Asking_In_A_Conversation_Spec extends Specification {
             tree.children(blue.id())*.message()*.text() == ['Name a fruit', 'Name a tree']
     }
 
-    def '`oillamp prompt` refuses a place in a conversation that does not exist, or where a question does not fit'() {
+    def '`oillamp agent <dir> prompt` refuses a place in a conversation that does not exist, or where a question does not fit'() {
         reportInfo """
-            `oillamp prompt` names where a question goes with `--in`, a conversation's id, and with
+            `oillamp agent <dir> prompt` names where a question goes with `--in`, a conversation's id, and with
             `--after` or `--instead-of`, the id of an entry in it. Oillamp refuses five wrong
             places. A conversation that is not there, and an entry that is not in the
             conversation, are both refused with `OIL-CONVERSATION-001`. `--after` a question, where
@@ -198,7 +198,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
             the scenario sees no new prompt and no new snapshot.
         """
         given: 'a conversation of "Name a colour", answered "Blue."'
-            var colourAsked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var colourAsked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
             assert colourAsked.succeeded()
             var colourRun = colourAsked.events().find { it instanceof LampEvent.RunFinished }
             var conversation = colourRun.conversation().orElseThrow()
@@ -212,12 +212,12 @@ class Asking_In_A_Conversation_Spec extends Specification {
             var snapshots = snapshotsInTheHistory()
             var asked = prompts.size()
 
-        when: 'each of the five wrong places is given to `oillamp prompt`'
-            var noConversation = host.oillamp.run('prompt', lamp.toString(), '--in', 'ffffffff', 'x')
-            var noEntry = host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), '--after', 'deadbeef', 'x')
-            var afterAQuestion = host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), '--after', colour.id().value(), 'x')
-            var insteadOfAnAnswer = host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), '--instead-of', blue.id().value(), 'x')
-            var entryWithoutConversation = host.oillamp.run('prompt', lamp.toString(), '--after', blue.id().value(), 'x')
+        when: 'each of the five wrong places is given to `oillamp agent <dir> prompt`'
+            var noConversation = host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', 'ffffffff', 'x')
+            var noEntry = host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), '--after', 'deadbeef', 'x')
+            var afterAQuestion = host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), '--after', colour.id().value(), 'x')
+            var insteadOfAnAnswer = host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), '--instead-of', blue.id().value(), 'x')
+            var entryWithoutConversation = host.oillamp.run('agent', lamp.toString(), 'prompt', '--after', blue.id().value(), 'x')
 
         then: 'each is refused: the two that do not fit name the option to give instead, and the message id without `--in` is a usage error'
             noConversation.reported('OIL-CONVERSATION-001')

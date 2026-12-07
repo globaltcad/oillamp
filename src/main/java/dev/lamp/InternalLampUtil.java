@@ -109,7 +109,7 @@ class InternalLampUtil {
         }
     }
 
-    /// `oillamp prompt` for `question`, whole: the engine reads the prompt, as [LampPrompt#toJson]
+    /// `oillamp agent <dir> prompt` for `question`, whole: the engine reads the prompt, as [LampPrompt#toJson]
     /// writes it, from its standard input, which [#runToEnd(LampLauncher, List, Map, Optional, String...)]
     /// writes it to. That keeps a long state or history off the command line.
     /// `text` as a TOML basic string, between double quotes, with anything that needs it escaped.
@@ -132,7 +132,7 @@ class InternalLampUtil {
     }
 
     static String[] promptFromStdin(Path directory, String... options) {
-        List<String> command = new ArrayList<>(List.of("prompt", directory.toString(), "--prompt-stdin"));
+        List<String> command = new ArrayList<>(List.of("agent", directory.toString(), "prompt", "--prompt-stdin"));
         command.addAll(List.of(options));
         return command.toArray(String[]::new);
     }

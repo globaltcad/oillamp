@@ -120,10 +120,14 @@ class Using_The_Command_Line_Spec extends Specification {
             'completion bash zsh'              | "'zsh'"                                  | 'oillamp completion bash'
             'history LAMP restore a1b2c3d4 extra' | "'extra'"                             | 'oillamp history <dir> restore <snapshot>'
             'history LAMP save extra'          | "'extra'"                                | 'oillamp history <dir> save [--message <text>]'
-            'prompt LAMP hello extra'             | "'extra'"                                | 'oillamp prompt <dir> [--in'
-            'conversations LAMP c1 extra'      | "'extra'"                                | 'oillamp conversations <dir>'
-            'cancel LAMP run-1 extra'          | "'extra'"                                | 'oillamp cancel <dir>'
-            'schedule LAMP remove job-1 extra' | "'extra'"                                | 'oillamp schedule <dir>'
+            'agent LAMP prompt hello extra'    | "'extra'"                                | 'oillamp agent <dir> prompt [--in'
+            'agent LAMP conversations c1 extra' | "'extra'"                               | 'oillamp agent <dir> conversations'
+            'agent LAMP cancel run-1 extra'    | "'extra'"                                | 'oillamp agent <dir> cancel'
+            'agent LAMP schedule remove job-1 extra' | "'extra'"                          | 'oillamp agent <dir> schedule'
+            'agent LAMP allow publish extra'   | "'extra'"                                | 'oillamp agent <dir> allow'
+            'agent LAMP tool-result call-1 extra' | "'extra'"                             | 'oillamp agent <dir> tool-result <call>'
+            'agent LAMP deny publish --failed' | "`oillamp agent <dir> deny` does not take --failed" | 'oillamp agent <dir> deny'
+            'agent LAMP cancel --run run-1'    | "`oillamp agent <dir> cancel` does not take --run" | 'oillamp agent <dir> cancel'
             'stop LAMP -y'                     | "`oillamp stop` does not take --yes"     | 'oillamp stop <dir>'
             'history LAMP -m note'             | '--message only goes with `oillamp history <dir> save`' | 'oillamp history <dir> save'
             'history LAMP restore a1 -m note'  | '--message only goes with `oillamp history <dir> save`' | 'oillamp history <dir> save'
@@ -141,11 +145,11 @@ class Using_The_Command_Line_Spec extends Specification {
             'at LAMP --apply-config setup.toml --apply-config-toml x=1' | 'choose either --apply-config or --apply-config-toml' | 'oillamp at <dir>'
             'view LAMP --model-service https://api.eu.edenai.run' | "`oillamp view` does not take --model-service" | 'oillamp view <dir>'
             'view LAMP --model-key-env EDENAI_API_KEY' | "`oillamp view` does not take --model-key-env" | 'oillamp view <dir>'
-            'prompt LAMP hello --model azure/gpt-6.1-sol' | "`oillamp prompt` does not take --model" | 'oillamp prompt <dir>'
-            'model LAMP azure/gpt-6.1-sol --model x' | "`oillamp model` does not take --model" | 'oillamp model <dir> <id>'
-            'model LAMP azure/gpt-6.1-sol extra' | "'extra'"                                  | 'oillamp model <dir> <id>'
-            'model LAMP'                       | 'needs the model, as the service names it' | 'oillamp model <dir> <id>'
-            'model LAMP azure/gpt‑6.1'         | 'expected a model as the service names it'  | 'oillamp model <dir> <id>'
+            'agent LAMP prompt hello --model azure/gpt-6.1-sol' | "`oillamp agent <dir> prompt` does not take --model" | 'oillamp agent <dir> prompt'
+            'agent LAMP model azure/gpt-6.1-sol --model x' | "`oillamp agent <dir> model` does not take --model" | 'oillamp agent <dir> model <id>'
+            'agent LAMP model azure/gpt-6.1-sol extra' | "'extra'"                            | 'oillamp agent <dir> model <id>'
+            'agent LAMP model'                 | 'needs the model, as the service names it' | 'oillamp agent <dir> model <id>'
+            'agent LAMP model azure/gpt‑6.1'   | 'expected a model as the service names it'  | 'oillamp agent <dir> model <id>'
             'stop LAMP --enable-scheduling'    | "`oillamp stop` does not take --enable-scheduling" | 'oillamp stop <dir>'
             'history LAMP --in c1'             | "`oillamp history` does not take --in"   | 'oillamp history <dir>'
             'history LAMP --after e1'          | "`oillamp history` does not take --after" | 'oillamp history <dir>'
@@ -194,9 +198,11 @@ class Using_The_Command_Line_Spec extends Specification {
                      'history LAMP list --all --embedded', 'history LAMP --all', 'history LAMP branches --embedded',
                      'history LAMP branch rust a1b2c3d4 --embedded', 'history LAMP branch --delete rust --yes --embedded',
                      'history LAMP branch -y --delete rust', 'history LAMP switch rust --embedded', 'history LAMP reset a1b2c3d4 --yes --embedded',
-                     'follow LAMP --embedded', 'cancel LAMP --embedded', 'model LAMP azure/gpt-6.1-sol --embedded', 'conversations LAMP --embedded',
-                     'schedule LAMP --embedded', 'schedule LAMP add --at in-2h --expires in-3d hello',
-                     'prompt LAMP --no-wait --embedded hello']
+                     'follow LAMP --embedded', 'agent LAMP cancel --embedded', 'agent LAMP model azure/gpt-6.1-sol --embedded',
+                     'agent LAMP conversations --embedded',
+                     'agent LAMP schedule --embedded', 'agent LAMP schedule add --at in-2h --expires in-3d hello',
+                     'agent LAMP prompt --no-wait --embedded hello', 'agent LAMP allow publish --embedded',
+                     'agent LAMP deny publish --embedded', 'agent LAMP tool-result call-1 --failed --run run-1 --embedded']
     }
 
     def '`oillamp at` without a directory is a usage error, not a crash'() {
@@ -402,11 +408,14 @@ class Using_The_Command_Line_Spec extends Specification {
             so the output must be the script and nothing else: no banner, no colour codes.
 
             And the completions must match the command line oillamp parses. In
-            `oillamp config <dir> check` and `oillamp history <dir> save`, the lamp directory comes
-            first, so the word after `config` or `history` is a path, and the word after that is
-            the action. After `oillamp history <dir> switch` comes a branch, one of the lines of
-            snapshots in the lamp's history, and the script offers the names of the branches that
-            the history has.
+            `oillamp config <dir> check`, `oillamp history <dir> save` and
+            `oillamp agent <dir> prompt`, the lamp directory comes first, so the word after
+            `config`, `history` or `agent` is a path, and the word after that is the action. Each
+            action of `history` and `agent` takes its own options, such as `--in` for
+            `agent <dir> prompt` and `--cron` for `agent <dir> schedule add`, and the script offers
+            each action only its own. After `oillamp history <dir> switch` comes a branch, one of
+            the lines of snapshots in the lamp's history, and the script offers the names of the
+            branches that the history has.
 
             The scenario loads the script into Bash and checks the suggestions for the last word
             of several command lines. After `oillamp at <dir>`, Bash offers only
@@ -450,6 +459,29 @@ class Using_The_Command_Line_Spec extends Specification {
             complete(script, 'oillamp', 'history', tmp.resolve('lamp').toString(), 'switch', 'r') == ['rust-rewrite']
             !complete(script, 'oillamp', 'sa').contains('save')
 
+        and: 'after `oillamp agent <dir>` it completes the agent\'s actions, after `agent <dir> schedule` what to do with the schedule, and the options of each action'
+            complete(script, 'oillamp', 'ag') == ['agent']
+            !complete(script, 'oillamp', 'agent', '').contains('prompt')
+            complete(script, 'oillamp', 'agent', '/x', '') ==
+                    ['prompt', 'cancel', 'conversations', 'model', 'instructions', 'allow', 'deny', 'tool-result', 'schedule']
+            complete(script, 'oillamp', 'agent', '/x', 'schedule', '') == ['add', 'remove', 'enable', 'disable', 'pause', 'resume']
+            complete(script, 'oillamp', 'agent', '/x', 'prompt', '--i') == ['--in', '--instead-of']
+            complete(script, 'oillamp', 'agent', '/x', 'prompt', '--a') == ['--after']
+            complete(script, 'oillamp', 'agent', '/x', 'prompt', '--no-w') == ['--no-wait']
+            complete(script, 'oillamp', 'agent', '/x', 'prompt', '--p') == ['--prompt-stdin']
+            complete(script, 'oillamp', 'agent', '/x', 'schedule', 'add', '--c') == ['--cron']
+            complete(script, 'oillamp', 'agent', '/x', 'schedule', 'add', '--a') == ['--at']
+            complete(script, 'oillamp', 'agent', '/x', 'schedule', 'add', '--e') == ['--expires']
+            complete(script, 'oillamp', 'agent', '/x', 'instructions', '--i') == ['--instructions-env']
+            complete(script, 'oillamp', 'agent', '/x', 'tool-result', 'call-1', '--f') == ['--failed']
+            complete(script, 'oillamp', 'agent', '/x', 'tool-result', 'call-1', '--r') == ['--run']
+            complete(script, 'oillamp', 'agent', '/x', 'allow', '--') == ['--verbose', '--debug', '--no-color']
+
+        and: 'it no longer offers the words that became actions of `oillamp agent <dir>` as commands'
+            complete(script, 'oillamp', 'pro').isEmpty()
+            complete(script, 'oillamp', 'sch').isEmpty()
+            complete(script, 'oillamp', 'ans').isEmpty()
+
         and: 'it offers each command only the options that the command takes'
             complete(script, 'oillamp', 'stop', '/x', '--d') == ['--debug']
             complete(script, 'oillamp', 'view', '/x', '--v').containsAll(['--view-only', '--verbose'])
@@ -484,18 +516,18 @@ class Using_The_Command_Line_Spec extends Specification {
             'at LAMP --model-key-env=not-a-name'                   | '--model-key-env "not-a-name": expected the name of an environment variable'
             'at LAMP --model azure/gpt‑6.1'                        | '--model "azure/gpt‑6.1": expected a model as the service names it'
             'at LAMP --model=azure/gpt‑6.1'                        | '--model "azure/gpt‑6.1": expected a model as the service names it'
-            'prompt LAMP --after e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
-            'prompt LAMP --after=e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
-            'prompt LAMP --instead-of e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'
-            'prompt LAMP --instead-of=e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'
-            'prompt LAMP --in c1 --after e1 --instead-of e2 hello'    | 'either after the agent\'s or instead of a message to the agent, not both'
-            'prompt LAMP --in=c1 --after=e1 --instead-of=e2 hello'    | 'either after the agent\'s or instead of a message to the agent, not both'
-            'schedule LAMP list --cron @daily'                     | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
-            'schedule LAMP list --cron=@daily'                     | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
-            'schedule LAMP pause --at in-2h'                       | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
-            'schedule LAMP pause --at=in-2h'                       | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
-            'schedule LAMP resume --expires in-3d'                 | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
-            'schedule LAMP resume --expires=in-3d'                 | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
+            'agent LAMP prompt --after e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
+            'agent LAMP prompt --after=e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
+            'agent LAMP prompt --instead-of e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'
+            'agent LAMP prompt --instead-of=e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'
+            'agent LAMP prompt --in c1 --after e1 --instead-of e2 hello'    | 'either after the agent\'s or instead of a message to the agent, not both'
+            'agent LAMP prompt --in=c1 --after=e1 --instead-of=e2 hello'    | 'either after the agent\'s or instead of a message to the agent, not both'
+            'agent LAMP schedule list --cron @daily'                     | '--cron, --at and --expires only go with `oillamp agent <dir> schedule add`'
+            'agent LAMP schedule list --cron=@daily'                     | '--cron, --at and --expires only go with `oillamp agent <dir> schedule add`'
+            'agent LAMP schedule pause --at in-2h'                       | '--cron, --at and --expires only go with `oillamp agent <dir> schedule add`'
+            'agent LAMP schedule pause --at=in-2h'                       | '--cron, --at and --expires only go with `oillamp agent <dir> schedule add`'
+            'agent LAMP schedule resume --expires in-3d'                 | '--cron, --at and --expires only go with `oillamp agent <dir> schedule add`'
+            'agent LAMP schedule resume --expires=in-3d'                 | '--cron, --at and --expires only go with `oillamp agent <dir> schedule add`'
     }
 
     def 'An option that comes last, without its value, is refused with an example of the value: oillamp #line'() {
@@ -517,12 +549,13 @@ class Using_The_Command_Line_Spec extends Specification {
             line                           | complaint                                                         | usage
             'history LAMP save --message'  | '--message needs the text to save with, for example --message "before the upgrade"' | 'oillamp history <dir> save'
             'history LAMP save -m'         | '--message needs the text to save with'                           | 'oillamp history <dir> save'
-            'prompt LAMP hello --in'          | '--in needs a conversation, as `oillamp conversations` lists them' | 'oillamp prompt <dir>'
-            'prompt LAMP hello --after'       | '--after needs a message id, as `oillamp conversations <dir> <conversation>` shows them' | 'oillamp prompt <dir>'
-            'prompt LAMP hello --instead-of'  | '--instead-of needs a message id'                                     | 'oillamp prompt <dir>'
-            'schedule LAMP add hi --cron'  | '--cron needs a value, for example --cron "0 9 * * 1-5"'          | 'oillamp schedule <dir>'
-            'schedule LAMP add hi --at'    | '--at needs a value, for example --at "2026-10-01 09:00"'         | 'oillamp schedule <dir>'
-            'schedule LAMP add hi --expires' | '--expires needs a value, for example --expires "in 14d"'       | 'oillamp schedule <dir>'
+            'agent LAMP prompt hello --in'    | '--in needs a conversation, as `oillamp agent <dir> conversations` lists them' | 'oillamp agent <dir> prompt'
+            'agent LAMP prompt hello --after' | '--after needs a message id, as `oillamp agent <dir> conversations <conversation>` shows them' | 'oillamp agent <dir> prompt'
+            'agent LAMP prompt hello --instead-of' | '--instead-of needs a message id'                              | 'oillamp agent <dir> prompt'
+            'agent LAMP schedule add hi --cron' | '--cron needs a value, for example --cron "0 9 * * 1-5"'     | 'oillamp agent <dir> schedule'
+            'agent LAMP schedule add hi --at' | '--at needs a value, for example --at "2026-10-01 09:00"'      | 'oillamp agent <dir> schedule'
+            'agent LAMP schedule add hi --expires' | '--expires needs a value, for example --expires "in 14d"' | 'oillamp agent <dir> schedule'
+            'agent LAMP tool-result call-1 --run' | '--run needs'                                            | 'oillamp agent <dir> tool-result'
             'at LAMP --model-service'      | '--model-service needs a value, for example --model-service https://api.eu.edenai.run' | 'oillamp at <dir>'
             'at LAMP --model-key-env'      | '--model-key-env needs a value, for example --model-key-env MY_MODEL_KEY' | 'oillamp at <dir>'
             'at LAMP --model'              | '--model needs a value, for example --model azure/gpt-6.1-sol' | 'oillamp at <dir>'
@@ -568,18 +601,18 @@ class Using_The_Command_Line_Spec extends Specification {
             option it does not know. After `--`, it takes every argument as it is written.
 
             The lamp here has no session, so the question is never asked. What the scenario
-            checks is that `oillamp prompt` got as far as looking for a session, instead of refusing
-            the line.
+            checks is that `oillamp agent <dir> prompt` got as far as looking for a session, instead
+            of refusing the line.
         """
-        when: '`oillamp prompt <dir>` is given `--`, and then a question that starts with a dash'
-            var literal = host.oillamp.run('prompt', host.lampPath().toString(), '--', '--list the open tickets')
+        when: '`oillamp agent <dir> prompt` is given `--`, and then a question that starts with a dash'
+            var literal = host.oillamp.run('agent', host.lampPath().toString(), 'prompt', '--', '--list the open tickets')
 
         then: 'the question is not taken for an option'
             literal.status() != LampExitStatus.USAGE
             !literal.errors().any { it.whatHappened().contains('is not an option oillamp knows') }
 
-        when: '`oillamp prompt <dir>` is given the same question without `--`'
-            var option = host.oillamp.run('prompt', host.lampPath().toString(), '--list the open tickets')
+        when: '`oillamp agent <dir> prompt` is given the same question without `--`'
+            var option = host.oillamp.run('agent', host.lampPath().toString(), 'prompt', '--list the open tickets')
 
         then: 'it is taken for an option that oillamp does not know, and refused'
             option.status() == LampExitStatus.USAGE
@@ -625,7 +658,7 @@ class Using_The_Command_Line_Spec extends Specification {
 
         where:
             command << ['at', 'view', 'shell', 'stop', 'status', 'follow', 'recordings', 'config', 'remove',
-                        'history', 'schedule', 'prompt', 'conversations', 'cancel']
+                        'history', 'agent']
     }
 
     def 'A command that works on one lamp refuses several, rather than acting on the first: oillamp #command'() {
@@ -757,14 +790,14 @@ class Using_The_Command_Line_Spec extends Specification {
             outcome.errors().first().whatHappened().contains('oillamp update <dir> --system')
     }
 
-    def 'oillamp refuses a `prompt`, `history` or `schedule` line that leaves out what the command acts on: oillamp #line'() {
+    def 'oillamp refuses an `agent`, `history` or `config` line that leaves out what the command acts on: oillamp #line'() {
         reportInfo """
             Each of these lines names a lamp, but leaves out the one thing the command needs: the
-            message for the agent, the snapshot to go back to, the TOML to apply to the lamp's
-            settings, the branch, the prompt for a new job, or the job to change. One line gives
-            `oillamp schedule <dir> pause` a word that it does not take. oillamp refuses each with
-            a usage error that says what is missing or extra, before it looks for the lamp or a
-            session.
+            message for the agent, the question to answer, the tool call to answer, the snapshot
+            to go back to, the TOML to apply to the lamp's settings, the branch, the prompt for a
+            new job, or the job to change. One line gives `oillamp agent <dir> schedule pause` a
+            word that it does not take. oillamp refuses each with a usage error that says what is
+            missing or extra, before it looks for the lamp or a session.
         """
         when: 'oillamp runs the line'
             var outcome = host.oillamp.run(*line.replace('LAMP', host.lampPath().toString()).split(' '))
@@ -775,33 +808,36 @@ class Using_The_Command_Line_Spec extends Specification {
 
         where:
             line                    | complaint
-            'prompt LAMP'              | '`oillamp prompt` needs a message for the agent, in quotes'
+            'agent LAMP prompt'     | '`oillamp agent <dir> prompt` needs a message for the agent, in quotes'
+            'agent LAMP allow'      | '`oillamp agent <dir> allow` needs the question as the session asked it'
+            'agent LAMP deny'       | '`oillamp agent <dir> deny` needs the question as the session asked it'
+            'agent LAMP tool-result' | '`oillamp agent <dir> tool-result` needs the id of the tool call it answers'
             'history LAMP restore'  | '`oillamp history <dir> restore` needs the snapshot to go back to'
             'config LAMP apply-toml' | '`oillamp config <dir> apply-toml` needs the TOML text'
             'history LAMP switch'   | '`oillamp history <dir> switch` needs the branch to switch to'
             'history LAMP reset'    | '`oillamp history <dir> reset` needs the snapshot to go back to'
             'history LAMP branch'   | '`oillamp history <dir> branch` needs the name of the branch'
             'history LAMP branch --delete' | '`oillamp history <dir> branch --delete` needs the name of the branch to delete'
-            'schedule LAMP add'     | '`oillamp schedule <dir> add` needs the prompt the agent is woken with, in quotes'
-            'schedule LAMP remove'  | '`oillamp schedule <dir> remove` needs the job, such as job-3'
-            'schedule LAMP enable'  | '`oillamp schedule <dir> enable` needs the job, such as job-3'
-            'schedule LAMP disable' | '`oillamp schedule <dir> disable` needs the job, such as job-3'
-            'schedule LAMP pause x' | "`oillamp schedule <dir> pause` takes nothing more, but was given 'x'"
+            'agent LAMP schedule add'     | '`oillamp agent <dir> schedule add` needs the prompt the agent is woken with, in quotes'
+            'agent LAMP schedule remove'  | '`oillamp agent <dir> schedule remove` needs the job, such as job-3'
+            'agent LAMP schedule enable'  | '`oillamp agent <dir> schedule enable` needs the job, such as job-3'
+            'agent LAMP schedule disable' | '`oillamp agent <dir> schedule disable` needs the job, such as job-3'
+            'agent LAMP schedule pause x' | "`oillamp agent <dir> schedule pause` takes nothing more, but was given 'x'"
     }
 
-    def 'oillamp refuses an action that `oillamp schedule` does not know, before it looks for the lamp'() {
+    def 'oillamp refuses an action that `oillamp agent <dir> schedule` does not know, before it looks for the lamp'() {
         reportInfo """
-            `oillamp schedule <dir>` lists, adds, removes, enables, disables, pauses and resumes
-            the jobs that wake the agent. oillamp reports any other word as a usage error before
-            it looks for the lamp, so that a typo is reported as a typo, and not as a missing
-            lamp.
+            `oillamp agent <dir> schedule` lists, adds, removes, enables, disables, pauses and
+            resumes the jobs that wake the agent. oillamp reports any other word as a usage error
+            before it looks for the lamp, so that a typo is reported as a typo, and not as a
+            missing lamp.
         """
-        when: '`oillamp schedule <dir> tidy` runs on a lamp path where no lamp exists'
-            var outcome = host.oillamp.run('schedule', host.lampPath().toString(), 'tidy')
+        when: '`oillamp agent <dir> schedule tidy` runs on a lamp path where no lamp exists'
+            var outcome = host.oillamp.run('agent', host.lampPath().toString(), 'schedule', 'tidy')
 
-        then: 'it exits with the usage status, and says that `tidy` is not something `oillamp schedule` does'
+        then: 'it exits with the usage status, and says that `tidy` is not something `oillamp agent <dir> schedule` does'
             outcome.status() == LampExitStatus.USAGE
-            outcome.errors().first().whatHappened().contains("'tidy' is not something `oillamp schedule` does")
+            outcome.errors().first().whatHappened().contains("'tidy' is not something `oillamp agent <dir> schedule` does")
     }
 
     def '`oillamp history <dir>` saves, lists and restores snapshots, and sets when oillamp saves by itself'() {
@@ -809,7 +845,7 @@ class Using_The_Command_Line_Spec extends Specification {
             A lamp's history is a series of snapshots of the lamp, which oillamp can go back to.
             Let's consider a person who looks after the snapshots of one lamp. Taking one, listing
             them and going back to one all act on the same history, so they share one command,
-            `oillamp history <dir>`, as the jobs share `oillamp schedule <dir>`. The lamp comes
+            `oillamp history <dir>`, as the jobs share `oillamp agent <dir> schedule`. The lamp comes
             first, and the action after it. `oillamp history <dir>` alone lists the snapshots, as
             `oillamp history <dir> list` does, and `save` and `restore` do the rest. When oillamp
             takes one by itself is a setting like any other, under `[autosave]` in `oillamp.toml`:
@@ -915,6 +951,75 @@ class Using_The_Command_Line_Spec extends Specification {
 
         where:
             line << ['save LAMP', 'save LAMP --message note', 'restore LAMP a1b2c3d4', 'autosave LAMP', 'autosave LAMP startup on']
+    }
+
+    def 'oillamp refuses `oillamp agent <dir>` without an action, or with a word that is not one of its actions: oillamp #line'() {
+        reportInfo """
+            Let's consider a person who types `oillamp agent ~/lamps/first ask "Tidy up"`, giving
+            the action that sends the agent a message the wrong name. Everything oillamp does with
+            a lamp's agent is an action after `oillamp agent <dir>`, as everything it does with the
+            lamp's snapshots is an action after `oillamp history <dir>`. There are nine: `prompt`,
+            `cancel`, `conversations`, `model`, `instructions`, `allow`, `deny`, `tool-result` and
+            `schedule`. Any other word after the lamp, and no word at all, is a usage error that
+            names the nine and shows how each is written. oillamp reports it before it looks for
+            the lamp, so that a typo is reported as a typo, and not as a missing lamp.
+        """
+        when: 'oillamp runs the line on a lamp path where no lamp exists'
+            var outcome = host.oillamp.run(*line.replace('LAMP', host.lampPath().toString()).split(' '))
+
+        then: 'it exits with the usage status, names the nine actions, and shows how each is written'
+            outcome.status() == LampExitStatus.USAGE
+            outcome.errors().first().whatHappened().contains(complaint)
+            outcome.errors().first().whatHappened().contains(
+                    'prompt, cancel, conversations, model, instructions, allow, deny, tool-result and schedule')
+            ['oillamp agent <dir> prompt [--in <conversation>', 'oillamp agent <dir> cancel [<run>]',
+             'oillamp agent <dir> conversations [<conversation>]', 'oillamp agent <dir> model <id>',
+             'oillamp agent <dir> instructions --instructions-env <name>', 'oillamp agent <dir> allow "<question>"',
+             'oillamp agent <dir> deny "<question>"', 'oillamp agent <dir> tool-result <call> [--failed] [--run <run>]',
+             'oillamp agent <dir> schedule [add | remove <job>'].every { outcome.console().contains(it) }
+
+        and: 'no lamp directory was created'
+            !Files.exists(host.lampPath())
+
+        where:
+            line                          | complaint
+            'agent LAMP ask Tidy-up'      | "'ask' is not something `oillamp agent <dir>` does; it does "
+            'agent LAMP answer yes x'     | "'answer' is not something `oillamp agent <dir>` does; it does "
+            'agent LAMP --no-wait propmt Tidy-up' | "'propmt' is not something `oillamp agent <dir>` does; it does "
+            'agent LAMP'                  | '`oillamp agent <dir>` needs what the agent is to do: '
+    }
+
+    def 'oillamp refuses `prompt`, `answer`, `schedule` and the other actions of `oillamp agent <dir>` as commands of their own: oillamp #line'() {
+        reportInfo """
+            Let's consider a person who types `oillamp agent <dir> prompt ~/lamps/first "Tidy up"`, leaving out
+            the word that says the line is about the lamp's agent. Sending the agent a message,
+            stopping its run, reading its conversations, choosing its model and instructions,
+            answering its questions and changing the schedule that wakes it all act on the lamp's
+            agent, so each is an action after `oillamp agent <dir>`: `oillamp agent <dir> prompt`,
+            `oillamp agent <dir> schedule`, and so on. A host-access question is answered with
+            `allow` or `deny`, and a client tool's call with `tool-result`. oillamp has one way to
+            write each command line, so `prompt`, `cancel`, `conversations`, `model`,
+            `instructions`, `answer` and `schedule` are no commands of their own. oillamp refuses
+            each as it refuses any word it does not know, with the list of commands, and creates
+            no lamp directory.
+        """
+        when: 'oillamp runs the line on a lamp path where no lamp exists'
+            var outcome = host.oillamp.run(*line.replace('LAMP', host.lampPath().toString()).split(' '))
+
+        then: 'it says that the first word is not an oillamp command, and lists the commands, among them `agent <dir> prompt`'
+            outcome.status() == LampExitStatus.USAGE
+            outcome.errors().first().whatHappened().contains("'${line.split(' ')[0]}' is not an oillamp command")
+            outcome.console().contains('agent <dir> prompt [--in <conversation>')
+
+        and: 'no lamp directory was created'
+            !Files.exists(host.lampPath())
+
+        where:
+            line << ['prompt LAMP Tidy-up', 'prompt LAMP --no-wait Tidy-up', 'cancel LAMP', 'cancel LAMP run-1',
+                     'conversations LAMP', 'model LAMP azure/gpt-6.1-sol',
+                     'instructions LAMP --instructions-env MY_INSTRUCTIONS', 'answer LAMP yes publish',
+                     'answer LAMP no publish', 'answer LAMP tool call-1', 'schedule LAMP',
+                     'schedule LAMP add --at in-2h Tidy-up']
     }
 
     /** What bash offers for the last word, using the completion script oillamp printed. */

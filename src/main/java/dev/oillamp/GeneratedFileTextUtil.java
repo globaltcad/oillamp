@@ -217,9 +217,9 @@ final class GeneratedFileTextUtil {
             terminal_connect_seconds = 60
             stop_seconds             = 15
 
-            # Jobs that wake the agent at set times, while a session runs: `oillamp schedule` adds
-            # and lists them, and the agent can add its own. Off unless you turn it on, because every
-            # run costs model tokens. The limits apply only to the jobs the agent adds for itself.
+            # Jobs that wake the agent at set times, while a session runs: `oillamp agent <dir> schedule`
+            # adds and lists them, and the agent can add its own. Off unless you turn it on, because
+            # every run costs model tokens. The limits apply only to the jobs the agent adds for itself.
             [schedule]
             enabled                    = false
             max_agent_jobs             = 10   # how many jobs the agent may have at once
@@ -339,7 +339,7 @@ final class GeneratedFileTextUtil {
             # For this shell only:      eval "$(oillamp completion bash)"
             # For every future shell:   echo 'eval "$(oillamp completion bash)"' >> ~/.bashrc
             _oillamp() {
-                local commands='at update view shell stop status follow list remove history schedule prompt cancel model instructions answer conversations recordings doctor config completion guide about version help'
+                local commands='at update view shell stop status follow list remove history agent recordings doctor config completion guide about version help'
                 local current="${COMP_WORDS[COMP_CWORD]}"
                 local before=""
                 [ "$COMP_CWORD" -ge 2 ] && before="${COMP_WORDS[COMP_CWORD-2]}"
@@ -359,11 +359,6 @@ final class GeneratedFileTextUtil {
                 # `oillamp config <dir> check`: the lamp comes first, then what to do with it.
                 if [ "$before" = config ]; then
                     COMPREPLY=($(compgen -W 'check show-effective path apply apply-toml' -- "$current"))
-                    return
-                fi
-                # `oillamp schedule <dir> add`: the same.
-                if [ "$before" = schedule ]; then
-                    COMPREPLY=($(compgen -W 'add remove enable disable pause resume' -- "$current"))
                     return
                 fi
                 # `oillamp history <dir> save`: the same.
@@ -389,10 +384,14 @@ final class GeneratedFileTextUtil {
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;
                             history)       options="$options --message --all --delete --yes" ;;
-                            schedule)      options="$options --cron --at --expires" ;;
-                            prompt)        options="$options --in --after --instead-of --no-wait --prompt-stdin" ;;
-                            answer)        options="$options --failed --run" ;;
-                            instructions)  options="$options --instructions-env" ;;
+                            # `oillamp agent <dir> prompt --in`: the options of the action after the lamp.
+                            agent)
+                                case "${COMP_WORDS[at+2]}" in
+                                    prompt)       options="$options --in --after --instead-of --no-wait --prompt-stdin" ;;
+                                    schedule)     options="$options --cron --at --expires" ;;
+                                    instructions) options="$options --instructions-env" ;;
+                                    tool-result)  options="$options --failed --run" ;;
+                                esac ;;
                             recordings)    options="$options --open --prune --dry-run" ;;
                             doctor|config) options="$options --dry-run --no-install" ;;
                             update)        options="$options --system --dry-run --no-install" ;;
@@ -406,6 +405,17 @@ final class GeneratedFileTextUtil {
                 if [ "$command" = history ] && [ "$COMP_CWORD" -eq $((at + 3)) ] && [ "${COMP_WORDS[at+2]}" = switch ]; then
                     local heads="${COMP_WORDS[at+1]}/.oillamp/history/refs/heads"
                     COMPREPLY=($(compgen -W "$(ls "$heads" 2>/dev/null)" -- "$current"))
+                    return
+                fi
+
+                # `oillamp agent <dir> prompt`: the lamp comes first, then what the agent is to do;
+                # `oillamp agent <dir> schedule add`: then what to do with the schedule.
+                if [ "$command" = agent ] && [ "$COMP_CWORD" -eq $((at + 2)) ]; then
+                    COMPREPLY=($(compgen -W 'prompt cancel conversations model instructions allow deny tool-result schedule' -- "$current"))
+                    return
+                fi
+                if [ "$command" = agent ] && [ "$COMP_CWORD" -eq $((at + 3)) ] && [ "${COMP_WORDS[at+2]}" = schedule ]; then
+                    COMPREPLY=($(compgen -W 'add remove enable disable pause resume' -- "$current"))
                     return
                 fi
 

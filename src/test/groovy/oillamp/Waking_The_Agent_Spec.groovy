@@ -36,9 +36,9 @@ A session holds one agent: pi, in the sandbox, which oillamp starts and talks to
 it:
 
 - a *job* on the lamp's schedule, at the time the job names. Jobs are added with
-  `oillamp schedule add`, by a program through the `Lamp` API, or by the agent itself through
+  `oillamp agent <dir> schedule add`, by a program through the `Lamp` API, or by the agent itself through
   its scheduling tools;
-- a question sent with `oillamp prompt`, at once.
+- a question sent with `oillamp agent <dir> prompt`, at once.
 
 Each time the agent is woken is a *run*, named `run-1`, `run-2` and so on, and each run begins a
 new pi conversation. So that the agent can carry on where it left off, a job's prompt carries the
@@ -85,12 +85,12 @@ class Waking_The_Agent_Spec extends Specification {
 
     // ─── the schedule, from the command line ───────────────────────────────────────────────
 
-    def '`oillamp schedule` lists a job with its next time on the host\'s clock'() {
+    def '`oillamp agent <dir> schedule` lists a job with its next time on the host\'s clock'() {
         reportInfo """
             Let's consider a lamp whose schedule is on, on a host in Berlin, on Tuesday at 16:15.
-            A job is added with `oillamp schedule add --cron "0 9 * * 1-5"`: nine in the morning on
+            A job is added with `oillamp agent <dir> schedule add --cron "0 9 * * 1-5"`: nine in the morning on
             weekdays. Whoever writes "9" means nine on their own clock, so oillamp reads a cron
-            expression in the host's time zone, and `oillamp schedule` lists the job's times in it,
+            expression in the host's time zone, and `oillamp agent <dir> schedule` lists the job's times in it,
             naming the zone.
 
             Oillamp keeps the schedule in the lamp's `.oillamp/schedule.json`, outside the agent's
@@ -99,9 +99,9 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'a lamp whose schedule is on'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: '`oillamp schedule add` adds the job, and `oillamp schedule` lists the schedule'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '0 9 * * 1-5', 'Check the nightly build and fix what broke')
-            var listed = host.oillamp.run('schedule', lamp.toString())
+        when: '`oillamp agent <dir> schedule add` adds the job, and `oillamp agent <dir> schedule` lists the schedule'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '0 9 * * 1-5', 'Check the nightly build and fix what broke')
+            var listed = host.oillamp.run('agent', lamp.toString(), 'schedule')
 
         then: 'the `JobAdded` event names `job-1`, added by the user, next due on Wednesday at 9:00 Berlin time, with no end'
             added.succeeded()
@@ -121,7 +121,7 @@ class Waking_The_Agent_Spec extends Specification {
             !Files.exists(home(lamp).resolve('schedule.json'))
     }
 
-    def '`oillamp schedule` lists every time a job runs in the coming seven days'() {
+    def '`oillamp agent <dir> schedule` lists every time a job runs in the coming seven days'() {
         reportInfo """
             Let's consider a program built on oillamp that draws a lamp's schedule as a timeline.
             It needs every time a job runs, not only the next one, and should not have to read cron
@@ -136,13 +136,13 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'Tuesday, 16:15 in Berlin, on a lamp whose schedule is on'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: '`oillamp schedule add` adds the four jobs, `oillamp schedule disable` switches off the fourth, and `oillamp schedule` lists them'
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '0 9 * * 1-5', 'Weekday check')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '0 9 * * *', '--expires', 'in 3d', 'Daily, for three days')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2h', 'Once')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Switched off')
-            host.oillamp.run('schedule', lamp.toString(), 'disable', 'job-4')
-            var listing = host.oillamp.run('schedule', lamp.toString())
+        when: '`oillamp agent <dir> schedule add` adds the four jobs, `oillamp agent <dir> schedule disable` switches off the fourth, and `oillamp agent <dir> schedule` lists them'
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '0 9 * * 1-5', 'Weekday check')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '0 9 * * *', '--expires', 'in 3d', 'Daily, for three days')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 2h', 'Once')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Switched off')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'disable', 'job-4')
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var listed = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
 
         then: 'the weekday job runs at nine on each weekday until next Tuesday at 16:15'
@@ -158,10 +158,10 @@ class Waking_The_Agent_Spec extends Specification {
             listed[3].upcoming().isEmpty()
     }
 
-    def '`oillamp schedule add` refuses a time it cannot use, and says why'() {
+    def '`oillamp agent <dir> schedule add` refuses a time it cannot use, and says why'() {
         reportInfo """
             A job that never runs because its time was wrong is found out only days later. So
-            `oillamp schedule add` refuses at once a time it cannot use, reports `OIL-SCHEDULE-001`
+            `oillamp agent <dir> schedule add` refuses at once a time it cannot use, reports `OIL-SCHEDULE-001`
             with what was wrong, and adds nothing. The scenario tries three: the cron expression
             `0 25 * * *`, whose hour does not exist; `--at "2026-01-01 09:00"`, which has passed;
             and a job given both `--cron` and `--at`.
@@ -169,49 +169,49 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'a lamp whose schedule is on'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: '`oillamp schedule add` is run with hour 25, with a date that has passed, and with both `--cron` and `--at`'
-            var badHour = host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '0 25 * * *', 'x')
-            var passed = host.oillamp.run('schedule', lamp.toString(), 'add', '--at', '2026-01-01 09:00', 'x')
-            var both = host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', '--at', 'in 2h', 'x')
+        when: '`oillamp agent <dir> schedule add` is run with hour 25, with a date that has passed, and with both `--cron` and `--at`'
+            var badHour = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '0 25 * * *', 'x')
+            var passed = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', '2026-01-01 09:00', 'x')
+            var both = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', '--at', 'in 2h', 'x')
 
         then: 'each is refused with `OIL-SCHEDULE-001`; the first says "the hour 25 is not between 0 and 23", the second "has already passed"'
             [badHour, passed, both].every { !it.succeeded() && it.reported('OIL-SCHEDULE-001') }
             badHour.problems().first().whatHappened().contains('the hour 25 is not between 0 and 23')
             passed.problems().first().whatHappened().contains('has already passed')
 
-        and: '`oillamp schedule` lists no job'
-            var listing = host.oillamp.run('schedule', lamp.toString())
+        and: '`oillamp agent <dir> schedule` lists no job'
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var jobs = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
             jobs.isEmpty()
     }
 
-    def '`oillamp schedule` switches a job off and on, pauses the whole schedule, and removes a job'() {
+    def '`oillamp agent <dir> schedule` switches a job off and on, pauses the whole schedule, and removes a job'() {
         reportInfo """
             Someone who wants the agent to leave a job alone for a week switches it off with
-            `oillamp schedule disable`, rather than removing it and writing it again later.
-            Someone going on holiday pauses the whole schedule with `oillamp schedule pause`. Both
-            only change whether jobs run. `oillamp schedule remove` takes a job off the schedule,
+            `oillamp agent <dir> schedule disable`, rather than removing it and writing it again later.
+            Someone going on holiday pauses the whole schedule with `oillamp agent <dir> schedule pause`. Both
+            only change whether jobs run. `oillamp agent <dir> schedule remove` takes a job off the schedule,
             and reports `OIL-SCHEDULE-003` for a job that does not exist.
         """
         given: 'a lamp with two jobs: `job-1`, hourly, and `job-2`, which runs once'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2h', 'Send the summary')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 2h', 'Send the summary')
             var jobsOnTheSchedule = {
-                var listing = host.oillamp.run('schedule', lamp.toString())
+                var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
                 assert listing.succeeded()
                 listing.events().find { it instanceof LampEvent.Schedule }.jobs()
             }
 
         when: '`job-1` is switched off and on again, the schedule is paused and resumed, and `job-2` and then `job-9`, which does not exist, are removed'
-            var off = host.oillamp.run('schedule', lamp.toString(), 'disable', 'job-1')
+            var off = host.oillamp.run('agent', lamp.toString(), 'schedule', 'disable', 'job-1')
             var switchedOff = jobsOnTheSchedule()
-            host.oillamp.run('schedule', lamp.toString(), 'enable', 'job-1')
-            var paused = host.oillamp.run('schedule', lamp.toString(), 'pause')
-            var pausedListing = host.oillamp.run('schedule', lamp.toString()).console()
-            host.oillamp.run('schedule', lamp.toString(), 'resume')
-            var removed = host.oillamp.run('schedule', lamp.toString(), 'remove', 'job-2')
-            var missing = host.oillamp.run('schedule', lamp.toString(), 'remove', 'job-9')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'enable', 'job-1')
+            var paused = host.oillamp.run('agent', lamp.toString(), 'schedule', 'pause')
+            var pausedListing = host.oillamp.run('agent', lamp.toString(), 'schedule').console()
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'resume')
+            var removed = host.oillamp.run('agent', lamp.toString(), 'schedule', 'remove', 'job-2')
+            var missing = host.oillamp.run('agent', lamp.toString(), 'schedule', 'remove', 'job-9')
 
         then: 'switched off, `job-1` had no next time; paused, the listing said `paused`; `job-2` was removed; `job-9` was refused with `OIL-SCHEDULE-003`'
             off.succeeded()
@@ -235,24 +235,24 @@ class Waking_The_Agent_Spec extends Specification {
             stays where it was.
 
             Let's consider an `@hourly` job added on Tuesday at 16:15 and switched off at once with
-            `oillamp schedule disable`. On Friday at 16:15 it is switched on again with
-            `oillamp schedule enable`. Counted from Tuesday, its next time would be Tuesday at
+            `oillamp agent <dir> schedule disable`. On Friday at 16:15 it is switched on again with
+            `oillamp agent <dir> schedule enable`. Counted from Tuesday, its next time would be Tuesday at
             17:00, which has passed, so the next session would run the job as soon as it started:
             a run nobody asked for.
 
-            So `enable` counts a repeating job as if it had just run. `oillamp schedule` must then
+            So `enable` counts a repeating job as if it had just run. `oillamp agent <dir> schedule` must then
             list the job's next time as Friday at 17:00 Berlin time, the first full hour after it
             was switched on.
         """
         given: 'an hourly job, added on Tuesday at 16:15 and switched off at once'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
-            host.oillamp.run('schedule', lamp.toString(), 'disable', 'job-1')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'disable', 'job-1')
 
         when: 'it is switched on again three days later, on Friday at 16:15'
             host.machine { it.clockAt(NOW.plus(Duration.ofDays(3))) }
-            host.oillamp.run('schedule', lamp.toString(), 'enable', 'job-1')
-            var listing = host.oillamp.run('schedule', lamp.toString())
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'enable', 'job-1')
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var job = listing.events().find { it instanceof LampEvent.Schedule }.jobs().find { it.id().value() == 'job-1' }
 
         then: 'it runs next at the top of the coming hour, 17:00 in Berlin'
@@ -260,7 +260,7 @@ class Waking_The_Agent_Spec extends Specification {
             job.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
     }
 
-    def '`oillamp schedule add --at` reads a time written as a span from now: #written'() {
+    def '`oillamp agent <dir> schedule add --at` reads a time written as a span from now: #written'() {
         reportInfo """
             `--at` and `--expires` accept a time written as a span from now, such as "in 2h", as
             well as a date such as "2026-10-01 09:00". A span is a number and a unit: m, min or
@@ -274,8 +274,8 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'Tuesday, 16:15 in Berlin'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: 'a job is added with `oillamp schedule add --at` and the span'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--at', written, 'Look again')
+        when: 'a job is added with `oillamp agent <dir> schedule add --at` and the span'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', written, 'Look again')
 
         then: 'it runs next at 16:15 plus the span'
             added.succeeded()
@@ -290,7 +290,7 @@ class Waking_The_Agent_Spec extends Specification {
             '+2h'         || Duration.ofHours(2)
     }
 
-    def '`oillamp schedule add --cron` reads a cron expression as the Linux scheduler cron does: #meaning'() {
+    def '`oillamp agent <dir> schedule add --cron` reads a cron expression as the Linux scheduler cron does: #meaning'() {
         reportInfo """
             Unix systems have run commands at set times with a program called cron since the
             1970s. Each line of its configuration file, the crontab, starts with five fields that
@@ -308,13 +308,13 @@ class Waking_The_Agent_Spec extends Specification {
             - In the day-of-week field, Sunday may be written as 0, as 7, or as `sun`. Some crons
               count Sunday as 0, others as 7, and both spellings are in use. `0 9 * * 7` must run
               on Sundays at 9:00. If oillamp knew only 0, the expression would match no day at all,
-              and `oillamp schedule add` would refuse it as naming no time.
+              and `oillamp agent <dir> schedule add` would refuse it as naming no time.
             - A step after a number, as in `5/20` in the minute field, starts at that number and
               goes on to the end of the field: minutes 5, 25 and 45. `*/20` starts at 0: minutes 0,
               20 and 40. Read as "minute 5 only", `5/20` would run once an hour instead of three
               times.
 
-            The scenario adds each expression with `oillamp schedule add --cron` on Tuesday
+            The scenario adds each expression with `oillamp agent <dir> schedule add --cron` on Tuesday
             22 September 2026 at 16:15 in Berlin, and compares the first runs the job lists with
             the runs cron makes. Berlin is two hours ahead of UTC in September, so 9:00 there is
             07:00Z.
@@ -322,8 +322,8 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'Tuesday, 16:15 in Berlin'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: 'a job is added with `oillamp schedule add --cron` and the expression'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', cron, 'Look again')
+        when: 'a job is added with `oillamp agent <dir> schedule add --cron` and the expression'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', cron, 'Look again')
 
         then: 'the first times the job lists are the ones cron would run it at'
             added.succeeded()
@@ -339,7 +339,7 @@ class Waking_The_Agent_Spec extends Specification {
             'a step over the whole hour'             | '*/20 9 * * *'  || ['2026-09-23T07:00:00Z', '2026-09-23T07:20:00Z', '2026-09-23T07:40:00Z']
     }
 
-    def '`oillamp schedule add --cron` combines the two day fields of a cron expression as cron does: #meaning'() {
+    def '`oillamp agent <dir> schedule add --cron` combines the two day fields of a cron expression as cron does: #meaning'() {
         reportInfo """
             A cron expression has two fields that name days: the third, the day of the month, and
             the fifth, the day of the week. Cron, the Linux scheduler, combines them in a way that
@@ -353,15 +353,15 @@ class Waking_The_Agent_Spec extends Specification {
               it. `0 0 */2 * 1` is every other day of the month starting with the 1st, and of those
               only Mondays: both fields must match.
 
-            The scenario adds each expression with `oillamp schedule add --cron` on Tuesday
+            The scenario adds each expression with `oillamp agent <dir> schedule add --cron` on Tuesday
             22 September 2026 at 16:15 in Berlin, and reads the job's next time. Berlin is two
             hours ahead of UTC in September, so midnight there is 22:00Z the day before.
         """
         given: 'Tuesday 22 September, 16:15 in Berlin'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: 'a job is added with `oillamp schedule add --cron` and the expression'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', cron, 'Look again')
+        when: 'a job is added with `oillamp agent <dir> schedule add --cron` and the expression'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', cron, 'Look again')
 
         then: 'its next time is the day cron would run it'
             added.succeeded()
@@ -373,7 +373,7 @@ class Waking_The_Agent_Spec extends Specification {
             'Monday the 28th is an even day, so the next is Monday 5 October' | '0 0 */2 * 1' || '2026-10-04T22:00:00Z'
     }
 
-    def '`oillamp schedule add` takes `--cron=`, `--at=` and `--expires=`, and a prompt that starts with a dash after `--`'() {
+    def '`oillamp agent <dir> schedule add` takes `--cron=`, `--at=` and `--expires=`, and a prompt that starts with a dash after `--`'() {
         reportInfo """
             `--cron=@daily` means the same as `--cron @daily`. Both spellings are common, and a job
             comes out the same whichever was typed. A prompt is often a list of things to do, and a
@@ -383,11 +383,11 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'Tuesday, 16:15 in Berlin'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
 
-        when: '`oillamp schedule add` adds two jobs written with `=`, and a third whose prompt, a list, follows `--`'
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron=0 9 * * 1-5', '--expires=in 3d', 'Weekday check')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at=in 2h', 'Once')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', '--', '- read the inbox\n- answer what is urgent')
-            var listing = host.oillamp.run('schedule', lamp.toString())
+        when: '`oillamp agent <dir> schedule add` adds two jobs written with `=`, and a third whose prompt, a list, follows `--`'
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron=0 9 * * 1-5', '--expires=in 3d', 'Weekday check')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at=in 2h', 'Once')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', '--', '- read the inbox\n- answer what is urgent')
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var listed = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
 
         then: 'the first job runs at nine on weekdays, and ends on Friday afternoon'
@@ -402,23 +402,23 @@ class Waking_The_Agent_Spec extends Specification {
             listed[2].prompt() == '- read the inbox\n- answer what is urgent'
     }
 
-    def 'With the schedule off, `oillamp schedule add` keeps the job, and reports `OIL-SCHEDULE-004`: it will not run'() {
+    def 'With the schedule off, `oillamp agent <dir> schedule add` keeps the job, and reports `OIL-SCHEDULE-004`: it will not run'() {
         reportInfo """
             Waking the agent costs model tokens, so a lamp's schedule is off until
-            `schedule.enabled = true` is set in its `oillamp.toml`. `oillamp schedule add` still adds a
+            `schedule.enabled = true` is set in its `oillamp.toml`. `oillamp agent <dir> schedule add` still adds a
             job to such a lamp, since someone may set up the jobs before turning the schedule on.
             But it reports `OIL-SCHEDULE-004`, which says that no job runs yet.
         """
         given: 'a lamp whose schedule is off'
             var lamp = aLampThatHasRun('')
 
-        when: '`oillamp schedule add` adds a daily job'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
+        when: '`oillamp agent <dir> schedule add` adds a daily job'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
 
-        then: 'it succeeds and reports `OIL-SCHEDULE-004`, and `oillamp schedule` lists the job'
+        then: 'it succeeds and reports `OIL-SCHEDULE-004`, and `oillamp agent <dir> schedule` lists the job'
             added.succeeded()
             added.reported('OIL-SCHEDULE-004')
-            var listing = host.oillamp.run('schedule', lamp.toString())
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var jobs = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
             jobs.size() == 1
     }
@@ -427,25 +427,25 @@ class Waking_The_Agent_Spec extends Specification {
         reportInfo """
             Someone who wants the schedule on for one session should not have to edit
             `oillamp.toml` and change it back afterwards. With `--enable-scheduling`, `oillamp at`
-            runs the jobs as if `schedule.enabled = true` were set, and `oillamp schedule` says the
+            runs the jobs as if `schedule.enabled = true` were set, and `oillamp agent <dir> schedule` says the
             schedule is on while that session runs. `oillamp.toml` is not changed, so once the
-            session has ended, `oillamp schedule` says the schedule is off again.
+            session has ended, `oillamp agent <dir> schedule` says the schedule is off again.
         """
         given: 'a lamp whose schedule is off, with a job for five minutes from now'
             var lamp = aLampThatHasRun('')
             var toml = Files.readString(lamp.resolve('oillamp.toml'))
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 5m', 'Tidy up')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 5m', 'Tidy up')
             anAgent { prompt -> 'Tidied up.' }
 
         when: 'ten minutes later, `oillamp at --enable-scheduling` starts a session, which `oillamp stop` ends after the run'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp, '--enable-scheduling')
             var finished = waitFor(LampEvent.RunFinished)
-            var during = host.oillamp.run('schedule', lamp.toString())
+            var during = host.oillamp.run('agent', lamp.toString(), 'schedule')
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
             session.join(30_000)
             assert !session.alive
-            var after = host.oillamp.run('schedule', lamp.toString())
+            var after = host.oillamp.run('agent', lamp.toString(), 'schedule')
 
         then: 'the job ran, and finished'
             finished.run().job() == Optional.of(new LampId.Job('job-1'))
@@ -476,7 +476,7 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'a job, added with `--at`, for five minutes from now'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 5m', 'Write the weekly report into ~/workspace/report.md')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 5m', 'Write the weekly report into ~/workspace/report.md')
 
         and: 'an agent that writes the report'
             anAgent { prompt ->
@@ -527,9 +527,9 @@ class Waking_The_Agent_Spec extends Specification {
                 conversation() == finished.conversation()
             }
 
-        and: '`job-1` was removed after its one run, and `oillamp schedule` lists no job'
+        and: '`job-1` was removed after its one run, and `oillamp agent <dir> schedule` lists no job'
             reported.any { it instanceof LampEvent.JobRemoved && it.job().id().value() == 'job-1' }
-            var listing = host.oillamp.run('schedule', lamp.toString())
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var jobs = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
             jobs.isEmpty()
     }
@@ -547,8 +547,8 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'two one-time jobs, a minute apart; in the first run, the agent writes its notes and `data.csv`'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Do the first task')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2m', 'Do the second task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Do the first task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 2m', 'Do the second task')
             anAgent { prompt ->
                 if (prompt.contains('Do the first task')) {
                     Files.writeString(home(lamp).resolve('.genie/HANDOVER.md'), 'Next: add the chart.\n')
@@ -586,8 +586,8 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'two jobs, one after the other, on a lamp that does not save around runs'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nbefore_run = false\nafter_run = false\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Do the first task')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2m', 'Do the second task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Do the first task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 2m', 'Do the second task')
             anAgent { prompt ->
                 if (prompt.contains('Do the first task')) {
                     Files.writeString(home(lamp).resolve('.genie/HANDOVER.md'), 'Next: add the chart.\n')
@@ -630,7 +630,7 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'a lamp whose agent home has notes in `~/workspace/NOTES.md` and none in `~/.genie/HANDOVER.md`, and a one-time job'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
             Files.writeString(home(lamp).resolve('workspace/NOTES.md'), 'Next: add the chart.\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Do the task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Do the task')
             anAgent { prompt -> 'Done.' }
 
         when: 'a session starts once the job is due, and the job runs'
@@ -661,7 +661,7 @@ class Waking_The_Agent_Spec extends Specification {
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
             var usersFile = Files.writeString(tmp.resolve('users-secret.txt'), 'the user\'s secret\n')
             Files.createSymbolicLink(home(lamp).resolve('.genie/HANDOVER.md'), usersFile)
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Do the task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Do the task')
             anAgent { prompt -> 'Done.' }
 
         when: 'a session starts once the job is due, and the job runs'
@@ -687,7 +687,7 @@ class Waking_The_Agent_Spec extends Specification {
         given: 'a lamp whose `~/.genie/HANDOVER.md` is 1 MiB and one byte long, and a one-time job'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
             Files.writeString(home(lamp).resolve('.genie/HANDOVER.md'), 'x' * (1024 * 1024 + 1))
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Do the task')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Do the task')
             anAgent { prompt -> 'Done.' }
 
         when: 'a session starts once the job is due, and the job runs'
@@ -702,10 +702,10 @@ class Waking_The_Agent_Spec extends Specification {
             !prompts[0].contains(home(lamp).toString())
     }
 
-    def '`oillamp prompt` sends the question to the agent exactly as it was written'() {
+    def '`oillamp agent <dir> prompt` sends the question to the agent exactly as it was written'() {
         reportInfo """
             A job's prompt carries the agent's notes and its recent runs. A question sent with
-            `oillamp prompt` does not: a chat shows the prompt as the person's message, so it must be
+            `oillamp agent <dir> prompt` does not: a chat shows the prompt as the person's message, so it must be
             what they wrote. The agent's guide, `AGENTS.md`, already tells it to read its notes.
         """
         given: 'a session on a lamp whose schedule is on'
@@ -713,19 +713,19 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Fine.' }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "How are you?"'
-            host.oillamp.run('prompt', lamp.toString(), 'How are you?')
+        when: '`oillamp agent <dir> prompt` sends "How are you?"'
+            host.oillamp.run('agent', lamp.toString(), 'prompt', 'How are you?')
 
         then: 'the agent received "How are you?" and nothing else'
             prompts == ['How are you?']
     }
 
-    def 'Oillamp saves the questions sent with `oillamp prompt` together, once the chat has been quiet for ten minutes'() {
+    def 'Oillamp saves the questions sent with `oillamp agent <dir> prompt` together, once the chat has been quiet for ten minutes'() {
         reportInfo """
             Saving a lamp reads the agent's whole home, which takes a while when it is large. A
             job's run is saved just before it begins and as it ends, but saving each question that
             way would make every answer in a chat wait twice. So oillamp saves the questions sent
-            with `oillamp prompt` together, once no run has begun for `autosave.chat_quiet_minutes`,
+            with `oillamp agent <dir> prompt` together, once no run has begun for `autosave.chat_quiet_minutes`,
             ten by default. That snapshot is a `CHAT` snapshot, named after the run of the last
             question, and its message names the runs of all of them.
 
@@ -741,9 +741,9 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(60) }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "first", then "second"'
-            assert host.oillamp.run('prompt', lamp.toString(), 'first').succeeded()
-            assert host.oillamp.run('prompt', lamp.toString(), 'second').succeeded()
+        when: '`oillamp agent <dir> prompt` sends "first", then "second"'
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'first').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'second').succeeded()
             var finished = reported.findAll { it instanceof LampEvent.RunFinished }
 
         then: 'neither run made a snapshot of its own'
@@ -769,7 +769,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp saves a chat that a job interrupts in a `CHAT` snapshot of its own, #saves'() {
         reportInfo """
-            Let's consider someone who sends "Make a plan" with `oillamp prompt`, and a job that comes
+            Let's consider someone who sends "Make a plan" with `oillamp agent <dir> prompt`, and a job that comes
             due a moment later, before the chat has been quiet for `autosave.chat_quiet_minutes`.
             Oillamp saves the chat first, in a `CHAT` snapshot of its own, which names the
             question's run and pi conversation, and only then begins the job's run. So
@@ -790,10 +790,10 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(60) }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "Make a plan", and a job is added for a minute later'
-            assert host.oillamp.run('prompt', lamp.toString(), 'Make a plan').succeeded()
+        when: '`oillamp agent <dir> prompt` sends "Make a plan", and a job is added for a minute later'
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'Make a plan').succeeded()
             var asked = reported.find { it instanceof LampEvent.RunFinished }
-            assert host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Tidy up').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Tidy up').succeeded()
             var job = waitFor(LampEvent.RunFinished) { it.run().job().isPresent() }
 
         then: 'the newest snapshots are the job\'s, and before them the `CHAT` snapshot of `run-1`, with the question\'s conversation'
@@ -818,7 +818,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp saves a chat later when the saves of the job\'s run that interrupts it fail'() {
         reportInfo """
-            Let's consider someone who sends a question with `oillamp prompt`, and a job that comes
+            Let's consider someone who sends a question with `oillamp agent <dir> prompt`, and a job that comes
             due a moment later, before the chat has been quiet for `autosave.chat_quiet_minutes`.
             Oillamp saves the chat as the job's run begins. Should that save alone fail, the job's
             own snapshots would still hold what the question changed. In the rare case that the
@@ -836,10 +836,10 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(60) }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends a question, and a job runs while `.oillamp/history` is read-only'
-            assert host.oillamp.run('prompt', lamp.toString(), 'Make a plan').succeeded()
+        when: '`oillamp agent <dir> prompt` sends a question, and a job runs while `.oillamp/history` is read-only'
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'Make a plan').succeeded()
             var writable = readOnly(lamp.resolve('.oillamp/history'))
-            assert host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Tidy up').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Tidy up').succeeded()
             var job = waitFor(LampEvent.RunFinished) { it.run().job().isPresent() }
 
         then: 'the job\'s run made no snapshot'
@@ -861,7 +861,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp saves a question sent just before the session ends as the session ends'() {
         reportInfo """
-            Let's consider a question sent with `oillamp prompt`, and `oillamp stop` run right after
+            Let's consider a question sent with `oillamp agent <dir> prompt`, and `oillamp stop` run right after
             it, before the chat has been quiet for `autosave.chat_quiet_minutes`. The chat is over
             all the same, so oillamp saves it as the session ends, while the sandbox is still
             there, whether or not `autosave.shutdown` is on.
@@ -871,8 +871,8 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Fine.' }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "How are you?", and `oillamp stop` ends the session at once'
-            assert host.oillamp.run('prompt', lamp.toString(), 'How are you?').succeeded()
+        when: '`oillamp agent <dir> prompt` sends "How are you?", and `oillamp stop` ends the session at once'
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'How are you?').succeeded()
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
             session.join(30_000)
 
@@ -884,7 +884,7 @@ class Waking_The_Agent_Spec extends Specification {
             newest.message() == 'run-1 (asked)'
     }
 
-    def 'A question sent with `oillamp prompt` while the agent is busy waits its turn'() {
+    def 'A question sent with `oillamp agent <dir> prompt` while the agent is busy waits its turn'() {
         reportInfo """
             The agent works on one thing at a time. A question sent while it is busy is neither
             refused nor run alongside: it waits, the session reports a `RunQueued` event, and the
@@ -903,11 +903,11 @@ class Waking_The_Agent_Spec extends Specification {
             }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "slow", then "quick" while the agent works on it, and the agent is let go'
-            var slow = Thread.start { assert host.oillamp.run('prompt', lamp.toString(), 'slow').succeeded() }
+        when: '`oillamp agent <dir> prompt` sends "slow", then "quick" while the agent works on it, and the agent is let go'
+            var slow = Thread.start { assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'slow').succeeded() }
             waitFor(LampEvent.RunStarted)
             var quick = null
-            var second = Thread.start { quick = host.oillamp.run('prompt', lamp.toString(), 'quick') }
+            var second = Thread.start { quick = host.oillamp.run('agent', lamp.toString(), 'prompt', 'quick') }
             var queued = waitFor(LampEvent.RunQueued)
             release.countDown()
             slow.join(20_000)
@@ -949,10 +949,10 @@ class Waking_The_Agent_Spec extends Specification {
             host.machine { it.clockRunsFaster(600) }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "Work forever"'
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Work forever')
+        when: '`oillamp agent <dir> prompt` sends "Work forever"'
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Work forever')
 
-        then: '`oillamp prompt` fails, the run ended `TIMED_OUT`, and the console says it ran out of time'
+        then: '`oillamp agent <dir> prompt` fails, the run ended `TIMED_OUT`, and the console says it ran out of time'
             !asked.succeeded()
             var finished = asked.events().find { it instanceof LampEvent.RunFinished }
             finished.outcome() == LampRunOutcome.TIMED_OUT
@@ -992,8 +992,8 @@ class Waking_The_Agent_Spec extends Specification {
             }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "A long task", and `oillamp stop` ends the session while the agent works on it'
-            Thread.start { host.oillamp.run('prompt', lamp.toString(), 'A long task') }
+        when: '`oillamp agent <dir> prompt` sends "A long task", and `oillamp stop` ends the session while the agent works on it'
+            Thread.start { host.oillamp.run('agent', lamp.toString(), 'prompt', 'A long task') }
             waitFor(LampEvent.RunStarted)
             Thread.sleep(300)
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
@@ -1020,8 +1020,8 @@ class Waking_The_Agent_Spec extends Specification {
             var lamp = aLampThatHasRun('')
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "Hello?"'
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Hello?')
+        when: '`oillamp agent <dir> prompt` sends "Hello?"'
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Hello?')
 
         then: 'the run `FAILED`, the warning `OIL-SCHEDULE-005` quotes "pi: command not found", and the session still runs'
             !asked.succeeded()
@@ -1031,9 +1031,9 @@ class Waking_The_Agent_Spec extends Specification {
             session.alive
     }
 
-    def '`oillamp prompt` prints the agent\'s answer with its terminal escape sequences made harmless'() {
+    def '`oillamp agent <dir> prompt` prints the agent\'s answer with its terminal escape sequences made harmless'() {
         reportInfo """
-            `oillamp prompt` prints the agent's answer in the terminal it was run from, on the host. A
+            `oillamp agent <dir> prompt` prints the agent's answer in the terminal it was run from, on the host. A
             terminal obeys escape sequences in what it prints: they can clear the screen, rewrite
             lines, or change the window's title. So oillamp makes such sequences harmless before it
             prints the answer, as it does with the output of any program in the sandbox.
@@ -1043,8 +1043,8 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Done.\u001B[2J\u001B]0;owned\u0007 All fine.' }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends a question'
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Anything')
+        when: '`oillamp agent <dir> prompt` sends a question'
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Anything')
 
         then: 'the console shows the answer\'s text, without either sequence'
             asked.succeeded()
@@ -1053,9 +1053,9 @@ class Waking_The_Agent_Spec extends Specification {
             !asked.console().contains('\u001B]0;')
     }
 
-    def '`oillamp prompt` receives a long answer in any language exactly as the agent wrote it'() {
+    def '`oillamp agent <dir> prompt` receives a long answer in any language exactly as the agent wrote it'() {
         reportInfo """
-            The session sends the answer to `oillamp prompt` over its control socket, which hands it
+            The session sends the answer to `oillamp agent <dir> prompt` over its control socket, which hands it
             over in pieces of 64 kB. A character such as € takes three bytes in UTF-8, and a piece
             can end in the middle of one. Oillamp joins the pieces before it decodes them as text,
             so no character is broken at such a seam.
@@ -1066,9 +1066,9 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> answers[prompt.toInteger()] }
             startASession(lamp)
 
-        when: '`oillamp prompt` asks for each of the three answers'
+        when: '`oillamp agent <dir> prompt` asks for each of the three answers'
             var heard = (0..2).collect { which ->
-                host.oillamp.run('prompt', lamp.toString(), which.toString())
+                host.oillamp.run('agent', lamp.toString(), 'prompt', which.toString())
                         .events().find { it instanceof LampEvent.RunFinished }.answer()
             }
 
@@ -1093,7 +1093,7 @@ class Waking_The_Agent_Spec extends Specification {
             startASession(lamp)
             var file = lamp.resolve('.oillamp/schedule.json')
 
-        and: 'a way to make the session read the schedule now, as `oillamp schedule` does after a change'
+        and: 'a way to make the session read the schedule now, as `oillamp agent <dir> schedule` does after a change'
             var control = host.runtime.resolve('oillamp/k3v7x2ab/run/control.sock')
             var readNow = {
                 SocketChannel.open(UnixDomainSocketAddress.of(control)).withCloseable { channel ->
@@ -1139,7 +1139,7 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'a lamp whose agent may have one job, with a daily job the user added'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\nmax_agent_jobs = 1\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'The user\'s own job')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'The user\'s own job')
             startASession(lamp)
 
         when: 'the agent asks for a job every five minutes, an hourly job and a one-time job, to remove the user\'s `job-1`, and for the list of jobs'
@@ -1162,7 +1162,7 @@ class Waking_The_Agent_Spec extends Specification {
             listed.text.contains('job-2 (yours)')
 
         and: 'the agent\'s job ends after fourteen days, although it asked for no end'
-            var listing = host.oillamp.run('schedule', lamp.toString())
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var jobs = listing.events().find { it instanceof LampEvent.Schedule }.jobs()
             var job = jobs.find { it.id().value() == 'job-2' }
             job.author() == LampJobAuthor.AGENT
@@ -1212,7 +1212,7 @@ class Waking_The_Agent_Spec extends Specification {
               ahead", so the agent learns the limit.
 
             The scenario sends both requests over the session's schedule socket, as the agent's tools do,
-            and reads the end of the added job with `oillamp schedule`.
+            and reads the end of the added job with `oillamp agent <dir> schedule`.
         """
         given: 'a session on a lamp whose schedule is on, with the default limit of fourteen days'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
@@ -1223,7 +1223,7 @@ class Waking_The_Agent_Spec extends Specification {
 
         then: 'the job is added, but it ends after fourteen days'
             daily.ok
-            var listing = host.oillamp.run('schedule', lamp.toString())
+            var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
             var job = listing.events().find { it instanceof LampEvent.Schedule }.jobs().find { it.id().value() == 'job-1' }
             job.expires() == Optional.of(NOW.plus(Duration.ofDays(14)))
 
@@ -1237,8 +1237,8 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp runs a one-time job that came due during a short pause once the schedule is resumed'() {
         reportInfo """
-            `oillamp schedule pause` stops every job from running, without changing or removing
-            any. Questions sent with `oillamp prompt` are answered as usual, paused or not. Let's
+            `oillamp agent <dir> schedule pause` stops every job from running, without changing or removing
+            any. Questions sent with `oillamp agent <dir> prompt` are answered as usual, paused or not. Let's
             consider someone who pauses the schedule for a few minutes, during which a job added
             with `--at` comes due.
 
@@ -1252,25 +1252,25 @@ class Waking_The_Agent_Spec extends Specification {
             whenever someone changes the schedule. In the scenario the job's time is five minutes
             before the session starts, so the job is due when the session first checks. The
             schedule is paused, so the job must not run: the question sent next must be the first
-            and only prompt the agent receives. Then `oillamp schedule resume` resumes the
+            and only prompt the agent receives. Then `oillamp agent <dir> schedule resume` resumes the
             schedule, the session checks again, and the job runs.
         """
         given: 'a job that was due five minutes before the session starts, on a paused schedule'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 5m', 'Write the weekly report')
-            host.oillamp.run('schedule', lamp.toString(), 'pause')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 5m', 'Write the weekly report')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'pause')
             anAgent { prompt -> 'Done.' }
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends "Are you there?" while the schedule is paused'
-            assert host.oillamp.run('prompt', lamp.toString(), 'Are you there?').succeeded()
+        when: '`oillamp agent <dir> prompt` sends "Are you there?" while the schedule is paused'
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'Are you there?').succeeded()
 
         then: 'only the question reached the agent'
             prompts == ['Are you there?']
 
-        when: '`oillamp schedule resume` resumes the schedule'
-            host.oillamp.run('schedule', lamp.toString(), 'resume')
+        when: '`oillamp agent <dir> schedule resume` resumes the schedule'
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'resume')
             var ran = waitFor(LampEvent.RunFinished) { it.run().job() == Optional.of(new LampId.Job('job-1')) }
 
         then: 'the one-time job that waited runs now'
@@ -1282,7 +1282,7 @@ class Waking_The_Agent_Spec extends Specification {
     def 'With `schedule.max_agent_runs_per_day = 0`, Oillamp skips the agent\'s due job, and says why'() {
         reportInfo """
             `schedule.max_agent_runs_per_day` limits how many runs of the agent's own jobs may start in 24
-            hours. It does not limit the user's jobs, nor questions asked with `oillamp prompt`. When one of
+            hours. It does not limit the user's jobs, nor questions asked with `oillamp agent <dir> prompt`. When one of
             the agent's jobs comes due, oillamp counts the runs of the agent's jobs in the last 24 hours,
             including any that are running or waiting. If that count has reached the limit, the job does
             not run: oillamp marks it as run, and prints that it was skipped, naming the setting.
@@ -1380,14 +1380,14 @@ class Waking_The_Agent_Spec extends Specification {
             lamp's history on the host, which the agent cannot see or change. Without a name, the
             tool lists the runs.
         """
-        given: 'a session in which `oillamp prompt` sent a question, and the agent wrote `answer.txt`'
+        given: 'a session in which `oillamp agent <dir> prompt` sent a question, and the agent wrote `answer.txt`'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nchat_quiet_minutes = 0\n')
             anAgent { prompt ->
                 Files.writeString(home(lamp).resolve('workspace/answer.txt'), '42\n')
                 'The answer is in answer.txt.'
             }
             startASession(lamp)
-            host.oillamp.run('prompt', lamp.toString(), 'Find the answer')
+            host.oillamp.run('agent', lamp.toString(), 'prompt', 'Find the answer')
 
         when: 'the agent asks for all runs, for `run-1`, and for `run-7`, which does not exist'
             var all = agentAsks(op: 'history')
@@ -1433,8 +1433,8 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'A program built on oillamp schedules jobs and asks the agent through the `Lamp` API'() {
         reportInfo """
-            A program built on oillamp, such as a desktop app, offers what `oillamp schedule` and
-            `oillamp prompt` do with its own controls, through the `Lamp` API. `repeat` and `once` add
+            A program built on oillamp, such as a desktop app, offers what `oillamp agent <dir> schedule` and
+            `oillamp agent <dir> prompt` do with its own controls, through the `Lamp` API. `repeat` and `once` add
             jobs, `schedule` lists them, `unschedule` removes one, `disable` and `enable` switch one
             off and on, and `pause` and `resume` act on the whole schedule. In a running session,
             `prompt` wakes the agent, and the handle it returns waits for the `RunFinished` event
@@ -1485,7 +1485,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     // ─── run numbers ───────────────────────────────────────────────────────────────────────
 
-    def 'Oillamp gives a question sent with `oillamp prompt` its own number while the run before it has no snapshot yet'() {
+    def 'Oillamp gives a question sent with `oillamp agent <dir> prompt` its own number while the run before it has no snapshot yet'() {
         reportInfo """
             Every run has a name, such as `run-12`. The name is in the run's snapshots, in the
             name of its pi conversation, and in `oillamp history`, so two runs must never share
@@ -1503,7 +1503,7 @@ class Waking_The_Agent_Spec extends Specification {
 
             The scenario makes that moment certain with `autosave.before_run = false`, so that a
             run's only snapshot is made as it ends. While the agent works on a first question, a
-            second is sent with `oillamp prompt`, and waits. Its `RunQueued` event must name it
+            second is sent with `oillamp agent <dir> prompt`, and waits. Its `RunQueued` event must name it
             `run-2`, and the history must hold one `RUN` snapshot for each of the two.
         """
         given: 'a session whose agent keeps working on "slow" until it is let go, on a lamp that saves runs only as they end'
@@ -1515,10 +1515,10 @@ class Waking_The_Agent_Spec extends Specification {
             }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends a second question while the agent works on the first'
-            var slow = Thread.start { assert host.oillamp.run('prompt', lamp.toString(), 'slow').succeeded() }
+        when: '`oillamp agent <dir> prompt` sends a second question while the agent works on the first'
+            var slow = Thread.start { assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'slow').succeeded() }
             var first = waitFor(LampEvent.RunStarted)
-            var quick = Thread.start { assert host.oillamp.run('prompt', lamp.toString(), 'quick').succeeded() }
+            var quick = Thread.start { assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'quick').succeeded() }
             var queued = waitFor(LampEvent.RunQueued)
             release.countDown()
             slow.join(20_000)
@@ -1543,7 +1543,7 @@ class Waking_The_Agent_Spec extends Specification {
             snapshot, so the history never names one. The session still remembers the numbers it
             has given out, and the next run gets the number above the highest of them.
 
-            The scenario sends two questions with `oillamp prompt`, one after the other. The first
+            The scenario sends two questions with `oillamp agent <dir> prompt`, one after the other. The first
             must be `run-1` and the second `run-2`, and the history stays empty.
         """
         given: 'a session on a lamp that saves nothing around runs'
@@ -1551,9 +1551,9 @@ class Waking_The_Agent_Spec extends Specification {
             anAgent { prompt -> 'Fine.' }
             startASession(lamp)
 
-        when: '`oillamp prompt` sends two questions, one after the other'
-            var first = host.oillamp.run('prompt', lamp.toString(), 'One?')
-            var second = host.oillamp.run('prompt', lamp.toString(), 'Two?')
+        when: '`oillamp agent <dir> prompt` sends two questions, one after the other'
+            var first = host.oillamp.run('agent', lamp.toString(), 'prompt', 'One?')
+            var second = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Two?')
 
         then: 'they are run-1 and run-2'
             first.events().find { it instanceof LampEvent.RunFinished }.run().id().value() == 'run-1'
@@ -1577,7 +1577,7 @@ class Waking_The_Agent_Spec extends Specification {
             file.
 
             In this scenario the file says the next run is number 7, while the history holds no
-            run. The scenario sends a prompt with `oillamp prompt` in a session, whose run must be
+            run. The scenario sends a prompt with `oillamp agent <dir> prompt` in a session, whose run must be
             `run-1`. Then it adds a job, which must be `job-2`, since the file says the next job
             is number 2. Last it reads the file, which must no longer hold `"next_run"`.
         """
@@ -1589,23 +1589,23 @@ class Waking_The_Agent_Spec extends Specification {
                      created: NOW.toString(), enabled: true]]]))
             anAgent { prompt -> 'Fine.' }
 
-        when: '`oillamp schedule` lists the schedule'
-            var listed = host.oillamp.run('schedule', lamp.toString())
+        when: '`oillamp agent <dir> schedule` lists the schedule'
+            var listed = host.oillamp.run('agent', lamp.toString(), 'schedule')
 
         then: 'oillamp reads it without a warning'
             listed.succeeded()
             !listed.reported('OIL-SCHEDULE-002')
             listed.events().find { it instanceof LampEvent.Schedule }.jobs()*.id()*.value() == ['job-1']
 
-        when: '`oillamp prompt` sends a question in a session'
+        when: '`oillamp agent <dir> prompt` sends a question in a session'
             startASession(lamp)
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Hello?')
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Hello?')
 
         then: 'the run is numbered from the history, which names no run yet'
             asked.events().find { it instanceof LampEvent.RunFinished }.run().id().value() == 'run-1'
 
-        when: '`oillamp schedule add` adds a job'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2h', 'Look again')
+        when: '`oillamp agent <dir> schedule add` adds a job'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 2h', 'Look again')
 
         then: 'the job gets the number the file kept for it, and the file no longer counts runs'
             added.events().find { it instanceof LampEvent.JobAdded }.job().id().value() == 'job-2'
@@ -1633,7 +1633,7 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'a job for five minutes from now, on a lamp that saves runs only as they end'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nbefore_run = false\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 5m', 'Look around, change nothing')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 5m', 'Look around, change nothing')
             assert host.oillamp.run('history', lamp.toString(), 'save').succeeded()
             anAgent { prompt -> 'Nothing to do.' }
 
@@ -1670,12 +1670,12 @@ class Waking_The_Agent_Spec extends Specification {
             decides the run is worth making.
 
             The scenario starts the session on Friday, waits for `RunMissed`, and checks that the
-            agent got no prompt, that `oillamp schedule` lists 17:00 on Friday as the job's next
+            agent got no prompt, that `oillamp agent <dir> schedule` lists 17:00 on Friday as the job's next
             time, and that the session's terminal says the run was missed.
         """
         given: 'an hourly job, added on Tuesday at 16:15 in Berlin'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
             anAgent { prompt -> 'Looked.' }
 
         when: 'a session starts on Friday at 16:20'
@@ -1690,7 +1690,7 @@ class Waking_The_Agent_Spec extends Specification {
 
         and: 'the job runs next on Friday at 17:00 in Berlin'
             missed.job().next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
-            host.oillamp.run('schedule', lamp.toString()).events().find { it instanceof LampEvent.Schedule }
+            host.oillamp.run('agent', lamp.toString(), 'schedule').events().find { it instanceof LampEvent.Schedule }
                     .jobs().find { it.id().value() == 'job-1' }.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
 
         and: 'the agent was not woken'
@@ -1724,7 +1724,7 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'an hourly job, added on Tuesday at 16:15 in Berlin, first due at 17:00'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n' + setting)
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
             anAgent { prompt -> 'Looked.' }
 
         when: 'a session starts that many minutes after 17:00'
@@ -1767,11 +1767,11 @@ class Waking_The_Agent_Spec extends Specification {
             missed and the setting.
 
             The scenario waits for `JobRemoved`, then checks both events, that the agent got no
-            prompt, and that `oillamp schedule` lists no job.
+            prompt, and that `oillamp agent <dir> schedule` lists no job.
         """
         given: 'a job for 16:20 on Tuesday, added at 16:15'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 5m', 'Send the summary')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 5m', 'Send the summary')
             anAgent { prompt -> 'Sent.' }
 
         when: 'a session starts at 16:51'
@@ -1794,7 +1794,7 @@ class Waking_The_Agent_Spec extends Specification {
 
         and: 'the agent was not woken, and the schedule is empty'
             prompts.isEmpty()
-            host.oillamp.run('schedule', lamp.toString()).events()
+            host.oillamp.run('agent', lamp.toString(), 'schedule').events()
                     .find { it instanceof LampEvent.Schedule }.jobs().isEmpty()
     }
 
@@ -1818,14 +1818,14 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'an hourly job, added on Tuesday at 16:15 and switched off at once'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
-            host.oillamp.run('schedule', lamp.toString(), 'disable', 'job-1')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'disable', 'job-1')
             anAgent { prompt -> 'Done.' }
 
         and: 'switched on again on Friday at 16:15, with a one-time job for a minute later'
             host.machine { it.clockAt(NOW.plus(Duration.ofDays(3))) }
-            host.oillamp.run('schedule', lamp.toString(), 'enable', 'job-1')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Send the summary')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'enable', 'job-1')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Send the summary')
 
         when: 'a session starts on Friday at 16:20, and the one-time job runs'
             host.machine { it.clockAt(NOW.plus(Duration.ofDays(3)).plus(Duration.ofMinutes(5))) }
@@ -1842,7 +1842,7 @@ class Waking_The_Agent_Spec extends Specification {
 
     def 'Oillamp reports no missed run for a repeating job after a long pause'() {
         reportInfo """
-            `oillamp schedule pause` stops every job from running; `oillamp schedule resume` lets
+            `oillamp agent <dir> schedule pause` stops every job from running; `oillamp agent <dir> schedule resume` lets
             them run again. A paused job was not meant to run, so the times the pause covered are
             not runs it missed. Resuming therefore counts every repeating job as if it had just
             run, as switching one job back on does. The job runs at its first time after the
@@ -1862,14 +1862,14 @@ class Waking_The_Agent_Spec extends Specification {
         """
         given: 'an hourly job, added on Tuesday at 16:15, on a schedule paused at once'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
-            host.oillamp.run('schedule', lamp.toString(), 'pause')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'pause')
             anAgent { prompt -> 'Done.' }
 
         and: 'the schedule resumed on Friday at 16:15, with a one-time job for a minute later'
             host.machine { it.clockAt(NOW.plus(Duration.ofDays(3))) }
-            host.oillamp.run('schedule', lamp.toString(), 'resume')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Send the summary')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'resume')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Send the summary')
 
         when: 'a session starts on Friday at 16:20, and the one-time job runs'
             host.machine { it.clockAt(NOW.plus(Duration.ofDays(3)).plus(Duration.ofMinutes(5))) }
@@ -1882,7 +1882,7 @@ class Waking_The_Agent_Spec extends Specification {
             !reported.any { it instanceof LampEvent.RunMissed }
 
         and: 'the hourly job runs next at 17:00 on Friday'
-            host.oillamp.run('schedule', lamp.toString()).events().find { it instanceof LampEvent.Schedule }
+            host.oillamp.run('agent', lamp.toString(), 'schedule').events().find { it instanceof LampEvent.Schedule }
                     .jobs().find { it.id().value() == 'job-1' }.next() == Optional.of(Instant.parse('2026-09-25T15:00:00Z'))
     }
 
@@ -1917,7 +1917,7 @@ class Waking_The_Agent_Spec extends Specification {
                 container_ready_seconds  = 3600
                 terminal_connect_seconds = 3600
             """.stripIndent())
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
             var release = new CountDownLatch(1)
             anAgent { prompt ->
                 if (prompt == 'A long question') release.await()
@@ -1929,7 +1929,7 @@ class Waking_The_Agent_Spec extends Specification {
             startASession(lamp)
 
         when: 'the agent works on a long question, and the job comes due meanwhile'
-            var asked = Thread.start { host.oillamp.run('prompt', lamp.toString(), 'A long question') }
+            var asked = Thread.start { host.oillamp.run('agent', lamp.toString(), 'prompt', 'A long question') }
             waitFor(LampEvent.RunStarted) { it.run().prompt() == 'A long question' }
             var deadline = System.currentTimeMillis() + 30_000
             while (!reported.any { it instanceof LampEvent.RunQueued && it.run().job() == Optional.of(new LampId.Job('job-1')) }) {
@@ -1992,7 +1992,7 @@ class Waking_The_Agent_Spec extends Specification {
         }
     }
 
-    /** Makes the session look at the schedule now, as `oillamp schedule` does after a change. */
+    /** Makes the session look at the schedule now, as `oillamp agent <dir> schedule` does after a change. */
     private void lookAtTheScheduleNow() {
         var control = host.runtime.resolve('oillamp/k3v7x2ab/run/control.sock')
         SocketChannel.open(UnixDomainSocketAddress.of(control)).withCloseable { channel ->

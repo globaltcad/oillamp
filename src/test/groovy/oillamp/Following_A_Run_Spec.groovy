@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 @Title('Following a run')
 @Narrative('''
 Following a run as it happens, and stopping it: `Lamp.prompt`, `RunProgress`, `Lamp.cancel` and
-`Lamp.agentStatus`, and on the command line `oillamp prompt --no-wait` and `oillamp cancel`.
+`Lamp.agentStatus`, and on the command line `oillamp agent <dir> prompt --no-wait` and `oillamp agent <dir> cancel`.
 
 A chat app does not wait in silence while the agent works. It hands over the question, gets back
 the run that answers it, and then draws the answer as it is written, each tool as it runs, and the
@@ -197,21 +197,21 @@ class Following_A_Run_Spec extends Specification {
             failed.problem().whatHappened().contains('the agent is not working on anything')
     }
 
-    def 'From a terminal, `oillamp prompt --no-wait` hands over a question and `oillamp cancel` stops its run'() {
+    def 'From a terminal, `oillamp agent <dir> prompt --no-wait` hands over a question and `oillamp agent <dir> cancel` stops its run'() {
         reportInfo """
             Someone at a terminal, or a script, can follow and stop a run too:
-            `oillamp prompt --no-wait` says which run will answer, and returns at once;
-            `oillamp status` says which run the agent is working on; and `oillamp cancel` stops it.
+            `oillamp agent <dir> prompt --no-wait` says which run will answer, and returns at once;
+            `oillamp status` says which run the agent is working on; and `oillamp agent <dir> cancel` stops it.
             Cancelling again, when nothing runs, is reported as `OIL-SESSION-003`.
         """
-        when: '`oillamp prompt --no-wait` hands over a long question, `oillamp status` and `oillamp cancel` are run while the agent works on it, and `oillamp cancel` once more after the run ended'
-            var asked = host.oillamp.run('prompt', lamp.toString(), '--no-wait', 'forever, please')
+        when: '`oillamp agent <dir> prompt --no-wait` hands over a long question, `oillamp status` and `oillamp agent <dir> cancel` are run while the agent works on it, and `oillamp agent <dir> cancel` once more after the run ended'
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', '--no-wait', 'forever, please')
             var run = asked.events().find { it instanceof LampEvent.RunAccepted }.run()
             waitFor(LampEvent.RunStarted) { it.run().id() == run.id() }
             var status = host.oillamp.run('status', lamp.toString())
-            var cancelled = host.oillamp.run('cancel', lamp.toString(), run.id().value())
+            var cancelled = host.oillamp.run('agent', lamp.toString(), 'cancel', run.id().value())
             waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
-            var nothing = host.oillamp.run('cancel', lamp.toString())
+            var nothing = host.oillamp.run('agent', lamp.toString(), 'cancel')
 
         then: 'each command says what it did, and the second `cancel` reports `OIL-SESSION-003`'
             asked.succeeded()

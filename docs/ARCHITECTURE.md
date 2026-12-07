@@ -52,7 +52,7 @@ These words have one meaning each, in the code and in the documents.
 | **primary shell** | The SSH connection from the terminal window oillamp opens. When it connects, the session is up. |
 | **extra shell** | A shell opened with `oillamp shell <dir>`. |
 | **relay** | A place on the host, a Unix socket or a port on 127.0.0.1, that forwards each connection into a Unix socket inside the sandbox. It admits either one connection or any number. Used for SSH and for published web servers. |
-| **control socket** | A Unix socket the supervisor listens on, so that `oillamp stop`, `status`, `view`, `shell`, `follow` and `answer` can talk to a running session. |
+| **control socket** | A Unix socket the supervisor listens on, so that `oillamp stop`, `status`, `view`, `shell`, `follow` and the actions of `oillamp agent <dir>` can talk to a running session. |
 | **egress proxy** | The HTTP proxy inside oillamp that is the sandbox's only way out. "Egress" means outbound. |
 | **forward** | A fixed tunnel from a port inside the sandbox to one address you configured. Not subject to the proxy's rules. |
 | **runtime directory** | `$XDG_RUNTIME_DIR/oillamp/<agent id>/`, usually `/run/user/<uid>/oillamp/<agent id>/`. Short socket paths, in memory. |
@@ -64,7 +64,7 @@ These words have one meaning each, in the code and in the documents.
 | **history** | `<lamp>/.oillamp/history/`: a git repository holding a lamp's snapshots, on one or more branches. |
 | **branch** | One alternative state of a lamp: a line of snapshots in its history, each naming the one before it, kept as a git branch. The first is `main`. The lamp is on one branch at a time, the **current branch**, named by the history's `HEAD`; every save goes to it. A branch's **newest snapshot** is the last one saved on it, the one a switch brings the lamp to. A snapshot is *on* a branch when it is that branch's newest snapshot or comes before it in its line, so the snapshots from before a branch was started are on both branches. |
 | **harness** | The agent program a session holds and prompts: pi, in RPC mode, started over ssh by the supervisor. One per session. |
-| **run** | One time the harness is woken with a prompt, by a job or by `oillamp prompt`. Named `run-<n>`, counted per lamp. |
+| **run** | One time the harness is woken with a prompt, by a job or by `oillamp agent <dir> prompt`. Named `run-<n>`, counted per lamp. |
 | **job** | An entry on a lamp's schedule: a prompt, and a cron expression or a single time. Named `job-<n>`. Added by the user or by the agent. |
 | **schedule** | `<lamp>/.oillamp/schedule.json`: a lamp's jobs. Jobs only run while a session runs, and only with `schedule.enabled` on or the session started with `--enable-scheduling`. |
 
@@ -172,7 +172,7 @@ known lifetime:
 | `<lamp>/.oillamp/recordings/` | wf-recorder | you, the agent (read only) | until retention deletes them |
 | `<lamp>/.oillamp/logs/network-<session>.jsonl` | the egress proxy | you | until you delete them |
 | `<lamp>/.oillamp/history/` | `History`: saves, branch operations and retention | history commands, the session and git by hand | bounded by the first snapshot's size plus `[history].max_growth_gb`; branch tips and active bases survive |
-| `<lamp>/.oillamp/schedule.json` | `ScheduleBook`, for `oillamp schedule`, for the session as runs start or are missed, for the agent's requests, and for `oillamp history <dir>` `restore`, `switch` and `reset` | `oillamp schedule`, the session every 30 s, every save | until `oillamp remove`; every snapshot holds a copy |
+| `<lamp>/.oillamp/schedule.json` | `ScheduleBook`, for `oillamp agent <dir> schedule`, for the session as runs start or are missed, for the agent's requests, and for `oillamp history <dir>` `restore`, `switch` and `reset` | `oillamp agent <dir> schedule`, the session every 30 s, every save | until `oillamp remove`; every snapshot holds a copy |
 | `<lamp>/.oillamp/agent-runs` | `AgentRunner`, as a run of the agent's own jobs begins | the session, when one of the agent's jobs comes due | until `oillamp remove`; holds the last 24 hours only; in no snapshot |
 | `<lamp>/.oillamp/schedule.lock` | `ScheduleBook`; held for the moment one change takes | every other change | the lock ends with the process |
 | `<lamp>/.oillamp/history.lock` | `History`; the kernel holds the lock while one save, restore, switch, reset, or start or deletion of a branch runs | every other one of them, which waits for it | the lock ends with the process |
@@ -1014,10 +1014,10 @@ the container, and the next start cleans up the rest.
 | `{"op":"stop"}` | `{"ok":true,"state":"shutting-down"}`, and the session begins to shut down |
 | `{"op":"view","view_only":"true"}` | `{"ok":true}`, and another viewer opens |
 | `{"op":"shell"}` | `{"ok":true,"argv":["ssh","-F",…]}`; the *asking* process runs that ssh in its own terminal |
-| `{"op":"ask","prompt":…}` | answered once the run has ended: `{"ok":true,"run":"run-3","outcome":"FINISHED","answer":…,"seconds":…,"snapshot":…,"conversation":…}`; `oillamp prompt` waits up to a day for it. With `"conversation"` and `"file"` it continues that conversation, and with `"move_to"` it goes after that entry first. With `"no_wait":"true"` it is answered at once with the run's id |
+| `{"op":"ask","prompt":…}` | answered once the run has ended: `{"ok":true,"run":"run-3","outcome":"FINISHED","answer":…,"seconds":…,"snapshot":…,"conversation":…}`; `oillamp agent <dir> prompt` waits up to a day for it. With `"conversation"` and `"file"` it continues that conversation, and with `"move_to"` it goes after that entry first. With `"no_wait":"true"` it is answered at once with the run's id |
 | `{"op":"cancel","run":…}` | `{"ok":true,"run":…}`: the run is being stopped, or was taken off the queue; without `run`, the one in progress |
-| `{"op":"model","model":…}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. `oillamp model` and `Lamp.useModel` send it |
-| `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp instructions` and `Lamp.useInstructions` send it |
+| `{"op":"model","model":…}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. `oillamp agent <dir> model` and `Lamp.useModel` send it |
+| `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp agent <dir> instructions` and `Lamp.useInstructions` send it |
 | `{"op":"schedule-changed"}` | `{"ok":true}`, and the session looks at the schedule now rather than at its next half minute |
 | `{"op":"follow"}` | `{"ok":true}`, then every event of the session as a line of JSON, until the session ends and closes the connection. The first lines catch up: `SessionOpened`, the last `SessionStateChanged`, the run in progress from its `RunStarted` (with its text pieces joined), a `RunQueued` for each run waiting, and an `AgentStatus`, which ends the catch-up. `oillamp follow` prints them |
 
@@ -1061,7 +1061,7 @@ conversation:
   send `/oillamp-goto …` to the model as a prompt.
 
 Then `get_state` says the conversation's id (reported as `RunProgress` `ConversationOpened`) and the model pi
-is on. If the session was given a model (`--model`, `LampDirectory.model`, or later `oillamp model`
+is on. If the session was given a model (`--model`, `LampDirectory.model`, or later `oillamp agent <dir> model`
 and `Lamp.useModel`, which take effect at the next run) and pi is on another
 one, the harness sends `set_model` with provider `edenai` and that model's id; if pi refuses, the
 run fails with pi's reason, naming the model, and the question is not asked. pi is on another model
@@ -1114,7 +1114,7 @@ lines (`OIL-SCHEDULE-005`), and the next run starts it again.
 | a model (`--model`, `LampDirectory.model`) | `~/.pi/agent/settings.json` | `defaultProvider` `edenai` and `defaultModel` the model; every other key stays, among them the `packages` that load pi-edenai |
 | instructions (`--instructions-env`, `LampDirectory.instructions`) | `~/.pi/agent/APPEND_SYSTEM.md` | the text, replacing what was there |
 
-A session without a model, or without instructions, leaves that file as it is. `oillamp model`
+A session without a model, or without instructions, leaves that file as it is. `oillamp agent <dir> model`
 and `Lamp.useModel` write the new model into `settings.json` at once, too, and `oillamp
 instructions` and `Lamp.useInstructions` the new instructions into `APPEND_SYSTEM.md`. pi reads both files
 each time it starts or opens a conversation (`new_session`, `switch_session`), also in a pi
@@ -1130,7 +1130,7 @@ names: `LampDirectory.instructions` puts them in `OILLAMP_INSTRUCTIONS`, as it p
 `OILLAMP_MODEL_KEY`. `at` reads the variable before anything else, and refuses one that is not
 set, empty, or longer than 64 KiB (`OIL-USAGE-001`).
 
-**Run numbers.** A run is named as it is queued, by `oillamp prompt` or by the schedule: one above
+**Run numbers.** A run is named as it is queued, by `oillamp agent <dir> prompt` or by the schedule: one above
 the highest number the `Oillamp-Run` trailers on any branch name and the highest this session has
 given out, whichever is higher. The history, because a restore adds a snapshot and removes none, so
 a number taken from it is not handed out twice. Every branch, because each branch has runs of its
@@ -1167,12 +1167,12 @@ two runs could be confused in, but conversation names such as `run-1 (job-2)` ca
    no run has begun for that many minutes, or step 0 as a job's run begins, or `AgentRunner.stop`
    as the session ends. Only when the save of step 0 failed do a job's snapshots hold what the
    questions changed.
-6. `RunFinished` is reported, with the conversation it happened in, and handed to `oillamp prompt`
+6. `RunFinished` is reported, with the conversation it happened in, and handed to `oillamp agent <dir> prompt`
    if it asked and waits.
 
-`oillamp prompt --no-wait` (and `Lamp.prompt`) returns once the run is queued, with its id. The run's
+`oillamp agent <dir> prompt --no-wait` (and `Lamp.prompt`) returns once the run is queued, with its id. The run's
 events go to the process that holds the session: `oillamp at`'s terminal, or the listeners of the
-`Lamp` that started it. `oillamp cancel [<run>]` (and `Lamp.cancel`) stops
+`Lamp` that started it. `oillamp agent <dir> cancel [<run>]` (and `Lamp.cancel`) stops
 the run in progress, which then ends as `CANCELLED` and is saved like any run, or takes a waiting
 run off the queue before the agent sees it. `oillamp status` includes an `AgentStatus` event: the
 run in progress and the runs waiting.
@@ -1183,11 +1183,11 @@ conversation is a tree, and it stands at the entry written last. `Lamp.conversat
 straight from the lamp, whether or not it runs, into `LampConversation` values (entries with a
 kind: question, answer, tool output, summary or other), with `InternalPiSessionFileUtil` doing the parsing.
 The agent writes these files, so no link is followed on the way to them, files over 64 MB are
-left out, and lines that are not entries are passed over. `oillamp conversations` shows them, and
+left out, and lines that are not entries are passed over. `oillamp agent <dir> conversations` shows them, and
 `Lamp.deleteConversation` deletes one.
 
 **The schedule** is read by the `oillamp-schedule` thread every 30 s, and at once after
-`oillamp schedule` or the agent changed it. That thread only runs with `schedule.enabled` on, which
+`oillamp agent <dir> schedule` or the agent changed it. That thread only runs with `schedule.enabled` on, which
 `--enable-scheduling` does for one session. It
 removes jobs that expired or will never run again, and queues each job that is due and not
 already queued. A repeating job is due when its cron expression names a moment after its
@@ -1198,10 +1198,10 @@ The run is missed. The session reports `RunMissed`, with when the run was due an
 found it, and does not wake the agent. A repeating job's `last_run` is set to now, so it waits for
 its next time after now; a job that runs once has no next time, and is removed, with `JobRemoved`.
 oillamp does not catch up on a missed run. An application that wants the job's prompt answered
-anyway can ask it itself, as `oillamp prompt` does. This is what happens to an hourly job on a lamp
+anyway can ask it itself, as `oillamp agent <dir> prompt` does. This is what happens to an hourly job on a lamp
 started after a few days: it runs at its next full hour, not at once. A job switched back on with
-`oillamp schedule enable` counts as if it had just run, so the times it was off are not missed.
-`oillamp schedule resume` does the same for every repeating job, so a pause never makes one miss a
+`oillamp agent <dir> schedule enable` counts as if it had just run, so the times it was off are not missed.
+`oillamp agent <dir> schedule resume` does the same for every repeating job, so a pause never makes one miss a
 run. A job that runs once keeps its time through a pause, because it has no later time to wait
 for: found more than `schedule.max_delay_minutes` after it, it is missed. A job of the agent's is skipped when the agent's jobs
 already ran `schedule.max_agent_runs_per_day` times in the last 24 hours, since every run costs
@@ -1555,7 +1555,7 @@ is outside the limit.
 
 With `ask`, a new port is first a `Question.PublishPort` (see "Asking the person"), shown as
 `LampEvent.WebPortAsked(sandboxPort, what, program)` and answered like a host request, with
-`oillamp answer <dir> yes|no -- <what>` or `Lamp.decidePermission`. A yes publishes it. A no, or no
+`oillamp agent <dir> allow|deny -- <what>` or `Lamp.decidePermission`. A yes publishes it. A no, or no
 answer within the patience, is remembered for the session, and the port is not asked about again.
 A question declined unasked, because another one waits or the session is not running, is no
 answer: the port is offered again on a later look. The supervisor keeps all of this in one value,
@@ -2025,7 +2025,7 @@ carrying out.
 The checker reaches the model service as `Egress` does, with the same key read on the host, so the
 sandbox holds neither. Its model is the lamp's `checker_model` when the file names one, and
 otherwise the model the agent answers with, read from the session's runner for every request
-(`HostAccessChecker.forSession`, `AgentRunner.model`), so it follows `oillamp model`. A session
+(`HostAccessChecker.forSession`, `AgentRunner.model`), so it follows `oillamp agent <dir> model`. A session
 with a checker among its guards and neither is refused as it starts (`LampPhase.hostAccessInForce`,
 `OIL-HOSTACCESS-015`); one whose guards are `"allowlists"` needs no model.
 
@@ -2061,11 +2061,11 @@ what the person sees and answers by, and also its key while it waits.
    exhaustive switch: `LampEvent.HostAccessAsked` for a host request, `LampEvent.WebPortAsked`
    for a port.
 4. The answer comes back on the control socket as the request `answer`, naming the question's text,
-   from `oillamp answer <dir> yes|no -- <text>` or `Lamp.decidePermission`. No answer within
+   from `oillamp agent <dir> allow|deny -- <text>` or `Lamp.decidePermission`. No answer within
    `Question.PATIENCE` (60 s) is a no, and so is the session ending.
 5. However it ends, the future posts `SessionEvent.UserAnswered`; the state machine clears `asked`
    and announces the answer in the question's area (`host access` for a host request, `web` for a
-   port). The control reply names the area too, so that `oillamp answer` prints it.
+   port). The control reply names the area too, so that `oillamp agent <dir> allow` and `deny` print it.
 
 ## Packaging
 

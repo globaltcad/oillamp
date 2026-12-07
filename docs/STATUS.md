@@ -59,13 +59,13 @@ implements their contracts. The spikes pass on the development machine.
 | `oillamp history <dir> branch --delete <name> [--yes]` | Works in the scenarios, also on branches git packed into `packed-refs`. Without `--yes`, says how many snapshots only that branch holds and exits 2. Also `LampDirectory.deleteBranch` and `wouldDeleteBranch`. |
 | `oillamp history <dir> switch <name>` | Works in the scenarios. Refused while a session runs. Saves the branch it leaves first, if anything changed. Also `LampDirectory.switchTo`. Not yet tried on a lamp with a large home. |
 | `oillamp history <dir> reset <snapshot> [--yes]` | Works in the scenarios. Refused while a session runs or any part of the home cannot be read completely. An unreadable directory leaves the home and branch unchanged; after restoring access, a retry removes unsaved files. Without `--yes`, says what would be lost and exits 2. Also `LampDirectory.reset` and `wouldReset`. |
-| `oillamp schedule <dir> [add \| remove \| enable \| disable \| pause \| resume]` | Works in the scenarios and in a real session (see "Runs and the schedule"). A run later than `schedule.max_delay_minutes` is missed and reported as `RunMissed`; that works in the scenarios, and has not been seen in a real session yet. |
-| `oillamp prompt <dir> "<prompt>"` | Works in the scenarios and in a real session with pi. `--in`, `--after`, `--instead-of` and `--no-wait` work in the scenarios, against a stand-in pi that writes session files as pi does; not yet tried with the real pi. |
-| `oillamp cancel <dir> [<run>]` | Works in the scenarios. |
-| `oillamp model <dir> <id>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useModel`. Not yet tried in a real session; that real pi starts the next new conversation on a default changed while it runs was checked against real pi 1.3.0 (see "Runs and the schedule"). |
-| `oillamp instructions <dir> --instructions-env <name>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useInstructions`. Not yet tried in a real session; that real pi reads `APPEND_SYSTEM.md` again on `new_session` and `switch_session` was read from pi's source (`AgentSessionRuntime` rebuilds its resources), not tried. |
-| `oillamp answer <dir> yes\|no "<question>"` | Works in the scenarios: answers a host-access question of a running session. Also `Lamp.decidePermission`. |
-| `oillamp conversations <dir> [<conversation>]` | Works in the scenarios, on session files written in pi's format. |
+| `oillamp agent <dir> schedule [add \| remove \| enable \| disable \| pause \| resume]` | Works in the scenarios and in a real session (see "Runs and the schedule"). A run later than `schedule.max_delay_minutes` is missed and reported as `RunMissed`; that works in the scenarios, and has not been seen in a real session yet. |
+| `oillamp agent <dir> prompt "<prompt>"` | Works in the scenarios and in a real session with pi. `--in`, `--after`, `--instead-of` and `--no-wait` work in the scenarios, against a stand-in pi that writes session files as pi does; not yet tried with the real pi. |
+| `oillamp agent <dir> cancel [<run>]` | Works in the scenarios. |
+| `oillamp agent <dir> model <id>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useModel`. Not yet tried in a real session; that real pi starts the next new conversation on a default changed while it runs was checked against real pi 1.3.0 (see "Runs and the schedule"). |
+| `oillamp agent <dir> instructions --instructions-env <name>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useInstructions`. Not yet tried in a real session; that real pi reads `APPEND_SYSTEM.md` again on `new_session` and `switch_session` was read from pi's source (`AgentSessionRuntime` rebuilds its resources), not tried. |
+| `oillamp agent <dir> allow\|deny "<question>"` | Works in the scenarios: answers a host-access question of a running session. Also `Lamp.decidePermission`. |
+| `oillamp agent <dir> conversations [<conversation>]` | Works in the scenarios, on session files written in pi's format. |
 | `oillamp config <dir> check \| show-effective \| path` | Works. Reads the global file and the lamp's, as `at` does. |
 | `oillamp config <dir> apply <file> \| apply-toml <text>` | Works in the scenarios: merges TOML into a sleeping lamp's `oillamp.toml` as `at --apply-config` does, keeping the comments, and refuses what `oillamp.toml` would refuse; `apply -` reads standard input. The settings pages of an application use it through `LampDirectory.hostAccess`, `web`, `autosave` and `historyMaxGrowthGb`. |
 | `oillamp completion bash` | Works. |
@@ -107,9 +107,9 @@ Checked on 2026-09-29, in a real session started with `oillamp at <dir> --no-win
 
 | What | Result |
 |---|---|
-| `oillamp prompt` with pi's default model | pi started over ssh and took the prompt; the model service refused the model (403, the account's guardrail), and the run was reported as failed with that message and saved as a `run` snapshot |
+| `oillamp agent <dir> prompt` with pi's default model | pi started over ssh and took the prompt; the model service refused the model (403, the account's guardrail), and the run was reported as failed with that message and saved as a `run` snapshot |
 | the same, with `defaultModel` set in the lamp's pi settings | pi, restarted for the next run, created the file asked for and answered in 4 seconds; the agent also wrote `~/workspace/NOTES.md` without being asked, as `AGENTS.md` tells it to |
-| asking the agent to schedule a job for itself `in 1m` with `schedule_add` | the host accepted it, with an end 14 days out, and `oillamp schedule` listed it as the agent's |
+| asking the agent to schedule a job for itself `in 1m` with `schedule_add` | the host accepted it, with an end 14 days out, and `oillamp agent <dir> schedule` listed it as the agent's |
 | waiting | a minute later the job woke the agent in a new conversation; it did the work, the job came off the schedule, and the run was saved |
 | `oillamp stop` | no run was in progress; the session ended as usual, with nothing left to save |
 
@@ -157,7 +157,7 @@ own, so no `set_model` was needed.
 manager and resource loader whenever it starts or opens a conversation (`createRuntime` in
 `main.js`, called by `newSession` and `switchSession`), and a check against real pi 1.3.0 in RPC
 mode confirmed it: `defaultModel` changed in `settings.json` while pi ran, and the next
-`new_session` started on the new model. So a model changed with `oillamp model` reaches the next
+`new_session` started on the new model. So a model changed with `oillamp agent <dir> model` reaches the next
 new conversation by way of the default, without restarting pi.
 
 pi's source confirms why `set_model` is sent only when the model differs: `AgentSession.setModel`
@@ -476,13 +476,13 @@ Decisions, with what an AG-UI server does with them:
   client wrote it; only answers stream.
 
 How it works: a program sends the whole question as JSON (`LampPrompt.toJson`) on the standard
-input of `oillamp prompt --prompt-stdin`, which hands it to the session; the session checks it when it
+input of `oillamp agent <dir> prompt --prompt-stdin`, which hands it to the session; the session checks it when it
 takes it and again when its turn comes (`PromptCheckUtil`). Before each prompt the harness sends
 `/oillamp-begin` to oillamp's pi extension (`oillamp-conversations.js`), which gives each message an
 id that it saves as `oillampId`, saves the key and each state change as custom entries, puts the
 state and the run's context into the system prompt, and offers the client's tools; the harness counts
 the same ids from pi's events. A client tool's call reaches the session as an extension input
-request, and `oillamp answer <dir> tool <call>` answers it. `Lamp.prompt` binds its observer before
+request, and `oillamp agent <dir> tool-result <call>` answers it. `Lamp.prompt` binds its observer before
 the question leaves, and keeps the run's early events until the engine names the run. A restore, reset
 or switch writes a new `.oillamp/history-version`, which the revisions are made from.
 
@@ -540,7 +540,7 @@ limits are listed in `docs/AGUI.md`.
 - The clipboard tools are refused with a "not built yet" answer: nothing on the host reads or
   writes the user's selection, because that needs a tool oillamp does not carry.
 - Asking the user is covered against the simulated machine only: the question is an event, and
-  the answer comes back with `oillamp answer` or `Lamp.decidePermission`.
+  the answer comes back with `oillamp agent <dir> allow` or `deny`, or `Lamp.decidePermission`.
 - An image built before host access became an MCP server has a pi that may not register MCP
   servers from extensions (pi 1.4.0 does). Such a lamp shows no host tools until `oillamp update`
   builds a new image.

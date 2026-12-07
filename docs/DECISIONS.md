@@ -1107,3 +1107,21 @@ methods for an application's settings pages stay as they were, and pass their ke
 standard input to `config <dir> apply -`, so that the checker's instructions never show among the
 machine's processes. The earlier entries about these commands describe how they worked then.
 
+
+## Agent interaction under `oillamp agent <dir>` (2026-12-07)
+
+`prompt`, `cancel`, `conversations`, `model`, `instructions`, `schedule` and `answer` were commands
+of their own, each with the lamp after it. They are now actions of `oillamp agent <dir>`, with the
+lamp first and the action after it, as `oillamp history <dir>` and `oillamp config <dir>` already
+were: `oillamp agent <dir> prompt "…"`, `agent <dir> schedule add`, and so on. `answer` is split
+by what it answers: `agent <dir> allow "<question>"` and `deny "<question>"` for a host-access
+question, and `agent <dir> tool-result <call>` for a client tool's call, whose result still comes
+on standard input. The old words are refused as any unknown command, without aliases. A question
+is still named by its text.
+
+*Why:* everything that talks to the lamp's agent, or to the schedule that wakes it, is one group,
+and oillamp groups commands by what they act on. The list of commands gets shorter, and each action
+gets its own options and usage lines. `answer yes|no` and `answer tool` were two commands sharing a
+word; `allow`, `deny` and `tool-result` say what each does. No aliases, for the reason the history
+actions have none. The `Lamp` API is unchanged: it starts the engine with the new words. The
+earlier entries name the commands as they were written then.

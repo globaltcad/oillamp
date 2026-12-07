@@ -128,11 +128,11 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Configuring_A_Lamp_Spec` | the configuration file and its validation, and how the `[host_access]` keys of an older lamp are rewritten |
 | `Writing_The_Lamp_File_Spec` | the four places a setting comes from, how they merge, how `oillamp.toml` is written (every setting documented, commented out unless set, the user's comments kept), and `oillamp config <dir> apply` |
 | `Starting_The_Sandbox_Spec` | readiness and socket checks |
-| `Supervising_A_Session_Spec` | a whole session: windows, shutdown, failures, published web servers |
+| `Supervising_A_Session_Spec` | a whole session: windows, shutdown, failures, published web servers, `agent <dir> allow` and `deny` |
 | `The_Session_Commands_Spec` | `status`, `stop`, `shell`, `view`, `list` |
-| `Waking_The_Agent_Spec` | the schedule, `prompt`, runs and their snapshots, and the agent's scheduling tools, with a stand-in pi |
+| `Waking_The_Agent_Spec` | the schedule, `agent <dir> prompt`, runs and their snapshots, and the agent's scheduling tools, with a stand-in pi |
 | `Deciding_What_The_Sandbox_May_Reach_Spec` | the egress proxy and policy, over the real socket |
-| `Using_The_Command_Line_Spec` | usage errors, version, crash handling |
+| `Using_The_Command_Line_Spec` | usage errors, the actions of `history <dir>` and `agent <dir>`, completion, version, crash handling |
 | `The_Lamp_Command_Spec` | the `lamp` script, with stub tools on `PATH` |
 | `The_Pointer_Spec` | what `lamp click`, `move`, `drag` and `scroll` send, against a stand-in VNC server |
 | `Reading_A_Web_Page_Spec` | `lamp fetch`: a page as Markdown, against a stand-in Firefox that speaks Marionette |
@@ -150,9 +150,9 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Giving_The_Agent_A_Git_Identity_Spec` | the name and email on the agent's commits |
 | `Travelling_Back_In_Time_Spec` | `save`, `history` and `restore` |
 | `Keeping_History_Within_A_Disk_Budget_Spec` | the initial-size allowance, automatic pruning, shallow branches, previews, active-run bases and retained run numbers |
-| `Asking_In_A_Conversation_Spec` | `prompt --in`, `--after`, `--instead-of` |
-| `Reading_The_Agents_Conversations_Spec` | `conversations` and `Lamp.conversations` |
-| `Following_A_Run_Spec` | `prompt --no-wait`, `cancel`, and following a run through `Lamp` |
+| `Asking_In_A_Conversation_Spec` | `agent <dir> prompt --in`, `--after`, `--instead-of` |
+| `Reading_The_Agents_Conversations_Spec` | `agent <dir> conversations` and `Lamp.conversations` |
+| `Following_A_Run_Spec` | `agent <dir> prompt --no-wait`, `agent <dir> cancel`, and following a run through `Lamp` |
 | `Submitting_A_Run_Spec` | `Lamp.prompt`: a run's own observer, its handle, its cancellation, per-run context and conversation keys |
 | `Keeping_Run_Messages_Spec` | message and tool call ids shared by run events and `LampConversation.transcript()`; importing a transcript |
 | `Sharing_Conversation_State_Spec` | a conversation's shared JSON state, its heads and revisions, conflicts and forks |
@@ -162,7 +162,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `The_Event_Wire_Format_Spec` | the one-line JSON events between the engine and an application |
 | `Holding_A_Lamp_Spec` | an application holding a lamp through `dev.lamp.Lamp` |
 | `Choosing_The_Model_For_A_Lamp_Spec` | an application choosing the model service and key |
-| `Choosing_The_Agents_Model_Spec` | `--model`, `oillamp model` and the Lamp API's: one model for every run, old conversations too, written as pi's default; how a model gets from an application to an answer; with a stand-in pi that keeps track of its model |
+| `Choosing_The_Agents_Model_Spec` | `--model`, `oillamp agent <dir> model` and the Lamp API's: one model for every run, old conversations too, written as pi's default; how a model gets from an application to an answer; with a stand-in pi that keeps track of its model |
 | `Giving_The_Agent_Instructions_Spec` | `--instructions-env` and `LampDirectory.instructions`: the text's way from an application to pi's `APPEND_SYSTEM.md`, leaving pi's files alone without, and refusing links the agent planted |
 | `Listing_A_Services_Models_Spec` | `Lamp.models`, against a stand-in server: where it asks, the key, the errors |
 

@@ -25,7 +25,7 @@ one JSON object per line, each entry naming the one before it. `Lamp.conversatio
 messages among those entries, each under the message before it. That makes a conversation a tree of
 messages, which forks wherever someone sent something else instead of an earlier message. A program built
 on oillamp shows these conversations with `Lamp.conversations`, and moves around in them, without
-starting pi, and whether or not the lamp is running. On the command line, `oillamp conversations`
+starting pi, and whether or not the lamp is running. On the command line, `oillamp agent <dir> conversations`
 does the same.
 
 The files here are written the way pi writes them, into the agent's home of a real lamp.
@@ -222,11 +222,11 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             found.first().line()*.message()*.text().contains('Hello')
     }
 
-    def '`oillamp conversations` lists the conversations, and shows one with the ids that `oillamp prompt` takes'() {
+    def '`oillamp agent <dir> conversations` lists the conversations, and shows one with the ids that `oillamp agent <dir> prompt` takes'() {
         reportInfo """
             From a terminal, someone lists the agent's conversations with
-            `oillamp conversations <lamp>`, and looks into one by giving the start of its id. The
-            ids next to each question and answer are what `oillamp prompt` takes, with `--after` to
+            `oillamp agent <lamp> conversations`, and looks into one by giving the start of its id. The
+            ids next to each question and answer are what `oillamp agent <dir> prompt` takes, with `--after` to
             continue after an answer or `--instead-of` to ask something instead of a question. A
             fork is marked where it happens. A terminal escape sequence in an answer is not
             printed, and an id that matches no conversation is reported as
@@ -242,10 +242,10 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
                 answer 'a2b', 'q2b', 'A fox.\u001B[2J'
             }
 
-        when: '`oillamp conversations` lists the conversations, shows one by the start of its id, and is given an id that matches none'
-            var listed = host.oillamp.run('conversations', lamp.toString())
-            var shown = host.oillamp.run('conversations', lamp.toString(), '01a0ec69-de1c')
-            var missing = host.oillamp.run('conversations', lamp.toString(), 'ffff')
+        when: '`oillamp agent <dir> conversations` lists the conversations, shows one by the start of its id, and is given an id that matches none'
+            var listed = host.oillamp.run('agent', lamp.toString(), 'conversations')
+            var shown = host.oillamp.run('agent', lamp.toString(), 'conversations', '01a0ec69-de1c')
+            var missing = host.oillamp.run('agent', lamp.toString(), 'conversations', 'ffff')
 
         then: 'the list shows the conversation\'s id and first question'
             listed.succeeded()

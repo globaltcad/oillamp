@@ -270,7 +270,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         given: 'a lamp on `main` with a story, a job and its `oillamp.toml`, saved'
             var lamp = aLampThatHasRun()
             write(home(lamp), 'workspace/story.txt', 'chapter one\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
             var config = lamp.resolve('oillamp.toml')
             var original = Files.readString(config)
             assert host.oillamp.run('history', lamp.toString(), 'save').succeeded()
@@ -284,7 +284,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         and: 'back on `main`, a second chapter, a second job and a changed `oillamp.toml`, saved'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'main').succeeded()
             Files.writeString(home(lamp).resolve('workspace/story.txt'), 'chapter two\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
             Files.writeString(config, original + '\n# changed on main\n')
             assert host.oillamp.run('history', lamp.toString(), 'save').succeeded()
 
@@ -564,7 +564,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             var first = saved(host.oillamp.run('history', lamp.toString(), 'save'))
             write(home(lamp), 'workspace/plan.md', 'two\n')
             var second = saved(host.oillamp.run('history', lamp.toString(), 'save'))
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
             var third = saved(host.oillamp.run('history', lamp.toString(), 'save'))
             write(home(lamp), 'workspace/unsaved.txt', 'never saved\n')
 
@@ -821,9 +821,9 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             is on.
 
             Let's consider a lamp saved before any run, with the branch `other` started at that
-            snapshot. On `main`, `oillamp prompt` wakes the agent twice: `run-1` and `run-2`. After
+            snapshot. On `main`, `oillamp agent <dir> prompt` wakes the agent twice: `run-1` and `run-2`. After
             `oillamp history <dir> switch other`, whose snapshots name no run, the next
-            `oillamp prompt` must start `run-3`.
+            `oillamp agent <dir> prompt` must start `run-3`.
         """
         given: 'a lamp saved before any run, with the branch other started there'
             var lamp = aLampThatHasRun('[autosave]\nchat_quiet_minutes = 0\n')
@@ -831,16 +831,16 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             assert host.oillamp.run('history', lamp.toString(), 'branch', 'other').succeeded()
             anAgent { prompt -> 'Done.' }
 
-        and: 'two runs on `main`, from `oillamp prompt`'
+        and: 'two runs on `main`, from `oillamp agent <dir> prompt`'
             startASession(lamp)
-            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'First?')) == 'run-1'
-            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'Second?')) == 'run-2'
+            assert runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'First?')) == 'run-1'
+            assert runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Second?')) == 'run-2'
             stopTheSession(lamp)
 
-        when: '`oillamp history <dir> switch other` is run, and `oillamp prompt` wakes the agent again'
+        when: '`oillamp history <dir> switch other` is run, and `oillamp agent <dir> prompt` wakes the agent again'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'other').succeeded()
             startASession(lamp)
-            var third = runOf(host.oillamp.run('prompt', lamp.toString(), 'Third?'))
+            var third = runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Third?'))
             stopTheSession(lamp)
 
         then: 'the new run is `run-3`'
@@ -926,8 +926,8 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             lamp is on: a run on another branch did not happen in this state.
 
             Let's consider a lamp with the branch `other`, started before any run. On `main`,
-            `oillamp prompt` wakes the agent with a question, and `run-1` answers "The answer is on
-            main." After `oillamp history <dir> switch other`, a job added with `oillamp schedule`
+            `oillamp agent <dir> prompt` wakes the agent with a question, and `run-1` answers "The answer is on
+            main." After `oillamp history <dir> switch other`, a job added with `oillamp agent <dir> schedule`
             wakes the agent. Its prompt must say that this is the first run, and must not hold the
             answer from `main`. `run_history` must list the job's run, `run-2`, and know no
             `run-1`.
@@ -940,12 +940,12 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         and: 'on `main`, `run-1` answered a question'
             startASession(lamp)
-            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'Where is the answer?')) == 'run-1'
+            assert runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Where is the answer?')) == 'run-1'
             stopTheSession(lamp)
 
-        and: 'on `other`, a job added with `oillamp schedule` for a minute later'
+        and: 'on `other`, a job added with `oillamp agent <dir> schedule` for a minute later'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'other').succeeded()
-            assert host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 1m', 'Tidy up').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 1m', 'Tidy up').succeeded()
 
         when: 'a session runs once the job is due, and the agent calls `run_history`'
             reported.clear()
@@ -1261,9 +1261,9 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         branchesOf(lamp).find { it.name() == branch }.newest().get()
     }
 
-    /** The jobs on a lamp's schedule, as `oillamp schedule` lists them. */
+    /** The jobs on a lamp's schedule, as `oillamp agent <dir> schedule` lists them. */
     private List jobsOf(Path lamp) {
-        var listing = host.oillamp.run('schedule', lamp.toString())
+        var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
         assert listing.succeeded()
         listing.events().find { it instanceof LampEvent.Schedule }.jobs().collect()
     }

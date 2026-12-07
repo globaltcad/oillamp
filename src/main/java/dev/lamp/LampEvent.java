@@ -91,7 +91,7 @@ public sealed interface LampEvent {
 
     /// The agent listens on a new port in the sandbox, and the user is asked whether to publish it
     /// to this machine's browser (`web.publish = "ask"`). [Lamp#decidePermission] with `what`
-    /// answers, as does `oillamp answer <dir> yes|no -- <what>`. A yes publishes it, and
+    /// answers, as does `oillamp agent <dir> allow|deny -- <what>`. A yes publishes it, and
     /// [WebPublished] follows; a no, or no answer within a minute, keeps it unpublished, and the
     /// session does not ask about that port again.
     ///
@@ -197,10 +197,10 @@ public sealed interface LampEvent {
 
     // ─── the schedule, and the runs that wake the agent ───────────────────────────────────
 
-    /// A lamp's schedule. What `oillamp schedule` answers.
+    /// A lamp's schedule. What `oillamp agent <dir> schedule` answers.
     ///
     /// @param enabled whether `schedule.enabled` is on in `oillamp.toml`. When it is off, no job runs
-    /// @param paused  whether the user paused the schedule with `oillamp schedule <dir> pause`
+    /// @param paused  whether the user paused the schedule with `oillamp agent <dir> schedule pause`
     /// @param zone    the time zone the jobs' times are read in, such as `Europe/Berlin`
     record Schedule(boolean enabled, boolean paused, String zone, Tuple<LampJob> jobs)
             implements LampEvent {}
@@ -215,7 +215,7 @@ public sealed interface LampEvent {
     record ScheduleChanged(String what)                 implements LampEvent {}
     /// A job's run was missed: the session found it later than `schedule.max_delay_minutes`
     /// allows, and did not wake the agent for it. oillamp does not catch up on it; an application
-    /// that wants the job's prompt answered all the same can ask it itself, as `oillamp prompt` does.
+    /// that wants the job's prompt answered all the same can ask it itself, as `oillamp agent <dir> prompt` does.
     ///
     /// @param job  the job as it is now: a repeating one with its next time after now, a job that
     ///             runs once with none, because it is off the schedule ([JobRemoved] follows)
@@ -241,7 +241,7 @@ public sealed interface LampEvent {
                        Optional<LampSave> snapshot, Duration took,
                        Optional<LampId.Conversation> conversation) implements LampEvent {}
 
-    /// The session queued a prompt as `run`. What `oillamp prompt --no-wait` and [Lamp#prompt] report.
+    /// The session queued a prompt as `run`. What `oillamp agent <dir> prompt --no-wait` and [Lamp#prompt] report.
     record RunAccepted(LampRun run)                     implements LampEvent {}
 
     /// Something the agent did during a run, as pi reports it.
@@ -266,10 +266,10 @@ public sealed interface LampEvent {
     // ─── conversations ─────────────────────────────────────────────────────────────────────
 
     /// The conversations the agent had in a lamp, the most recent first. What
-    /// `oillamp conversations <dir>` answers.
+    /// `oillamp agent <dir> conversations` answers.
     record Conversations(Tuple<LampConversation> conversations) implements LampEvent {}
 
-    /// One conversation, in full. What `oillamp conversations <dir> <conversation>` answers.
+    /// One conversation, in full. What `oillamp agent <dir> conversations <conversation>` answers.
     record ConversationShown(LampConversation conversation) implements LampEvent {}
 
     // ─── host access ───────────────────────────────────────────────────────────────────────

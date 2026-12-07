@@ -8,7 +8,7 @@ import java.util.function.Function;
 
 /// Reads and changes a lamp's schedule file, `.oillamp/schedule.json`.
 ///
-/// Four kinds of caller change it: `oillamp schedule` from a terminal, the session as jobs run,
+/// Four kinds of caller change it: `oillamp agent <dir> schedule` from a terminal, the session as jobs run,
 /// the agent through the session, and `oillamp history <dir> restore`, which puts back the file
 /// a snapshot holds. Each change reads the file, applies a [Schedule] method and writes the
 /// result, all while holding `.oillamp/schedule.lock`, so that no change is lost to another made

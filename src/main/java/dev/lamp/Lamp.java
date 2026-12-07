@@ -252,7 +252,7 @@ public final class Lamp implements AutoCloseable {
         final List<Consumer<LampEvent>> listeners,
         final Path directory
     ) throws IOException, InterruptedException, LampFailedException {
-        Ran ran = runToEnd(launcher, listeners, "schedule", directory.toString());
+        Ran ran = runToEnd(launcher, listeners, "agent", directory.toString(), "schedule");
         ran.orThrow();
         for (LampEvent event : ran.events())
             if (event instanceof LampEvent.Schedule schedule) return schedule;
@@ -269,7 +269,7 @@ public final class Lamp implements AutoCloseable {
         final String... more
     ) throws IOException, InterruptedException, LampFailedException
     {
-        List<String> command = new ArrayList<>(List.of("schedule", directory.toString(), "add", option, when));
+        List<String> command = new ArrayList<>(List.of("agent", directory.toString(), "schedule", "add", option, when));
         command.addAll(List.of(more));
         command.addAll(List.of("--", prompt));
         Ran ran = runToEnd(launcher, listeners, command.toArray(String[]::new));
@@ -601,7 +601,7 @@ public final class Lamp implements AutoCloseable {
 
     /// Takes a job off the schedule, as [LampDirectory#unschedule] does.
     public void unschedule(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "schedule", directory.toString(), "remove", job.value()).orThrow();
+        runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "remove", job.value()).orThrow();
     }
 
     /// Allows or refuses what the session asked the person about: a host request, with a
@@ -609,13 +609,13 @@ public final class Lamp implements AutoCloseable {
     /// Allowing lets that one request go on, or publishes that one port; it allows no other.
     /// A question nobody decides about is answered no after a minute.
     ///
-    /// Runs `oillamp answer <dir> yes|no -- <request>` as a short-lived engine process.
+    /// Runs `oillamp agent <dir> allow|deny -- <request>` as a short-lived engine process.
     ///
     /// @param request the event's `what` ([LampEvent.HostAccessAsked#what()] or
     ///                [LampEvent.WebPortAsked#what()]), as it was given
     /// @throws LampFailedException when the session waits on no such request, or is not running
     public void decidePermission(String request, boolean allowed) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "answer", directory.toString(), allowed ? "yes" : "no", "--", request).orThrow();
+        runToEnd(launcher, listeners, "agent", directory.toString(), allowed ? "allow" : "deny", "--", request).orThrow();
     }
 
     // ─── runs, and the conversations they write ─────────────────────────────────────────
@@ -698,7 +698,7 @@ public final class Lamp implements AutoCloseable {
 
         @Override public void cancel() throws IOException, InterruptedException, LampFailedException {
             if (binding.completion().isDone()) return;
-            Ran ran = runToEnd(launcher, listeners, "cancel", directory.toString(), run.id().value());
+            Ran ran = runToEnd(launcher, listeners, "agent", directory.toString(), "cancel", run.id().value());
             if (ran.status() == LampExitStatus.SUCCESS) return;
             // The run may have ended while the engine was asked; then there was nothing to stop.
             try {
@@ -731,10 +731,10 @@ public final class Lamp implements AutoCloseable {
 
     private void answer(LampId.ToolCall toolCallId, String result, boolean failed, Optional<LampId.Run> run)
             throws IOException, InterruptedException, LampFailedException {
-        List<String> command = new ArrayList<>(List.of("answer", directory.toString()));
+        List<String> command = new ArrayList<>(List.of("agent", directory.toString(), "tool-result"));
         if (failed) command.add("--failed");
         run.ifPresent(id -> command.addAll(List.of("--run", id.value())));
-        command.addAll(List.of("--", "tool", toolCallId.value()));
+        command.addAll(List.of("--", toolCallId.value()));
         InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(result), command.toArray(String[]::new)).orThrow();
     }
 
@@ -772,7 +772,7 @@ public final class Lamp implements AutoCloseable {
     public void useModel(String id) throws IOException, InterruptedException, LampFailedException {
         if (!id.matches(MODEL_ID))
             throw new IllegalArgumentException("not a model as a service names it: \"" + id + "\"");
-        runToEnd(launcher, listeners, "model", directory.toString(), id).orThrow();
+        runToEnd(launcher, listeners, "agent", directory.toString(), "model", id).orThrow();
     }
 
     /// Has the agent follow `text` from its next run on, in place of the instructions the session
@@ -788,7 +788,7 @@ public final class Lamp implements AutoCloseable {
     public void useInstructions(String text) throws IOException, InterruptedException, LampFailedException {
         checkInstructions(text);
         InternalLampUtil.runToEnd(launcher, listeners, Map.of(INSTRUCTIONS_VARIABLE, text),
-                "instructions", directory.toString(), "--instructions-env", INSTRUCTIONS_VARIABLE).orThrow();
+                "agent", directory.toString(), "instructions", "--instructions-env", INSTRUCTIONS_VARIABLE).orThrow();
     }
 
     /// Throws [IllegalArgumentException] for instructions the engine would refuse: blank, or
@@ -804,14 +804,14 @@ public final class Lamp implements AutoCloseable {
     ///
     /// @throws LampFailedException when the agent is not working on anything
     public void cancel() throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "cancel", directory.toString()).orThrow();
+        runToEnd(launcher, listeners, "agent", directory.toString(), "cancel").orThrow();
     }
 
     /// Stops `run`: the one in progress, or one still waiting, which then never starts.
     ///
     /// @throws LampFailedException when no such run is in progress or waiting
     public void cancel(LampId.Run run) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "cancel", directory.toString(), run.value()).orThrow();
+        runToEnd(launcher, listeners, "agent", directory.toString(), "cancel", run.value()).orThrow();
     }
 
     /// What the agent is doing: the run in progress, if any, and the runs waiting.

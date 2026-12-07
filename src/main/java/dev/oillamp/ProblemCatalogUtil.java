@@ -789,7 +789,7 @@ final class ProblemCatalogUtil {
         return error(NO_SUCH_JOB, "There is no such job",
                 "the schedule of " + lamp + " has no job called '" + id + "'",
                 "nothing was changed")
-            .withFix(Fix.run("see the jobs there are", "oillamp schedule " + lamp));
+            .withFix(Fix.run("see the jobs there are", "oillamp agent " + lamp + " schedule"));
     }
 
     /// Jobs are on the schedule, but `schedule.enabled` is off and no session started with
@@ -814,7 +814,7 @@ final class ProblemCatalogUtil {
                 "every run of this session is answered by " + piName
               + (piName.contains("/") ? "" : ", and the service routes that name to any provider that serves the model"))
             .withFix(Fix.of("choose " + piName + " as the model, such as in Genies' settings, so that this is not needed"))
-            .withFix(Fix.run("or on the command line", "oillamp model " + lamp + " " + piName));
+            .withFix(Fix.run("or on the command line", "oillamp agent " + lamp + " model " + piName));
     }
 
     /// The agent could not be woken for a run, or stopped answering in the middle of one.
@@ -890,7 +890,7 @@ final class ProblemCatalogUtil {
                 "the agent in " + lamp + " has no conversation, or no entry, that '" + which + "' names on its own",
                 "nothing was asked or changed")
             .withFix(Fix.run("see the conversations, and name one by at least the start of its id",
-                    "oillamp conversations " + lamp));
+                    "oillamp agent " + lamp + " conversations"));
     }
 
     // ─── configuration ─────────────────────────────────────────────────────────────────────

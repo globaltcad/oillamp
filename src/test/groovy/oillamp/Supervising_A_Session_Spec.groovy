@@ -895,7 +895,7 @@ class Supervising_A_Session_Spec extends Specification {
             agent starts a web server on 127.0.0.1, port 5173. Before anything is published, the
             person is asked, with `LampEvent.WebPortAsked`, whether to publish port 5173 to their
             browser. An application answers with `Lamp.decidePermission`, a person in a terminal
-            with `oillamp answer <dir> yes -- <question>`. Only a yes publishes it, as `port-5173`.
+            with `oillamp agent <dir> allow -- <question>`. Only a yes publishes it, as `port-5173`.
         """
         given: 'a session for a lamp with `publish = "ask"` and no ports of its own, whose agent listens on 5173'
             var started = startASessionWhoseAgentListens('publish = "ask"\nports = {}\n')
@@ -910,8 +910,8 @@ class Supervising_A_Session_Spec extends Specification {
             asked.what().contains('publish port 5173')
             !reported.any { it instanceof LampEvent.WebPublished }
 
-        when: 'the person answers yes, with `oillamp answer <dir> yes -- <question>`'
-            var answered = host.oillamp.run('answer', host.lampPath().toString(), 'yes', '--', asked.what())
+        when: 'the person answers yes, with `oillamp agent <dir> allow -- <question>`'
+            var answered = host.oillamp.run('agent', host.lampPath().toString(), 'allow', '--', asked.what())
 
         then: 'the answer is taken, and the session publishes `port-5173`'
             answered.status() == LampExitStatus.SUCCESS
@@ -954,8 +954,8 @@ class Supervising_A_Session_Spec extends Specification {
             asked.program() == 'python3 -m http.server 5173'
             asked.what() == 'publish port 5173 (python3 -m http.server 5173) from the sandbox to this machine\'s browser'
 
-        when: 'the person answers yes, naming the question by its text'
-            host.oillamp.run('answer', host.lampPath().toString(), 'yes', '--', asked.what())
+        when: 'the person answers yes with `oillamp agent <dir> allow`, naming the question by its text'
+            host.oillamp.run('agent', host.lampPath().toString(), 'allow', '--', asked.what())
             waitUntil { reported.any { it instanceof LampEvent.WebPublished } }
 
         then: 'the published `port-5173` names the program too'
@@ -1010,10 +1010,11 @@ class Supervising_A_Session_Spec extends Specification {
         reportInfo """
             Let's consider a lamp whose `oillamp.toml` sets `publish = "ask"` under `[web]`, and an
             agent whose web server on port 5173 keeps running. The person is asked once, and says
-            no. The session looks into the sandbox every two seconds and finds the server there
-            each time; asking again each time would turn the question into a nuisance the person
-            can only silence by saying yes. So a no, like no answer within a minute, holds for the
-            rest of the session: the port stays unpublished, and the person is not asked again.
+            no with `oillamp agent <dir> deny -- <question>`. The session looks into the sandbox
+            every two seconds and finds the server there each time; asking again each time would
+            turn the question into a nuisance the person can only silence by saying yes. So a no,
+            like no answer within a minute, holds for the rest of the session: the port stays
+            unpublished, and the person is not asked again.
         """
         given: 'a session for a lamp with `publish = "ask"`, whose agent listens on 5173'
             var started = startASessionWhoseAgentListens('publish = "ask"\nports = {}\n')
@@ -1021,11 +1022,12 @@ class Supervising_A_Session_Spec extends Specification {
             waitUntil { reported.any { it instanceof LampEvent.WebPortAsked } }
             var asked = reported.find { it instanceof LampEvent.WebPortAsked }
 
-        when: 'the person answers no, and the session goes on looking into the sandbox for several seconds'
-            host.oillamp.run('answer', host.lampPath().toString(), 'no', '--', asked.what())
+        when: 'the person answers no with `oillamp agent <dir> deny -- <question>`, and the session goes on looking into the sandbox for several seconds'
+            var refused = host.oillamp.run('agent', host.lampPath().toString(), 'deny', '--', asked.what())
             Thread.sleep(6_000)
 
-        then: 'nothing is published, and the person was asked only that once'
+        then: 'the answer is taken, nothing is published, and the person was asked only that once'
+            refused.status() == LampExitStatus.SUCCESS
             !reported.any { it instanceof LampEvent.WebPublished }
             reported.count { it instanceof LampEvent.WebPortAsked } == 1
 

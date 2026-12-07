@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 
 @Title('Choosing the agent\'s model')
 @Narrative('''
-The model the agent answers with is chosen with `oillamp at --model` and `oillamp model` on the
+The model the agent answers with is chosen with `oillamp at --model` and `oillamp agent <dir> model` on the
 command line, and with `LampDirectory.model` and `Lamp.useModel` in a program built on oillamp's
 Java API, `dev.lamp`. Genies is such a program: a desktop app that gives each of its agents, its
 genies, a lamp of its own.
@@ -155,7 +155,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'a session given GPT is asked something in a new conversation'
             startASession('--model', GPT)
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
 
         then: 'GPT answered'
             var conversation = conversationOf(asked)
@@ -184,13 +184,13 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         given: 'a conversation that DeepSeek answered, in a session given no model'
             aLampWhosePiDefaultsTo(DEEPSEEK)
             startASession()
-            var old = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
+            var old = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
             stopTheSession()
 
         when: 'it is continued twice in a session given GPT'
             startASession('--model', GPT)
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', old.value(), 'Name a fruit').succeeded()
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', old.value(), 'Name a tree').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', old.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', old.value(), 'Name a tree').succeeded()
 
         then: 'GPT gave both new answers, and DeepSeek\'s first answer stays'
             answeredBy(old) == [DEEPSEEK, GPT, GPT]
@@ -211,9 +211,9 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             startASession('--model', GPT)
 
         when: 'a conversation is started and continued twice'
-            var conversation = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a tree').succeeded()
+            var conversation = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a tree').succeeded()
 
         then: 'GPT answered all three, and only pi\'s own record of its model is in the file'
             answeredBy(conversation) == [GPT, GPT, GPT]
@@ -225,7 +225,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             Let's consider someone who changes the model on the settings screen of a program built
             on oillamp. They expect the next answer to come from the new model, without the
             sandbox starting again: whatever runs on the agent's desktop would be gone.
-            `oillamp model` on the command line, and `Lamp.useModel` in the Java API, tell the
+            `oillamp agent <dir> model` on the command line, and `Lamp.useModel` in the Java API, tell the
             running session; the next run uses the new model, whether it continues a conversation
             or starts one. pi is told to switch only once per conversation, just as for a model
             given with `oillamp at --model`.
@@ -233,10 +233,10 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         given: 'a session given DeepSeek, and a conversation DeepSeek answered'
             aLampWhosePiDefaultsTo(DEEPSEEK)
             startASession('--model', DEEPSEEK)
-            var conversation = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
+            var conversation = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
 
-        when: '`oillamp model` gives the session GPT'
-            var changed = host.oillamp.run('model', lamp.toString(), GPT)
+        when: '`oillamp agent <dir> model` gives the session GPT'
+            var changed = host.oillamp.run('agent', lamp.toString(), 'model', GPT)
 
         then: 'it says the agent answers with GPT from its next run on, and the session reports the same in an `Ok` event'
             changed.succeeded()
@@ -244,8 +244,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             waitFor(LampEvent.Ok) { it.text().contains("answers with ${GPT}") }
 
         when: 'the conversation goes on, twice'
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a tree').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a tree').succeeded()
 
         then: 'GPT answered both, after one switch'
             answeredBy(conversation) == [DEEPSEEK, GPT, GPT]
@@ -253,7 +253,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'a program goes back to DeepSeek with `Lamp.useModel`, and the conversation goes on'
             Lamp.at(lamp).launchedBy(host.launcher).join().withCloseable { it.useModel(DEEPSEEK) }
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a river').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a river').succeeded()
 
         then: 'DeepSeek answered'
             answeredBy(conversation) == [DEEPSEEK, GPT, GPT, DEEPSEEK]
@@ -270,11 +270,11 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         given: 'a session given DeepSeek, whose pi has started and answered once'
             aLampWhosePiDefaultsTo(DEEPSEEK)
             startASession('--model', DEEPSEEK)
-            assert host.oillamp.run('prompt', lamp.toString(), 'Name a colour').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour').succeeded()
 
         when: 'the session is given GPT, and asked something in a new conversation'
-            assert host.oillamp.run('model', lamp.toString(), GPT).succeeded()
-            var fresh = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a fruit'))
+            assert host.oillamp.run('agent', lamp.toString(), 'model', GPT).succeeded()
+            var fresh = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a fruit'))
 
         then: 'pi\'s settings name GPT'
             piSettings().defaultModel == GPT
@@ -294,15 +294,15 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             var letGo = new java.util.concurrent.CountDownLatch(1)
             host.machine { it.agent { String prompt -> prompts << prompt; if (prompt.contains('slowly')) letGo.await(); 'Fine.' } }
             startASession()
-            var slow = Thread.start { host.oillamp.run('prompt', lamp.toString(), 'Count slowly') }
+            var slow = Thread.start { host.oillamp.run('agent', lamp.toString(), 'prompt', 'Count slowly') }
             waitFor(LampEvent.RunStarted)
 
         when: 'the model changes while it works, and then it finishes'
-            assert host.oillamp.run('model', lamp.toString(), GPT).succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'model', GPT).succeeded()
             letGo.countDown()
             slow.join(30_000)
             var slowRun = waitFor(LampEvent.RunFinished)
-            var next = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
+            var next = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
 
         then: 'the slow run kept DeepSeek, and the next one is GPT\'s'
             answeredBy(slowRun.conversation().orElseThrow()) == [DEEPSEEK]
@@ -319,7 +319,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         """
         given: 'a job due five minutes from now'
             aLampWhosePiDefaultsTo(DEEPSEEK, '[schedule]\nenabled = true\n')
-            assert host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 5m', 'Write the weekly report').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 5m', 'Write the weekly report').succeeded()
 
         when: 'a session given GPT runs ten minutes later'
             host.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
@@ -396,7 +396,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'a session given GPT starts and is asked something'
             startASession('--model', GPT)
-            var conversation = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
+            var conversation = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
 
         then: 'the session warned about the file, and left it as it was'
             warnings('OIL-LAMP-013').any { it.whatHappened().contains(piSettingsFile().toString()) }
@@ -426,7 +426,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'a session given GPT starts and is asked something'
             startASession('--model', GPT)
-            var conversation = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
+            var conversation = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
 
         then: 'the session warned, naming the link, and the user\'s file is as it was'
             warnings('OIL-LAMP-012').any { it.whatHappened().contains("${piSettingsFile()} is a symbolic link") }
@@ -438,7 +438,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
 
         when: 'the session is given DeepSeek while it runs'
             reported.clear()
-            assert host.oillamp.run('model', lamp.toString(), DEEPSEEK).succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'model', DEEPSEEK).succeeded()
 
         then: 'it refuses the link again'
             waitFor(LampEvent.Warning) { it.problem().code().value() == 'OIL-LAMP-012' }
@@ -455,13 +455,13 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         given: 'a conversation DeepSeek answered, in a session given no model'
             aLampWhosePiDefaultsTo(DEEPSEEK)
             startASession()
-            var old = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
+            var old = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
 
         when: 'pi\'s default becomes GPT, the old conversation goes on and a new one starts'
             aLampWhosePiDefaultsTo(GPT)
             var settingsBefore = Files.readString(piSettingsFile())
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', old.value(), 'Name a fruit').succeeded()
-            var fresh = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a tree'))
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', old.value(), 'Name a fruit').succeeded()
+            var fresh = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a tree'))
 
         then: 'the old conversation stays on DeepSeek, and pi was never told to switch'
             answeredBy(old) == [DEEPSEEK, DEEPSEEK]
@@ -491,7 +491,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             startASession('--model', 'azure/gpt-0-retired')
 
         when: 'it is asked something'
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
 
         then: 'the run failed, naming the model and pi\'s reason'
             !asked.succeeded()
@@ -532,8 +532,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             startASession('--model', given)
 
         when: 'the user asks two questions, each in a new conversation'
-            var first = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
-            var second = host.oillamp.run('prompt', lamp.toString(), 'Name a fruit')
+            var first = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
+            var second = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a fruit')
 
         then: 'the model, under pi\'s name, answers both'
             first.succeeded() && second.succeeded()
@@ -569,7 +569,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             startASession('--model', DEEPSEEK)
 
         when: 'the user asks a question'
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
 
         then: 'the run failed, and its answer names the other provider\'s endpoint as the most alike'
             !asked.succeeded()
@@ -596,7 +596,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             startASession('--model', 'amazon/anthropic.claude-haiku-5-5')
 
         when: 'the user asks a question'
-            var asked = host.oillamp.run('prompt', lamp.toString(), 'Name a colour')
+            var asked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
 
         then: 'the run failed, and its answer suggests the model by its own name'
             !asked.succeeded()
@@ -618,11 +618,11 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         given: 'a conversation DeepSeek answered, and then the session given GPT'
             aLampWhosePiDefaultsTo(DEEPSEEK)
             startASession()
-            var conversation = conversationOf(host.oillamp.run('prompt', lamp.toString(), 'Name a colour'))
-            assert host.oillamp.run('model', lamp.toString(), GPT).succeeded()
+            var conversation = conversationOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour'))
+            assert host.oillamp.run('agent', lamp.toString(), 'model', GPT).succeeded()
 
         when: 'the conversation goes on'
-            assert host.oillamp.run('prompt', lamp.toString(), '--in', conversation.value(), 'Name a fruit').succeeded()
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a fruit').succeeded()
 
         then: 'the conversation names the model of each answer, and of nothing else'
             var entries = Lamp.conversation(lamp, conversation).orElseThrow().entries()
@@ -633,9 +633,9 @@ class Choosing_The_Agents_Model_Spec extends Specification {
                     *.progress()*.model() == [Optional.of(DEEPSEEK), Optional.of(GPT)]
     }
 
-    def '`oillamp model` needs a running session, and `Lamp.useModel` refuses a name no service could have'() {
+    def '`oillamp agent <dir> model` needs a running session, and `Lamp.useModel` refuses a name no service could have'() {
         reportInfo """
-            `oillamp model <lamp> <id>` changes the model of a running session. For a lamp with no
+            `oillamp agent <lamp> model <id>` changes the model of a running session. For a lamp with no
             session running there is nothing to change: oillamp reports `OIL-SESSION-001` rather
             than keeping the model for later. A program built on oillamp changes the model with
             `Lamp.useModel`, which follows the same rule as `oillamp at --model`: it throws
@@ -645,8 +645,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         given: 'a lamp with no session running'
             aLampWhosePiDefaultsTo(DEEPSEEK)
 
-        when: '`oillamp model` is run for it'
-            var noSession = host.oillamp.run('model', lamp.toString(), GPT)
+        when: '`oillamp agent <dir> model` is run for it'
+            var noSession = host.oillamp.run('agent', lamp.toString(), 'model', GPT)
 
         then: 'it says no session is running'
             noSession.reported('OIL-SESSION-001')
@@ -727,7 +727,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         reported.findAll { it instanceof LampEvent.Warning && it.problem().code().value() == code }*.problem()
     }
 
-    /** The conversation a run that `oillamp prompt` reported happened in. */
+    /** The conversation a run that `oillamp agent <dir> prompt` reported happened in. */
     private static LampId.Conversation conversationOf(Object asked) {
         assert asked.succeeded()
         asked.events().find { it instanceof LampEvent.RunFinished }.conversation().orElseThrow()

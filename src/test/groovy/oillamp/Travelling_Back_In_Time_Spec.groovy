@@ -641,7 +641,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
             among them, with those of the newest snapshot, and makes no snapshot when nothing
             changed.
 
-            Let's consider a lamp saved a moment ago, to which `oillamp schedule add` then adds a
+            Let's consider a lamp saved a moment ago, to which `oillamp agent <dir> schedule add` then adds a
             job, and nothing else changes. The next `oillamp history <dir> save` must make a
             snapshot. A save straight after it must make none.
         """
@@ -649,8 +649,8 @@ class Travelling_Back_In_Time_Spec extends Specification {
             var lamp = aLampThatHasRun()
             assert host.oillamp.run('history', lamp.toString(), 'save').succeeded()
 
-        when: '`oillamp schedule add` adds a job, and `oillamp history <dir> save` is run'
-            assert host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up').succeeded()
+        when: '`oillamp agent <dir> schedule add` adds a job, and `oillamp history <dir> save` is run'
+            assert host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up').succeeded()
             var afterTheJob = host.oillamp.run('history', lamp.toString(), 'save', '-m', 'with a job')
 
         then: 'the save made a snapshot'
@@ -684,21 +684,21 @@ class Travelling_Back_In_Time_Spec extends Specification {
         """
         given: 'a lamp with a daily job of the user\'s'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
 
         and: 'a job the agent added in a session'
             startASession(lamp)
             assert agentAsks(op: 'add', cron: '0 9 * * *', prompt: 'Check the build').ok
             stopTheSession(lamp)
 
-        and: 'a snapshot made once `oillamp schedule disable job-1` switched the user\'s job off'
-            host.oillamp.run('schedule', lamp.toString(), 'disable', 'job-1')
+        and: 'a snapshot made once `oillamp agent <dir> schedule disable job-1` switched the user\'s job off'
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'disable', 'job-1')
             var saved = host.oillamp.run('history', lamp.toString(), 'save').events().find { it instanceof LampEvent.Saved }.snapshot()
 
         and: 'later, `job-1` was switched on, the agent\'s `job-2` removed, and `job-3` added'
-            host.oillamp.run('schedule', lamp.toString(), 'enable', 'job-1')
-            host.oillamp.run('schedule', lamp.toString(), 'remove', 'job-2')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'enable', 'job-1')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'remove', 'job-2')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
 
         when: '`oillamp history <dir> restore` is run with the snapshot'
             var restored = host.oillamp.run('history', lamp.toString(), 'restore', saved.shortId())
@@ -713,8 +713,8 @@ class Travelling_Back_In_Time_Spec extends Specification {
             jobs[1].author() == LampJobAuthor.AGENT
             jobs[1].prompt() == 'Check the build'
 
-        when: '`oillamp schedule add` adds a job after the restore'
-            var added = host.oillamp.run('schedule', lamp.toString(), 'add', '--at', 'in 2h', 'Send the summary')
+        when: '`oillamp agent <dir> schedule add` adds a job after the restore'
+            var added = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', 'in 2h', 'Send the summary')
 
         then: 'it is `job-3`, the number the next job had in the snapshot'
             added.events().find { it instanceof LampEvent.JobAdded }.job().id().value() == 'job-3'
@@ -722,8 +722,8 @@ class Travelling_Back_In_Time_Spec extends Specification {
 
     def '`oillamp history <dir> restore` brings back a schedule that was #state when the snapshot was made'() {
         reportInfo """
-            `oillamp schedule pause` stops every job from running, without changing any job, and
-            `oillamp schedule resume` lets them run again. Whether the schedule is paused is kept in
+            `oillamp agent <dir> schedule pause` stops every job from running, without changing any job, and
+            `oillamp agent <dir> schedule resume` lets them run again. Whether the schedule is paused is kept in
             `.oillamp/schedule.json`, beside the jobs, so a snapshot holds it with them.
 
             A restore puts back the whole schedule file as the snapshot holds it, and keeps nothing
@@ -732,22 +732,22 @@ class Travelling_Back_In_Time_Spec extends Specification {
             again, even if the schedule was paused since.
 
             The scenario saves a lamp whose schedule is ${state}, then ${change} it, restores the
-            snapshot, and reads with `oillamp schedule` whether the schedule is paused.
+            snapshot, and reads with `oillamp agent <dir> schedule` whether the schedule is paused.
         """
         given: 'a lamp with one job, saved while its schedule is paused or not'
             var lamp = aLampThatHasRun()
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
-            if (pausedThen) host.oillamp.run('schedule', lamp.toString(), 'pause')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
+            if (pausedThen) host.oillamp.run('agent', lamp.toString(), 'schedule', 'pause')
             var saved = host.oillamp.run('history', lamp.toString(), 'save').events().find { it instanceof LampEvent.Saved }.snapshot()
 
         and: 'later, the schedule was resumed, or paused'
-            host.oillamp.run('schedule', lamp.toString(), pausedThen ? 'resume' : 'pause')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', pausedThen ? 'resume' : 'pause')
 
         when: '`oillamp history <dir> restore` is run with the snapshot'
             assert host.oillamp.run('history', lamp.toString(), 'restore', saved.shortId()).succeeded()
 
-        then: '`oillamp schedule` says the schedule is paused, or not, as it was in the snapshot'
-            host.oillamp.run('schedule', lamp.toString()).events()
+        then: '`oillamp agent <dir> schedule` says the schedule is paused, or not, as it was in the snapshot'
+            host.oillamp.run('agent', lamp.toString(), 'schedule').events()
                     .find { it instanceof LampEvent.Schedule }.paused() == pausedThen
 
         where:
@@ -770,7 +770,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
         given: 'an hourly job, added on Tuesday at 16:15 in Berlin, and a snapshot made at once'
             host.machine { it.clockAt(TUESDAY).timeZone('Europe/Berlin') }
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@hourly', 'Look at the queue')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@hourly', 'Look at the queue')
             var saved = host.oillamp.run('history', lamp.toString(), 'save').events().find { it instanceof LampEvent.Saved }.snapshot()
 
         and: 'a session at 17:05, in which the job ran'
@@ -808,7 +808,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
 
         and: 'later, a file changed and a job was added'
             Files.writeString(home(lamp).resolve('workspace/story.txt'), 'chapter two\n')
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
 
         when: '`oillamp history <dir> restore` is run with the older snapshot'
             var restored = host.oillamp.run('history', lamp.toString(), 'restore', older.substring(0, 8))
@@ -836,9 +836,9 @@ class Travelling_Back_In_Time_Spec extends Specification {
             above the highest `Oillamp-Run` in the history. A counter in the schedule file would go
             back with the restore, and give out the same numbers again.
 
-            Let's consider a lamp saved before any run. In a session, `oillamp prompt` wakes the agent
+            Let's consider a lamp saved before any run. In a session, `oillamp agent <dir> prompt` wakes the agent
             twice, as `run-1` and `run-2`. Then the snapshot from before them is restored, and
-            `oillamp prompt` wakes the agent again in a new session. That run must be `run-3`, and the
+            `oillamp agent <dir> prompt` wakes the agent again in a new session. That run must be `run-3`, and the
             history must hold one run snapshot each for `run-1`, `run-2` and `run-3`.
         """
         given: 'a lamp saved before any run'
@@ -847,17 +847,17 @@ class Travelling_Back_In_Time_Spec extends Specification {
             var saved = host.oillamp.run('history', lamp.toString(), 'save').events().find { it instanceof LampEvent.Saved }.snapshot()
             host.machine { it.agent { String prompt -> 'Done.' } }
 
-        and: 'a session in which `oillamp prompt` woke the agent twice'
+        and: 'a session in which `oillamp agent <dir> prompt` woke the agent twice'
             startASession(lamp)
-            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'First?')) == 'run-1'
-            assert runOf(host.oillamp.run('prompt', lamp.toString(), 'Second?')) == 'run-2'
+            assert runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'First?')) == 'run-1'
+            assert runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Second?')) == 'run-2'
             stopTheSession(lamp)
 
-        when: 'the snapshot from before them is restored, and `oillamp prompt` wakes the agent in a new session'
+        when: 'the snapshot from before them is restored, and `oillamp agent <dir> prompt` wakes the agent in a new session'
             assert host.oillamp.run('history', lamp.toString(), 'restore', saved.shortId()).succeeded()
             reported.clear()
             startASession(lamp)
-            var third = runOf(host.oillamp.run('prompt', lamp.toString(), 'Third?'))
+            var third = runOf(host.oillamp.run('agent', lamp.toString(), 'prompt', 'Third?'))
 
         then: 'the new run is `run-3`'
             third == 'run-3'
@@ -881,7 +881,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
         """
         given: 'a lamp with one job, saved'
             var lamp = aLampThatHasRun()
-            host.oillamp.run('schedule', lamp.toString(), 'add', '--cron', '@daily', 'Tidy up')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', 'Tidy up')
             assert host.oillamp.run('history', lamp.toString(), 'save').succeeded()
 
         expect: '`git show HEAD:.oillamp/schedule.json` prints the job\'s prompt'
@@ -908,9 +908,9 @@ class Travelling_Back_In_Time_Spec extends Specification {
         lamp
     }
 
-    /** The jobs on a lamp's schedule, as `oillamp schedule` lists them. */
+    /** The jobs on a lamp's schedule, as `oillamp agent <dir> schedule` lists them. */
     private List jobsOf(Path lamp) {
-        var listing = host.oillamp.run('schedule', lamp.toString())
+        var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')
         assert listing.succeeded()
         listing.events().find { it instanceof LampEvent.Schedule }.jobs().collect()
     }

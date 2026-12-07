@@ -462,7 +462,7 @@ final class ConsoleRenderer {
                 printLine(
                     area("web")
                     + colour(YELLOW, "◉ ") + "the agent listens on port " + asked.sandboxPort() + ": "
-                    + asked.what() + "? `oillamp answer <dir> yes|no -- " + RuntimeEnvFileUtil.quote(asked.what()) + "`"
+                    + asked.what() + "? `oillamp agent <dir> allow|deny -- " + RuntimeEnvFileUtil.quote(asked.what()) + "`"
                 );
             case LampEvent.HostAccessSettings settings ->
                 printLine(
@@ -507,7 +507,7 @@ final class ConsoleRenderer {
         return allowlist.isEmpty() ? "no folder" : String.join(":", allowlist);
     }
 
-    /// The conversations `oillamp conversations` lists, the most recent first.
+    /// The conversations `oillamp agent <dir> conversations` lists, the most recent first.
     private static String listing(Tuple<dev.lamp.LampConversation> conversations) {
         if (conversations.isEmpty())
             return "no conversations yet — they appear once the agent is asked something";
@@ -521,7 +521,7 @@ final class ConsoleRenderer {
     }
 
     /// One conversation: the line it stands on, with the ids of its questions and answers, which
-    /// `oillamp prompt --after` and `--instead-of` take, and where it forks. The agent wrote all of
+    /// `oillamp agent <dir> prompt --after` and `--instead-of` take, and where it forks. The agent wrote all of
     /// it, so nothing in it may reach the terminal as a control sequence.
     private static String describe(dev.lamp.LampConversation conversation) {
         StringBuilder out = new StringBuilder(printable(conversation.title())).append("  (")
@@ -580,16 +580,16 @@ final class ConsoleRenderer {
         return hours / 24 + " days" + (hours % 24 == 0 ? "" : hours % 24 == 1 ? " and 1 hour" : " and " + hours % 24 + " hours");
     }
 
-    /// The jobs `oillamp schedule` lists, as a table, with a line saying whether they run.
+    /// The jobs `oillamp agent <dir> schedule` lists, as a table, with a line saying whether they run.
     private static String describe(LampEvent.Schedule schedule) {
         ZoneId zone = ZoneId.of(schedule.zone());
         StringBuilder out = new StringBuilder();
         out.append(!schedule.enabled() ? "the schedule is off: start the session with --enable-scheduling, or set "
                                          + "`enabled = true` under [schedule] in oillamp.toml, for these jobs to run"
-                 : schedule.paused() ? "the schedule is paused: no job runs until `oillamp schedule <dir> resume`"
+                 : schedule.paused() ? "the schedule is paused: no job runs until `oillamp agent <dir> schedule resume`"
                  : "jobs run while a session runs; times are on this machine's clock (" + zone + ")");
         if (schedule.jobs().isEmpty())
-            return out.append("\nno jobs yet — add one with `oillamp schedule <dir> add`").toString();
+            return out.append("\nno jobs yet — add one with `oillamp agent <dir> schedule add`").toString();
         out.append("\n\n").append(String.format("%-8s %-18s %-17s %-6s %s", "JOB", "WHEN", "NEXT", "BY", "PROMPT"));
         DateTimeFormatter shown = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
                 .withZone(zone);

@@ -378,7 +378,7 @@ interrupting for, and only when the lamp's `guards` are `"allowlists_checker_use
 The session reports `LampEvent.HostAccessAsked`, the terminal prints it, and an application shows
 it. The answer comes back on the session's control socket, as `{"op":"answer",
 "question":"<what the event said>","yes":"true"}`; an application sends it with
-`Lamp.decidePermission(request, allowed)`, and a person with `oillamp answer <dir> yes|no "<question>"`. The session asks one question at a time, and
+`Lamp.decidePermission(request, allowed)`, and a person with `oillamp agent <dir> allow|deny "<question>"`. The session asks one question at a time, and
 only while it is running; a question that cannot be asked now is declined at once, with the
 reason, rather than left hanging. No answer within 60 s is a denial, and so is a session ending.
 Each question is its own: a yes once is not a yes for the next one.
@@ -562,7 +562,7 @@ That is deliberate: a feature that grants the host should not be one shell-histo
 ### The checker uses the agent's model
 
 A request is judged by the model the agent answers with: the one the session was started with
-(`--model`, `LampDirectory.model`), and the new one once `oillamp model` or `Lamp.useModel` changes it,
+(`--model`, `LampDirectory.model`), and the new one once `oillamp agent <dir> model` or `Lamp.useModel` changes it,
 from the next request on. The user chose one model for the lamp; that is the one they trust, and
 an application's settings screen should not need a second, separate choice for the guard. A lamp
 that names `checker_model` keeps that model whatever the agent answers with. A lamp with host

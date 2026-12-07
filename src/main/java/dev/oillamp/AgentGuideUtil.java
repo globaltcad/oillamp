@@ -486,7 +486,7 @@ final class AgentGuideUtil {
 
             This sandbox has a schedule. While the user's session runs, oillamp can wake you at set
             times with a task, each time in a new pi conversation. The user adds jobs with
-            `oillamp schedule` on their machine. You can add your own with these tools, which pi
+            `oillamp agent <dir> schedule` on their machine. You can add your own with these tools, which pi
             has here:
 
             | Tool | What it does |

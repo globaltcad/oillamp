@@ -58,7 +58,7 @@ pi's own directory. An application should not need to know that the agent is pi,
 keeps its files; it gives the text to the lamp. pi reads the file each time it starts or opens a
 conversation, so the instructions apply to old conversations as well as new ones.
 
-**While the session runs.** `Lamp.useInstructions`, or `oillamp instructions <dir>
+**While the session runs.** `Lamp.useInstructions`, or `oillamp agent <dir> instructions
 --instructions-env <name>` by hand, gives the running session new instructions, which the engine
 writes into the same file. pi holds them from the next question on.
 
@@ -171,8 +171,8 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
         when: 'the application gives the session new instructions with `Lamp.useInstructions`'
             running.useInstructions(IN_GERMAN)
 
-        then: 'the `Lamp` started an engine with `oillamp instructions`, naming a variable on its command line and putting the new text in it'
-            host.engines.last().arguments == ['instructions', lamp.toString(), '--instructions-env', 'OILLAMP_INSTRUCTIONS', '--embedded']
+        then: 'the `Lamp` started an engine with `oillamp agent <dir> instructions`, naming a variable on its command line and putting the new text in it'
+            host.engines.last().arguments == ['agent', lamp.toString(), 'instructions', '--instructions-env', 'OILLAMP_INSTRUCTIONS', '--embedded']
             host.engines.last().environment == [OILLAMP_INSTRUCTIONS: IN_GERMAN]
 
         when: 'the application asks a second question in that conversation'
@@ -183,9 +183,9 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             instructionsWhenAsked == [INSTRUCTIONS, IN_GERMAN]
     }
 
-    def '`oillamp instructions` needs the variable that holds the new instructions, and a running session to give them to'() {
+    def '`oillamp agent <dir> instructions` needs the variable that holds the new instructions, and a running session to give them to'() {
         reportInfo """
-            `oillamp instructions <lamp> --instructions-env <name>` is how `Lamp.useInstructions`
+            `oillamp agent <lamp> instructions --instructions-env <name>` is how `Lamp.useInstructions`
             reaches the running session, and someone can run it by hand. Without
             `--instructions-env` there is no text to give, so oillamp refuses the command line with
             `OIL-USAGE-001`. For a lamp with no session running there is no agent to tell, so
@@ -195,15 +195,15 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             aLampThatHasHadASession()
             host.machine { it.environmentVariable('ADA', INSTRUCTIONS) }
 
-        when: '`oillamp instructions` is run without `--instructions-env`'
-            var noVariable = host.oillamp.run('instructions', lamp.toString())
+        when: '`oillamp agent <dir> instructions` is run without `--instructions-env`'
+            var noVariable = host.oillamp.run('agent', lamp.toString(), 'instructions')
 
         then: 'oillamp refuses the command line, and names the option it needs'
             noVariable.reported('OIL-USAGE-001')
             noVariable.errors().first().whatHappened().contains('--instructions-env')
 
-        when: '`oillamp instructions` is run with `--instructions-env ADA`'
-            var noSession = host.oillamp.run('instructions', lamp.toString(), '--instructions-env', 'ADA')
+        when: '`oillamp agent <dir> instructions` is run with `--instructions-env ADA`'
+            var noSession = host.oillamp.run('agent', lamp.toString(), 'instructions', '--instructions-env', 'ADA')
 
         then: 'oillamp says no session is running'
             noSession.reported('OIL-SESSION-001')
@@ -219,9 +219,9 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
         when: 'the application gives a lamp the instructions the row describes'
             Lamp.at(lamp).launchedBy(host.launcher).join().withCloseable { it.useInstructions(TEXTS[text]) }
 
-        then: 'the `Lamp` throws `IllegalArgumentException`, and started no engine with `oillamp instructions`'
+        then: 'the `Lamp` throws `IllegalArgumentException`, and started no engine with `oillamp agent <dir> instructions`'
             thrown(IllegalArgumentException)
-            !host.engines.any { it.arguments.first() == 'instructions' }
+            !host.engines.any { it.arguments.first() == 'agent' && it.arguments[2] == 'instructions' }
 
         where:
             text << TEXTS.keySet()

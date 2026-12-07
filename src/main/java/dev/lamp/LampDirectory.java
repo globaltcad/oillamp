@@ -789,25 +789,25 @@ public final class LampDirectory {
     ///
     /// @throws LampFailedException when there is no such job
     public void enable(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "enable",job.value()).orThrow();
+        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "enable", job.value()).orThrow();
     }
 
     /// Switches a job off. It stays on the schedule, and does not run until it is switched on.
     ///
     /// @throws LampFailedException when there is no such job
     public void disable(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "disable",job.value()).orThrow();
+        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "disable", job.value()).orThrow();
     }
 
     /// Pauses the whole schedule: no job runs until [#resume].
     public void pause() throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "pause").orThrow();
+        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "pause").orThrow();
     }
 
     /// Lets the schedule run again after [#pause]. Each repeating job counts as if it had just
     /// run, and runs at its next time from now; the times the pause covered are not missed.
     public void resume() throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "resume").orThrow();
+        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "resume").orThrow();
     }
 
     /// Every conversation the agent had in this lamp, the most recent first. See
@@ -840,6 +840,6 @@ public final class LampDirectory {
     /// @param job such as `job-3`
     /// @throws LampFailedException when there is no such job
     public void unschedule(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "schedule", directory.toString(), "remove",job.value()).orThrow();
+        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "remove", job.value()).orThrow();
     }
 }
