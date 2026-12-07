@@ -678,7 +678,7 @@ limits are listed in `docs/AGUI.md`.
   conversation, and the conversation's own model for an old one. A lamp whose pi has no default
   model, or one the model service refuses, fails every run, and says so. With `--model`, every run
   is answered by that model; that is tested against a stand-in pi, against real pi, and once in a
-  real sandbox with Eden AI (see "Runs and the schedule"). `oillamp model` and `Lamp.useModel` on a
+  real sandbox with Eden AI (see "Runs and the schedule"). `oillamp agent <dir> model` and `Lamp.useModel` on a
   running session are tested against a stand-in pi only.
 - Genies gives its lamps the settings' model and the genie's instructions through the Lamp API
   only, changes the model on awake genies with `Lamp.useModel`, and shows which model wrote an
