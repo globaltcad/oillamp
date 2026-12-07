@@ -55,7 +55,7 @@ where pi keeps its settings: the lamp's engine looks after that.
                                               .start()                     has every run answered by <id>
 
  the settings' model changes while it is awake:
-   GenieRunner.useModel ─────────────────▶ lamp.useModel(id)         ─▶ oillamp model <dir> <id>
+   GenieRunner.useModel ─────────────────▶ lamp.useModel(id)         ─▶ oillamp agent <dir> model <id>
                                                                           the next run, and pi's
                                                                           default for new chats
 ```
@@ -162,7 +162,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 2 }
 
         then: 'Genies told the lamp the new model, through the Lamp API'
-            host.engines.any { it.arguments == ['model', lamp.toString(), GPT, '--embedded'] }
+            host.engines.any { it.arguments == ['agent', lamp.toString(), 'model', GPT, '--embedded'] }
 
         and: 'GPT wrote the new answer in the same conversation, and pointing at each answer says so'
             Lamp.conversations(lamp).size() == 1
