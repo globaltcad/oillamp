@@ -1431,7 +1431,7 @@ description      = "GTS manuals, templates and API documentation"
 `~/.config/oillamp/config.toml` can list servers too. The two files' entries are **merged by
 name** (`ConfigTree.BY_NAME_ARRAYS`): a lamp gets the user's servers and its own, and its own
 entry replaces the user's of the same name as a whole. The name `oillamp` is reserved for the host
-tools' server. `McpServer` says what makes an entry wrong, for the loader and for `oillamp mcp`.
+tools' server. `McpServer` says what makes an entry wrong, for the loader.
 
 The sandbox reaches every server at `http://127.0.0.1:3130/<name>`. When the lamp lists any, the
 entrypoint starts socat on that port, connected to `sockets/host/mcp.sock` (`OILLAMP_MCP_PORT` in
@@ -1459,16 +1459,10 @@ Each session writes two files into the agent's home with `Step.WriteIntoAgentHom
 oillamp writes no configuration file of either harness. `~/AGENTS.md` lists each server with its
 address in the sandbox and its description, never its `url` or token variable.
 
-`oillamp mcp <dir>` reports the merged servers as `LampEvent.McpSettings`; `add <name> <url>
-[--bearer-token-env <name>] [--description <text>]` writes a `[[network.mcp]]` table into the
-lamp's file, in place of the table of the same name or at the end, and `remove <name>` takes one
-out (`TomlConfigFileEditUtil.withMcpServer`, `withoutMcpServer`). Both find a table also when its
-header or its `name` key is quoted, as `[["network"."mcp"]]`, and leave a comment above the next
-table where it is. They change nothing else in the
-file, only while the lamp sleeps, and the changed file is read back before it is written, as
-`oillamp web` does. `remove` refuses a server that only the user's file lists; after removing a lamp's own server
-whose name the user's file lists too, the lamp has the user's server again. Applications use
-`LampDirectory.mcp()`, `mcp(Lamp.McpServer)` and `removeMcp(name)`.
+There is no command of its own for MCP servers: they are settings like any other, read as a
+session starts. `oillamp at <dir> --apply-config-toml '[[network.mcp]] …'` adds a server to the
+lamp's file, or replaces the one of the same name, and a person removes one by deleting its table;
+`oillamp config <dir> show-effective` lists the merged servers.
 
 ### Published web servers
 
@@ -2138,7 +2132,7 @@ table's header, a setting or an array's table, a comment beside a value, or note
 apart after an empty line. The file's comments win over the template's, so a user's comment stays
 with its setting, and a comment whose part is gone, or a commented-out rule that is not a default,
 stays as a note. The single-key commands (`oillamp web`, `host-access`, `history autosave`,
-`mcp add`) instead edit lines in place with `TomlConfigFileEditUtil`, which switches a commented-out
+`max-growth`) instead edit lines in place with `TomlConfigFileEditUtil`, which switches a commented-out
 default on where it is.
 
 "Used" says whether the code acts on the setting today. Settings marked "no" are accepted and

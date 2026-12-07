@@ -332,13 +332,6 @@ public sealed interface LampEvent {
     /// @param ports   the ports `ports` lists, sorted by name
     record WebSettings(LampWebPublishing publish, Tuple<Lamp.Web.ListedPort> ports) implements LampEvent {}
 
-    /// The MCP servers that a lamp's harnesses get: `[[network.mcp]]` in its `oillamp.toml`,
-    /// merged by name over `~/.config/oillamp/config.toml`. Reported by `oillamp mcp`, after
-    /// reading them or after adding or removing one.
-    ///
-    /// @param servers the servers, in the order the files list them
-    record McpSettings(Tuple<Lamp.McpServer> servers) implements LampEvent {}
-
     /// The values under `[autosave]` in a lamp's `oillamp.toml`: when oillamp saves the lamp by
     /// itself. Reported by `oillamp history <dir> autosave`, after reading them or after
     /// writing them.

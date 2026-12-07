@@ -482,14 +482,6 @@ final class ConsoleRenderer {
                        : "listed " + String.join(", ", settings.ports().mapTo(String.class,
                                                                               port -> port.name() + " " + port.sandboxPort())))
                 );
-            case LampEvent.McpSettings settings ->
-                printLine(
-                    area("mcp")
-                    + (settings.servers().isEmpty() ? "no MCP servers"
-                       : String.join(", ", settings.servers().mapTo(String.class, server -> server.name() + " "
-                               + server.url() + (server.bearerTokenEnv().isEmpty() ? ""
-                                                 : " (token from " + server.bearerTokenEnv() + ")"))))
-                );
             case LampEvent.AutosaveSettings settings ->
                 printLine(
                     area("autosave")

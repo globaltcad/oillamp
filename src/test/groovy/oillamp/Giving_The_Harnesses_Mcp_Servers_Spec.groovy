@@ -2,11 +2,10 @@ package oillamp
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.lamp.Lamp
-import dev.lamp.LampDirectory
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
-import dev.lamp.LampFailedException
 import dev.oillamp.OilLamp
 import groovy.json.JsonSlurper
 import spock.lang.Narrative
@@ -75,7 +74,7 @@ The session in these scenarios is real, apart from the container. A stand-in MCP
 this machine's loopback, and the scenarios send requests into the relay's socket as socat inside
 the container does.
 ''')
-@Subject([OilLamp, Lamp, LampDirectory])
+@Subject([OilLamp, Lamp])
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 class Giving_The_Harnesses_Mcp_Servers_Spec extends Specification {
 
@@ -561,9 +560,8 @@ class Giving_The_Harnesses_Mcp_Servers_Spec extends Specification {
             The two files' `[[network.mcp]]` entries merge by name. The lamp gets all three servers:
             first the user's "my-knowledge-mcp", then the lamp's own "drawings" and "tickets". The
             lamp's "tickets" replaces the user's as a whole, so the user's `bearer_token_env` does
-            not stick to the test instance. `oillamp config <dir> show-effective` and
-            `oillamp mcp <dir>` both print the merged list, in which a server with a token says
-            `(token from <variable>)`.
+            not stick to the test instance. `oillamp config <dir> show-effective` prints the merged
+            list, in which a server with a token says `(token from <variable>)`.
         """
         given: 'a user-wide file with "my-knowledge-mcp", and "tickets" with a token in `TICKETS_TOKEN`'
             host.givenGlobalConfig('''
@@ -588,22 +586,60 @@ class Giving_The_Harnesses_Mcp_Servers_Spec extends Specification {
                 url  = "https://tickets-test.corp.example.com/mcp"
             '''))
 
-        when: 'the lamp runs once, and then `oillamp config <dir> show-effective` and `oillamp mcp <dir>` run'
+        when: 'the lamp runs once, and then `oillamp config <dir> show-effective` runs'
             assert host.oillamp.run('at', lamp.toString()).succeeded()
             var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
-            var listed = host.oillamp.run('mcp', lamp.toString())
 
-        then: 'both print "my-knowledge-mcp", then "drawings", then "tickets" at the test instance, with no token for it'
+        then: 'it prints "my-knowledge-mcp", then "drawings", then "tickets" at the test instance, with no token for it'
             shown.console().contains('mcp          my-knowledge-mcp http://my.corp.example.com:8090/mcp, '
                     + 'drawings https://drawings.corp.example.com/mcp, tickets https://tickets-test.corp.example.com/mcp\n')
-            listed.succeeded()
-            listed.console().contains('my-knowledge-mcp http://my.corp.example.com:8090/mcp, '
-                    + 'drawings https://drawings.corp.example.com/mcp, tickets https://tickets-test.corp.example.com/mcp\n')
             !shown.console().contains('TICKETS_TOKEN')
-            !listed.console().contains('TICKETS_TOKEN')
 
         and: 'the harnesses get the three servers in that order'
             serversIn(piExtension())*.name == ['my-knowledge-mcp', 'drawings', 'tickets']
+    }
+
+    def 'A setup script gives a lamp an MCP server with `--apply-config-toml`, and later a new address for it the same way, and each start gives the harnesses the server as `oillamp.toml` then lists it'() {
+        reportInfo """
+            Let's consider a setup script that gives a new lamp the company's knowledge server.
+            oillamp has no command of its own for MCP servers: they are settings like any other, in
+            `[[network.mcp]]` of `oillamp.toml`, which the harnesses get as a session starts. So the
+            script passes the server's table to `oillamp at <dir> --apply-config-toml`, which saves
+            it into the lamp's `oillamp.toml` and starts the lamp.
+
+            Later the server moves. The script passes a table with the same `name` and the new
+            `url`. Applied MCP servers merge by `name`, so the new table replaces the saved one as a
+            whole, and the lamp's file still lists one server. To take a server away, a person
+            deletes its table from `oillamp.toml`.
+        """
+        given: 'a path where no lamp exists yet'
+            var file = lamp.resolve('oillamp.toml')
+
+        when: 'the script starts the new lamp with the knowledge server at its first address, as applied TOML'
+            assert host.oillamp.run('at', lamp.toString(), '--apply-config-toml', '''
+                [[network.mcp]]
+                name = "my-knowledge-mcp"
+                url  = "http://my.corp.example.com:8090/mcp"
+            '''.stripIndent()).succeeded()
+
+        then: '`oillamp.toml` lists the server, and pi\'s extension and opencode\'s plugin name it'
+            new TomlMapper().readTree(Files.readString(file)).at('/network/mcp').size() == 1
+            serversIn(piExtension())*.name == ['my-knowledge-mcp']
+            serversIn(opencodePlugin())*.name == ['my-knowledge-mcp']
+
+        when: 'the script starts the lamp again with a table of the same name at the new address'
+            assert host.oillamp.run('at', lamp.toString(), '--apply-config-toml', '''
+                [[network.mcp]]
+                name = "my-knowledge-mcp"
+                url  = "https://knowledge.corp.example.com/mcp"
+            '''.stripIndent()).succeeded()
+
+        then: '`oillamp.toml` still lists one server, now at the new address, and `show-effective` says the same'
+            var saved = new TomlMapper().readTree(Files.readString(file)).at('/network/mcp')
+            saved.size() == 1
+            saved.get(0).get('url').asText() == 'https://knowledge.corp.example.com/mcp'
+            host.oillamp.run('config', lamp.toString(), 'show-effective').console()
+                    .contains('mcp          my-knowledge-mcp https://knowledge.corp.example.com/mcp\n')
     }
 
     def '`oillamp config check` refuses #what in a `[[network.mcp]]` entry, and names the key'() {
@@ -637,352 +673,6 @@ class Giving_The_Harnesses_Mcp_Servers_Spec extends Specification {
             'a password in the address'          | '[[network.mcp]]\nname = "abc"\nurl = "https://me:secret@abc.example.com/mcp"\n'    || 'network.mcp[0].url'                    | 'would reach the sandbox'
             'a token variable with a dash'       | '[[network.mcp]]\nname = "abc"\nurl = "http://abc.example.com/mcp"\nbearer_token_env = "MY-TOKEN"\n' || 'network.mcp[0].bearer_token_env' | 'the name of an environment variable'
             'the same name twice'                | '[[network.mcp]]\nname = "abc"\nurl = "http://a.example.com/mcp"\n\n[[network.mcp]]\nname = "abc"\nurl = "http://b.example.com/mcp"\n' || 'network.mcp[1].name' | '"abc" is listed twice'
-    }
-
-    // ─── the command line ──────────────────────────────────────────────────────────────────
-
-    def '`oillamp mcp add` appends a server\'s table to `oillamp.toml` and changes no other line, and `oillamp mcp remove` takes it out again'() {
-        reportInfo """
-            Let's consider a person at a terminal who gives a lamp the knowledge server without
-            editing `oillamp.toml` by hand. `oillamp mcp <dir> add <name> <url>` appends a
-            `[[network.mcp]]` table with `name` and `url` to the end of the lamp's file, after a
-            blank line; `--bearer-token-env` and `--description` add those keys, and a key without a
-            value is left out. Every line the file had stays as it was, the person's comment among
-            them. After writing, the command prints the servers the lamp now has, as
-            `oillamp mcp <dir>` does.
-
-            `oillamp mcp <dir> remove <name>` takes the table out again, with the blank line before
-            it, so the file is byte for byte what it was before the server was added.
-        """
-        given: 'a lamp that has run once, with a comment of the person\'s own in its `oillamp.toml`'
-            var before = 'schema_version = 1\n\n# The Vision test lamp\n[display]\nwidth = 1600\n'
-            host.givenConfig(lamp, before)
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: '`oillamp mcp <dir> add my-knowledge-mcp http://my.corp.example.com:8090/mcp --description "company manuals"` runs'
-            var added = host.oillamp.run('mcp', lamp.toString(), 'add', 'my-knowledge-mcp',
-                    'http://my.corp.example.com:8090/mcp', '--description', 'company manuals')
-
-        then: 'the file is what it was, followed by a blank line and a `[[network.mcp]]` table with `name`, `url` and `description`'
-            added.succeeded()
-            Files.readString(lamp.resolve('oillamp.toml')) == before + '\n' + '''\
-                [[network.mcp]]
-                name             = "my-knowledge-mcp"
-                url              = "http://my.corp.example.com:8090/mcp"
-                description      = "company manuals"
-                '''.stripIndent()
-
-        and: 'the command prints the server the lamp now has'
-            added.console().contains('my-knowledge-mcp http://my.corp.example.com:8090/mcp')
-
-        when: '`oillamp mcp <dir> remove my-knowledge-mcp` runs'
-            var removed = host.oillamp.run('mcp', lamp.toString(), 'remove', 'my-knowledge-mcp')
-
-        then: 'the file is byte for byte what it was before the server was added, and the command prints that the lamp has no MCP servers'
-            removed.succeeded()
-            Files.readString(lamp.resolve('oillamp.toml')) == before
-            removed.console().contains('no MCP servers')
-    }
-
-    def '`oillamp mcp add` under a name that the lamp\'s file lists replaces that server\'s table where it is, and leaves the next table as it was'() {
-        reportInfo """
-            Let's consider a lamp whose file lists "my-knowledge-mcp" and, after it, "tickets", and a
-            person who moves "my-knowledge-mcp" to HTTPS once the company's server speaks it, with a
-            token. `oillamp mcp <dir> add` under a name that the lamp's file already lists replaces
-            that server's table, all its keys, where it is. So the servers keep their order, and the
-            "tickets" table after it is left exactly as the person wrote it.
-        """
-        given: 'a lamp whose file lists "my-knowledge-mcp" at `http://` and, after it, "tickets"'
-            host.givenConfig(lamp, withServers('''
-                [[network.mcp]]
-                name = "my-knowledge-mcp"
-                url  = "http://my.corp.example.com:8090/mcp"
-
-                [[network.mcp]]
-                name = "tickets"
-                url  = "https://tickets.corp.example.com/mcp"
-            '''))
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: '`oillamp mcp <dir> add my-knowledge-mcp https://my.corp.example.com/mcp --bearer-token-env MY_TOKEN` runs'
-            var added = host.oillamp.run('mcp', lamp.toString(), 'add', 'my-knowledge-mcp',
-                    'https://my.corp.example.com/mcp', '--bearer-token-env', 'MY_TOKEN')
-
-        then: 'the first table now has the `https://` address and the token variable, and "tickets" follows it as before'
-            added.succeeded()
-            Files.readString(lamp.resolve('oillamp.toml')) == withServers('''
-                [[network.mcp]]
-                name             = "my-knowledge-mcp"
-                url              = "https://my.corp.example.com/mcp"
-                bearer_token_env = "MY_TOKEN"
-
-                [[network.mcp]]
-                name = "tickets"
-                url  = "https://tickets.corp.example.com/mcp"
-            ''')
-
-        and: 'the command prints both servers, in that order, and where the token comes from'
-            added.console().contains('my-knowledge-mcp https://my.corp.example.com/mcp (token from MY_TOKEN), '
-                    + 'tickets https://tickets.corp.example.com/mcp')
-    }
-
-    def '`oillamp mcp remove` refuses #what, and leaves `oillamp.toml` as it was'() {
-        reportInfo """
-            `oillamp mcp <dir> remove` changes only the lamp's own file. A server that only
-            `~/.config/oillamp/config.toml` lists is the person's for every lamp: the lamp's file
-            has nothing to remove, and the next session would still have the server. So the command
-            fails with the status `USAGE`, and says which file lists the server. A name that neither
-            file lists fails the same way, saying that the lamp has no such server.
-        """
-        given: 'a user-wide file with the server "tickets", and a lamp that lists none of its own'
-            host.givenGlobalConfig('[[network.mcp]]\nname = "tickets"\nurl = "https://tickets.corp.example.com/mcp"\n')
-            host.givenConfig(lamp, 'schema_version = 1\n')
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: '`oillamp mcp <dir> remove #name` runs'
-            var removed = host.oillamp.run('mcp', lamp.toString(), 'remove', name)
-
-        then: 'it fails with `USAGE`, saying "#says"'
-            removed.status() == LampExitStatus.USAGE
-            removed.console().contains(says)
-
-        and: 'the lamp\'s file is as it was'
-            Files.readString(lamp.resolve('oillamp.toml')) == 'schema_version = 1\n'
-
-        where:
-            what                                     | name            || says
-            'a server only the user-wide file lists' | 'tickets'       || 'listed in ~/.config/oillamp/config.toml, for every lamp'
-            'a name neither file lists'              | 'my-knowledge-mcp' || 'this lamp has no MCP server called "my-knowledge-mcp"'
-    }
-
-    def '`oillamp mcp remove` takes out the lamp\'s own server of a name that `~/.config/oillamp/config.toml` lists too, and the user\'s server of that name is back'() {
-        reportInfo """
-            Let's consider a person whose `~/.config/oillamp/config.toml` lists "tickets" at the
-            company's server, for every lamp, and one lamp whose `oillamp.toml` lists its own
-            "tickets" at a test instance. The lamp's server replaces the user's as a whole. When
-            the testing is done, the person runs `oillamp mcp <dir> remove tickets`, so that the
-            lamp uses the company's server again.
-
-            The command takes the "tickets" table out of the lamp's file. The user's file is not
-            changed, so its "tickets" is the one the lamp has from then on, and the command
-            prints the servers the lamp now has: "tickets" at the company's server.
-        """
-        given: 'a user-wide file with "tickets" at the company\'s server, and a lamp whose file lists "tickets" at a test instance'
-            host.givenGlobalConfig('[[network.mcp]]\nname = "tickets"\nurl = "https://tickets.corp.example.com/mcp"\n')
-            host.givenConfig(lamp, withServers('''
-                [[network.mcp]]
-                name = "tickets"
-                url  = "https://tickets-test.corp.example.com/mcp"
-            '''))
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: '`oillamp mcp <dir> remove tickets` runs'
-            var removed = host.oillamp.run('mcp', lamp.toString(), 'remove', 'tickets')
-
-        then: 'it succeeds, and the lamp\'s file no longer lists "tickets"'
-            removed.succeeded()
-            Files.readString(lamp.resolve('oillamp.toml')) == 'schema_version = 1\n'
-
-        and: 'it prints "tickets" at the company\'s server, and `oillamp mcp <dir>` lists the same'
-            removed.console().contains('tickets https://tickets.corp.example.com/mcp')
-            host.oillamp.run('mcp', lamp.toString()).console().contains('tickets https://tickets.corp.example.com/mcp')
-    }
-
-    def '`oillamp mcp remove` keeps the comment that stands above the next table'() {
-        reportInfo """
-            In `oillamp.toml`, a comment on the lines right above a table's header, such as
-            `# The size of the demo screen` above `[display]`, belongs to that table.
-            `oillamp mcp <dir> remove <name>` takes out the `[[network.mcp]]` table of that name:
-            its header, its keys and the blank lines after them. The comment above the next
-            table is not part of the removed table, and stays where it was.
-        """
-        given: 'a lamp whose file lists "my-knowledge-mcp", followed by `[display]` with a comment above its header'
-            var before = withServers('''
-                [[network.mcp]]
-                name = "my-knowledge-mcp"
-                url  = "http://my.corp.example.com:8090/mcp"
-
-                # The size of the demo screen
-                [display]
-                width = 1600
-            ''')
-            host.givenConfig(lamp, before)
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: '`oillamp mcp <dir> remove my-knowledge-mcp` runs'
-            var removed = host.oillamp.run('mcp', lamp.toString(), 'remove', 'my-knowledge-mcp')
-
-        then: 'the file has `schema_version`, then the comment above `[display]`, and `[display]` as it was'
-            removed.succeeded()
-            Files.readString(lamp.resolve('oillamp.toml')) ==
-                    'schema_version = 1\n\n# The size of the demo screen\n[display]\nwidth = 1600\n'
-    }
-
-    def '`oillamp mcp add` replaces a server whose table the lamp\'s file writes with quoted keys, as `[["network"."mcp"]]` and `"name"`'() {
-        reportInfo """
-            TOML allows a key to be written in quotes: `[["network"."mcp"]]` is the same table
-            header as `[[network.mcp]]`, and `"name" = "tickets"` the same key as
-            `name = "tickets"`. oillamp reads such a file as any other, and `oillamp mcp <dir>`
-            lists the server.
-
-            `oillamp mcp <dir> add` under that server's name must therefore replace that table,
-            as it replaces one written without quotes. If it did not recognize the table, it would
-            append a second "tickets", and the file would list the name twice, which
-            `oillamp config check` refuses.
-        """
-        given: 'a lamp whose file lists "tickets" in a table written as `[["network"."mcp"]]`, with `"name"` and `"url"` in quotes'
-            host.givenConfig(lamp, 'schema_version = 1\n\n'
-                    + '[["network"."mcp"]]\n"name" = "tickets"\n"url" = "https://tickets.corp.example.com/mcp"\n')
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-            assert host.oillamp.run('mcp', lamp.toString()).console().contains('tickets https://tickets.corp.example.com/mcp')
-
-        when: '`oillamp mcp <dir> add tickets https://tickets-test.corp.example.com/mcp` runs'
-            var added = host.oillamp.run('mcp', lamp.toString(), 'add', 'tickets', 'https://tickets-test.corp.example.com/mcp')
-
-        then: 'it succeeds, and the lamp has the one server "tickets", at the test instance'
-            added.succeeded()
-            added.console().contains('tickets https://tickets-test.corp.example.com/mcp')
-            !added.console().contains('tickets.corp.example.com')
-
-        and: '`oillamp config <dir> check` accepts the file'
-            host.oillamp.run('config', lamp.toString(), 'check').succeeded()
-    }
-
-    def '`oillamp mcp add` refuses #what before writing anything'() {
-        reportInfo """
-            What `oillamp mcp <dir> add` writes must be an entry that the lamp's next session
-            accepts. So the command checks the name, the address and the token variable by the same
-            rules as `oillamp config check`, before it writes anything, and fails with the status
-            `USAGE` and the rule that was broken.
-        """
-        given: 'a lamp that has run once'
-            host.givenConfig(lamp, 'schema_version = 1\n')
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: '`oillamp mcp <dir> add` runs with #what'
-            var added = host.oillamp.run(['mcp', lamp.toString(), 'add', *arguments] as String[])
-
-        then: 'it fails with `USAGE`, saying "#says", and the file is as it was'
-            added.status() == LampExitStatus.USAGE
-            added.console().contains(says)
-            Files.readString(lamp.resolve('oillamp.toml')) == 'schema_version = 1\n'
-
-        where:
-            what                                  | arguments                                                               || says
-            'a name with a capital letter'        | ['ABC', 'http://abc.example.com/mcp']                                   || 'lowercase letters, digits and dashes'
-            'an address without a scheme'         | ['abc', 'abc.example.com/mcp']                                          || 'an http:// or https:// address'
-            'a token variable with a dash'        | ['abc', 'http://abc.example.com/mcp', '--bearer-token-env', 'MY-TOKEN'] || 'the name of an environment variable'
-            'no address'                          | ['abc']                                                                  || 'needs the server\'s name and its address'
-    }
-
-    // ─── the embedded API ──────────────────────────────────────────────────────────────────
-
-    def 'An application reads, adds and removes a lamp\'s MCP servers with `LampDirectory`, and the next start gives pi and opencode the servers it then returned'() {
-        reportInfo """
-            Let's consider an application with a settings page for a lamp's MCP servers, such as
-            the desktop app Genies. `LampDirectory.mcp()` runs `oillamp mcp <dir>` and returns
-            what a session of the lamp would get: the servers of both configuration files, as
-            `Lamp.McpServer` records, those of `~/.config/oillamp/config.toml` first.
-
-            `LampDirectory.mcp(Lamp.McpServer)` adds a server to the lamp's `oillamp.toml`, and
-            `LampDirectory.removeMcp(name)` takes one out of it. Each returns the servers as the
-            files have them afterwards, and the lamp's next start gives pi and opencode exactly
-            those servers, in that order.
-        """
-        given: 'a user-wide file with "my-knowledge-mcp", and a lamp that has run once, whose `oillamp.toml` lists no servers'
-            host.givenGlobalConfig('[[network.mcp]]\nname = "my-knowledge-mcp"\nurl = "http://my.corp.example.com:8090/mcp"\n')
-            host.givenConfig(lamp, 'schema_version = 1\n')
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-            var settings = Lamp.at(lamp).launchedBy(host.launcher)
-            var knowledge = new Lamp.McpServer('my-knowledge-mcp', URI.create('http://my.corp.example.com:8090/mcp'), '', '')
-            var tickets = new Lamp.McpServer('tickets', URI.create('https://tickets.corp.example.com/mcp'),
-                    'TICKETS_TOKEN', 'The team\'s tickets')
-
-        expect: '`LampDirectory.mcp()` returns the user\'s "my-knowledge-mcp" alone'
-            settings.mcp() == Tuple.of(Lamp.McpServer, knowledge)
-
-        when: 'the application adds "tickets", with the token variable `TICKETS_TOKEN` and a description'
-            var afterAdding = settings.mcp(tickets)
-
-        then: 'it gets back "my-knowledge-mcp" and then "tickets", and `LampDirectory.mcp()` returns the same'
-            afterAdding == Tuple.of(Lamp.McpServer, knowledge, tickets)
-            settings.mcp() == afterAdding
-
-        and: 'the lamp\'s `oillamp.toml` now has a `[[network.mcp]]` table for "tickets", and none for "my-knowledge-mcp"'
-            Files.readString(lamp.resolve('oillamp.toml')).contains('name             = "tickets"')
-            !Files.readString(lamp.resolve('oillamp.toml')).contains('my-knowledge-mcp')
-
-        when: 'the lamp starts'
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        then: 'the pi extension and the opencode plugin name both servers'
-            serversIn(piExtension())*.name == ['my-knowledge-mcp', 'tickets']
-            serversIn(opencodePlugin())*.name == ['my-knowledge-mcp', 'tickets']
-
-        when: 'the application removes "tickets", and the lamp starts again'
-            var afterRemoving = settings.removeMcp('tickets')
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        then: 'it gets back "my-knowledge-mcp" alone, and after the start both files name only that server'
-            afterRemoving == Tuple.of(Lamp.McpServer, knowledge)
-            serversIn(piExtension())*.name == ['my-knowledge-mcp']
-            serversIn(opencodePlugin())*.name == ['my-knowledge-mcp']
-    }
-
-    def '`LampDirectory.mcp` refuses to change the servers while a session runs, and the file stays as it was'() {
-        reportInfo """
-            A session reads `oillamp.toml` only as it starts, and gives the harnesses their
-            servers then. A server added while it runs would not reach it, and the file would no
-            longer say what the session does. So `LampDirectory.mcp(Lamp.McpServer)` throws a
-            `LampFailedException` with the status `LAMP_BUSY` while a session runs the lamp, and
-            writes nothing. Reading with `LampDirectory.mcp()` works all the same.
-        """
-        given: 'a lamp whose `oillamp.toml` lists no servers, and whose session runs'
-            host.givenConfig(lamp, 'schema_version = 1\n')
-            startASession()
-            var settings = Lamp.at(lamp).launchedBy(host.launcher)
-
-        when: 'an application adds "my-knowledge-mcp"'
-            settings.mcp(new Lamp.McpServer('my-knowledge-mcp', URI.create('http://my.corp.example.com:8090/mcp'), '', ''))
-
-        then: 'it throws a `LampFailedException` with `LAMP_BUSY`, and the file is as it was'
-            var busy = thrown(LampFailedException)
-            busy.status() == LampExitStatus.LAMP_BUSY
-            Files.readString(lamp.resolve('oillamp.toml')) == 'schema_version = 1\n'
-
-        and: '`LampDirectory.mcp()` still reads the file, and returns no servers'
-            settings.mcp().isEmpty()
-    }
-
-    def '`LampDirectory.mcp` refuses #what with `USAGE`, and leaves `oillamp.toml` as it was'() {
-        reportInfo """
-            An application's settings page passes on what a person typed. So the engine checks a
-            `Lamp.McpServer` by the same rules as the file itself, before it writes anything: a name
-            of up to 32 lowercase letters, digits and dashes that is not `oillamp`; an `http://` or
-            `https://` address with a host; a token variable that is the name of an environment
-            variable, or empty; and a description of one line. A refused server makes
-            `LampDirectory.mcp` throw a `LampFailedException` with the status `USAGE`.
-        """
-        given: 'a lamp that has run once'
-            host.givenConfig(lamp, 'schema_version = 1\n')
-            assert host.oillamp.run('at', lamp.toString()).succeeded()
-
-        when: 'an application adds #what'
-            Lamp.at(lamp).launchedBy(host.launcher).mcp(wanted)
-
-        then: 'it throws a `LampFailedException` with `USAGE`, whose problem says "#says"'
-            var refused = thrown(LampFailedException)
-            refused.status() == LampExitStatus.USAGE
-            refused.problem().whatHappened().contains(says)
-
-        and: 'the file is as it was'
-            Files.readString(lamp.resolve('oillamp.toml')) == 'schema_version = 1\n'
-
-        where:
-            what                                 | wanted                                                                                 || says
-            'a server named "oillamp"'           | new Lamp.McpServer('oillamp', URI.create('http://abc.example.com/mcp'), '', '')        || 'oillamp\'s own MCP server'
-            'a server with a `file:` address'    | new Lamp.McpServer('abc', URI.create('file:///etc/passwd'), '', '')                    || 'an http:// or https:// address'
-            'a description of two lines'         | new Lamp.McpServer('abc', URI.create('http://abc.example.com/mcp'), '', 'one\ntwo')    || 'a description on one line'
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

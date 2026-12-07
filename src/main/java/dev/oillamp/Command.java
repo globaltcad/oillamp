@@ -146,21 +146,6 @@ sealed interface Command {
         /// Whether the command only reads the lamp's file.
         boolean onlyReads() { return publish.isEmpty() && ports.isEmpty(); }
     }
-    /// `oillamp mcp <dir> [add <name> <url> | remove <name>]`: the lamp's `[[network.mcp]]`
-    /// servers, after adding or removing one; with no action, the command only says what the
-    /// lamp's files have.
-    record Mcp(
-            Path lamp,
-            Optional<Action> action,
-            CliOptions options
-    ) implements Command {
-        sealed interface Action {
-            /// Adds a server to the lamp's file, or replaces the one of the same name there.
-            record Add(McpServer server) implements Action {}
-            /// Removes the server of this name from the lamp's file.
-            record Remove(String name) implements Action {}
-        }
-    }
     /// The person's answer to a host-access question, named by its text as the event gave it.
     record Answer(Path lamp, boolean yes, String question, CliOptions options) implements Command {}
     /// The answer to a client tool's call that the run in progress waits for; the answer itself
@@ -620,47 +605,6 @@ sealed interface Command {
                 if (ports instanceof Result.Err<Tuple<LampTomlConfig.Web.Port>> failure) yield Result.err(failure.problems());
                 yield Result.ok(new Web(lamp, level, Optional.of(((Result.Ok<Tuple<LampTomlConfig.Web.Port>>) ports).value()), options));
             }
-            case "mcp" -> {
-                Path lamp = Path.of(rest.first());
-                Optional<String> tokenEnv = values.get("--bearer-token-env");
-                Optional<String> description = values.get("--description");
-                if (rest.size() == 1) {
-                    if (tokenEnv.isPresent() || description.isPresent())
-                        yield Result.err(ProblemCatalogUtil.usage("--bearer-token-env and --description describe a "
-                                + "server that `oillamp mcp <dir> add` adds", usageOf("mcp")));
-                    yield Result.ok(new Mcp(lamp, Optional.empty(), options));
-                }
-                yield switch (rest.get(1)) {
-                    case "add" -> {
-                        if (rest.size() != 4)
-                            yield Result.err(ProblemCatalogUtil.usage("`oillamp mcp <dir> add` needs the server's name "
-                                    + "and its address, such as my-knowledge-mcp https://mcp.corp.example.com/mcp", usageOf("mcp")));
-                        String name = rest.get(2);
-                        String url = rest.get(3);
-                        Optional<String> wrong = McpServer.nameProblem(name).map(why -> "\"" + name + "\": " + why)
-                                .or(() -> McpServer.urlProblem(url).map(why -> "\"" + url + "\": " + why))
-                                .or(() -> McpServer.tokenEnvProblem(tokenEnv.orElse(""))
-                                        .map(why -> "--bearer-token-env \"" + tokenEnv.orElse("") + "\": " + why))
-                                .or(() -> McpServer.descriptionProblem(description.orElse(""))
-                                        .map(why -> "--description: " + why));
-                        if (wrong.isPresent())
-                            yield Result.err(ProblemCatalogUtil.usage("`oillamp mcp <dir> add` " + wrong.get(), usageOf("mcp")));
-                        yield Result.ok(new Mcp(lamp, Optional.of(new Mcp.Action.Add(new McpServer(name, URI.create(url),
-                                tokenEnv.orElse(""), description.orElse("")))), options));
-                    }
-                    case "remove" -> {
-                        if (rest.size() != 3)
-                            yield Result.err(ProblemCatalogUtil.usage("`oillamp mcp <dir> remove` needs the name of the "
-                                    + "server, and only that", usageOf("mcp")));
-                        if (tokenEnv.isPresent() || description.isPresent())
-                            yield Result.err(ProblemCatalogUtil.usage("--bearer-token-env and --description describe a "
-                                    + "server that `oillamp mcp <dir> add` adds", usageOf("mcp")));
-                        yield Result.ok(new Mcp(lamp, Optional.of(new Mcp.Action.Remove(rest.get(2))), options));
-                    }
-                    default -> Result.err(ProblemCatalogUtil.usage("'" + rest.get(1)
-                            + "' is not something `oillamp mcp` does: add or remove", usageOf("mcp")));
-                };
-            }
             case "answer" -> {
                 if (rest.size() == 3 && rest.get(1).equals("tool"))
                     yield Result.ok(new AnswerTool(Path.of(rest.first()), rest.get(2), failed, values.get("--run"), options));
@@ -746,7 +690,6 @@ sealed interface Command {
                 .put("host-access", ValueSet.of("--may", "--guards", "--read-allowlist", "--change-allowlist",
                                                 "--checker-instructions-env", "--embedded"))
                 .put("web",        ValueSet.of("--publish", "--ports", "--embedded"))
-                .put("mcp",        ValueSet.of("--bearer-token-env", "--description", "--embedded"))
                 .put("answer",     ValueSet.of("--failed", "--run", "--embedded"))
                 .put("conversations", ValueSet.of("--embedded"))
                 .put("shell",      ValueSet.of("--window", "--embedded"))
@@ -783,7 +726,7 @@ sealed interface Command {
     ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
             "at", "view", "shell", "stop", "status", "follow", "recordings", "config", "remove",
             "history", "schedule", "prompt", "conversations", "cancel", "model", "instructions", "update",
-            "host-access", "web", "mcp", "answer");
+            "host-access", "web", "answer");
 
     /// The commands that work on one lamp. `remove` takes several.
     ValueSet<String> ONE_LAMP_ONLY = ValueSet.of(
@@ -793,7 +736,7 @@ sealed interface Command {
     Association<String, Integer> MOST_ARGUMENTS =
             Association.between(String.class, Integer.class)
                 .put("config", 2).put("completion", 1).put("schedule", 3).put("prompt", 2)
-                .put("conversations", 2).put("cancel", 2).put("model", 2).put("instructions", 1).put("host-access", 1).put("web", 1).put("mcp", 4).put("answer", 3)
+                .put("conversations", 2).put("cancel", 2).put("model", 2).put("instructions", 1).put("host-access", 1).put("web", 1).put("answer", 3)
                 // The lamp, `autosave`, and each moment and chat-quiet-minutes with its value.
                 .put("history", 2 + 2 * (AUTOSAVE_MOMENTS.size() + 1))
                 .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
@@ -1059,18 +1002,6 @@ sealed interface Command {
                                       port the agent opens)
                       --ports         name=port inside the sandbox, separated by commas:
                                       "opencode=4096,site=8080"; "" is none
-              mcp <dir> [add <name> <url> [--bearer-token-env <name>] [--description <text>] | remove <name>]
-                    Say which MCP servers pi and opencode in the sandbox get: [[network.mcp]]
-                    in oillamp.toml and in ~/.config/oillamp/config.toml. `add` writes a server
-                    into oillamp.toml, in place of one of the same name there; `remove` takes
-                    it out. Each changes nothing else in the file, and needs the session to be
-                    stopped. The harnesses get the change at the next start.
-                      --bearer-token-env
-                                      the variable, in the environment oillamp is started
-                                      from, that holds the server's token; oillamp sends it
-                                      as `Authorization: Bearer`, and it never enters the
-                                      sandbox. Without it, no token is sent
-                      --description   what the server offers, in a sentence, for the agent
               answer <dir> (yes | no) "<question>"
                     Answer a running session's host-access question, as it asked it.
               answer <dir> tool <call> [--failed] [--run <run>]

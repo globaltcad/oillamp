@@ -23,7 +23,7 @@ import sprouts.Tuple;
 /// that the shipped rules refuse.
 ///
 /// What makes an entry wrong is said here once, by [#nameProblem], [#urlProblem] and
-/// [#tokenEnvProblem], for the loader, for `oillamp mcp` and for the constructor alike.
+/// [#tokenEnvProblem], for the loader and for the constructor alike.
 ///
 /// @param name           what the harnesses call the server, and the start of its tools' names
 /// @param url            where the server takes its requests, `http://` or `https://`
