@@ -1625,7 +1625,7 @@ final class CommandExecutionUtil {
     /// [--change-allowlist <folders>] [--checker-instructions-env <name>]`: what the lamp's file
     /// says about host access, after writing what was given into it.
     ///
-    /// Only the keys given under `[host_access]` change; see [ConfigFileEditUtil] and
+    /// Only the keys given under `[host_access]` change; see [TomlConfigFileEditUtil] and
     /// [#changeConfig]. A lamp that lets commands run unchecked is warned about each time, read
     /// or written.
     private static LampExitStatus hostAccess(Machine machine, Context context, Command.HostAccess asked) {
@@ -1662,7 +1662,7 @@ final class CommandExecutionUtil {
 
         return changeConfig(
                 machine, context, layout, "[host_access]",
-                file -> ConfigFileEditUtil.withHostAccess(file, asked.may(), asked.guards(), asked.readAllowlist(),
+                file -> TomlConfigFileEditUtil.withHostAccess(file, asked.may(), asked.guards(), asked.readAllowlist(),
                                                           asked.changeAllowlist(), instructions),
                 ((Result.Ok<LampTomlConfig>) before).value().withHostAccess(wanted),
                 () -> reportHostAccess(context, wanted)
@@ -1725,7 +1725,7 @@ final class CommandExecutionUtil {
         }
         return changeConfig(
                 machine, context, layout, "[web]",
-                file -> ConfigFileEditUtil.withWeb(file, asked.publish(), asked.ports()),
+                file -> TomlConfigFileEditUtil.withWeb(file, asked.publish(), asked.ports()),
                 config.withWeb(wanted), () -> context.sink().accept(webSettings(wanted))
             );
     }
@@ -1772,17 +1772,17 @@ final class CommandExecutionUtil {
             case Command.Mcp.Action.Add(McpServer server) -> {
                 // As the files merge: the user's servers first, then the lamp's, each name once,
                 // and a lamp's server in place of the user's of the same name.
-                boolean lampHasIt = ConfigFileEditUtil.withoutMcpServer(lampFile, server.name()).isPresent();
+                boolean lampHasIt = TomlConfigFileEditUtil.withoutMcpServer(lampFile, server.name()).isPresent();
                 Tuple<McpServer> wanted = config.mcpServers().retainIf(listed -> !listed.name().equals(server.name()));
                 if (lampHasIt) wanted = config.mcpServers().map(listed -> listed.name().equals(server.name()) ? server : listed);
                 else wanted = wanted.add(server);
                 Tuple<McpServer> result = wanted;
                 yield changeConfig(machine, context, layout, "[[network.mcp]] \"" + server.name() + "\"",
-                        file -> ConfigFileEditUtil.withMcpServer(file, server),
+                        file -> TomlConfigFileEditUtil.withMcpServer(file, server),
                         config.withMcpServers(result), () -> context.sink().accept(mcpSettingsFrom(result)));
             }
             case Command.Mcp.Action.Remove(String name) -> {
-                if (ConfigFileEditUtil.withoutMcpServer(lampFile, name).isEmpty()) {
+                if (TomlConfigFileEditUtil.withoutMcpServer(lampFile, name).isEmpty()) {
                     boolean users = config.mcpServers().any(listed -> listed.name().equals(name));
                     Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(users
                             ? "the MCP server \"" + name + "\" is listed in ~/.config/oillamp/config.toml, for "
@@ -1796,12 +1796,12 @@ final class CommandExecutionUtil {
                 // the lamp's own. Once the lamp's server is gone, the user's of that name, if any,
                 // is the one the lamp has.
                 Tuple<McpServer> lampsAfter = config.mcpServers().retainIf(listed -> !listed.name().equals(name)
-                        && ConfigFileEditUtil.withoutMcpServer(lampFile, listed.name()).isPresent());
+                        && TomlConfigFileEditUtil.withoutMcpServer(lampFile, listed.name()).isPresent());
                 Tuple<McpServer> result = userMcpServers(machine, layout)
                         .retainIf(users -> !lampsAfter.any(own -> own.name().equals(users.name())))
                         .addAll(lampsAfter);
                 yield changeConfig(machine, context, layout, "[[network.mcp]] \"" + name + "\"",
-                        file -> ConfigFileEditUtil.withoutMcpServer(file, name).orElse(file),
+                        file -> TomlConfigFileEditUtil.withoutMcpServer(file, name).orElse(file),
                         config.withMcpServers(result), () -> context.sink().accept(mcpSettingsFrom(result)));
             }
         };
@@ -1871,7 +1871,7 @@ final class CommandExecutionUtil {
         asked.chatQuietMinutes().ifPresent(minutes -> values.put("chat_quiet_minutes", minutes.toString()));
 
         return changeConfig(machine, context, layout, "[autosave]",
-                file -> ConfigFileEditUtil.withValues(file, "autosave", values),
+                file -> TomlConfigFileEditUtil.withValues(file, "autosave", values),
                 ((Result.Ok<LampTomlConfig>) before).value().withAutosave(wanted),
                 () -> context.sink().accept(autosaveSettingsFrom(wanted)));
     }
@@ -1902,7 +1902,7 @@ final class CommandExecutionUtil {
         values.put("max_growth_gb", java.math.BigDecimal.valueOf(gb.get()).stripTrailingZeros().toPlainString());
         return changeConfig(
                 machine, context, layout, "[history]",
-                file -> ConfigFileEditUtil.withValues(file, "history", values),
+                file -> TomlConfigFileEditUtil.withValues(file, "history", values),
                 ((Result.Ok<LampTomlConfig>) before).value().withHistory(wanted),
                 () -> context.sink().accept(new LampEvent.HistoryGrowthLimit(wanted.maxGrowthGb()))
         );

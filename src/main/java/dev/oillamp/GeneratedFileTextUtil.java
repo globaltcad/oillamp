@@ -298,8 +298,8 @@ final class GeneratedFileTextUtil {
         return String.join("\n",
                 hostAccessLine("may", "\"" + may.configName() + "\""),
                 hostAccessLine("guards", "\"" + guards.configName() + "\""),
-                hostAccessLine("read_allowlist", ConfigFileEditUtil.list(readAllowlist)),
-                hostAccessLine("change_allowlist", ConfigFileEditUtil.list(changeAllowlist)));
+                hostAccessLine("read_allowlist", TomlConfigFileEditUtil.list(readAllowlist)),
+                hostAccessLine("change_allowlist", TomlConfigFileEditUtil.list(changeAllowlist)));
     }
 
     /// One of the keys of [#hostAccessSwitches] set to `value`, already written as TOML, with its

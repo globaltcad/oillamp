@@ -341,7 +341,7 @@ delivered after releasing the history lock so listeners can refresh history sync
 ids, bytes reclaimed, bytes remaining and the target. Over-budget protected states are reported
 with that event too. `history prune` previews without writing; `--yes` applies it while stopped.
 `history max-growth` reports the setting as `HistoryGrowthLimit`, and with a size writes only that
-key, through `ConfigFileEditUtil` as `autosave` does, refused while a session runs.
+key, through `TomlConfigFileEditUtil` as `autosave` does, refused while a session runs.
 Run change summaries whose starting snapshot is gone explicitly report that changes are unavailable.
 
 A lamp keeps snapshots of itself in `.oillamp/history/`, a git repository. A snapshot is one
@@ -1462,7 +1462,7 @@ address in the sandbox and its description, never its `url` or token variable.
 `oillamp mcp <dir>` reports the merged servers as `LampEvent.McpSettings`; `add <name> <url>
 [--bearer-token-env <name>] [--description <text>]` writes a `[[network.mcp]]` table into the
 lamp's file, in place of the table of the same name or at the end, and `remove <name>` takes one
-out (`ConfigFileEditUtil.withMcpServer`, `withoutMcpServer`). Both find a table also when its
+out (`TomlConfigFileEditUtil.withMcpServer`, `withoutMcpServer`). Both find a table also when its
 header or its `name` key is quoted, as `[["network"."mcp"]]`, and leave a comment above the next
 table where it is. They change nothing else in the
 file, only while the lamp sleeps, and the changed file is read back before it is written, as
@@ -1501,7 +1501,7 @@ the lamp's forwards before it writes anything.
 
 `oillamp web <dir>` reports the two values as `LampEvent.WebSettings`; with `--publish <level>` or
 `--ports <name>=<port>,...` (`""` is none) it writes them first, as `oillamp host-access` does: only
-those keys change (`ConfigFileEditUtil.withWeb`, which keeps a value's comment in its column), the
+those keys change (`TomlConfigFileEditUtil.withWeb`, which keeps a value's comment in its column), the
 changed file is read back and written only when it is valid and says what was asked, and never
 while a session runs (`LAMP_BUSY`). A file without `[web]` gets the table at its end.
 `LampDirectory.web()` and `web(Lamp.Web)` run it for an application.

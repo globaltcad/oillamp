@@ -147,22 +147,22 @@ final class HostAccessUpgradeUtil {
         String open = "";
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (open.isEmpty() && ConfigFileEditUtil.TABLE.matcher(line).matches())
+            if (open.isEmpty() && TomlConfigFileEditUtil.TABLE.matcher(line).matches())
                 inside = header.matcher(line).matches();
-            Optional<String> key = inside && open.isEmpty() ? ConfigFileEditUtil.keyOf(line) : Optional.empty();
+            Optional<String> key = inside && open.isEmpty() ? TomlConfigFileEditUtil.keyOf(line) : Optional.empty();
             if (key.isEmpty() || !OLD_KEYS.contains(key.get())) {
                 out.add(line);
-                open = ConfigFileEditUtil.stillOpen(line, open);
+                open = TomlConfigFileEditUtil.stillOpen(line, open);
                 continue;
             }
             // The old key's whole value: the lines of a string or a list over several lines.
             List<String> value = new ArrayList<>(List.of(line));
-            String stillOpen = ConfigFileEditUtil.stillOpen(line, "");
+            String stillOpen = TomlConfigFileEditUtil.stillOpen(line, "");
             int depth = depthAfter(line, 0);
             while ((!stillOpen.isEmpty() || depth > 0) && i + 1 < lines.size()) {
                 String next = lines.get(++i);
                 value.add(next);
-                stillOpen = ConfigFileEditUtil.stillOpen(next, stillOpen);
+                stillOpen = TomlConfigFileEditUtil.stillOpen(next, stillOpen);
                 if (stillOpen.isEmpty()) depth = depthAfter(next, depth);
             }
             // Comment lines below a one-line value that carry on its comment, in its column.
@@ -185,7 +185,7 @@ final class HostAccessUpgradeUtil {
             switches.add(GeneratedFileTextUtil.hostAccessLine("guards", "\"" + keys.get().guards().configName() + "\""));
         for (String list : Tuple.of(String.class, "read_allowlist", "change_allowlist"))
             if (!table.has(list))
-                switches.add(GeneratedFileTextUtil.hostAccessLine(list, ConfigFileEditUtil.list(keys.get().allowlist())));
+                switches.add(GeneratedFileTextUtil.hostAccessLine(list, TomlConfigFileEditUtil.list(keys.get().allowlist())));
         out.addAll(insertAt, switches);
 
         String upgraded = String.join("\n", out) + "\n";

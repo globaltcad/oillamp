@@ -26,9 +26,9 @@ import sprouts.Tuple;
 /// This edits lines, it does not parse TOML. So the caller reads the result back with
 /// [ConfigLoadingUtil] and keeps it only when it says exactly what was asked; see
 /// `CommandExecutionUtil.hostAccess`.
-final class ConfigFileEditUtil {
+final class TomlConfigFileEditUtil {
 
-    private ConfigFileEditUtil() {}
+    private TomlConfigFileEditUtil() {}
 
     /// A table's header, such as `[host_access]` or `[[network.rules]]`, with an optional comment.
     static final Pattern TABLE = Pattern.compile("\\s*\\[\\[?[^\\]\\[]+\\]\\]?\\s*(#.*)?");
@@ -310,7 +310,7 @@ final class ConfigFileEditUtil {
 
     /// `items` as a TOML list of strings on one line, such as `["~", "/srv/data"]`.
     static String list(Tuple<String> items) {
-        return "[" + String.join(", ", items.mapTo(String.class, ConfigFileEditUtil::basic)) + "]";
+        return "[" + String.join(", ", items.mapTo(String.class, TomlConfigFileEditUtil::basic)) + "]";
     }
 
     /// `text` as a TOML basic string, between double quotes, with anything that needs it escaped.

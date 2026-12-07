@@ -800,11 +800,11 @@ final class ConfigLoadingUtil {
     }
 
     private static String tomlKey(String key) {
-        return key.matches("[A-Za-z0-9_-]+") ? key : ConfigFileEditUtil.basic(key);
+        return key.matches("[A-Za-z0-9_-]+") ? key : TomlConfigFileEditUtil.basic(key);
     }
 
     private static String tomlValue(JsonNode value) {
-        if (value.isTextual()) return ConfigFileEditUtil.basic(value.asText());
+        if (value.isTextual()) return TomlConfigFileEditUtil.basic(value.asText());
         var parts = new java.util.ArrayList<String>();
         if (value.isObject()) {
             for (var entry : value.properties()) parts.add(tomlKey(entry.getKey()) + " = " + tomlValue(entry.getValue()));
