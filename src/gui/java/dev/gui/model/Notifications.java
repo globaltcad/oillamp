@@ -59,19 +59,22 @@ public record Notifications(Tuple<Notification> all, Instant seen) {
     /// What the lamp asked or told the user.
     public sealed interface About {}
 
-    /// A request the lamp asks the user to allow. The user's answer names it by `what()`.
+    /// A request the lamp asks the user to allow. The user's answer names it by `id()`, so that
+    /// two questions with the same words are never taken for each other.
     public sealed interface Question extends About {
+        /// The id the lamp gave the question, such as `question-3`, unique within its session.
+        String id();
         /// What is about to happen, in the lamp's words.
         String what();
     }
 
     /// A request of the agent's to reach this computer with `tool`, such as `host_bash`, which
     /// the checker model allowed already, and which needs the user too.
-    public record HostTool(String tool, String what) implements Question {}
+    public record HostTool(String id, String tool, String what) implements Question {}
 
     /// Publishing the web server the agent started on `sandboxPort` in its sandbox to this
     /// computer's browser.
-    public record WebPort(int sandboxPort, String what) implements Question {}
+    public record WebPort(String id, int sandboxPort, String what) implements Question {}
 
     /// The checker model judged a request of the agent's to reach this computer.
     ///
@@ -141,10 +144,10 @@ public record Notifications(Tuple<Notification> all, Instant seen) {
         return added(new Notification(about, at, Status.TOLD));
     }
 
-    /// The user allowed or refused the question the lamp described as `what`.
-    public Notifications decided(String what, boolean allowed) {
+    /// The user allowed or refused the question the lamp gave the id `question`.
+    public Notifications decided(String question, boolean allowed) {
         return new Notifications(all.map(it ->
-            it.status() == Status.WAITING && it.about() instanceof Question question && question.what().equals(what)
+            it.status() == Status.WAITING && it.about() instanceof Question asked && asked.id().equals(question)
                 ? it.with(allowed ? Status.ALLOWED : Status.REFUSED)
                 : it
         ), seen);

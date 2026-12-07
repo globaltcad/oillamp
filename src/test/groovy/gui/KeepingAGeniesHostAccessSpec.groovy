@@ -300,8 +300,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
         given:
             var asked = Instant.parse('2026-10-19T12:00:00Z')
             var notifications = Notifications.NONE
-                    .asked(new Notifications.HostTool('host_run', 'run `inkscape a.svg`'), asked)
-                    .asked(new Notifications.HostTool('host_read_file', 'read ~/Notes/today.md'), asked)
+                    .asked(new Notifications.HostTool('question-1', 'host_run', 'run `inkscape a.svg`'), asked)
+                    .asked(new Notifications.HostTool('question-2', 'host_read_file', 'read ~/Notes/today.md'), asked)
 
         expect: 'both wait, the oldest first'
             notifications.waitingAt(asked.plusSeconds(30))*.about()*.what() == ['run `inkscape a.svg`', 'read ~/Notes/today.md']
@@ -310,8 +310,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             notifications.waitingAt(asked.plus(Notifications.PATIENCE)).isEmpty()
             notifications.all()*.statusAt(asked.plus(Notifications.PATIENCE)) == [Notifications.Status.UNANSWERED] * 2
 
-        when: 'the user allows one'
-            var decided = notifications.decided('run `inkscape a.svg`', true)
+        when: 'the user allows the first, by its id'
+            var decided = notifications.decided('question-1', true)
 
         then: 'the other is next, and the first is kept as allowed'
             decided.waitingAt(asked)*.about()*.what() == ['read ~/Notes/today.md']
@@ -322,6 +322,28 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             decided.wentOut().all()*.status() == [Notifications.Status.ALLOWED, Notifications.Status.UNANSWERED]
     }
 
+    def 'Two questions with the same words are told apart by their ids, so the user\'s answer decides only the one it was given for'() {
+        reportInfo """
+            Let's consider a lamp that asks twice for the very same thing, say to run `make` twice
+            in a row: two `Notifications.HostTool` questions with the same words, but each with
+            the id the lamp gave it, `question-1` and `question-2`. The user's answer names a
+            question by its id, with `Notifications.decided`, so an Allow given for the first decides
+            the first only, and the second still waits for an answer of its own.
+        """
+        given: 'two questions with the same words and different ids'
+            var at = Instant.parse('2026-10-19T12:00:00Z')
+            var notifications = Notifications.NONE
+                    .asked(new Notifications.HostTool('question-1', 'host_run', 'run `make`'), at)
+                    .asked(new Notifications.HostTool('question-2', 'host_run', 'run `make`'), at)
+
+        when: 'the user allows `question-1`'
+            var decided = notifications.decided('question-1', true)
+
+        then: 'the first is allowed, and the second still waits'
+            decided.all()*.status() == [Notifications.Status.ALLOWED, Notifications.Status.WAITING]
+            decided.waitingAt(at)*.about()*.id() == ['question-2']
+    }
+
     def 'A genie keeps its notifications up to a limit, but never drops one still waiting for the user'() {
         reportInfo """
             A genie that runs for days may ask a lot. Its `Notifications` keep at most
@@ -330,10 +352,10 @@ class KeepingAGeniesHostAccessSpec extends Specification {
         """
         given: 'a question nobody answered yet, then many the user answered'
             var at = Instant.parse('2026-10-19T12:00:00Z')
-            var notifications = Notifications.NONE.asked(new Notifications.HostTool('host_run', 'run `make`'), at)
+            var notifications = Notifications.NONE.asked(new Notifications.HostTool('question-1', 'host_run', 'run `make`'), at)
             for (int i = 0; i < Notifications.MOST + 10; i++)
-                notifications = notifications.asked(new Notifications.HostTool('host_run', "run `step $i`"), at)
-                                             .decided("run `step $i`", false)
+                notifications = notifications.asked(new Notifications.HostTool("question-${i + 2}", 'host_run', "run `step $i`"), at)
+                                             .decided("question-${i + 2}", false)
 
         expect: 'there are no more than the limit, and the waiting one is first among them'
             notifications.all().size() == Notifications.MOST
@@ -391,7 +413,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             the banner under the genie's header, as it shows a request of the agent's to reach
             this computer: a `Notifications.Question`, here a `WebPort` about port 5173, which
             the lamp waits a minute for. The user's Allow calls `Genies.decidePermission` with the
-            question's words, as for any request, and the lamp publishes the server as
+            question's id, as for any request, and the lamp publishes the server as
             `port-5173`, whose link then shows in the banner. When the genie falls asleep, the
             question, had it still waited, and the link go with the lamp; both are kept, with what
             became of them. Unlike a port the lamp lists, this one the agent opened, and so it
@@ -422,7 +444,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             request.about().what().contains('publish port 5173')
 
         when: 'the user allows it'
-            SwingUtilities.invokeAndWait { app.decidePermission(jafar, request.about().what(), true) }
+            SwingUtilities.invokeAndWait { app.decidePermission(jafar, request.about().id(), true) }
 
         then: 'the question is answered, and the lamp publishes the server as `port-5173`'
             waitUntil { app.state().get().find(jafar).orElseThrow().notifications().links().any { it.about().name() == 'port-5173' } }
