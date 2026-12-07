@@ -208,9 +208,9 @@ class SpeakingTheUsersLanguageSpec extends Specification {
         then: 'pi\'s instructions file in Juniper\'s home says to answer in Deutsch, as German calls itself'
             waitUntil { Files.readString(instructions).contains('Always answer in Deutsch') }
 
-        and: 'Genies ran `oillamp instructions` for the lamp lit when Juniper woke, ran no second `oillamp at`, and Juniper is still ready'
+        and: 'Genies ran `oillamp agent <dir> instructions` for the lamp lit when Juniper woke, ran no second `oillamp at`, and Juniper is still ready'
             sandbox.engines.count { it.arguments.first() == 'at' } == 1
-            sandbox.engines.any { it.arguments.first() == 'instructions' }
+            sandbox.engines.any { it.arguments.first() == 'agent' && it.arguments[2] == 'instructions' }
             app.state().get().find(juniper.id()).orElseThrow().phase() == Genie.Phase.READY
 
         cleanup:
