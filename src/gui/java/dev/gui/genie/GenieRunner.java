@@ -334,14 +334,15 @@ public final class GenieRunner {
         });
     }
 
-    /// The user allows or refuses a request the genie's lamp asked them about, named by its words.
-    public void decidePermission(String request, boolean allowed) {
+    /// The user allows or refuses a request the genie's lamp asked them about, named by the id the
+    /// lamp gave the question.
+    public void decidePermission(String question, boolean allowed) {
         Optional<LampLighter.Lit> lit = lamp;
-        changes.accept(genie -> genie.withNotifications(genie.notifications().decided(request, allowed)));
+        changes.accept(genie -> genie.withNotifications(genie.notifications().decided(question, allowed)));
         if (lit.isEmpty()) return;
         Thread.ofVirtual().name("permission").start(() -> {
             try {
-                lit.get().decidePermission(request, allowed);
+                lit.get().decidePermission(new LampId.Question(question), allowed);
             } catch (IOException | LampFailedException failed) {
                 showProblem(new Notice.DecisionDidNotReachTheLamp(reasonOf(failed)));
             } catch (InterruptedException interrupted) {
