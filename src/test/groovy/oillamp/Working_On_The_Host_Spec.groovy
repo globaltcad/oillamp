@@ -348,8 +348,9 @@ class Working_On_The_Host_Spec extends Specification {
             allows this, because the computer is the user's, but it says so as loudly as it says
             anything: with the warning `OIL-HOSTACCESS-016`, framed by a line of `!` above and
             below, and red where the terminal shows colour. A program that starts the lamp gets
-            the warning as a `LampEvent.Warning`, and `oillamp config <dir> check` and
-            `oillamp host-access <dir>` print it whenever they read or write the setting.
+            the warning as a `LampEvent.Warning`, and `oillamp config <dir> check`,
+            `oillamp config <dir> show-effective` and `oillamp config <dir> apply-toml` print it
+            whenever they read or write the setting.
         """
         given: 'a lamp whose only guards are the allowlists, and which lets the agent run commands'
             givenHostAccess(may: 'read_change_run', guards: 'allowlists')
@@ -372,8 +373,8 @@ class Working_On_The_Host_Spec extends Specification {
             lamp.close()
             lamp = null
             var checked = host.oillamp.run('config', host.lampPath().toString(), 'check')
-            var read = host.oillamp.run('host-access', host.lampPath().toString())
-            var written = host.oillamp.run('host-access', host.lampPath().toString(), '--guards', 'allowlists')
+            var read = host.oillamp.run('config', host.lampPath().toString(), 'show-effective')
+            var written = host.oillamp.run('config', host.lampPath().toString(), 'apply-toml', 'host_access.guards = "allowlists"')
 
         then: 'all three succeed, and each one warns with `OIL-HOSTACCESS-016`'
             [checked, read, written].every { it.succeeded() && it.reported('OIL-HOSTACCESS-016') }

@@ -247,8 +247,6 @@ public final class Lamp implements AutoCloseable {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no history size limit"));
     }
 
-    static String onOff(boolean on) { return on ? "on" : "off"; }
-
     static LampEvent.Schedule schedule(
         final LampLauncher launcher,
         final List<Consumer<LampEvent>> listeners,

@@ -518,10 +518,12 @@ class Travelling_Back_In_Time_Spec extends Specification {
         reportInfo """
             An application built on oillamp's Java API may have a settings page that shows when the
             lamp saves itself, and changes it. It reads and writes the five values under
-            `[autosave]` with `LampDirectory.autosave`, which runs `oillamp history <dir> autosave`.
-            `oillamp.toml` also belongs to its user, so their comments and the alignment of the
-            values stay as they were. On the command line, the same command changes one value at a
-            time, and refuses a value out of range or a setting it does not know.
+            `[autosave]` with `LampDirectory.autosave`, which runs
+            `oillamp config <dir> show-effective` to read them and `oillamp config <dir> apply -` to
+            write them. `oillamp.toml` also belongs to its user, so their comments and the alignment
+            of the values stay as they were. On the command line, `oillamp config <dir> apply-toml`
+            changes one value at a time, and refuses a value out of range or a setting it does not
+            know.
         """
         given: 'a lamp with the `oillamp.toml` a new lamp gets'
             var lamp = aLampThatHasRun()
@@ -541,38 +543,43 @@ class Travelling_Back_In_Time_Spec extends Specification {
             file.contains('after_run  = false   # as a run ends, with the agent\'s last message\n')
             file.contains('chat_quiet_minutes = 30\n')
 
-        and: '`oillamp history <dir> autosave` lists the same values'
-            var shown = host.oillamp.run('history', lamp.toString(), 'autosave')
+        and: '`oillamp config <dir> show-effective` lists the same values'
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
             shown.succeeded()
             shown.console().contains('startup on, shutdown on, before a job\'s run off, after a job\'s run off, a chat once quiet for 30 minutes')
 
-        when: '`oillamp history <dir> autosave after-run on` is run'
-            var one = host.oillamp.run('history', lamp.toString(), 'autosave', 'after-run', 'on')
+        when: '`oillamp config <dir> apply-toml \'autosave.after_run = true\'` is run'
+            var one = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'autosave.after_run = true')
 
         then: 'only `after_run` changed'
             one.succeeded()
             settings.autosave() == new Lamp.Autosave(true, true, false, true, 30)
 
-        when: '`oillamp history <dir> autosave chat-quiet-minutes 0` is run, so that oillamp saves around each question of a chat'
-            var each = host.oillamp.run('history', lamp.toString(), 'autosave', 'chat-quiet-minutes', '0')
+        when: '`oillamp config <dir> apply-toml \'autosave.chat_quiet_minutes = 0\'` is run, so that oillamp saves around each question of a chat'
+            var each = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'autosave.chat_quiet_minutes = 0')
 
         then: '`chat_quiet_minutes` is 0'
             each.succeeded()
             settings.autosave() == new Lamp.Autosave(true, true, false, true, 0)
 
-        when: '`chat-quiet-minutes 1441` is given, more than a day'
-            var tooLong = host.oillamp.run('history', lamp.toString(), 'autosave', 'chat-quiet-minutes', '1441')
+        when: '`autosave.chat_quiet_minutes = 1441` is given, more than a day'
+            var before = Files.readString(lamp.resolve('oillamp.toml'))
+            var tooLong = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'autosave.chat_quiet_minutes = 1441')
 
-        then: 'oillamp refuses with `USAGE`, and says that the minutes must be from 0 to 1440'
+        then: 'oillamp refuses with `USAGE` and `OIL-CONFIG-004`, says that the minutes must be from 0 to 1440, and leaves the file as it was'
             tooLong.status() == LampExitStatus.USAGE
-            tooLong.console().contains('chat-quiet-minutes needs a number of minutes from 0 to 1440')
+            tooLong.reported('OIL-CONFIG-004')
+            tooLong.console().contains('a number of minutes from 0 to 1440')
+            Files.readString(lamp.resolve('oillamp.toml')) == before
 
-        when: '`lunch`, a setting oillamp does not know, is given'
-            var wrong = host.oillamp.run('history', lamp.toString(), 'autosave', 'lunch', 'on')
+        when: '`autosave.lunch`, a setting oillamp does not know, is given'
+            var wrong = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'autosave.lunch = true')
 
-        then: 'oillamp refuses with `USAGE`, and lists the settings it knows'
+        then: 'oillamp refuses with `USAGE` and `OIL-CONFIG-002`, naming the key, and leaves the file as it was'
             wrong.status() == LampExitStatus.USAGE
-            wrong.console().contains('expected startup, shutdown, before-run, after-run or chat-quiet-minutes')
+            wrong.reported('OIL-CONFIG-002')
+            wrong.console().contains('autosave.lunch')
+            Files.readString(lamp.resolve('oillamp.toml')) == before
     }
 
     def '`LampDirectory.autosave` refuses to change the `[autosave]` settings while a session runs'() {

@@ -37,6 +37,21 @@ sealed interface Command {
     record Config(Path lamp, Config.Action action, CliOptions options) implements Command {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
+    /// `oillamp config <dir> apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
+    /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it, without
+    /// starting the lamp.
+    record ApplyConfig(Path lamp, ConfigText toml, CliOptions options) implements Command {}
+
+    /// Where the TOML that `oillamp config <dir> apply` merges comes from.
+    sealed interface ConfigText {
+        /// A file, as `apply <file>` names it.
+        record File(Path path) implements ConfigText {}
+        /// Standard input, as `apply -` asks for it: how an application passes the TOML, so that
+        /// what it holds, such as the checker's instructions, never shows among the machine's processes.
+        record StandardInput() implements ConfigText {}
+        /// The text itself, as `apply-toml <text>` gives it.
+        record Inline(String text) implements ConfigText {}
+    }
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource,
               boolean spawnOpenCodeWeb, boolean openShell, CliOptions options) implements Command {}
 
@@ -79,14 +94,6 @@ sealed interface Command {
             /// `confirmed` is `--yes`; without it, the action only says what would be lost.
             record Reset(String snapshot, boolean confirmed) implements History.Action {}
             record Prune(boolean confirmed) implements History.Action {}
-            /// The moments to switch on or off, each on or off, and how long a chat must be quiet
-            /// before it is saved; with none, the action only says what the lamp's file has.
-            record Autosave(Optional<Boolean> startup, Optional<Boolean> shutdown,
-                            Optional<Boolean> beforeRun, Optional<Boolean> afterRun,
-                            Optional<Integer> chatQuietMinutes) implements History.Action {}
-            /// The new `[history].max_growth_gb`, in GB; without one, the action only says what
-            /// the lamp's file has.
-            record MaxGrowth(Optional<Double> gb) implements History.Action {}
         }
     }
     record Schedule(Path lamp, Schedule.Action action, CliOptions options) implements Command {
@@ -118,34 +125,6 @@ sealed interface Command {
     record Model(Path lamp, String model, CliOptions options) implements Command {}
     /// The new instructions are in the variable that [CliOptions#instructionsEnv()] names.
     record Instructions(Path lamp, CliOptions options) implements Command {}
-    /// The new values of `may`, `guards`, the two allowlists, and the variable that holds the new
-    /// `checker_instructions`; with none, the command only says what the lamp's file has.
-    record HostAccess(
-            Path lamp,
-            Optional<LampHostAccess> may,
-            Optional<LampHostAccessGuards> guards,
-            Optional<Tuple<String>> readAllowlist,
-            Optional<Tuple<String>> changeAllowlist,
-            Optional<String> checkerInstructionsEnv,
-            CliOptions options
-    ) implements Command {
-        /// Whether the command only reads the lamp's file.
-        boolean onlyReads() {
-            return may.isEmpty() && guards.isEmpty() && readAllowlist.isEmpty() && changeAllowlist.isEmpty()
-                && checkerInstructionsEnv.isEmpty();
-        }
-    }
-    /// The new `publish` and listed ports of `[web]`, the ports sorted by name; with neither, the
-    /// command only says what the lamp's file has.
-    record Web(
-            Path lamp,
-            Optional<LampWebPublishing> publish,
-            Optional<Tuple<LampTomlConfig.Web.Port>> ports,
-            CliOptions options
-    ) implements Command {
-        /// Whether the command only reads the lamp's file.
-        boolean onlyReads() { return publish.isEmpty() && ports.isEmpty(); }
-    }
     /// The person's answer to a host-access question, named by its text as the event gave it.
     record Answer(Path lamp, boolean yes, String question, CliOptions options) implements Command {}
     /// The answer to a client tool's call that the run in progress waits for; the answer itself
@@ -227,7 +206,8 @@ sealed interface Command {
                 default -> {
                     if (VALUE_OPTIONS.contains(option))
                         pending = Optional.of(option);
-                    else if (argument.startsWith("-"))
+                    // A lone `-` is no option: it names standard input, as in `config <dir> apply -`.
+                    else if (argument.startsWith("-") && !argument.equals("-"))
                         return Result.err(ProblemCatalogUtil.usage(
                                 "'" + argument + "' is not an option oillamp knows", usage()));
                     else
@@ -265,18 +245,6 @@ sealed interface Command {
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--mount-workspace-to" -> ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at"));
-            case "--may" -> ProblemCatalogUtil.usage(
-                    "--may needs a value: " + MAY_WORDS, usageOf("host-access"));
-            case "--guards" -> ProblemCatalogUtil.usage(
-                    "--guards needs a value: " + GUARDS_WORDS, usageOf("host-access"));
-            case "--read-allowlist", "--change-allowlist" -> ProblemCatalogUtil.usage(pending.get()
-                    + " needs folders separated by colons, for example " + pending.get() + " \"~/Documents:/srv/data\"",
-                    usageOf("host-access"));
-            case "--publish" -> ProblemCatalogUtil.usage(
-                    "--publish needs a value: " + PUBLISH_WORDS, usageOf("web"));
-            case "--ports" -> ProblemCatalogUtil.usage(
-                    "--ports needs ports separated by commas, for example --ports \"opencode=4096,site=8080\"",
-                    usageOf("web"));
             default -> ProblemCatalogUtil.usage(
                     "--open needs the session to play, for example --open 20260101-120000",
                     "oillamp recordings <dir> [--open <session>] [--prune]");
@@ -309,8 +277,7 @@ sealed interface Command {
                   + "environment variable, such as MY_INSTRUCTIONS", usageOf("at")));
         options = options.withInstructionsEnv(instructionsEnv);
 
-        // What an application asks for with the `Lamp` API, for `at`, and what `host-access` writes
-        // into the lamp's file. The checker instructions are a long text, so the variable is named
+        // What an application asks for with the `Lamp` API, for `at`. The checker instructions are a long text, so the variable is named
         // and the text is read from the environment, like the instructions.
         Optional<String> instructionsForTheChecker = values.get("--checker-instructions-env");
         if (instructionsForTheChecker.isPresent() && !ConfigLoadingUtil.isVariableName(instructionsForTheChecker.get()))
@@ -371,13 +338,25 @@ sealed interface Command {
                     rest.isEmpty() ? Optional.empty() : Optional.of(Path.of(rest.first())), options));
             case "config" -> {
                 String action = rest.size() > 1 ? rest.get(1) : "check";
+                if (rest.size() > 2 && !action.equals("apply") && !action.equals("apply-toml"))
+                    yield Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> " + action + "` takes nothing "
+                            + "after it, but was given '" + rest.get(2) + "'", usageOf("config")));
                 yield switch (action) {
                     case "check"          -> Result.ok(new Config(Path.of(rest.first()), Config.Action.CHECK, options));
                     case "show-effective" ->
                             Result.ok(new Config(Path.of(rest.first()), Config.Action.SHOW_EFFECTIVE, options));
                     case "path"           -> Result.ok(new Config(Path.of(rest.first()), Config.Action.PATH, options));
+                    case "apply" -> rest.size() == 3
+                            ? Result.ok(new ApplyConfig(Path.of(rest.first()), rest.get(2).equals("-")
+                                    ? new ConfigText.StandardInput() : new ConfigText.File(Path.of(rest.get(2))), options))
+                            : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply` needs a TOML file, "
+                                    + "or - to read the TOML from standard input", usageOf("config")));
+                    case "apply-toml" -> rest.size() == 3
+                            ? Result.ok(new ApplyConfig(Path.of(rest.first()), new ConfigText.Inline(rest.get(2)), options))
+                            : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply-toml` needs the TOML "
+                                    + "text", usageOf("config")));
                     default -> Result.err(ProblemCatalogUtil.usage("'" + action + "' is not a config action",
-                            "oillamp config <dir> (check | show-effective | path)"));
+                            usageOf("config")));
                 };
             }
             case "at" -> {
@@ -421,8 +400,8 @@ sealed interface Command {
                 Optional<String> message = values.get("--message");
                 if (action.isPresent() && !HISTORY_ACTIONS.contains(action.get()))
                     yield Result.err(ProblemCatalogUtil.usage("'" + action.get() + "' is not something "
-                            + "`oillamp history <dir>` does; it does list, save, restore, autosave, branches, "
-                            + "branch, switch, reset, prune and max-growth", usageOf("history")));
+                            + "`oillamp history <dir>` does; it does list, save, restore, branches, "
+                            + "branch, switch, reset and prune", usageOf("history")));
                 if (message.isPresent() && !action.equals(Optional.of("save")))
                     yield Result.err(ProblemCatalogUtil.usage(
                             "--message only goes with `oillamp history <dir> save`", usageOf("history <dir> save")));
@@ -487,8 +466,8 @@ sealed interface Command {
                         yield Result.ok(new History(lamp, new History.Action.CreateBranch(after.first(),
                                 after.size() > 1 ? Optional.of(after.get(1)) : Optional.empty()), options));
                     }
-                    case "max-growth" -> maxGrowth(lamp, after, options);
-                    default -> autosave(lamp, after, options);
+                    default -> Result.err(ProblemCatalogUtil.usage("'" + action.get() + "' is not something "
+                            + "`oillamp history <dir>` does", usageOf("history")));
                 };
             }
             case "schedule" -> {
@@ -569,42 +548,6 @@ sealed interface Command {
             }
             case "cancel" -> Result.ok(new Cancel(Path.of(rest.first()),
                     rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
-            case "host-access" -> {
-                Optional<String> may = values.get("--may");
-                if (may.isPresent() && LampHostAccess.named(may.get()).isEmpty())
-                    yield Result.err(ProblemCatalogUtil.usage("--may \"" + may.get() + "\": expected " + MAY_WORDS,
-                            usageOf("host-access")));
-                Optional<String> guards = values.get("--guards");
-                if (guards.isPresent() && LampHostAccessGuards.named(guards.get()).isEmpty())
-                    yield Result.err(ProblemCatalogUtil.usage("--guards \"" + guards.get() + "\": expected " + GUARDS_WORDS,
-                            usageOf("host-access")));
-                Optional<Tuple<String>> read = values.get("--read-allowlist").map(Command::folders);
-                Optional<Tuple<String>> change = values.get("--change-allowlist").map(Command::folders);
-                for (var given : Tuple.of(String.class, "--read-allowlist", "--change-allowlist")) {
-                    Optional<String> wrong = (given.equals("--read-allowlist") ? read : change).stream()
-                            .flatMap(folders -> folders.stream()).filter(folder -> !LampTomlConfig.HostAccess.isAllowlistFolder(folder))
-                            .findFirst();
-                    if (wrong.isPresent())
-                        yield Result.err(ProblemCatalogUtil.usage(given + " \"" + wrong.get() + "\": expected folders "
-                              + "separated by colons, each \"~\", starting with \"~/\", or absolute", usageOf("host-access")));
-                }
-                yield Result.ok(new HostAccess(Path.of(rest.first()), may.flatMap(LampHostAccess::named),
-                        guards.flatMap(LampHostAccessGuards::named), read, change,
-                        options.hostAccess().map(CliOptions.HostAccessGrant::checkerInstructionsEnv), options));
-            }
-            case "web" -> {
-                Optional<String> publish = values.get("--publish");
-                if (publish.isPresent() && LampWebPublishing.named(publish.get()).isEmpty())
-                    yield Result.err(ProblemCatalogUtil.usage("--publish \"" + publish.get() + "\": expected " + PUBLISH_WORDS,
-                            usageOf("web")));
-                Path lamp = Path.of(rest.first());
-                Optional<LampWebPublishing> level = publish.flatMap(LampWebPublishing::named);
-                Optional<String> listed = values.get("--ports");
-                if (listed.isEmpty()) yield Result.ok(new Web(lamp, level, Optional.empty(), options));
-                Result<Tuple<LampTomlConfig.Web.Port>> ports = listedPorts(listed.get());
-                if (ports instanceof Result.Err<Tuple<LampTomlConfig.Web.Port>> failure) yield Result.err(failure.problems());
-                yield Result.ok(new Web(lamp, level, Optional.of(((Result.Ok<Tuple<LampTomlConfig.Web.Port>>) ports).value()), options));
-            }
             case "answer" -> {
                 if (rest.size() == 3 && rest.get(1).equals("tool"))
                     yield Result.ok(new AnswerTool(Path.of(rest.first()), rest.get(2), failed, values.get("--run"), options));
@@ -615,54 +558,6 @@ sealed interface Command {
             }
             default -> Result.err(ProblemCatalogUtil.usage("'" + command + "' is not an oillamp command", usage()));
         };
-    }
-
-    /// `oillamp history <dir> autosave [<moment> (on | off) | chat-quiet-minutes <minutes>]...`,
-    /// from the words after `autosave`.
-    private static Result<Command> autosave(Path lamp, Tuple<String> words, CliOptions options) {
-        String usage = usageOf("history <dir> autosave");
-        java.util.Map<String, Boolean> moments = new java.util.HashMap<>();
-        Optional<Integer> quiet = Optional.empty();
-        for (int i = 0; i < words.size(); i += 2) {
-            String moment = words.get(i);
-            if (moment.equals(CHAT_QUIET_MINUTES)) {
-                String written = i + 1 < words.size() ? words.get(i + 1) : "";
-                if (!written.matches("[0-9]{1,4}") || Integer.parseInt(written) > LampTomlConfig.Autosave.MOST_QUIET_MINUTES)
-                    return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> autosave` " + CHAT_QUIET_MINUTES
-                            + " needs a number of minutes from 0 to " + LampTomlConfig.Autosave.MOST_QUIET_MINUTES
-                            + " after it; 0 saves around each question", usage));
-                quiet = Optional.of(Integer.parseInt(written));
-                continue;
-            }
-            if (!AUTOSAVE_MOMENTS.contains(moment))
-                return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> autosave` \"" + moment
-                        + "\": expected startup, shutdown, before-run, after-run or " + CHAT_QUIET_MINUTES, usage));
-            String switched = i + 1 < words.size() ? words.get(i + 1) : "";
-            if (!switched.equals("on") && !switched.equals("off"))
-                return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> autosave` " + moment
-                        + " needs on or off after it", usage));
-            moments.put(moment, switched.equals("on"));
-        }
-        return Result.ok(new History(lamp, new History.Action.Autosave(
-                Optional.ofNullable(moments.get("startup")), Optional.ofNullable(moments.get("shutdown")),
-                Optional.ofNullable(moments.get("before-run")), Optional.ofNullable(moments.get("after-run")), quiet),
-                options));
-    }
-
-    /// `oillamp history <dir> max-growth [<gb>]`, from the words after `max-growth`: a size in GB
-    /// from 0 to 10000, written as digits, with a point and more digits if need be.
-    private static Result<Command> maxGrowth(Path lamp, Tuple<String> words, CliOptions options) {
-        String usage = usageOf("history <dir> max-growth");
-        if (words.isEmpty())
-            return Result.ok(new History(lamp, new History.Action.MaxGrowth(Optional.empty()), options));
-        if (words.size() > 1)
-            return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> max-growth` takes one size, but was also given '"
-                    + words.get(1) + "'", usage));
-        String written = words.first();
-        if (!written.matches("[0-9]+(\\.[0-9]+)?") || Double.parseDouble(written) > LampTomlConfig.History.MOST_GB)
-            return Result.err(ProblemCatalogUtil.usage("`oillamp history <dir> max-growth` \"" + written
-                    + "\": expected a size in GB from 0 to 10000, such as 2 or 0.5; 0 never deletes a snapshot", usage));
-        return Result.ok(new History(lamp, new History.Action.MaxGrowth(Optional.of(Double.parseDouble(written))), options));
     }
 
     /// The cliOptions each command takes, besides `--verbose`, `--debug` and `--no-color`, which
@@ -680,16 +575,13 @@ sealed interface Command {
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
                 .put("recordings", ValueSet.of("--open", "--prune", "--dry-run"))
                 .put("doctor",     ValueSet.of("--dry-run", "--no-install"))
-                .put("config",     ValueSet.of("--dry-run", "--no-install"))
+                .put("config",     ValueSet.of("--dry-run", "--no-install", "--embedded"))
                 .put("history",    ValueSet.of("--message", "--all", "--delete", "--yes", "--embedded"))
                 .put("schedule",   ValueSet.of("--cron", "--at", "--expires", "--embedded"))
                 .put("prompt",     ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
                 .put("cancel",     ValueSet.of("--embedded"))
                 .put("model",      ValueSet.of("--embedded"))
                 .put("instructions", ValueSet.of("--instructions-env", "--embedded"))
-                .put("host-access", ValueSet.of("--may", "--guards", "--read-allowlist", "--change-allowlist",
-                                                "--checker-instructions-env", "--embedded"))
-                .put("web",        ValueSet.of("--publish", "--ports", "--embedded"))
                 .put("answer",     ValueSet.of("--failed", "--run", "--embedded"))
                 .put("conversations", ValueSet.of("--embedded"))
                 .put("shell",      ValueSet.of("--window", "--embedded"))
@@ -706,27 +598,18 @@ sealed interface Command {
     /// The cliOptions that take a value.
     ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
-            "--checker-instructions-env", "--may", "--guards", "--read-allowlist", "--change-allowlist",
-            "--in", "--after", "--instead-of", "--publish", "--ports", "--bearer-token-env", "--description",
+            "--checker-instructions-env", "--in", "--after", "--instead-of",
             "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
-    ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore", "autosave",
-                                                   "branches", "branch", "switch", "reset", "prune",
-                                                   "max-growth");
-
-    /// What `oillamp history <dir> autosave` switches: the moments oillamp saves a lamp by itself.
-    ValueSet<String> AUTOSAVE_MOMENTS = ValueSet.of("startup", "shutdown", "before-run", "after-run");
-
-    /// What `oillamp history <dir> autosave` takes, followed by minutes, for how long a chat must
-    /// be quiet before oillamp saves it.
-    String CHAT_QUIET_MINUTES = "chat-quiet-minutes";
+    ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore",
+                                                   "branches", "branch", "switch", "reset", "prune");
 
     /// The commands that take a lamp directory and cannot do without it.
     ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
             "at", "view", "shell", "stop", "status", "follow", "recordings", "config", "remove",
             "history", "schedule", "prompt", "conversations", "cancel", "model", "instructions", "update",
-            "host-access", "web", "answer");
+            "answer");
 
     /// The commands that work on one lamp. `remove` takes several.
     ValueSet<String> ONE_LAMP_ONLY = ValueSet.of(
@@ -735,57 +618,16 @@ sealed interface Command {
     /// How many arguments may follow the other commands.
     Association<String, Integer> MOST_ARGUMENTS =
             Association.between(String.class, Integer.class)
-                .put("config", 2).put("completion", 1).put("schedule", 3).put("prompt", 2)
-                .put("conversations", 2).put("cancel", 2).put("model", 2).put("instructions", 1).put("host-access", 1).put("web", 1).put("answer", 3)
-                // The lamp, `autosave`, and each moment and chat-quiet-minutes with its value.
-                .put("history", 2 + 2 * (AUTOSAVE_MOMENTS.size() + 1))
+                .put("config", 3).put("completion", 1).put("schedule", 3).put("prompt", 2)
+                .put("conversations", 2).put("cancel", 2).put("model", 2).put("instructions", 1).put("answer", 3)
+                // The lamp, `branch`, the branch's name and the snapshot it starts at, and one more,
+                // so that `branch` itself says what it was given too many of.
+                .put("history", 5)
                 .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
 
     /// The lines of [#usage] that describe `command`, such as `oillamp stop <dir>`, or the four
     /// of `oillamp history`. Only the lines indented by two spaces name a command; the lines
     /// below them describe it.
-    /// The words `--may` takes, as a usage message lists them.
-    String MAY_WORDS = "nothing, read, read_change (also write files, copy them out, open pages, notify) "
-                     + "or read_change_run (also run commands)";
-
-    /// The words `--guards` takes, as a usage message lists them.
-    String GUARDS_WORDS = "allowlists, allowlists_checker (then the checker model) or allowlists_checker_user "
-                        + "(then you too, for every command and for a folder outside the allowlists)";
-
-    /// The words `--publish` takes, as a usage message lists them.
-    String PUBLISH_WORDS = "off, listed (the ports in web.ports), ask (also each port the agent opens, once you allow it) "
-                         + "or any (also every port the agent opens)";
-
-    /// The ports of `--ports`, each `<name>=<port>`, separated by commas, sorted by name, or the
-    /// first that [LampTomlConfig.Web.Port] refuses. An empty value is no port at all. That a port is
-    /// a forward's is for the lamp's file to say, when the changed file is read back.
-    private static Result<Tuple<LampTomlConfig.Web.Port>> listedPorts(String given) {
-        Tuple<LampTomlConfig.Web.Port> ports = Tuple.of(LampTomlConfig.Web.Port.class);
-        for (String entry : given.split(",", -1)) {
-            if (entry.isBlank()) continue;
-            String[] nameAndPort = entry.split("=", -1);
-            String said = "--ports \"" + entry.strip() + "\": ";
-            if (nameAndPort.length != 2 || !nameAndPort[1].strip().matches("[0-9]{1,5}"))
-                return Result.err(ProblemCatalogUtil.usage(said + "expected a name, \"=\" and a port, such as "
-                        + "\"site=8080\"", usageOf("web")));
-            String name = nameAndPort[0].strip();
-            int number = Integer.parseInt(nameAndPort[1].strip());
-            Optional<String> wrong = LampTomlConfig.Web.Port.nameProblem(name).or(() -> LampTomlConfig.Web.Port.portProblem(number));
-            if (wrong.isEmpty()) wrong = LampTomlConfig.Web.Port.clash(new LampTomlConfig.Web.Port(name, number), ports);
-            if (wrong.isPresent()) return Result.err(ProblemCatalogUtil.usage(said + wrong.get(), usageOf("web")));
-            ports = ports.add(new LampTomlConfig.Web.Port(name, number));
-        }
-        return Result.ok(ports.sort(java.util.Comparator.comparing(LampTomlConfig.Web.Port::name)));
-    }
-
-    /// The folders of `--read-allowlist` or `--change-allowlist`, separated by colons as in
-    /// `PATH`. An empty value is no folder at all.
-    private static Tuple<String> folders(String given) {
-        Tuple<String> folders = Tuple.of(String.class);
-        for (String folder : given.split(":", -1)) if (!folder.isBlank()) folders = folders.add(folder.strip());
-        return folders;
-    }
-
     static String usageOf(String command) {
         java.util.List<String> lines = usage().lines()
                 .filter(line -> line.startsWith("  ") && !line.startsWith("   ")).map(String::strip)
@@ -895,8 +737,8 @@ sealed interface Command {
               history <dir> save [--message <text>]
                     Take a snapshot of the lamp: the agent's home, oillamp.toml and the
                     schedule. Works while a session runs. oillamp also saves by itself around
-                    each run, and as each session starts and ends if `history <dir> autosave`
-                    switches that on.
+                    each run, and as each session starts and ends if `[autosave]` in
+                    oillamp.toml switches that on.
               history <dir> restore <snapshot>
                     Bring the lamp back to a snapshot, named by the start of its id: the
                     home, oillamp.toml and the jobs. The snapshot must be on the branch the lamp
@@ -923,24 +765,12 @@ sealed interface Command {
                     `git reset --hard` does: the snapshots after it leave the branch, and
                     changes not yet saved are thrown away. Nothing is saved first. Without
                     --yes it only says what would be lost. The session must be stopped.
-              history <dir> autosave [(startup | shutdown | before-run | after-run) (on | off)
-                                     | chat-quiet-minutes <minutes>]...
-                    Say when oillamp saves the lamp by itself: [autosave] in oillamp.toml.
-                    With moments and on or off, or minutes, write those there, and change
-                    nothing else in the file. before-run and after-run are around a job's
-                    run; questions are saved together, once the chat was quiet that many
-                    minutes (0 saves around each). Writing needs the session to be stopped.
               history <dir> prune [--yes]
                     Say which snapshots would be deleted to keep the history within
                     [history].max_growth_gb, or delete them with --yes. Every save also does
                     this by itself. The setting is how far the history may grow beyond its
                     first snapshot, on all branches together. The snapshots saved longest ago
                     go first; every branch's newest snapshot is kept.
-              history <dir> max-growth [<gb>]
-                    Say how far the history may grow beyond its first snapshot, in GB:
-                    [history].max_growth_gb in oillamp.toml. With a size from 0 to 10000,
-                    write it there, and change nothing else in the file; 0 never deletes a
-                    snapshot. Writing needs the session to be stopped.
               schedule <dir> [add | remove <job> | enable <job> | disable <job> | pause | resume]
                     List the jobs that wake the agent while a session runs, or change them.
                     Jobs run only in a session started with --enable-scheduling, or with
@@ -972,36 +802,6 @@ sealed interface Command {
                     --instructions-env` would have: in new conversations and in old ones.
               conversations <dir> [<conversation>]
                     List the agent's conversations, or show one, with the ids of its entries.
-              host-access <dir> [--may <what>] [--guards <which>] [--read-allowlist <folders>]
-                                [--change-allowlist <folders>] [--checker-instructions-env <name>]
-                    Say what the agent may do on this machine, what each of its requests passes
-                    first, and which folders it may reach: `may`, `guards`, `read_allowlist`,
-                    `change_allowlist` and `checker_instructions` under [host_access] in
-                    oillamp.toml. With any of these, write them there, and change nothing
-                    else in the file. Writing needs the session to be stopped.
-                      --may           nothing, read, read_change (also write files, copy them
-                                      out, open pages, notify) or read_change_run (also run
-                                      commands)
-                      --guards        allowlists, allowlists_checker (then the checker model)
-                                      or allowlists_checker_user (then you too, for every
-                                      command and for a folder outside the allowlists)
-                      --read-allowlist, --change-allowlist
-                                      the folders it may read, and those it may read and
-                                      change and run commands in, separated by colons:
-                                      "~/Documents:/srv/data". Each includes everything below
-                                      it; "" is none
-                      --checker-instructions-env
-                                      the variable that holds the new checker instructions
-              web <dir> [--publish <level>] [--ports <ports>]
-                    Say which web servers inside the sandbox your browser may open: `publish`
-                    and `ports` under [web] in oillamp.toml. With either, write it there, and
-                    change nothing else in the file. Writing needs the session to be stopped.
-                    `oillamp status` says what a running session published.
-                      --publish       off, listed (the ports in --ports), ask (also each port
-                                      the agent opens, once you allow it) or any (also every
-                                      port the agent opens)
-                      --ports         name=port inside the sandbox, separated by commas:
-                                      "opencode=4096,site=8080"; "" is none
               answer <dir> (yes | no) "<question>"
                     Answer a running session's host-access question, as it asked it.
               answer <dir> tool <call> [--failed] [--run <run>]
@@ -1018,6 +818,10 @@ sealed interface Command {
                     Check the host, and the lamp if one is given. Changes nothing.
               config <dir> (check | show-effective | path)
                     Validate the configuration, print it, or print its path.
+              config <dir> (apply <file> | apply-toml <text>)
+                    Merge TOML into a sleeping lamp's oillamp.toml, as at --apply-config and
+                    --apply-config-toml do, without starting it; `apply -` reads the TOML from
+                    standard input. Refused while a session runs; the next start reads it.
               guide
                     A first session, step by step.
               about

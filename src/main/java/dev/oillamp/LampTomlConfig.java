@@ -133,8 +133,8 @@ record LampTomlConfig(
         /// One entry of `web.ports`: a name, and the port inside the sandbox a server listens on.
         ///
         /// What makes a name or a port wrong is said here once, by [#nameProblem], [#portProblem],
-        /// [#forwardProblem] and [#clash], for the loader, for `oillamp web` and for the
-        /// constructors alike.
+        /// [#forwardProblem] and [#clash], for the loader and for the constructors
+        /// alike.
         public record Port(String name, int port) {
             /// The longest name, so that the host's path to `web-<name>.sock` stays well inside the
             /// kernel's 107-byte limit on socket paths.

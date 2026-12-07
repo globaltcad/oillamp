@@ -304,8 +304,8 @@ final class GeneratedFileTextUtil {
         return String.join("\n",
                 hostAccessLine("may", "\"" + may.configName() + "\""),
                 hostAccessLine("guards", "\"" + guards.configName() + "\""),
-                hostAccessLine("read_allowlist", TomlConfigFileEditUtil.list(readAllowlist)),
-                hostAccessLine("change_allowlist", TomlConfigFileEditUtil.list(changeAllowlist)));
+                hostAccessLine("read_allowlist", TomlConfigFileTextUtil.list(readAllowlist)),
+                hostAccessLine("change_allowlist", TomlConfigFileTextUtil.list(changeAllowlist)));
     }
 
     /// One of the keys of [#hostAccessSwitches] set to `value`, already written as TOML, with its
@@ -339,7 +339,7 @@ final class GeneratedFileTextUtil {
             # For this shell only:      eval "$(oillamp completion bash)"
             # For every future shell:   echo 'eval "$(oillamp completion bash)"' >> ~/.bashrc
             _oillamp() {
-                local commands='at update view shell stop status follow list remove history schedule prompt cancel model instructions host-access web answer conversations recordings doctor config completion guide about version help'
+                local commands='at update view shell stop status follow list remove history schedule prompt cancel model instructions answer conversations recordings doctor config completion guide about version help'
                 local current="${COMP_WORDS[COMP_CWORD]}"
                 local before=""
                 [ "$COMP_CWORD" -ge 2 ] && before="${COMP_WORDS[COMP_CWORD-2]}"
@@ -356,24 +356,9 @@ final class GeneratedFileTextUtil {
                     COMPREPLY=()
                     return
                 fi
-                # `oillamp host-access <dir> --may read --guards allowlists_checker`: the options' values.
-                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --may ]; then
-                    COMPREPLY=($(compgen -W 'nothing read read_change read_change_run' -- "$current"))
-                    return
-                fi
-                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --guards ]; then
-                    COMPREPLY=($(compgen -W 'allowlists allowlists_checker allowlists_checker_user' -- "$current"))
-                    return
-                fi
-                # `oillamp web <dir> --publish ask`: the option's value.
-                if [ "${COMP_WORDS[COMP_CWORD-1]}" = --publish ]; then
-                    COMPREPLY=($(compgen -W 'off listed ask any' -- "$current"))
-                    return
-                fi
-
                 # `oillamp config <dir> check`: the lamp comes first, then what to do with it.
                 if [ "$before" = config ]; then
-                    COMPREPLY=($(compgen -W 'check show-effective path' -- "$current"))
+                    COMPREPLY=($(compgen -W 'check show-effective path apply apply-toml' -- "$current"))
                     return
                 fi
                 # `oillamp schedule <dir> add`: the same.
@@ -383,7 +368,7 @@ final class GeneratedFileTextUtil {
                 fi
                 # `oillamp history <dir> save`: the same.
                 if [ "$before" = history ]; then
-                    COMPREPLY=($(compgen -W 'list save restore autosave branches branch switch reset prune max-growth' -- "$current"))
+                    COMPREPLY=($(compgen -W 'list save restore branches branch switch reset prune' -- "$current"))
                     return
                 fi
 
@@ -408,8 +393,6 @@ final class GeneratedFileTextUtil {
                             prompt)        options="$options --in --after --instead-of --no-wait --prompt-stdin" ;;
                             answer)        options="$options --failed --run" ;;
                             instructions)  options="$options --instructions-env" ;;
-                            host-access)   options="$options --may --guards --read-allowlist --change-allowlist --checker-instructions-env" ;;
-                            web)           options="$options --publish --ports" ;;
                             recordings)    options="$options --open --prune --dry-run" ;;
                             doctor|config) options="$options --dry-run --no-install" ;;
                             update)        options="$options --system --dry-run --no-install" ;;
@@ -423,19 +406,6 @@ final class GeneratedFileTextUtil {
                 if [ "$command" = history ] && [ "$COMP_CWORD" -eq $((at + 3)) ] && [ "${COMP_WORDS[at+2]}" = switch ]; then
                     local heads="${COMP_WORDS[at+1]}/.oillamp/history/refs/heads"
                     COMPREPLY=($(compgen -W "$(ls "$heads" 2>/dev/null)" -- "$current"))
-                    return
-                fi
-
-                # `oillamp history <dir> autosave startup on`: moments, each followed by on or off,
-                # and chat-quiet-minutes, followed by minutes, which are not completed.
-                if [ "$command" = history ] && [ "${COMP_WORDS[at+2]}" = autosave ] && [ "$COMP_CWORD" -gt $((at + 2)) ]; then
-                    if [ $(( (COMP_CWORD - at - 3) % 2 )) -eq 0 ]; then
-                        COMPREPLY=($(compgen -W 'startup shutdown before-run after-run chat-quiet-minutes' -- "$current"))
-                    elif [ "${COMP_WORDS[COMP_CWORD-1]}" = chat-quiet-minutes ]; then
-                        COMPREPLY=()
-                    else
-                        COMPREPLY=($(compgen -W 'on off' -- "$current"))
-                    fi
                     return
                 fi
 

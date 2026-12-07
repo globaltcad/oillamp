@@ -432,15 +432,11 @@ class Using_The_Command_Line_Spec extends Specification {
             complete(script, 'oillamp', 'at', '/x', '--wall').isEmpty()
             complete(script, 'oillamp', 'at', '/x', '--back').isEmpty()
             !complete(script, 'oillamp', 'config', '').contains('check')
-            complete(script, 'oillamp', 'config', '/x', '').containsAll(['check', 'show-effective', 'path'])
+            complete(script, 'oillamp', 'config', '/x', '') == ['check', 'show-effective', 'path', 'apply', 'apply-toml']
 
-        and: 'after `oillamp history <dir>` it completes the actions, after `autosave` the moments of autosave and then on or off, and the options of each action'
+        and: 'after `oillamp history <dir>` it completes the actions, and the options of each action'
             !complete(script, 'oillamp', 'history', '').contains('save')
-            complete(script, 'oillamp', 'history', '/x', '') == ['list', 'save', 'restore', 'autosave', 'branches', 'branch', 'switch', 'reset', 'prune', 'max-growth']
-            complete(script, 'oillamp', 'history', '/x', 'autosave', '') == ['startup', 'shutdown', 'before-run', 'after-run', 'chat-quiet-minutes']
-            complete(script, 'oillamp', 'history', '/x', 'autosave', 'startup', '') == ['on', 'off']
-            complete(script, 'oillamp', 'history', '/x', 'autosave', 'chat-quiet-minutes', '') == []
-            complete(script, 'oillamp', 'history', '/x', 'autosave', 'startup', 'on', 'a') == ['after-run']
+            complete(script, 'oillamp', 'history', '/x', '') == ['list', 'save', 'restore', 'branches', 'branch', 'switch', 'reset', 'prune']
             complete(script, 'oillamp', 'history', '/x', 'save', '--m') == ['--message']
             complete(script, 'oillamp', 'history', '/x', 'list', '--a') == ['--all']
             complete(script, 'oillamp', 'history', '/x', 'branch', '--d') == ['--debug', '--delete']
@@ -460,8 +456,6 @@ class Using_The_Command_Line_Spec extends Specification {
             complete(script, 'oillamp', 'shell', '/x', '--w') == ['--window']
             complete(script, 'oillamp', 'follow', '/x', '--w') == ['--window']
             complete(script, 'oillamp', 'update', '/x', '--s') == ['--system']
-            complete(script, 'oillamp', 'web', '/x', '--p') == ['--publish', '--ports']
-            complete(script, 'oillamp', 'web', '/x', '--publish', '') == ['off', 'listed', 'ask', 'any']
             !complete(script, 'oillamp', 'at', '/x', '--').contains('--yes')
             complete(script, 'oillamp', 'completion', '') == ['bash']
             complete(script, 'oillamp', 'list', '').isEmpty()
@@ -502,10 +496,6 @@ class Using_The_Command_Line_Spec extends Specification {
             'schedule LAMP pause --at=in-2h'                       | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
             'schedule LAMP resume --expires in-3d'                 | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
             'schedule LAMP resume --expires=in-3d'                 | '--cron, --at and --expires only go with `oillamp schedule <dir> add`'
-            'web LAMP --publish on'                                | '--publish "on": expected off, listed'
-            'web LAMP --publish=on'                                | '--publish "on": expected off, listed'
-            'web LAMP --ports site:8080'                           | '--ports "site:8080": expected a name, "=" and a port'
-            'web LAMP --ports=site:8080'                           | '--ports "site:8080": expected a name, "=" and a port'
     }
 
     def 'An option that comes last, without its value, is refused with an example of the value: oillamp #line'() {
@@ -535,8 +525,6 @@ class Using_The_Command_Line_Spec extends Specification {
             'schedule LAMP add hi --expires' | '--expires needs a value, for example --expires "in 14d"'       | 'oillamp schedule <dir>'
             'at LAMP --model-service'      | '--model-service needs a value, for example --model-service https://api.eu.edenai.run' | 'oillamp at <dir>'
             'at LAMP --model-key-env'      | '--model-key-env needs a value, for example --model-key-env MY_MODEL_KEY' | 'oillamp at <dir>'
-            'web LAMP --publish'           | '--publish needs a value: off, listed'                            | 'oillamp web <dir>'
-            'web LAMP --ports'             | '--ports needs ports separated by commas, for example --ports "opencode=4096,site=8080"' | 'oillamp web <dir>'
             'at LAMP --model'              | '--model needs a value, for example --model azure/gpt-6.1-sol' | 'oillamp at <dir>'
     }
 
@@ -772,8 +760,8 @@ class Using_The_Command_Line_Spec extends Specification {
     def 'oillamp refuses a `prompt`, `history` or `schedule` line that leaves out what the command acts on: oillamp #line'() {
         reportInfo """
             Each of these lines names a lamp, but leaves out the one thing the command needs: the
-            message for the agent, the snapshot to go back to, whether to switch a moment of autosave on
-            or off, the branch, the prompt for a new job, or the job to change. One line gives
+            message for the agent, the snapshot to go back to, the TOML to apply to the lamp's
+            settings, the branch, the prompt for a new job, or the job to change. One line gives
             `oillamp schedule <dir> pause` a word that it does not take. oillamp refuses each with
             a usage error that says what is missing or extra, before it looks for the lamp or a
             session.
@@ -789,7 +777,7 @@ class Using_The_Command_Line_Spec extends Specification {
             line                    | complaint
             'prompt LAMP'              | '`oillamp prompt` needs a message for the agent, in quotes'
             'history LAMP restore'  | '`oillamp history <dir> restore` needs the snapshot to go back to'
-            'history LAMP autosave startup' | '`oillamp history <dir> autosave` startup needs on or off after it'
+            'config LAMP apply-toml' | '`oillamp config <dir> apply-toml` needs the TOML text'
             'history LAMP switch'   | '`oillamp history <dir> switch` needs the branch to switch to'
             'history LAMP reset'    | '`oillamp history <dir> reset` needs the snapshot to go back to'
             'history LAMP branch'   | '`oillamp history <dir> branch` needs the name of the branch'
@@ -820,12 +808,14 @@ class Using_The_Command_Line_Spec extends Specification {
         reportInfo """
             A lamp's history is a series of snapshots of the lamp, which oillamp can go back to.
             Let's consider a person who looks after the snapshots of one lamp. Taking one, listing
-            them, going back to one, and saying when oillamp takes one by itself all act on the
-            same history, so they share one command, `oillamp history <dir>`, as the jobs share
-            `oillamp schedule <dir>`. The lamp comes first, and the action after it.
-            `oillamp history <dir>` alone lists the snapshots, as `oillamp history <dir> list`
-            does, and `save`, `restore` and `autosave` do the rest. The person does each in turn,
-            and each succeeds.
+            them and going back to one all act on the same history, so they share one command,
+            `oillamp history <dir>`, as the jobs share `oillamp schedule <dir>`. The lamp comes
+            first, and the action after it. `oillamp history <dir>` alone lists the snapshots, as
+            `oillamp history <dir> list` does, and `save` and `restore` do the rest. When oillamp
+            takes one by itself is a setting like any other, under `[autosave]` in `oillamp.toml`:
+            `oillamp config <dir> show-effective` prints it, and
+            `oillamp config <dir> apply-toml` changes it. The person does each in turn, and each
+            succeeds.
         """
         given: 'a lamp that has run one session'
             host.machine { it.reallyRuns('ssh-keygen') }
@@ -862,39 +852,39 @@ class Using_The_Command_Line_Spec extends Specification {
             restored.succeeded()
             restored.events().any { it instanceof dev.lamp.LampEvent.Restored }
 
-        when: '`oillamp history <dir> autosave` runs alone, and then with `startup on`'
-            var shown = host.oillamp.run('history', lamp, 'autosave')
-            var switched = host.oillamp.run('history', lamp, 'autosave', 'startup', 'on')
+        when: '`oillamp config <dir> show-effective` runs, and then `oillamp config <dir> apply-toml \'autosave.startup = true\'`'
+            var shown = host.oillamp.run('config', lamp, 'show-effective')
+            var switched = host.oillamp.run('config', lamp, 'apply-toml', 'autosave.startup = true')
 
         then: 'the first reports the autosave settings, and the second switches on saving at startup'
             shown.succeeded()
-            shown.events().any { it instanceof dev.lamp.LampEvent.AutosaveSettings }
+            shown.console().contains('autosave     startup off')
             switched.succeeded()
-            switched.events().find { it instanceof dev.lamp.LampEvent.AutosaveSettings }.startup()
+            switched.console().contains('autosave     startup on')
     }
 
     def 'oillamp refuses a word after `oillamp history <dir>` that is not one of its actions: oillamp #line'() {
         reportInfo """
             Let's consider a person who types `oillamp history <dir> tidy`, expecting a clean-up
-            that does not exist. After the lamp, `oillamp history <dir>` knows ten actions:
-            `list`, `save`, `restore`, `autosave`, `branches`, `branch`, `switch`, `reset`, `prune`
-            and `max-growth`. Any other word is a usage error that names those ten and shows how
+            that does not exist. After the lamp, `oillamp history <dir>` knows eight actions:
+            `list`, `save`, `restore`, `branches`, `branch`, `switch`, `reset` and `prune`. Any other
+            word is a usage error that names those eight and shows how
             each is written. oillamp reports it before it looks for the lamp, so that a typo is
             reported as a typo, and not as a missing lamp.
         """
         when: 'oillamp runs the line'
             var outcome = host.oillamp.run(*line.replace('LAMP', host.lampPath().toString()).split(' '))
 
-        then: 'it exits with the usage status, names the ten actions, and shows how each is written'
+        then: 'it exits with the usage status, names the eight actions, and shows how each is written'
             outcome.status() == LampExitStatus.USAGE
             outcome.errors().first().whatHappened().contains(
-                    "'${word}' is not something `oillamp history <dir>` does; it does list, save, restore, autosave, "
-                     + "branches, branch, switch, reset, prune and max-growth")
+                    "'${word}' is not something `oillamp history <dir>` does; it does list, save, restore, "
+                     + "branches, branch, switch, reset and prune")
             ['oillamp history <dir> [list] [--all]', 'oillamp history <dir> save [--message <text>]',
-             'oillamp history <dir> restore <snapshot>', 'oillamp history <dir> autosave [',
+             'oillamp history <dir> restore <snapshot>',
              'oillamp history <dir> branches', 'oillamp history <dir> branch <name> [<snapshot>]',
              'oillamp history <dir> branch --delete <name> [--yes]', 'oillamp history <dir> switch <name>',
-             'oillamp history <dir> reset <snapshot> [--yes]', 'oillamp history <dir> max-growth [<gb>]'].every { outcome.console().contains(it) }
+             'oillamp history <dir> reset <snapshot> [--yes]', 'oillamp history <dir> prune [--yes]'].every { outcome.console().contains(it) }
 
         where:
             line                        | word
@@ -906,8 +896,9 @@ class Using_The_Command_Line_Spec extends Specification {
         reportInfo """
             Let's consider a person who types `oillamp save ~/lamps/first`. Taking a snapshot is
             an action of the lamp's history, so it is written `oillamp history <dir> save`, next
-            to `restore` and `autosave`. oillamp has one way to write each command line, so there
-            is no `save`, `restore` or `autosave` command of its own. oillamp refuses each as it
+            to `restore`; when oillamp saves by itself is the setting `[autosave]` of `oillamp.toml`.
+            oillamp has one way to write each command line, so there is no `save`, `restore` or
+            `autosave` command of its own. oillamp refuses each as it
             refuses any word it does not know, with the list of commands, and the lamp stays as it
             was.
         """

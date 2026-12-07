@@ -1094,3 +1094,16 @@ what the agent cannot do.
 *Why:* an agent that does not know where it is will try `sudo apt install`, conclude the network is
 broken, or retry a denied request. A paragraph of accurate text prevents that. *(from the original
 spec)*
+
+## Settings change through TOML, not through a command each (2026-12-07)
+
+`oillamp web`, `oillamp host-access`, `oillamp history <dir> autosave` and `max-growth`, and before
+them `oillamp mcp`, each wrote a few keys of `oillamp.toml` with a line editor of their own. They are
+gone. A setting changes the one way any setting does: `oillamp at --apply-config` or
+`--apply-config-toml` as the lamp starts, or `oillamp config <dir> apply <file>` and
+`apply-toml <text>` while it sleeps, which merge the same way through `TomlConfigFileWriterUtil` and
+keep the user's comments. `oillamp config <dir> show-effective` reads them. The `LampDirectory`
+methods for an application's settings pages stay as they were, and pass their keys as TOML on
+standard input to `config <dir> apply -`, so that the checker's instructions never show among the
+machine's processes. The earlier entries about these commands describe how they worked then.
+

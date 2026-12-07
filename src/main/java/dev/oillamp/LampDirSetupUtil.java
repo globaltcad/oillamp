@@ -358,13 +358,13 @@ final class LampDirSetupUtil {
     ///
     /// The file is read, converted and written only while this holds the lamp's lock, as every
     /// other change to the file is made. A late write of the old settings, converted, would
-    /// otherwise undo a change `oillamp host-access` made in between, and a running session holds
+    /// otherwise undo a change `oillamp config <dir> apply` made in between, and a running session holds
     /// the lock anyway. When someone else holds it, the file is left for the next time. A
     /// directory with no `.oillamp` yet has no lock to take, and nothing that changes the file.
     ///
     /// A file with nothing to convert, as almost every one is, is left without taking the lock.
     /// Every command that reads the lamp's configuration comes here, such as `oillamp history`
-    /// and `oillamp web`, and an application runs them while it starts the lamp: holding the
+    /// and `oillamp config <dir> show-effective`, and an application runs them while it starts the lamp: holding the
     /// lock for them, however briefly, refused that start as a busy lamp.
     static void upgradeLampFile(Path lampConfig) {
         Path root = lampConfig.toAbsolutePath().getParent();

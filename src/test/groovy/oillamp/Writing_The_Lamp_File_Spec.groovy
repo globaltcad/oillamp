@@ -5,6 +5,7 @@ import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.lamp.Lamp
 import dev.lamp.LampDirectory
 import dev.lamp.LampEvent
+import dev.lamp.LampExitStatus
 import dev.lamp.LampWallpaper
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
@@ -25,8 +26,9 @@ A lamp's settings come from four places, and for each setting the last place tha
 2. `~/.config/oillamp/config.toml`, the user-wide file, for every lamp of the user;
 3. the lamp's own `oillamp.toml`;
 4. TOML applied as the lamp starts, with `oillamp at --apply-config <file>` or
-   `--apply-config-toml <text>`, or by an application through `LampDirectory`. oillamp saves the
-   applied settings into the lamp's `oillamp.toml`, so the next start has them too.
+   `--apply-config-toml <text>`, or by an application through `LampDirectory`, or applied to a
+   sleeping lamp with `oillamp config <dir> apply <file>` or `apply-toml <text>`. oillamp saves the applied settings into
+   the lamp's `oillamp.toml`, so the next start has them too.
 
 Tables merge key by key. An array replaces the earlier array as a whole, and so does the table
 `web.ports`. The array `network.mcp` merges by each server's `name`.
@@ -548,6 +550,140 @@ class Writing_The_Lamp_File_Spec extends Specification {
             'a table of web ports'                        | '[web]\nports = { opencode = 4096, site = 8080 }\n'
     }
 
+    // ─── applying settings to a sleeping lamp ──────────────────────────────────────────────
+
+    def '`oillamp config <dir>` saves TOML #how into a sleeping lamp\'s `oillamp.toml` without starting it, and changes only the lines of the settings it sets'() {
+        reportInfo """
+            Let's consider a lamp that sleeps: no session runs, and the person wants to change a
+            setting for the next start without starting the lamp now. As `oillamp at` takes TOML
+            with `--apply-config <file>` or `--apply-config-toml <text>`, `oillamp config <dir>`
+            takes it with `apply <file>` or `apply-toml <text>`, here $how. It merges the TOML into
+            the lamp's `oillamp.toml` as `oillamp at` would, and starts nothing. `apply -` reads the
+            TOML from standard input: a program that embeds oillamp passes it that way, so that what
+            it holds, such as the checker's instructions, never shows in the list of the machine's
+            processes.
+
+            Here the lamp's `oillamp.toml` is the one oillamp wrote for it, and the TOML sets the
+            desktop width and the level of web publishing. The file changes in exactly the two lines
+            of those settings, which are turned on with the applied values. The command then prints
+            the settings the lamp now has, as `oillamp config <dir> show-effective` does. Applying
+            the same TOML again leaves the file as it is.
+        """
+        given: 'a sleeping lamp, with the `oillamp.toml` oillamp wrote for it'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var file = lamp.resolve('oillamp.toml')
+            var before = Files.readAllLines(file)
+            var toml = 'display.width = 2560\n[web]\npublish = "ask"\n'
+
+        when: "`oillamp config <dir>` is given the TOML $how"
+            var applied = apply(lamp, toml, how)
+            var after = Files.readAllLines(file)
+
+        then: 'it succeeds, prints the new width and publishing level, and reports no session'
+            applied.succeeded()
+            applied.console().contains('2560x1080')
+            applied.console().contains('web          ask:')
+            !applied.events().any { it instanceof LampEvent.Summary }
+
+        and: 'the file differs only in the lines of `width` and `publish`, which are turned on with the applied values'
+            after.size() == before.size()
+            (0..<after.size()).findAll { after[it] != before[it] }.collect { after[it] } ==
+                    ['width  = 2560', 'publish = "ask"               # "listed": the ports below; a link answers once a server']
+
+        when: 'the same TOML is applied again'
+            assert apply(lamp, toml, how).succeeded()
+
+        then: 'the file is as it was after the first time'
+            Files.readAllLines(file) == after
+
+        where:
+            how << ['as text, with `apply-toml <text>`', 'in a file, with `apply <file>`',
+                    'on standard input, with `apply -`']
+    }
+
+    def '`oillamp config <dir> apply-toml` refuses #what, and leaves `oillamp.toml` as it was'() {
+        reportInfo """
+            Let's consider TOML given to `oillamp config <dir> apply-toml` that the lamp cannot take:
+            $what. oillamp checks the merged settings, the user-wide file's included, before it
+            writes anything, by the same rules as `oillamp config <dir> check`. It refuses the TOML
+            with the problem code of the mistake, `$code`, names `$names`, and leaves the lamp's
+            `oillamp.toml` byte for byte as it was.
+        """
+        given: 'a sleeping lamp, and the text of its `oillamp.toml`'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var before = Files.readString(lamp.resolve('oillamp.toml'))
+
+        when: '`oillamp config <dir> apply-toml` runs with the TOML'
+            var applied = host.oillamp.run('config', lamp.toString(), 'apply-toml', toml)
+
+        then: "it fails with `$code`, naming `$names`"
+            applied.status() == LampExitStatus.USAGE
+            applied.reported(code)
+            applied.console().contains(names)
+
+        and: 'the file is as it was'
+            Files.readString(lamp.resolve('oillamp.toml')) == before
+
+        where:
+            what                                       | toml                                     || code             | names
+            'a word `host_access.may` does not know'   | 'host_access.may = "everything"'         || 'OIL-CONFIG-004' | 'host_access.may'
+            'a level of web publishing that is not one'| 'web.publish = "sometimes"'              || 'OIL-CONFIG-004' | 'web.publish'
+            'a desktop 10 pixels wide'                 | 'display.width = 10'                     || 'OIL-CONFIG-004' | 'display.width'
+            'a key that oillamp does not know'         | 'display.colour = "blue"'                || 'OIL-CONFIG-002' | 'display.colour'
+            'checker instructions of more than 64 KiB' | "host_access.checker_instructions = \"${'x' * 70_000}\"" || 'OIL-CONFIG-004' | 'more than 64 KiB'
+            'text that is not TOML'                    | 'display.width = = 3'                    || 'OIL-CONFIG-001' | 'oillamp config apply-toml'
+    }
+
+    def '`oillamp config <dir> apply-toml` refuses to change `oillamp.toml` while the lamp\'s session runs, and the file stays as it was'() {
+        reportInfo """
+            Let's consider a lamp whose session runs. A session reads `oillamp.toml` only as it
+            starts, so a change written now would not apply to it, and the file would say something
+            the running session does not do. `oillamp config <dir> apply-toml` therefore refuses while the
+            session runs, as the lamp is busy, and writes nothing.
+        """
+        given: 'a lamp whose session runs, and the text of its `oillamp.toml`'
+            var lamp = host.lampPath()
+            var running = Lamp.at(lamp).launchedBy(host.launcher).start()
+            assert running.awaitRunning(Duration.ofSeconds(30))
+            var before = Files.readString(lamp.resolve('oillamp.toml'))
+
+        when: '`oillamp config <dir> apply-toml` runs with a new desktop width'
+            var applied = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'display.width = 2560')
+
+        then: 'it fails as busy, and the file is as it was'
+            applied.status() == LampExitStatus.LAMP_BUSY
+            Files.readString(lamp.resolve('oillamp.toml')) == before
+
+        cleanup:
+            running?.close()
+    }
+
+    def '`oillamp config <dir> apply-toml` saves an applied setting without copying the settings of `~/.config/oillamp/config.toml` into the lamp\'s file'() {
+        reportInfo """
+            Let's consider a user whose `~/.config/oillamp/config.toml` gives every lamp a
+            2560x1440 desktop, and a sleeping lamp whose `oillamp.toml` sets no desktop size. The
+            person applies `limits.memory = "8g"` with `oillamp config <dir> apply-toml`.
+
+            The lamp's file then sets the memory and still no desktop size, so the lamp keeps taking
+            the size from the user-wide file, and follows when the user changes it there.
+        """
+        given: 'a user-wide file with a 2560x1440 desktop, and a sleeping lamp'
+            host.givenGlobalConfig('[display]\nwidth  = 2560\nheight = 1440\n')
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+
+        when: '`oillamp config <dir> apply-toml` runs with `limits.memory = "8g"`'
+            assert host.oillamp.run('config', lamp.toString(), 'apply-toml', 'limits.memory = "8g"').succeeded()
+
+        then: 'the lamp\'s file sets the memory and nothing else'
+            settingsIn(Files.readString(lamp.resolve('oillamp.toml'))) == ['schema_version': 1, 'limits.memory': '8g']
+
+        and: 'the lamp still has the user-wide 2560x1440 desktop'
+            effectiveSettings(lamp).contains('2560x1440')
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
     /** The tables a lamp's `oillamp.toml` documents, in the order it has them. */
@@ -561,6 +697,17 @@ class Writing_The_Lamp_File_Spec extends Specification {
 
     static String mcpTable(String name, String url) {
         "[[network.mcp]]\nname = \"$name\"\nurl  = \"$url\"\n\n"
+    }
+
+    /** Gives `oillamp config <dir>` the TOML as text, in a file, or on standard input, as `how` says. */
+    private def apply(Path lamp, String toml, String how) {
+        if (how.contains('apply-toml')) return host.oillamp.run('config', lamp.toString(), 'apply-toml', toml)
+        if (how.contains('apply <file>')) {
+            Path file = Files.writeString(tmp.resolve('settings.toml'), toml)
+            return host.oillamp.run('config', lamp.toString(), 'apply', file.toString())
+        }
+        host.machine { it.standardInput(new ByteArrayInputStream(toml.getBytes('UTF-8'))) }
+        host.oillamp.run('config', lamp.toString(), 'apply', '-')
     }
 
     /** What `oillamp config <dir> show-effective` prints for the lamp. */

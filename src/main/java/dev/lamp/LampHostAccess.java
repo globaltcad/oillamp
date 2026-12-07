@@ -21,7 +21,7 @@ public enum LampHostAccess {
     /// [executing tier][LampHostRisk#EXECUTING] too.
     MAY_READ_CHANGE_RUN;
 
-    /// The value as `oillamp.toml` and `oillamp host-access --may` write it, such as `read_change`.
+    /// The value as `oillamp.toml` writes it, such as `read_change`.
     public String configName() { return name().replaceFirst("^MAY_", "").toLowerCase(Locale.ROOT); }
 
     /// The value written as [#configName()] names it, or empty for any other text.

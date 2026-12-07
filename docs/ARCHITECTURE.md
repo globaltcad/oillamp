@@ -340,8 +340,8 @@ delivered after releasing the history lock so listeners can refresh history sync
 `HistoryPruned` carries removed snapshots with their previous branch membership, retained boundary
 ids, bytes reclaimed, bytes remaining and the target. Over-budget protected states are reported
 with that event too. `history prune` previews without writing; `--yes` applies it while stopped.
-`history max-growth` reports the setting as `HistoryGrowthLimit`, and with a size writes only that
-key, through `TomlConfigFileEditUtil` as `autosave` does, refused while a session runs.
+`max_growth_gb` under `[history]` is a setting like any other: `config show-effective` reports it,
+as `HistoryGrowthLimit` to an application, and `config apply` writes it, refused while a session runs.
 Run change summaries whose starting snapshot is gone explicitly report that changes are unavailable.
 
 A lamp keeps snapshots of itself in `.oillamp/history/`, a git repository. A snapshot is one
@@ -1490,14 +1490,11 @@ at most 32 characters. A port must be 1024–65535, not 3128, 3129 or 2828, and 
 forward, because publishing a forward would hand its target, which you chose for the sandbox only,
 to your browser. `ConfigLoadingUtil.readWeb` refuses each of these with `OIL-CONFIG-004`; what makes
 a name or a port wrong is said once, in `LampConfig.Web.Port` (`nameProblem`, `portProblem`,
-`forwardProblem`, `clash`), which `oillamp web` uses too: for its options as it reads them, and for
-the lamp's forwards before it writes anything.
+`forwardProblem`, `clash`).
 
-`oillamp web <dir>` reports the two values as `LampEvent.WebSettings`; with `--publish <level>` or
-`--ports <name>=<port>,...` (`""` is none) it writes them first, as `oillamp host-access` does: only
-those keys change (`TomlConfigFileEditUtil.withWeb`, which keeps a value's comment in its column), the
-changed file is read back and written only when it is valid and says what was asked, and never
-while a session runs (`LAMP_BUSY`). A file without `[web]` gets the table at its end.
+`oillamp config <dir> show-effective` reports the two values, as `LampEvent.WebSettings` to an
+application, and `oillamp config <dir> apply` writes them, as any other setting: the merged file is
+checked before it is written, and never while a session runs (`LAMP_BUSY`).
 `LampDirectory.web()` and `web(Lamp.Web)` run it for an application.
 
 The data path, for each published port:
@@ -2039,7 +2036,7 @@ configuration file into the new keys inside `ConfigLoadingUtil.loadAndParseTomlF
 `LampPhase.upgradeLampFile` rewrites the lamp's own file once with
 `HostAccessUpgradeUtil.upgradedText`, which changes only those lines, except in a dry run, and
 only while it holds the lamp's lock (`.oillamp/lock`): a rewrite of the old settings must not land
-after a change `oillamp host-access` made, and a running session holds the lock anyway. A file
+after a change `oillamp config <dir> apply` made, and a running session holds the lock anyway. A file
 with nothing to convert is left without taking the lock, because every command that reads the
 configuration comes there, and an application such as Genies runs those while it starts the lamp,
 whose start the lock would then refuse as busy. The
@@ -2131,9 +2128,16 @@ replaces line by line and gives each comment to the part it belongs to: a commen
 table's header, a setting or an array's table, a comment beside a value, or notes that stand
 apart after an empty line. The file's comments win over the template's, so a user's comment stays
 with its setting, and a comment whose part is gone, or a commented-out rule that is not a default,
-stays as a note. The single-key commands (`oillamp web`, `host-access`, `history autosave`,
-`max-growth`) instead edit lines in place with `TomlConfigFileEditUtil`, which switches a commented-out
-default on where it is.
+stays as a note.
+
+**One way to change settings.** Every change goes this way: `oillamp at --apply-config` and
+`--apply-config-toml` as the lamp starts, and `oillamp config <dir> apply <file>` and
+`apply-toml <text>` while it sleeps, which merge the same way and start nothing, refused while a
+session runs. An application's settings pages use `LampDirectory.hostAccess`, `web`, `autosave` and
+`historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
+that no checker instructions show among the machine's processes, and read with
+`config <dir> show-effective`, which reports each group of settings as an event of its own to an
+application.
 
 "Used" says whether the code acts on the setting today. Settings marked "no" are accepted and
 checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.

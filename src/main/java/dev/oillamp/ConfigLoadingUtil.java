@@ -652,6 +652,14 @@ final class ConfigLoadingUtil {
         Tuple<String> readAllowlist = allowlist(s, "read_allowlist", fallback.readAllowlist());
         Tuple<String> changeAllowlist = allowlist(s, "change_allowlist", fallback.changeAllowlist());
         String instructions = s.string("checker_instructions", fallback.checkerInstructions());
+        // The checker is given the whole text with every request, so it is bounded as the
+        // agent's own instructions are.
+        if (instructions.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PiSetupUtil.LONGEST_INSTRUCTIONS) {
+            s.invalid("checker_instructions", "(" + instructions.length() + " characters)",
+                    "no more than " + PiSetupUtil.LONGEST_INSTRUCTIONS / 1024 + " KiB; this is more than "
+                  + PiSetupUtil.LONGEST_INSTRUCTIONS / 1024 + " KiB, far more than any useful instructions");
+            instructions = fallback.checkerInstructions();
+        }
         int maxReadBytes = bounded(s, "max_read_bytes", fallback.maxReadBytes(), 1, 16 * 1024 * 1024,
                 "a number of bytes from 1 to 16777216");
 

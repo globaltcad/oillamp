@@ -59,8 +59,8 @@ final class TomlConfigFileWriterUtil {
 
     /// The value of a setting as TOML, on one line unless it is a text over several lines.
     static String value(JsonNode node) {
-        if (node.isTextual()) return node.asText().contains("\n") ? TomlConfigFileEditUtil.text(node.asText())
-                                                                   : TomlConfigFileEditUtil.basic(node.asText());
+        if (node.isTextual()) return node.asText().contains("\n") ? TomlConfigFileTextUtil.text(node.asText())
+                                                                   : TomlConfigFileTextUtil.basic(node.asText());
         if (node.isArray()) {
             List<String> items = new ArrayList<>();
             for (JsonNode item : node) items.add(value(item));
@@ -79,7 +79,7 @@ final class TomlConfigFileWriterUtil {
     }
 
     private static String key(String key) {
-        return BARE_KEY.matcher(key).matches() ? key : TomlConfigFileEditUtil.basic(key);
+        return BARE_KEY.matcher(key).matches() ? key : TomlConfigFileTextUtil.basic(key);
     }
 
     /// The node at a dotted path, if every table on the way is there.

@@ -502,7 +502,7 @@ final class ConsoleRenderer {
         }
     }
 
-    /// An allowlist as `oillamp host-access` prints it.
+    /// An allowlist as the console prints it.
     private static String folders(Tuple<String> allowlist) {
         return allowlist.isEmpty() ? "no folder" : String.join(":", allowlist);
     }

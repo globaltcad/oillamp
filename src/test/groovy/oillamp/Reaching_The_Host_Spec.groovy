@@ -1147,9 +1147,8 @@ class Reaching_The_Host_Spec extends Specification {
             Genies, writes the user's choices into the lamp's own `oillamp.toml` with
             `LampDirectory.hostAccess(Lamp.HostAccess)`, so the file stays what decides. It writes
             the five keys under `[host_access]` that a person decides on: `may`, `guards`,
-            `read_allowlist`, `change_allowlist` and `checker_instructions`. A key the table has is
-            replaced where it is, and one it lacks goes right under the table's header; the rest
-            of the file, the user's comments too, stays as it was. The checker instructions are
+            `read_allowlist`, `change_allowlist` and `checker_instructions`, and the other keys of the
+            file keep their values and the user's comments stay with them. The checker instructions are
             free text: Genies puts the JSON its page builds there, and the checker reads it as it
             would any words.
 
@@ -1191,20 +1190,17 @@ class Reaching_The_Host_Spec extends Specification {
             written == wanted
             settings.hostAccess() == written
 
-        and: 'the two keys the table had changed in their places, and the three it lacked are right under the header'
-            Files.readString(host.lampPath().resolve('oillamp.toml')) == """\
-                schema_version = 1
-                # my own note
-                [host_access]
-                guards = "allowlists_checker"
-                read_allowlist = ["~/Documents"]
-                change_allowlist = []
-                may = "read"
-                checker_instructions = \'\'\'
-                {
-                  "may_read": ["~/Documents"]
-                }\'\'\'
-                """.stripIndent()
+        and: 'the file\'s `[host_access]` table holds the five keys, and the user\'s note is still directly above the table'
+            var text = Files.readString(host.lampPath().resolve('oillamp.toml'))
+            var table = new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(text).get('host_access')
+            table.get('may').asText() == 'read'
+            table.get('guards').asText() == 'allowlists_checker'
+            table.get('read_allowlist').collect { it.asText() } == ['~/Documents']
+            table.get('change_allowlist').isEmpty()
+            table.get('checker_instructions').asText() == rules
+            table.size() == 5
+            var lines = text.readLines()
+            lines[lines.indexOf('[host_access]') - 1] == '# my own note'
 
         when: 'a new session starts, and the agent reads a document'
             start()
@@ -1227,13 +1223,13 @@ class Reaching_The_Host_Spec extends Specification {
 
     def 'Oillamp writes new checker instructions over old ones that held a line like a table header, and leaves the other tables as they were'() {
         reportInfo """
-            `LampDirectory.hostAccess(Lamp.HostAccess)`, which runs `oillamp host-access`, writes
-            the five keys under `[host_access]` that a person decides on. The checker instructions
-            are free text over several lines, so the old text may hold a line that looks like a
-            table header, such as `[schedule]`. Oillamp replaces the whole old value, that line
-            with it, and nothing else: here only `may` and `checker_instructions` change, since
-            the other three already say what is written, and the other tables, the user's
-            comments and the line order stay as they were.
+            `LampDirectory.hostAccess(Lamp.HostAccess)`, which runs `oillamp config <dir> apply -`,
+            writes the five keys under `[host_access]` that a person decides on. The checker
+            instructions are free text over several lines, so the old text may hold a line that
+            looks like a table header, such as `[schedule]`. Oillamp replaces the whole old value,
+            that line with it: here `may` and `checker_instructions` change, since the other three
+            already say what is written, and the other tables keep their values and the user's
+            comments.
         """
         given: 'a lamp whose file\'s old checker instructions hold a line "[schedule]", between two tables of the user'
             aLampThatHasRun(host.lampPath())
@@ -1264,36 +1260,33 @@ class Reaching_The_Host_Spec extends Specification {
                     LampHostAccessGuards.ALLOWLISTS_CHECKER, Tuple.of(String, '/home/me/Documents'), Tuple.of(String),
                     '{"may_read": ["~/Documents"]}'))
 
-        then: 'only the two values changed, and the old line "[schedule]" went with the old text'
-            Files.readString(host.lampPath().resolve('oillamp.toml')) == '''\
-                schema_version = 1
-                # my display
-                [display]
-                width = 2560
+        then: 'the two values changed, the old line "[schedule]" went with the old text, and the other tables kept their values'
+            var text = Files.readString(host.lampPath().resolve('oillamp.toml'))
+            var settings = new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(text)
+            settings.at('/host_access/may').asText() == 'read'
+            settings.at('/host_access/checker_instructions').asText() == '{"may_read": ["~/Documents"]}'
+            settings.at('/host_access/read_allowlist').collect { it.asText() } == ['/home/me/Documents']
+            settings.at('/display/width').asInt() == 2560
+            settings.at('/schedule/enabled').asBoolean()
+            !text.contains('old rules')
+            text.readLines().count { it == '[schedule]' } == 1
 
-                [host_access]
-                may = "read"
-                guards = "allowlists_checker"
-                # what the checker judges by
-                checker_instructions = \'\'\'
-                {"may_read": ["~/Documents"]}\'\'\'
-                read_allowlist = ["/home/me/Documents"]
-                change_allowlist = []
-
-                # my schedule
-                [schedule]
-                enabled = true
-                '''.stripIndent()
+        and: 'each of the user\'s comments is still directly above what it was written for'
+            var lines = text.readLines()
+            lines[lines.indexOf('[display]') - 1] == '# my display'
+            lines[lines.findIndexOf { it.startsWith('checker_instructions') } - 1] == '# what the checker judges by'
+            lines[lines.indexOf('[schedule]') - 1] == '# my schedule'
     }
 
-    def 'A lamp file without [host_access] gets the table, and a key the table lacks goes right under its header'() {
+    def 'Writing host access into a lamp file without `[host_access]` adds the five keys, and writing one key into a table that lacks it keeps the table\'s other keys and the user\'s comment'() {
         reportInfo """
             A lamp's file may have no `[host_access]` table at all. Writing the settings with
-            `LampDirectory.hostAccess(Lamp.HostAccess)` adds the table at the end, with the five
+            `LampDirectory.hostAccess(Lamp.HostAccess)` gives the file the table, with the five
             keys a person decides on. A file that has the table but not the key being written,
-            here one whose checker instructions a person wrote by hand, gets the key right under
-            the header when a person runs `oillamp host-access <dir> --may read`, and keeps the
-            rest.
+            here one whose checker instructions a person wrote by hand, with a comment above them,
+            gets that key when a person runs
+            `oillamp config <dir> apply-toml 'host_access.may = "read"'`, and keeps the other keys
+            with their values and the person's comment.
         """
         given: 'a lamp whose file has no such table'
             aLampThatHasRun(host.lampPath())
@@ -1303,21 +1296,32 @@ class Reaching_The_Host_Spec extends Specification {
             Lamp.at(host.lampPath()).launchedBy(host.launcher).hostAccess(new Lamp.HostAccess(LampHostAccess.NOTHING,
                     LampHostAccessGuards.ALLOWLISTS_CHECKER, Tuple.of(String, '~'), Tuple.of(String, '~'), 'x'))
 
-        then: 'the table is at the end, with the five keys'
-            Files.readString(host.lampPath().resolve('oillamp.toml')) ==
-                    'schema_version = 1\n\n[host_access]\nmay = "nothing"\nguards = "allowlists_checker"\n' +
-                    'read_allowlist = ["~"]\nchange_allowlist = ["~"]\nchecker_instructions = \'\'\'\nx\'\'\'\n'
+        then: 'the file has the table, with the five keys'
+            var written = new com.fasterxml.jackson.dataformat.toml.TomlMapper()
+                    .readTree(Files.readString(host.lampPath().resolve('oillamp.toml'))).get('host_access')
+            written.get('may').asText() == 'nothing'
+            written.get('guards').asText() == 'allowlists_checker'
+            written.get('read_allowlist').collect { it.asText() } == ['~']
+            written.get('change_allowlist').collect { it.asText() } == ['~']
+            written.get('checker_instructions').asText() == 'x'
+            written.size() == 5
 
-        when: 'a lamp file has the table and its checker instructions, but no `may`, and a person lets the agent read'
+        when: 'a lamp file has the table and its checker instructions, with a comment, but no `may`, and a person lets the agent read'
             var other = host.lampPath('other')
             aLampThatHasRun(other)
-            host.givenConfig(other, 'schema_version = 1\n[host_access]\nchecker_instructions = "x"\nread_allowlist = []\n')
-            var read = host.oillamp.run('host-access', other.toString(), '--may', 'read')
+            host.givenConfig(other, 'schema_version = 1\n[host_access]\n# Agreed with the team.\nchecker_instructions = "x"\nread_allowlist = []\n')
+            var read = host.oillamp.run('config', other.toString(), 'apply-toml', 'host_access.may = "read"')
+            var text = Files.readString(other.resolve('oillamp.toml'))
+            var table = new com.fasterxml.jackson.dataformat.toml.TomlMapper().readTree(text).get('host_access')
 
-        then: '`may` is right under the header'
+        then: 'the table has `may = "read"`, the instructions and the empty read allowlist as before, and the comment still above the instructions'
             read.succeeded()
-            Files.readString(other.resolve('oillamp.toml')) ==
-                    'schema_version = 1\n[host_access]\nmay = "read"\nchecker_instructions = "x"\nread_allowlist = []\n'
+            table.get('may').asText() == 'read'
+            table.get('checker_instructions').asText() == 'x'
+            table.get('read_allowlist').isEmpty()
+            table.size() == 3
+            var lines = text.readLines()
+            lines[lines.findIndexOf { it.startsWith('checker_instructions') } - 1] == '# Agreed with the team.'
     }
 
     def 'Checker instructions written into the lamp file come back exactly: #what'() {
@@ -1458,12 +1462,13 @@ class Reaching_The_Host_Spec extends Specification {
             McpClient.text(allowed).contains('Call the bank.')
     }
 
-    def 'Oillamp refuses to write `#option #value`, and the file stays as it was'() {
+    def 'Oillamp refuses to write `#toml`, and the file stays as it was'() {
         reportInfo """
             The Lamp API can only name values that exist: `LampHostAccess` and `LampHostAccessGuards` are
-            enums. A person at the terminal can type anything, though, so `oillamp host-access`
-            checks each word before it touches the file. A word it does not know is refused with
-            the words it would take, because a typo must never open a tier, nor take a guard away.
+            enums. A person at the terminal can type anything, though, so
+            `oillamp config <dir> apply-toml` checks each value before it touches the file. A word it
+            does not know is refused with `OIL-CONFIG-004` and the words it would take, because a
+            typo must never open a tier, nor take a guard away.
             A folder for an allowlist must be `~`, start with `~/`, or be absolute: a relative
             folder would mean whatever directory oillamp happened to start in.
         """
@@ -1472,21 +1477,22 @@ class Reaching_The_Host_Spec extends Specification {
             host.givenConfig(host.lampPath(), 'schema_version = 1\n[host_access]\nmay = "read"\nchecker_instructions = "x"\n')
             var before = Files.readString(host.lampPath().resolve('oillamp.toml'))
 
-        when: 'a person types the option with a value oillamp does not take'
-            var typed = host.oillamp.run('host-access', host.lampPath().toString(), option, value)
+        when: 'a person applies a value oillamp does not take'
+            var typed = host.oillamp.run('config', host.lampPath().toString(), 'apply-toml', toml)
 
         then: 'oillamp says what it takes, and the file is as it was'
             !typed.succeeded()
-            typed.errors().any { it.whatHappened().contains(expected) }
+            typed.reported('OIL-CONFIG-004')
+            typed.console().contains(expected)
             Files.readString(host.lampPath().resolve('oillamp.toml')) == before
 
         where:
-            option               | value                || expected
-            '--may'              | 'everything'         || 'expected nothing, read, read_change'
-            '--may'              | 'READ'               || 'expected nothing, read, read_change'
-            '--guards'           | 'checker'            || 'expected allowlists, allowlists_checker'
-            '--read-allowlist'   | 'Documents'          || 'expected folders separated by colons'
-            '--change-allowlist' | '~/Documents:build' || 'expected folders separated by colons'
+            toml                                                  || expected
+            'host_access.may = "everything"'                      || '"nothing", "read", "read_change" or "read_change_run"'
+            'host_access.may = "READ"'                            || '"nothing", "read", "read_change" or "read_change_run"'
+            'host_access.guards = "checker"'                      || '"allowlists", "allowlists_checker" or "allowlists_checker_user"'
+            'host_access.read_allowlist = ["Documents"]'          || 'a folder written as "~", "~/Documents" or an absolute path'
+            'host_access.change_allowlist = ["~/Documents", "build"]' || 'a folder written as "~", "~/Documents" or an absolute path'
     }
 
     def 'The checker judges with the model the agent answers with, and follows it when it changes'() {

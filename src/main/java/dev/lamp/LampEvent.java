@@ -312,7 +312,8 @@ public sealed interface LampEvent {
     record HostAccessAsked(Optional<LampId.Run> run, String tool, String what) implements LampEvent {}
 
     /// The values a person decides on in the `[host_access]` table of a lamp's `oillamp.toml`.
-    /// Reported by `oillamp host-access`, after reading them or after writing them.
+    /// Reported by `oillamp config <dir> show-effective` and `config apply` to an application, after
+    /// reading them or after writing them.
     ///
     /// @param may                 the value of `may`: what the agent may do on the host
     /// @param guards              the value of `guards`: what each request passes through first
@@ -325,16 +326,16 @@ public sealed interface LampEvent {
                               Tuple<String> changeAllowlist, String checkerInstructions) implements LampEvent {}
 
     /// The values under `[web]` in a lamp's `oillamp.toml`: which web servers inside the sandbox
-    /// the host's browser may open. Reported by `oillamp web`, after reading them or after
-    /// writing them.
+    /// the host's browser may open. Reported by `oillamp config <dir> show-effective` and
+    /// `config apply` to an application, after reading them or after writing them.
     ///
     /// @param publish the value of `publish`
     /// @param ports   the ports `ports` lists, sorted by name
     record WebSettings(LampWebPublishing publish, Tuple<Lamp.Web.ListedPort> ports) implements LampEvent {}
 
     /// The values under `[autosave]` in a lamp's `oillamp.toml`: when oillamp saves the lamp by
-    /// itself. Reported by `oillamp history <dir> autosave`, after reading them or after
-    /// writing them.
+    /// itself. Reported by `oillamp config <dir> show-effective` and `config apply` to an
+    /// application, after reading them or after writing them.
     ///
     /// @param startup   as a session starts
     /// @param shutdown  as a session ends
@@ -348,7 +349,8 @@ public sealed interface LampEvent {
     /// The value of `max_growth_gb` under `[history]` in a lamp's `oillamp.toml`: how far, in GB of
     /// 1024³ bytes, the history may grow beyond its first snapshot, on all branches together,
     /// before a save deletes the snapshots saved longest ago. Zero never deletes a snapshot.
-    /// Reported by `oillamp history <dir> max-growth`, after reading it or after writing it.
+    /// Reported by `oillamp config <dir> show-effective` and `config apply` to an application, after
+    /// reading it or after writing it.
     record HistoryGrowthLimit(double maxGrowthGb)        implements LampEvent {}
 
     /// Something went wrong but oillamp carried on.

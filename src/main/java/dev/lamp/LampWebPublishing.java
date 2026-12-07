@@ -21,7 +21,7 @@ public enum LampWebPublishing {
     /// The listed ports, and every port the agent starts listening on during a session, unasked.
     ANY;
 
-    /// The value as `oillamp.toml` and `oillamp web --publish` write it, such as `listed`.
+    /// The value as `oillamp.toml` writes it, such as `listed`.
     public String configName() { return name().toLowerCase(Locale.ROOT); }
 
     /// The value written as [#configName()] names it, or empty for any other text.

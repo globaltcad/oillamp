@@ -577,28 +577,26 @@ public final class LampDirectory {
     /// `checker_instructions`, merged over `~/.config/oillamp/config.toml` as a session reads
     /// them.
     ///
-    /// Runs `oillamp host-access <dir>` as a short-lived engine process. It only reads the
-    /// settings, so it works whether or not a session is running. A file written before these
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running. A file written before these
     /// keys existed is first rewritten in them, as every engine command that reads it does.
     ///
     /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
     ///                     valid; the problem says which
     /// @throws IOException when the engine's process could not be started at all
     public Lamp.HostAccess hostAccess() throws IOException, InterruptedException, LampFailedException {
-        return Lamp.hostAccessOf(InternalLampUtil.runToEnd(launcher, listeners, Map.of(), "host-access", directory.toString()));
+        return Lamp.hostAccessOf(settings());
     }
 
     /// Sets the five values of [Lamp.HostAccess] in the `[host_access]` table of this lamp's
     /// `oillamp.toml`: `may`, `guards`, `read_allowlist`, `change_allowlist` and
     /// `checker_instructions`. Returns them as the file now has them.
     ///
-    /// Runs `oillamp host-access <dir> --may <may> --guards <guards> --read-allowlist <folders>
-    /// --change-allowlist <folders> --checker-instructions-env OILLAMP_CHECKER_INSTRUCTIONS` as a
-    /// short-lived engine process. The instructions are passed in that environment variable, so
-    /// that they do not appear in the process list. The engine replaces only those keys and
-    /// keeps every other line of the file, comments included, and `checker_model` and
-    /// `max_read_bytes` as they are. It writes the file only when the result is a valid
-    /// configuration.
+    /// Runs `oillamp config <dir> apply -` as a short-lived engine process, with these keys as TOML
+    /// on its standard input, so that nothing of them appears in the process list. The engine
+    /// merges them into the file as `oillamp at --apply-config` does, keeping the comments, and
+    /// writes the file only when the result is a valid configuration. `checker_model` and `max_read_bytes`
+    /// stay as they are.
     ///
     /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
     /// reads the file only when it starts.
@@ -611,14 +609,12 @@ public final class LampDirectory {
     /// @throws IOException when the engine's process could not be started at all
     public Lamp.HostAccess hostAccess(Lamp.HostAccess wanted)
             throws IOException, InterruptedException, LampFailedException {
-        return Lamp.hostAccessOf(InternalLampUtil.runToEnd(launcher, listeners,
-                Map.of(Lamp.CHECKER_INSTRUCTIONS_VARIABLE, wanted.checkerInstructions()),
-                "host-access", directory.toString(),
-                "--may", wanted.may().configName(),
-                "--guards", wanted.guards().configName(),
-                "--read-allowlist", String.join(":", wanted.readAllowlist()),
-                "--change-allowlist", String.join(":", wanted.changeAllowlist()),
-                "--checker-instructions-env", Lamp.CHECKER_INSTRUCTIONS_VARIABLE));
+        return Lamp.hostAccessOf(applied("[host_access]\n"
+                + "may = " + InternalLampUtil.tomlText(wanted.may().configName()) + "\n"
+                + "guards = " + InternalLampUtil.tomlText(wanted.guards().configName()) + "\n"
+                + "read_allowlist = " + InternalLampUtil.tomlList(wanted.readAllowlist()) + "\n"
+                + "change_allowlist = " + InternalLampUtil.tomlList(wanted.changeAllowlist()) + "\n"
+                + "checker_instructions = " + InternalLampUtil.tomlText(wanted.checkerInstructions()) + "\n"));
     }
 
     /// Reads which web servers inside this lamp's sandbox the host's browser may open: `publish`
@@ -626,25 +622,25 @@ public final class LampDirectory {
     /// `~/.config/oillamp/config.toml` as a session reads them. With `[web]` in neither file,
     /// that is [LampWebPublishing#LISTED] and one listed port, `opencode` on 4096.
     ///
-    /// Runs `oillamp web <dir>` as a short-lived engine process. It only reads the file, so it
-    /// works whether or not a session is running. What a running session published, the ports
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running. What a running session published, the ports
     /// the agent opened among them, is in [LampSessionStatus#webPorts()] instead.
     ///
     /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
     ///                     valid; the problem says which
     /// @throws IOException when the engine's process could not be started at all
     public Lamp.Web web() throws IOException, InterruptedException, LampFailedException {
-        return Lamp.webOf(Lamp.runToEnd(launcher, listeners, "web", directory.toString()));
+        return Lamp.webOf(settings());
     }
 
     /// Sets which web servers inside this lamp's sandbox the host's browser may open: `publish`
     /// and `ports` in the `[web]` table of its `oillamp.toml`. Returns them as the file now has
     /// them.
     ///
-    /// Runs `oillamp web <dir> --publish <level> --ports <name>=<port>,...` as a short-lived
-    /// engine process. The engine replaces only those two keys and keeps every other line of the
-    /// file, comments included; a file without `[web]` gets the table at its end. It writes the
-    /// file only when the result is a valid configuration.
+    /// Runs `oillamp config <dir> apply -` as a short-lived engine process, with these keys as TOML
+    /// on its standard input, so that nothing of them appears in the process list. The engine
+    /// merges them into the file as `oillamp at --apply-config` does, keeping the comments, and
+    /// writes the file only when the result is a valid configuration.
     ///
     /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
     /// reads the file only when it starts.
@@ -655,31 +651,32 @@ public final class LampDirectory {
     ///                     problem says which
     /// @throws IOException when the engine's process could not be started at all
     public Lamp.Web web(Lamp.Web wanted) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.webOf(Lamp.runToEnd(launcher, listeners, "web", directory.toString(),
-                "--publish", wanted.publish().configName(),
-                "--ports", String.join(",", wanted.ports().mapTo(String.class,
-                        port -> port.name() + "=" + port.sandboxPort()))));
+        return Lamp.webOf(applied("[web]\n"
+                + "publish = " + InternalLampUtil.tomlText(wanted.publish().configName()) + "\n"
+                + "ports = { " + String.join(", ", wanted.ports().mapTo(String.class,
+                        port -> InternalLampUtil.tomlText(port.name()) + " = " + port.sandboxPort())) + " }\n"));
     }
 
     /// Reads when oillamp saves this lamp by itself: the values in the `[autosave]` table of
     /// its `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads them.
     ///
-    /// Runs `oillamp history <dir> autosave` as a short-lived engine process. It only reads the
-    /// file, so it works whether or not a session is running.
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running.
     ///
     /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
     ///                     valid; the problem says which
     /// @throws IOException when the engine's process could not be started at all
     public Lamp.Autosave autosave() throws IOException, InterruptedException, LampFailedException {
-        return Lamp.autosaveOf(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "autosave"));
+        return Lamp.autosaveOf(settings());
     }
 
     /// Sets when oillamp saves this lamp by itself: all five values in the `[autosave]` table
     /// of its `oillamp.toml`. Returns them as the file now has them.
     ///
-    /// Runs `oillamp history <dir> autosave startup on|off shutdown on|off before-run on|off
-    /// after-run on|off chat-quiet-minutes <minutes>` as a short-lived engine process. The engine replaces only those
-    /// keys and keeps every other line of the file, comments included.
+    /// Runs `oillamp config <dir> apply -` as a short-lived engine process, with these keys as TOML
+    /// on its standard input, so that nothing of them appears in the process list. The engine
+    /// merges them into the file as `oillamp at --apply-config` does, keeping the comments, and
+    /// writes the file only when the result is a valid configuration.
     ///
     /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
     /// reads the file only when it starts.
@@ -688,10 +685,12 @@ public final class LampDirectory {
     ///                     problem says which
     /// @throws IOException when the engine's process could not be started at all
     public Lamp.Autosave autosave(Lamp.Autosave wanted) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.autosaveOf(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "autosave",
-                "startup", Lamp.onOff(wanted.startup()), "shutdown", Lamp.onOff(wanted.shutdown()),
-                "before-run", Lamp.onOff(wanted.beforeRun()), "after-run", Lamp.onOff(wanted.afterRun()),
-                "chat-quiet-minutes", Integer.toString(wanted.chatQuietMinutes())));
+        return Lamp.autosaveOf(applied("[autosave]\n"
+                + "startup = " + wanted.startup() + "\n"
+                + "shutdown = " + wanted.shutdown() + "\n"
+                + "before_run = " + wanted.beforeRun() + "\n"
+                + "after_run = " + wanted.afterRun() + "\n"
+                + "chat_quiet_minutes = " + wanted.chatQuietMinutes() + "\n"));
     }
 
     /// Reads how far this lamp's history may grow beyond its first snapshot, its baseline, in GB
@@ -699,14 +698,14 @@ public final class LampDirectory {
     /// table of its `oillamp.toml`, merged over `~/.config/oillamp/config.toml` as a session reads
     /// it. Past it, each save deletes the snapshots saved longest ago; zero never deletes one.
     ///
-    /// Runs `oillamp history <dir> max-growth` as a short-lived engine process. It only reads the
-    /// file, so it works whether or not a session is running.
+    /// Runs `oillamp config <dir> show-effective` as a short-lived engine process. It only reads
+    /// the settings, so it works whether or not a session is running.
     ///
     /// @throws LampFailedException when the directory is not a lamp, or its configuration is not
     ///                     valid; the problem says which
     /// @throws IOException when the engine's process could not be started at all
     public double historyMaxGrowthGb() throws IOException, InterruptedException, LampFailedException {
-        return Lamp.maxGrowthOf(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "max-growth"));
+        return Lamp.maxGrowthOf(settings());
     }
 
     /// Sets how far this lamp's history may grow beyond its first snapshot, in GB: the value of
@@ -714,8 +713,9 @@ public final class LampDirectory {
     /// has it. The next save deletes what the new size leaves no room for, and so does
     /// [#pruneHistory]; [#wouldPruneHistory] says what that would be.
     ///
-    /// Runs `oillamp history <dir> max-growth <gb>` as a short-lived engine process. The engine
-    /// replaces only that key and keeps every other line of the file, comments included.
+    /// Runs `oillamp config <dir> apply -` as a short-lived engine process, with the key as TOML on
+    /// its standard input. The engine merges it into the file as `oillamp at --apply-config` does,
+    /// keeping the comments.
     ///
     /// Refused with [LampExitStatus#LAMP_BUSY] while a session runs this lamp, because a session
     /// reads the file only when it starts.
@@ -728,8 +728,21 @@ public final class LampDirectory {
     public double historyMaxGrowthGb(double gb) throws IOException, InterruptedException, LampFailedException {
         if (!Double.isFinite(gb) || gb < 0 || gb > 10_000)
             throw new IllegalArgumentException("the history's growth is from 0 to 10000 GB, not " + gb);
-        return Lamp.maxGrowthOf(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "max-growth",
-                BigDecimal.valueOf(gb).stripTrailingZeros().toPlainString()));
+        return Lamp.maxGrowthOf(applied("[history]\nmax_growth_gb = "
+                + BigDecimal.valueOf(gb).stripTrailingZeros().toPlainString() + "\n"));
+    }
+
+    /// The lamp's settings, merged as a session reads them, each group as the event of its own:
+    /// `oillamp config <dir> show-effective`.
+    private Lamp.Ran settings() throws IOException, InterruptedException {
+        return Lamp.runToEnd(launcher, listeners, "config", directory.toString(), "show-effective");
+    }
+
+    /// `toml` merged into the lamp's `oillamp.toml` while the lamp sleeps, and the settings it then
+    /// has: `oillamp config <dir> apply -`, with the TOML on standard input.
+    private Lamp.Ran applied(String toml) throws IOException, InterruptedException {
+        return InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(toml),
+                "config", directory.toString(), "apply", "-");
     }
 
     /// This lamp's schedule: the jobs that wake the agent while a session runs.

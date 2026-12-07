@@ -144,7 +144,8 @@ agent put in its home directory.
 
 Save the agent's home, the lamp's `oillamp.toml` and its jobs whenever you like, even while the session runs.
 oillamp can also save by itself as each session starts and ends, if anything changed: switch that on
-with `oillamp history ~/lamps/first autosave startup on shutdown on`, or under `[autosave]` in `oillamp.toml`.
+with `oillamp config ~/lamps/first apply-toml 'autosave = { startup = true, shutdown = true }'`, or under
+`[autosave]` in `oillamp.toml`.
 
 ```sh
 oillamp history ~/lamps/first save -m "before the big refactor"
@@ -185,8 +186,8 @@ whichever branch they are, until it fits again. The baseline is measured once, a
 first snapshot on disk, and stays the same after that snapshot itself is deleted. GB means 1024³
 bytes. Each branch's newest state is protected even if those states exceed the target.
 Old snapshots and branch forks may disappear, but retained ids and contents stay unchanged.
-`oillamp history <dir> max-growth` says what the lamp's file has, and `max-growth 0.5` writes a new
-size there, changing nothing else in the file, with the session stopped; the next save prunes to it.
+`max_growth_gb` under `[history]` sets that target: `oillamp config <dir> apply-toml 'history.max_growth_gb = 0.5'`
+writes a new size, with the session stopped, and the next save prunes to it.
 `oillamp history <dir> prune` previews cleanup; `prune --yes` applies it with the session stopped.
 Applications receive `LampEvent.HistoryPruned` with removed snapshots and branches, retained
 boundaries, reclaimed bytes, remaining bytes and the target. `LampDirectory.wouldPruneHistory`
@@ -267,9 +268,9 @@ system prompt in every conversation. A session started without it leaves that fi
 Every job's run is saved just before and just after, so `oillamp history <dir>` reads as a log of
 what the agent did, and `oillamp history <dir> restore` undoes any run. The questions you ask are
 saved together instead, once you have asked nothing for ten minutes (`chat_quiet_minutes` under
-`[autosave]`, or `oillamp history <dir> autosave chat-quiet-minutes 30`; 0 saves around each
-question too), before a job's run begins, and as the session ends.
-`oillamp history <dir> autosave before-run off after-run off` switches the saves around runs off;
+`[autosave]`, such as `oillamp config <dir> apply-toml 'autosave.chat_quiet_minutes = 30'`; 0 saves
+around each question too), before a job's run begins, and as the session ends.
+`before_run = false` and `after_run = false` under `[autosave]` switch the saves around runs off;
 the agent's next prompt then says nothing about its earlier runs:
 
 ```
@@ -321,23 +322,22 @@ oillamp remove <dir>... [--yes]  # delete one or more lamps
 oillamp history <dir> [--all]    # list the snapshots of the branch you are on, or of every branch
 oillamp history <dir> save [-m <text>]    # take a snapshot of the lamp, even while it runs
 oillamp history <dir> restore <snapshot>  # go back to a snapshot (stop the session first)
-oillamp history <dir> autosave [<moment> on|off]...  # when oillamp saves by itself
 oillamp history <dir> branches            # the lamp's branches: states of it kept side by side
 oillamp history <dir> branch <name> [<snapshot>]     # start a branch; you stay where you are
 oillamp history <dir> switch <name>       # go to a branch (stop the session first)
 oillamp history <dir> reset <snapshot> [--yes]       # move the branch back, dropping what came after
 oillamp history <dir> branch --delete <name> [--yes] # delete a branch
 oillamp history <dir> prune [--yes]       # delete old snapshots to fit max_growth_gb (stop first)
-oillamp history <dir> max-growth [<gb>]   # how far the history may grow beyond its first snapshot
 oillamp schedule <dir> [add ...] # list or change the jobs that wake the agent
 oillamp prompt <dir> "<prompt>"     # wake the agent in a running session, print its answer
 oillamp cancel <dir> [<run>]     # stop the agent's run
 oillamp model <dir> <id>         # answer with this model from the next run on, without restarting
 oillamp instructions <dir> --instructions-env <name> # follow new instructions from the next run on
 oillamp conversations <dir> [<id>] # list the agent's conversations, or show one
-oillamp web <dir> [--publish <level>] [--ports <name>=<port>,...]  # which web servers your browser may open
 oillamp recordings <dir>         # list screen recordings (if recording is on)
 oillamp config <dir> check       # validate the lamp's oillamp.toml
+oillamp config <dir> show-effective  # the settings a session would use, every file merged
+oillamp config <dir> apply-toml '<toml>'  # change settings while the lamp sleeps; apply <file> reads a file
 oillamp guide                    # a first session, step by step, in your terminal
 oillamp about                    # why oillamp exists and what it is built from
 ```
@@ -518,9 +518,9 @@ the `opencode` link opens opencode's web interface; sign in with the password it
 it can send requests to your other local web servers and to other lamps' published ports; set
 `publish = "off"` if you do not want that. With `"ask"` or `"any"`, a port the agent opens gets a
 link named `port-<number>`, and oillamp names the program that listens there, such as
-`python3 -m http.server 8000`, in the question and beside the link. `oillamp web <dir>` says what
-`[web]` has, and `--publish ask --ports "opencode=4096,site=8080"` writes it there, changing nothing
-else in the file, with the session stopped; applications use `LampDirectory.web`.
+`python3 -m http.server 8000`, in the question and beside the link. `oillamp config <dir> show-effective`
+says what `[web]` means, and `oillamp config <dir> apply-toml 'web = { publish = "ask", ports = { opencode = 4096, site = 8080 } }'`
+writes it, with the session stopped; applications use `LampDirectory.web`.
 
 `[agui]` lets chat clients talk to your agent over [AG-UI](https://docs.ag-ui.com), such as a chat
 page in your browser or an app on your phone, while the session runs:

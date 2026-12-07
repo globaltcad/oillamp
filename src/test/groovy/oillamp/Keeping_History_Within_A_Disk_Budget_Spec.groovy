@@ -209,14 +209,15 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             Let's consider a program built on oillamp whose settings page shows how far a lamp's
             history may grow beyond its first snapshot, and lets its user change that.
             `LampDirectory.historyMaxGrowthGb()` reads `max_growth_gb` under `[history]` in the lamp's
-            `oillamp.toml`, and `LampDirectory.historyMaxGrowthGb(0.5)` writes it, each by running
-            `oillamp history <dir> max-growth`. The file is also the user's, so the comment on that line
-            stays, and every other line too.
+            `oillamp.toml`, and `LampDirectory.historyMaxGrowthGb(0.5)` writes it, by running
+            `oillamp config <dir> show-effective` and `oillamp config <dir> apply -`. The file is also the
+            user's, so the comment on that line stays, and every other line too.
 
             Writing the size deletes nothing by itself: the next save does, or `LampDirectory.pruneHistory()`,
             so the program can first show what `LampDirectory.wouldPruneHistory()` would delete. A size
             outside 0 to 10000 GB is refused before the engine starts, with an `IllegalArgumentException`,
-            and `oillamp history <dir> max-growth lots` is refused as a usage error that says what a size is.
+            and `oillamp config <dir> apply-toml 'history.max_growth_gb = "lots"'` is refused as a mistake
+            in the settings that says a size is a number.
         '''
         given: 'a lamp with the file a new lamp gets, saved twice with two versions of a 64 KB file'
             def lamp = host.lampPath()
@@ -242,14 +243,13 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             after.contains('max_growth_gb  = 0.5      # GB beyond the first snapshot; 0 = never delete snapshots\n')
             after.readLines().findAll { !(it ==~ /(# )?max_growth_gb.*/) } == before.readLines().findAll { !(it ==~ /(# )?max_growth_gb.*/) }
 
-        and: '`oillamp history <dir> max-growth` says the same'
-            def shown = host.oillamp.run('history', lamp.toString(), 'max-growth')
+        and: '`oillamp config <dir> show-effective` says the same'
+            def shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
             shown.succeeded()
-            shown.events().find { it instanceof LampEvent.HistoryGrowthLimit } == new LampEvent.HistoryGrowthLimit(0.5)
             shown.console().contains('may grow 0.5 GB beyond its first snapshot')
 
-        when: '`oillamp history <dir> max-growth 0.00003` sets about 32 KB, less than one more version of the file'
-            def lowered = host.oillamp.run('history', lamp.toString(), 'max-growth', '0.00003')
+        when: '`oillamp config <dir> apply-toml \'history.max_growth_gb = 0.00003\'` sets about 32 KB, less than one more version of the file'
+            def lowered = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'history.max_growth_gb = 0.00003')
 
         then: 'nothing is deleted yet, and `LampDirectory.wouldPruneHistory()` names the first snapshot'
             lowered.succeeded()
@@ -264,12 +264,14 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             thrown(IllegalArgumentException)
             directory.historyMaxGrowthGb() == 0.00003d
 
-        when: '`oillamp history <dir> max-growth lots` is run'
-            def wrong = host.oillamp.run('history', lamp.toString(), 'max-growth', 'lots')
+        when: '`oillamp config <dir> apply-toml \'history.max_growth_gb = "lots"\'` is run'
+            def wrong = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'history.max_growth_gb = "lots"')
 
-        then: 'it is refused as a usage error that says what a size is'
+        then: 'it is refused with `USAGE` and `OIL-CONFIG-003`, a value that is not a number, naming the key, and the size stays as it was'
             wrong.status() == LampExitStatus.USAGE
-            wrong.console().contains('expected a size in GB from 0 to 10000, such as 2 or 0.5; 0 never deletes a snapshot')
+            wrong.reported('OIL-CONFIG-003')
+            wrong.console().contains('history.max_growth_gb')
+            directory.historyMaxGrowthGb() == 0.00003d
     }
 
     def '`LampDirectory.historyMaxGrowthGb` refuses to change the size while a session runs'() {

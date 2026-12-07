@@ -123,7 +123,7 @@ request out of a folder. The checker may only make the set smaller; only the per
 `may = "read_change_run"` with `guards = "allowlists"` lets commands run with no model judging
 them and nobody asked. That is allowed, because the machine is the user's, and warned about
 loudly: the warning `OIL-HOSTACCESS-016`, framed and red, whenever such a lamp starts, and
-whenever `oillamp config <dir> check` or `oillamp host-access <dir>` reads or writes it. An
+whenever `oillamp config <dir> check`, `show-effective` or `apply` reads or writes it. An
 application gets it as a `LampEvent.Warning`, and `Lamp.HostAccess.runsCommandsUnchecked()` says
 the same of settings it is about to write.
 
@@ -414,7 +414,7 @@ try (Lamp lamp = Lamp.at(dir)
   judgement, not the outer bounds, which are the ones the user set once and does not want
   renegotiated per session.
 - There is **no flag for a person** on `oillamp at`, on purpose: a person who wants the feature
-  writes it in `oillamp.toml`, or with `oillamp host-access`. The environment path exists for
+  writes it in `oillamp.toml`, or with `oillamp config <dir> apply-toml`. The environment path exists for
   applications, and keeps the text off the process list.
 
 ### Writing the file, for a settings page
@@ -445,9 +445,8 @@ lamp.hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE, LampHostAcce
   as it started.
 - The checker instructions stay free text, the person's own words. What the lamp allows, its
   guards and its allowlists the checker is told by oillamp, so the text need not repeat them.
-- The same from a terminal: `oillamp host-access <dir> [--may <what>] [--guards <which>]
-  [--read-allowlist <folders>] [--change-allowlist <folders>] [--checker-instructions-env <name>]`,
-  with the folders of an allowlist separated by colons, as in `PATH`.
+- The same from a terminal: `oillamp config <dir> apply-toml '[host_access] …'` with the keys, or
+  `apply <file>` with a file that holds them.
 
 ### Events
 
@@ -458,7 +457,7 @@ lamp.hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE, LampHostAcce
 | `HostAccessDecided(String run, String tool, Verdict verdict, Duration took)` | The checker answered: allowed or refused, its risk tier, and its reason. |
 | `HostAccessRefused(String run, String tool, String why)` | A request that was refused other than by the checker's own decision: by the deterministic checks, an unusable verdict, the person, or a failure on the host. |
 | `HostAccessAsked(String run, String tool, String what)` | The user is being asked, and needs to look. |
-| `HostAccessSettings(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist, Tuple<String> changeAllowlist, String checkerInstructions)` | What `oillamp host-access` read or wrote. |
+| `HostAccessSettings(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist, Tuple<String> changeAllowlist, String checkerInstructions)` | What `oillamp config <dir> show-effective` or `config apply` read or wrote, for an application. |
 
 `run` is empty for a request made outside a run, such as from a shell in the sandbox.
 

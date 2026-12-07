@@ -110,6 +110,7 @@ final class CommandExecutionUtil {
                     yield LampExitStatus.SUCCESS;
                 }
             };
+            case Command.ApplyConfig apply -> applyConfig(machine, context, apply);
             case Command.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
                 yield at(machine, context, at, console);
@@ -138,7 +139,7 @@ final class CommandExecutionUtil {
             }
             case Command.Recordings recordings ->
                     recordings(machine, context, recordings.lamp(), recordings.open(), recordings.prune());
-            // The lamp's history. `restore`, `switch`, `reset` and writing `autosave` or `max-growth` need the lamp
+            // The lamp's history. `restore`, `switch` and `reset` need the lamp
             // stopped; the others do not.
             case Command.History history -> switch (history.action()) {
                 case Command.History.Action.ListSnapshots list -> history(machine, context, history.lamp(), list.all());
@@ -181,8 +182,6 @@ final class CommandExecutionUtil {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield reset(machine, context, history.lamp(), reset.snapshot(), reset.confirmed());
                 }
-                case Command.History.Action.Autosave asked -> autosave(machine, context, history.lamp(), asked);
-                case Command.History.Action.MaxGrowth asked -> maxGrowth(machine, context, history.lamp(), asked.gb());
             };
             // The schedule, and the agent it wakes. `schedule` works with or without a session;
             // `prompt` needs one, since the session is what holds the agent.
@@ -195,8 +194,6 @@ final class CommandExecutionUtil {
             case Command.Cancel cancel -> cancel(machine, context, cancel.lamp(), cancel.run());
             case Command.Model model   -> model(machine, context, model.lamp(), model.model());
             case Command.Instructions instructions -> instructions(machine, context, instructions.lamp());
-            case Command.HostAccess access -> hostAccess(machine, context, access);
-            case Command.Web web       -> web(machine, context, web);
             case Command.Answer answer -> answer(machine, context, answer.lamp(), answer.yes(), answer.question());
         };
     }
@@ -1620,115 +1617,6 @@ final class CommandExecutionUtil {
         );
     }
 
-    /// `oillamp host-access <dir> [--may <what>] [--guards <which>] [--read-allowlist <folders>]
-    /// [--change-allowlist <folders>] [--checker-instructions-env <name>]`: what the lamp's file
-    /// says about host access, after writing what was given into it.
-    ///
-    /// Only the keys given under `[host_access]` change; see [TomlConfigFileEditUtil] and
-    /// [#changeConfig]. A lamp that lets commands run unchecked is warned about each time, read
-    /// or written.
-    private static LampExitStatus hostAccess(Machine machine, Context context, Command.HostAccess asked) {
-        Optional<String> instructionsEnv = asked.checkerInstructionsEnv();
-        Result<LampLayout> found = layoutOf(machine, asked.lamp());
-        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sink().acceptProblems(problems1);
-            return exitStatusFor(problems1);
-        }
-        LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sink().acceptProblems(problems);
-            return exitStatusFor(problems);
-        }
-        LampTomlConfig.HostAccess now = ((Result.Ok<LampTomlConfig>) before).value().hostAccess();
-        if (asked.onlyReads()) {
-            reportHostAccess(context, now);
-            return LampExitStatus.SUCCESS;
-        }
-
-        Optional<String> instructions = instructionsEnv.map(name -> machine.environmentVariable(name).orElse(""));
-        if (instructions.isPresent() && instructions.get().getBytes(StandardCharsets.UTF_8).length > PiSetupUtil.LONGEST_INSTRUCTIONS) {
-            Tuple<LampProblem> tooLong = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage("--checker-instructions-env "
-                    + instructionsEnv.get() + ": more than " + PiSetupUtil.LONGEST_INSTRUCTIONS / 1024
-                    + " KiB, far more than any useful instructions", Command.usageOf("host-access")));
-            context.sink().acceptProblems(tooLong);
-            return exitStatusFor(tooLong);
-        }
-        LampTomlConfig.HostAccess wanted = new LampTomlConfig.HostAccess(asked.may().orElse(now.may()),
-                asked.guards().orElse(now.guards()), asked.readAllowlist().orElse(now.readAllowlist()),
-                asked.changeAllowlist().orElse(now.changeAllowlist()), instructions.orElse(now.checkerInstructions()),
-                now.checkerModel(), now.maxReadBytes());
-
-        return changeConfig(
-                machine, context, layout, "[host_access]",
-                file -> TomlConfigFileEditUtil.withHostAccess(file, asked.may(), asked.guards(), asked.readAllowlist(),
-                                                          asked.changeAllowlist(), instructions),
-                ((Result.Ok<LampTomlConfig>) before).value().withHostAccess(wanted),
-                () -> reportHostAccess(context, wanted)
-        );
-    }
-
-    /// What a person decides on in `[host_access]`, as `oillamp host-access` reports it, after
-    /// the warning when the agent may run commands unchecked.
-    private static void reportHostAccess(Context context, LampTomlConfig.HostAccess access) {
-        if (access.runsCommandsUnchecked())
-            context.sink().accept(new LampEvent.Warning(HostAccessProblems.commandsUnchecked()));
-
-        context.sink().accept(
-            new LampEvent.HostAccessSettings(
-                access.may(), access.guards(), access.readAllowlist(),
-                access.changeAllowlist(), access.checkerInstructions()
-            )
-        );
-    }
-
-    /// `oillamp web <dir> [--publish <level>] [--ports <ports>]`: which web servers inside the
-    /// sandbox the lamp's file lets the host's browser open, after writing what was given into
-    /// it. Only `publish` and `ports` under `[web]` change, as with [#hostAccess]. A listed port
-    /// that is one of the lamp's forwards is refused before anything is written, in the words
-    /// `oillamp config check` would use; the cliOptions themselves were checked as they were read.
-    private static LampExitStatus web(Machine machine, Context context, Command.Web asked) {
-        Result<LampLayout> found = layoutOf(machine, asked.lamp());
-        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sink().acceptProblems(problems1);
-            return exitStatusFor(problems1);
-        }
-        LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sink().acceptProblems(problems);
-            return exitStatusFor(problems);
-        }
-        LampTomlConfig.Web now = ((Result.Ok<LampTomlConfig>) before).value().web();
-        if (asked.onlyReads()) {
-            context.sink().accept(webSettings(now));
-            return LampExitStatus.SUCCESS;
-        }
-
-        LampTomlConfig config = ((Result.Ok<LampTomlConfig>) before).value();
-        LampTomlConfig.Web wanted = new LampTomlConfig.Web(asked.publish().orElse(now.publish()), asked.ports().orElse(now.ports()));
-        Tuple<LampProblem> forwards = Tuple.of(LampProblem.class);
-        for (LampTomlConfig.Web.Port port : wanted.ports()) {
-            Optional<String> problem = LampTomlConfig.Web.Port.forwardProblem(port.port(), config.forwards());
-            if (problem.isPresent())
-                forwards = forwards.add(
-                        ProblemCatalogUtil.configInvalidValue(
-                            layout.config(), "web.ports." + port.name(),
-                            Integer.toString(port.port()), problem.get()
-                        )
-                    );
-        }
-        if (!forwards.isEmpty()) {
-            context.sink().acceptProblems(forwards);
-            return exitStatusFor(forwards);
-        }
-        return changeConfig(
-                machine, context, layout, "[web]",
-                file -> TomlConfigFileEditUtil.withWeb(file, asked.publish(), asked.ports()),
-                config.withWeb(wanted), () -> context.sink().accept(webSettings(wanted))
-            );
-    }
-
     private static LampEvent.WebSettings webSettings(LampTomlConfig.Web web) {
         return new LampEvent.WebSettings(
                 web.publish(),
@@ -1741,80 +1629,6 @@ final class CommandExecutionUtil {
         );
     }
 
-    /// `oillamp history <dir> autosave [<moment> on|off]...`: when the lamp's file says oillamp
-    /// saves the lamp by itself, after writing what was given into it. Only those keys under
-    /// `[autosave]` change, as with [#hostAccess].
-    private static LampExitStatus autosave(
-            Machine machine, Context context, Path lampPath,
-            Command.History.Action.Autosave asked
-    ) {
-        Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sink().acceptProblems(problems1);
-            return exitStatusFor(problems1);
-        }
-        LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sink().acceptProblems(problems);
-            return exitStatusFor(problems);
-        }
-        LampTomlConfig.Autosave now = ((Result.Ok<LampTomlConfig>) before).value().autosave();
-        if (asked.startup().isEmpty() && asked.shutdown().isEmpty()
-                && asked.beforeRun().isEmpty() && asked.afterRun().isEmpty() && asked.chatQuietMinutes().isEmpty()) {
-            context.sink().accept(autosaveSettingsFrom(now));
-            return LampExitStatus.SUCCESS;
-        }
-
-        LampTomlConfig.Autosave wanted = new LampTomlConfig.Autosave(asked.startup().orElse(now.startup()),
-                asked.shutdown().orElse(now.shutdown()), asked.beforeRun().orElse(now.beforeRun()),
-                asked.afterRun().orElse(now.afterRun()), asked.chatQuietMinutes().orElse(now.chatQuietMinutes()));
-
-        java.util.SequencedMap<String, String> values = new java.util.LinkedHashMap<>();
-        asked.startup().ifPresent(on -> values.put("startup", on.toString()));
-        asked.shutdown().ifPresent(on -> values.put("shutdown", on.toString()));
-        asked.beforeRun().ifPresent(on -> values.put("before_run", on.toString()));
-        asked.afterRun().ifPresent(on -> values.put("after_run", on.toString()));
-        asked.chatQuietMinutes().ifPresent(minutes -> values.put("chat_quiet_minutes", minutes.toString()));
-
-        return changeConfig(machine, context, layout, "[autosave]",
-                file -> TomlConfigFileEditUtil.withValues(file, "autosave", values),
-                ((Result.Ok<LampTomlConfig>) before).value().withAutosave(wanted),
-                () -> context.sink().accept(autosaveSettingsFrom(wanted)));
-    }
-
-    /// `oillamp history <dir> max-growth [<gb>]`: how far the lamp's file lets the history grow
-    /// beyond its first snapshot, after writing `gb` into it. Only `max_growth_gb` under
-    /// `[history]` changes, as with [#autosave]. The next save prunes to the new size.
-    private static LampExitStatus maxGrowth(Machine machine, Context context, Path lampPath, Optional<Double> gb) {
-        Result<LampLayout> found = layoutOf(machine, lampPath);
-        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
-            context.sink().acceptProblems(problems1);
-            return exitStatusFor(problems1);
-        }
-        LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<LampTomlConfig> before = loadConfig(machine, context, layout.root());
-        if (before instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
-            context.sink().acceptProblems(problems);
-            return exitStatusFor(problems);
-        }
-        LampTomlConfig.History now = ((Result.Ok<LampTomlConfig>) before).value().history();
-        if (gb.isEmpty()) {
-            context.sink().accept(new LampEvent.HistoryGrowthLimit(now.maxGrowthGb()));
-            return LampExitStatus.SUCCESS;
-        }
-
-        LampTomlConfig.History wanted = new LampTomlConfig.History(gb.get());
-        java.util.SequencedMap<String, String> values = new java.util.LinkedHashMap<>();
-        values.put("max_growth_gb", java.math.BigDecimal.valueOf(gb.get()).stripTrailingZeros().toPlainString());
-        return changeConfig(
-                machine, context, layout, "[history]",
-                file -> TomlConfigFileEditUtil.withValues(file, "history", values),
-                ((Result.Ok<LampTomlConfig>) before).value().withHistory(wanted),
-                () -> context.sink().accept(new LampEvent.HistoryGrowthLimit(wanted.maxGrowthGb()))
-        );
-    }
-
     private static LampEvent.AutosaveSettings autosaveSettingsFrom(LampTomlConfig.Autosave autosave) {
         return new LampEvent.AutosaveSettings(
                 autosave.startup(), autosave.shutdown(),
@@ -1822,20 +1636,52 @@ final class CommandExecutionUtil {
         );
     }
 
-    /// Writes `edit` of a lamp's `oillamp.toml`, while no session runs, and then reports.
+    /// `oillamp config <dir> apply <file>` or `apply-toml <text>`: merges the TOML into the lamp's
+    /// `oillamp.toml`, as `oillamp at --apply-config` does, while no session runs, and prints the
+    /// settings the lamp then has, as `show-effective` does.
     ///
-    /// The changed file is read back as `at` would read it, and written only when it is valid
-    /// and reads as `wanted`, so a slip of the line editor never reaches the file. Refused
-    /// while a session runs, which read the file as it started and would not see the change.
-    ///
-    /// @param table    the table that changes, such as `[autosave]`, for the problem if it went wrong
-    /// @param wanted   the whole configuration as the changed file must read
-    /// @param reported reports what the file now says, once it is written
-    private static LampExitStatus changeConfig(
-            Machine machine, Context context, LampLayout layout, String table,
-            java.util.function.UnaryOperator<String> edit, LampTomlConfig wanted,
-            Runnable reported
-    ) {
+    /// The merged settings, the user-wide file's included, are checked before anything is written,
+    /// and a file that already says what the TOML says is left as it is. Refused while a session
+    /// runs, which read the file as it started and would not see the change.
+    private static LampExitStatus applyConfig(Machine machine, Context context, Command.ApplyConfig asked) {
+        Result<LampLayout> found = layoutOf(machine, asked.lamp());
+        if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
+            context.sink().acceptProblems(problems);
+            return exitStatusFor(problems);
+        }
+        LampLayout layout = ((Result.Ok<LampLayout>) found).value();
+        if (!FilesystemUtil.exists(layout.config())) {
+            Tuple<LampProblem> none = Tuple.of(LampProblem.class, ProblemCatalogUtil.lampNotWritable(layout.root(),
+                    "there is no oillamp.toml here — run `oillamp at " + layout.root() + "` to create one"));
+            context.sink().acceptProblems(none);
+            return exitStatusFor(none);
+        }
+        String toml;
+        Path origin;
+        try {
+            switch (asked.toml()) {
+                case Command.ConfigText.Inline(String text) -> {
+                    toml = text;
+                    origin = Path.of("<oillamp config apply-toml>");
+                }
+                case Command.ConfigText.StandardInput _ -> {
+                    toml = new String(machine.standardInput().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    origin = Path.of("<oillamp config apply ->");
+                }
+                case Command.ConfigText.File(Path path) -> {
+                    // As `oillamp at --apply-config` finds its file.
+                    origin = machine.environmentVariable("PWD").map(Path::of).orElse(Path.of(""))
+                            .resolve(path).toAbsolutePath().normalize();
+                    toml = Files.readString(origin);
+                }
+            }
+        } catch (IOException e) {
+            Tuple<LampProblem> unread = Tuple.of(LampProblem.class,
+                    ProblemCatalogUtil.configUnparseable(asked.toml() instanceof Command.ConfigText.File(Path path)
+                            ? path : Path.of("<standard input>"), ProblemCatalogUtil.reason(e)));
+            context.sink().acceptProblems(unread);
+            return exitStatusFor(unread);
+        }
         Optional<LampLock> lock;
         try {
             lock = LampLock.tryAcquire(layout.lockFile());
@@ -1851,23 +1697,23 @@ final class CommandExecutionUtil {
         }
         try {
             String file = FilesystemUtil.readString(layout.config()).orElse("");
-            String changed = edit.apply(file);
-            Tuple<ConfigSource> sources = LampDirSetupUtil.configurationFiles(home(machine), layout.config())
-                    .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
-                    .add(ConfigSource.lamp(layout.config(), changed));
-            Result<LampTomlConfig> after = ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(sources);
+            Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(layout.config(), file),
+                    ConfigSource.overlay(origin, toml));
+            Result<LampTomlConfig> after = merged.flatMap(text -> ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(
+                    LampDirSetupUtil.configurationFiles(home(machine), layout.config())
+                            .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
+                            .add(ConfigSource.lamp(layout.config(), text))));
             if (after instanceof Result.Err<LampTomlConfig>(Tuple<LampProblem> problems)) {
                 context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
-            if (!((Result.Ok<LampTomlConfig>) after).value().equals(wanted)) {
-                Tuple<LampProblem> wrong = Tuple.of(LampProblem.class, ProblemCatalogUtil.internal("writing " + table,
-                        "the changed oillamp.toml did not read back as what was asked, so it was left as it was"));
-                context.sink().acceptProblems(wrong);
-                return exitStatusFor(wrong);
-            }
-            FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
-            reported.run();
+            String changed = ((Result.Ok<String>) merged).value();
+            LampTomlConfig config = ((Result.Ok<LampTomlConfig>) after).value();
+            if (!changed.equals(file) && !context.cliOptions().dryRun())
+                FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
+            context.sink().acceptProblems(after.warnings());
+            context.sink().accept(new LampEvent.Answer(describe(config)));
+            if (context.cliOptions().embedded()) reportSettings(context, config);
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
@@ -2163,8 +2009,23 @@ final class CommandExecutionUtil {
             return LampExitStatus.USAGE;
         }
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
+        context.sink().acceptProblems(loaded.warnings());
         context.sink().accept(new LampEvent.Answer(describe(config)));
+        if (context.cliOptions().embedded()) reportSettings(context, config);
         return LampExitStatus.SUCCESS;
+    }
+
+    /// The settings that an application's settings pages read, each as the event of its own, for
+    /// `config show-effective` and `config apply` run by an application: what the agent may do on
+    /// the host, which web servers the browser may open, when oillamp saves the lamp by itself, and
+    /// how far its history may grow.
+    private static void reportSettings(Context context, LampTomlConfig config) {
+        LampTomlConfig.HostAccess access = config.hostAccess();
+        context.sink().accept(new LampEvent.HostAccessSettings(access.may(), access.guards(),
+                access.readAllowlist(), access.changeAllowlist(), access.checkerInstructions()));
+        context.sink().accept(webSettings(config.web()));
+        context.sink().accept(autosaveSettingsFrom(config.autosave()));
+        context.sink().accept(new LampEvent.HistoryGrowthLimit(config.history().maxGrowthGb()));
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
@@ -2218,7 +2079,28 @@ final class CommandExecutionUtil {
              + "agui         " + describeAgUi(config.agui()) + "\n"
              + "image        " + config.image().base() + ", " + config.image().jdkPackage()
                 + ", node " + config.image().nodeVersion()
-             + "\nhost access  " + describeHostAccess(config.hostAccess());
+             + "\nhost access  " + describeHostAccess(config.hostAccess())
+             + "\nautosave     " + describeAutosave(config.autosave())
+             + "\nhistory      " + describeHistory(config.history());
+    }
+
+    /// When oillamp saves the lamp by itself, as `show-effective` prints it.
+    private static String describeAutosave(LampTomlConfig.Autosave autosave) {
+        return "startup " + onOff(autosave.startup()) + ", shutdown " + onOff(autosave.shutdown())
+               + ", before a job's run " + onOff(autosave.beforeRun()) + ", after a job's run " + onOff(autosave.afterRun())
+               + (autosave.chatQuietMinutes() == 0 ? ", and around each question too"
+                  : ", a chat once quiet for " + autosave.chatQuietMinutes() + " minutes");
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "on" : "off";
+    }
+
+    /// How far the lamp's history may grow, as `show-effective` prints it.
+    private static String describeHistory(LampTomlConfig.History history) {
+        return history.maxGrowthGb() == 0 ? "max_growth_gb 0: no snapshot is ever deleted"
+               : "may grow " + java.math.BigDecimal.valueOf(history.maxGrowthGb()).stripTrailingZeros().toPlainString()
+                 + " GB beyond its first snapshot before old snapshots are deleted";
     }
 
     /// The MCP servers the harnesses get: each name, the address oillamp sends its requests to,

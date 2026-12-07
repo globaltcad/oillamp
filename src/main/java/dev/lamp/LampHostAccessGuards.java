@@ -24,7 +24,7 @@ public enum LampHostAccessGuards {
     /// allowlists.
     ALLOWLISTS_CHECKER_USER;
 
-    /// The value as `oillamp.toml` and `oillamp host-access --guards` write it, such as
+    /// The value as `oillamp.toml` writes it, such as
     /// `allowlists_checker`.
     public String configName() { return name().toLowerCase(Locale.ROOT); }
 

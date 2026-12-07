@@ -126,7 +126,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Checking_The_Machine_Spec` | `doctor` and host prerequisites |
 | `Setting_Up_A_Lamp_Spec` | creating, reusing, refusing and removing lamps; recordings |
 | `Configuring_A_Lamp_Spec` | the configuration file and its validation, and how the `[host_access]` keys of an older lamp are rewritten |
-| `Writing_The_Lamp_File_Spec` | the four places a setting comes from, how they merge, and how `oillamp.toml` is written: every setting documented, commented out unless set, the user's comments kept |
+| `Writing_The_Lamp_File_Spec` | the four places a setting comes from, how they merge, how `oillamp.toml` is written (every setting documented, commented out unless set, the user's comments kept), and `oillamp config <dir> apply` |
 | `Starting_The_Sandbox_Spec` | readiness and socket checks |
 | `Supervising_A_Session_Spec` | a whole session: windows, shutdown, failures, published web servers |
 | `The_Session_Commands_Spec` | `status`, `stop`, `shell`, `view`, `list` |
