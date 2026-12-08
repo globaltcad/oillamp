@@ -5,7 +5,7 @@ import dev.cli.LampEvent
 import dev.cli.LampProblem
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
-import dev.lamp.LampProblem
+import dev.cli.LampProblem
 import spock.lang.Specification
 import spock.lang.Subject
 import spock.lang.TempDir

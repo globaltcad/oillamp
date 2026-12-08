@@ -13,13 +13,13 @@ import dev.gui.model.LampWindow;
 import dev.gui.model.Lang;
 import dev.gui.model.Settings;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
+import dev.cli.LampEvent;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampId;
+import dev.cli.LampPrompt;
+import dev.cli.LampId;
 import dev.lamp.LampRunHandle;
-import dev.lamp.LampDirectory;
-import dev.lamp.LampWallpaper;
+import dev.lamp.LampClient;
+import dev.cli.LampWallpaper;
 
 /// Lights a genie's lamp: starts its sandbox and waits until it runs.
 ///
@@ -95,15 +95,15 @@ public interface LampLighter {
                      LampWallpaper.WAVES_DARK, progress, events, starting);
     }
 
-    /// The lamp in `directory`, not lit, for what works without its sandbox: its schedule and
-    /// its history.
-    default LampDirectory unlit(Path directory) {
-        return Lamp.at(directory);
+    /// Sends commands to lamps that are not lit, for what works without their sandbox: their
+    /// schedule and their history.
+    default LampClient client() {
+        return LampClient.local();
     }
 
     /// Whether the lamp in `directory` is lit already: left running when the app last closed.
     default boolean isLit(Path directory) {
-        return unlit(directory).isRunning();
+        return LampClient.isRunning(directory);
     }
 
     /// The directories of the lamps lit on this computer, whoever lit them: Genies, or a person
@@ -150,16 +150,16 @@ public interface LampLighter {
         LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer)
                 throws IOException, InterruptedException, LampFailedException;
 
-        /// See [Lamp#cancel(LampId.Run)].
+        /// See [CliCommand.Agent.Cancel].
         void cancel(LampId.Run run) throws IOException, InterruptedException, LampFailedException;
 
-        /// See [Lamp#useModel]: the genie answers with `model` from its next run on.
+        /// See [CliCommand.Agent.Model]: the genie answers with `model` from its next run on.
         void useModel(String model) throws IOException, InterruptedException, LampFailedException;
 
-        /// See [Lamp#useInstructions]: the genie follows `text` from its next run on.
+        /// See [CliCommand.Agent.Instructions]: the genie follows `text` from its next run on.
         void useInstructions(String text) throws IOException, InterruptedException, LampFailedException;
 
-        /// See [Lamp#decidePermission]: the user allows or refuses a request the lamp asked them about.
+        /// See [CliCommand.Agent.Allow]: the user allows or refuses a request the lamp asked them about.
         void decidePermission(LampId.Question question, boolean allowed) throws IOException, InterruptedException, LampFailedException;
 
         /// Opens `window` onto the sandbox on the user's desktop. See [Lamp#openShell],

@@ -1,5 +1,6 @@
 package gui
 
+import dev.cli.LampConfig
 import dev.gui.Genies
 import dev.gui.model.Genie
 import dev.gui.model.GeniesState
@@ -8,9 +9,9 @@ import dev.gui.model.Lang
 import dev.gui.model.Notifications
 import dev.gui.model.Settings
 import dev.lamp.Lamp
-import dev.lamp.LampHostAccess
-import dev.lamp.LampHostAccessGuards
-import dev.lamp.LampWebPublishing
+import dev.cli.LampHostAccess
+import dev.cli.LampHostAccessGuards
+import dev.cli.LampWebPublishing
 import oillamp.ScenarioHost
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -30,10 +31,10 @@ import java.util.concurrent.TimeUnit
 @Narrative('''
 A genie's host access page shows the five settings a person decides on in the `[host_access]`
 table of the genie's lamp's `oillamp.toml`, in the order the file has them, and Genies writes
-them back as they are, with the Lamp API's `LampDirectory.hostAccess(Lamp.HostAccess)`. Under
+them back as they are, with the Lamp API's `Config.Apply with the [host_access] table`. Under
 them, the page shows the two settings of the file's `[web]` table, which say which web servers
 in the genie's sandbox this computer's browser may open, and Genies writes them back with
-`LampDirectory.web(Lamp.Web)`:
+`Config.Apply with the [web] table`:
 
 | On the page, in `HostAccess.Rules` | In the lamp's file |
 |---|---|
@@ -112,7 +113,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             and one instruction for the checker. While the page shows this draft, it differs from
             the saved rules, `HostAccess.changed()`. The user presses Save, `Genies.saveHostAccess`,
             while Jafar sleeps. Genies writes the five settings with
-            `LampDirectory.hostAccess(Lamp.HostAccess)`, each allowlist as a list of folders,
+            `Config.Apply with the [host_access] table`, each allowlist as a list of folders,
             without the blank line and the spaces. The page then shows the rules as the lamp's
             file now has them, one folder per line, and nothing is left to save.
         '''
@@ -145,18 +146,18 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             !app.state().get().find(jafar).orElseThrow().hostAccess().changed()
 
         and: 'the lamp\'s file has the same five settings, as the Lamp API reads them'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).hostAccess() ==
-                new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE, LampHostAccessGuards.ALLOWLISTS_CHECKER,
+            sandbox.settingsPage(app.lampOf(jafar)).hostAccess() ==
+                new LampConfig.HostAccess(LampHostAccess.MAY_READ_CHANGE, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~/Documents', '~/Pictures'), Tuple.of(String, '~/Notes'), 'Never open my tax returns.')
     }
 
     def 'The host access page shows what a program wrote into the lamp\'s file, the checker instructions as plain text'() {
         reportInfo '''
             Let's consider a lamp whose `[host_access]` table a program wrote with the Lamp API's
-            `LampDirectory.hostAccess(Lamp.HostAccess)`. Its checker instructions may be any text:
+            `Config.Apply with the [host_access] table`. Its checker instructions may be any text:
             in a lamp an older Genies wrote, they are the JSON that Genies once built, which oillamp
             carried over from the old key `requirements`. When the user opens
-            Jafar's host access page, Genies reads the table with `LampDirectory.hostAccess()`, and
+            Jafar's host access page, Genies reads the table with `Config.ShowEffective`, and
             the page shows each of the five settings as the file has them: `may` and `guards` as
             the same values of `HostAccess.May` and `HostAccess.Guards`, each allowlist one folder
             per line, and the checker instructions as the very text the file holds, JSON or not.
@@ -169,8 +170,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
 
         and: 'a program wrote its lamp\'s host access with the Lamp API'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher)
-                .hostAccess(new Lamp.HostAccess(writtenMay, writtenGuards, Tuple.of(String, '/media/stick', '~/Documents'), Tuple.of(String, '~/project'), instructions))
+            sandbox.settingsPage(app.lampOf(jafar))
+                .hostAccess(new LampConfig.HostAccess(writtenMay, writtenGuards, Tuple.of(String, '/media/stick', '~/Documents'), Tuple.of(String, '~/project'), instructions))
 
         when: 'the user opens Jafar\'s host access page'
             SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
@@ -220,7 +221,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
         and: 'nothing is on its way to the lamp, and its file still has oillamp\'s defaults'
             !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
             app.state().get().find(jafar).orElseThrow().hostAccess().saved() == HostAccess.Rules.DEFAULTS
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).hostAccess().may() == LampHostAccess.NOTHING
+            sandbox.settingsPage(app.lampOf(jafar)).hostAccess().may() == LampHostAccess.NOTHING
 
         where:
             readAllowlist            | changeAllowlist | instructions     || said
@@ -257,7 +258,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             the allowlists among the guards, `guards = ALLOWLISTS`. No model then judges a
             command and nobody is asked, and a command can do anything the user can; the
             allowlists only decide the folder it starts in. `HostAccess.Rules.runsCommandsUnchecked()`
-            says so, as `Lamp.HostAccess.runsCommandsUnchecked()` does, and the page shows a
+            says so, as `LampConfig.HostAccess.runsCommandsUnchecked()` does, and the page shows a
             red warning for it. It is the user's computer, so Save, `Genies.saveHostAccess`,
             writes the rules all the same.
         '''
@@ -286,7 +287,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             app.state().get().find(jafar).orElseThrow().hostAccess().saved().runsCommandsUnchecked()
 
         and: 'the lamp\'s file has them, which the Lamp API flags too'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).hostAccess().runsCommandsUnchecked()
+            sandbox.settingsPage(app.lampOf(jafar)).hostAccess().runsCommandsUnchecked()
     }
 
     def 'A request for permission waits a minute for the user, and is kept with its answer'() {
@@ -408,7 +409,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
     def 'A web server the agent starts is a request under the genie\'s header, which the user answers'() {
         reportInfo """
             Let's consider a genie whose lamp's `oillamp.toml` says `publish = "ask"` under `[web]`,
-            as a program wrote it there with `LampDirectory.web(Lamp.Web)`. Its agent starts a web server on port 5173 in the sandbox. Before the lamp publishes
+            as a program wrote it there with `Config.Apply with the [web] table`. Its agent starts a web server on port 5173 in the sandbox. Before the lamp publishes
             it, it asks the user with `LampEvent.WebPortAsked`, and Genies shows the question in
             the banner under the genie's header, as it shows a request of the agent's to reach
             this computer: a `Notifications.Question`, here a `WebPort` about port 5173, which
@@ -430,8 +431,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            var lamp = Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher)
-            lamp.web(new Lamp.Web(LampWebPublishing.ASK, lamp.web().ports()))
+            var lamp = sandbox.settingsPage(app.lampOf(jafar))
+            lamp.web(new LampConfig.Web(LampWebPublishing.ASK, lamp.web().ports()))
 
         when: 'the genie wakes, and its agent\'s server is found'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
@@ -469,9 +470,9 @@ class KeepingAGeniesHostAccessSpec extends Specification {
     def 'The host access page reads which web servers the browser may open from the `[web]` table of the lamp\'s file'() {
         reportInfo """
             Let's consider a lamp whose `[web]` table a program wrote with the Lamp API's
-            `LampDirectory.web(Lamp.Web)`: `publish = "ask"`, and two listed ports, `site` on 8080
+            `Config.Apply with the [web] table`: `publish = "ask"`, and two listed ports, `site` on 8080
             and `opencode` on 4096, in that order. When the user opens Jafar's host access page
-            while Jafar sleeps, Genies reads the table with `LampDirectory.web()`, and the page
+            while Jafar sleeps, Genies reads the table with `Config.ShowEffective`, and the page
             shows both settings in `HostAccess.Rules.web()`: `HostAccess.Publish.ASK`, and the
             listed ports sorted by name, as the file reads back. Nothing differs from the file
             until the user changes something. While the lamp is out, no web server is open, so
@@ -484,8 +485,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
 
         and: 'a program wrote its lamp\'s `[web]` table with the Lamp API'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).web(new Lamp.Web(LampWebPublishing.ASK,
-                    Tuple.of(Lamp.Web.ListedPort, new Lamp.Web.ListedPort('site', 8080), new Lamp.Web.ListedPort('opencode', 4096))))
+            sandbox.settingsPage(app.lampOf(jafar)).web(new LampConfig.Web(LampWebPublishing.ASK,
+                    Tuple.of(LampConfig.Web.ListedPort, new LampConfig.Web.ListedPort('site', 8080), new LampConfig.Web.ListedPort('opencode', 4096))))
 
         when: 'the user opens Jafar\'s host access page'
             SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
@@ -509,7 +510,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             starts; removes `opencode` from the listed ports; and types a port to add: the name
             " site " and the port "8080", which `HostAccess.ListedPort.typed` turns into `site` on
             8080, without the spaces. They press Save, `Genies.saveHostAccess`, while Jafar
-            sleeps. Genies writes the `[web]` table with `LampDirectory.web(Lamp.Web)`, and the
+            sleeps. Genies writes the `[web]` table with `Config.Apply with the [web] table`, and the
             page then shows it as the file now has it. The five settings of `[host_access]` stay
             as they were, in the file and on the page.
         """
@@ -538,12 +539,12 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             !app.state().get().find(jafar).orElseThrow().hostAccess().changed()
 
         and: 'the lamp\'s file has the same, as the Lamp API reads it'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).web() ==
-                new Lamp.Web(LampWebPublishing.ASK, Tuple.of(Lamp.Web.ListedPort, new Lamp.Web.ListedPort('site', 8080)))
+            sandbox.settingsPage(app.lampOf(jafar)).web() ==
+                new LampConfig.Web(LampWebPublishing.ASK, Tuple.of(LampConfig.Web.ListedPort, new LampConfig.Web.ListedPort('site', 8080)))
 
         and: 'the five settings of `[host_access]` are still oillamp\'s defaults'
             app.state().get().find(jafar).orElseThrow().hostAccess().saved().withWeb(HostAccess.Web.DEFAULTS) == HostAccess.Rules.DEFAULTS
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).hostAccess().may() == LampHostAccess.NOTHING
+            sandbox.settingsPage(app.lampOf(jafar)).hostAccess().may() == LampHostAccess.NOTHING
     }
 
     def 'The page adds a listed port only from a typed name and a whole number, and says before saving that oillamp refuses a name such as "My Site"'() {
@@ -579,7 +580,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             oillamp never publishes it. Before saving, Genies checks only a port's name; whether
             oillamp accepts the port itself, such as one of its own or one of the lamp's
             forwards, oillamp says. So Save, `Genies.saveHostAccess`, sends the port, and
-            `LampDirectory.web(Lamp.Web)` refuses it with a `LampFailedException` whose problem
+            `Config.Apply with the [web] table` refuses it with a `LampFailedException` whose problem
             says why. The page says so as `HostAccess.Problem.CouldNotSave`, with oillamp's
             reason, and keeps the user's draft, so they can correct the port. The lamp's file
             keeps its `[web]` table as it was.
@@ -613,8 +614,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
 
         and: 'the lamp\'s file still lists only opencode\'s port'
             app.state().get().find(jafar).orElseThrow().hostAccess().saved().web() == HostAccess.Web.DEFAULTS
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).web() ==
-                new Lamp.Web(LampWebPublishing.LISTED, Tuple.of(Lamp.Web.ListedPort, new Lamp.Web.ListedPort('opencode', 4096)))
+            sandbox.settingsPage(app.lampOf(jafar)).web() ==
+                new LampConfig.Web(LampWebPublishing.LISTED, Tuple.of(LampConfig.Web.ListedPort, new LampConfig.Web.ListedPort('opencode', 4096)))
     }
 
     def 'When oillamp writes the `[web]` table but refuses the `[host_access]` table, the page shows the new `[web]` table as saved'() {
@@ -623,9 +624,9 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             `HostAccess.Publish.ASK`, and let Jafar read files, `HostAccess.May.READ`, with
             checker instructions pasted from a long document: more than 64 KiB. Genies does not
             check how long the instructions are, and oillamp refuses more than 64 KiB. Save,
-            `Genies.saveHostAccess`, writes `[web]` first, with `LampDirectory.web(Lamp.Web)`,
+            `Genies.saveHostAccess`, writes `[web]` first, with `Config.Apply with the [web] table`,
             which oillamp accepts, and then `[host_access]`, with
-            `LampDirectory.hostAccess(Lamp.HostAccess)`, which oillamp refuses with a
+            `Config.Apply with the [host_access] table`, which oillamp refuses with a
             `LampFailedException`. The file then has the new `[web]` table and the old
             `[host_access]` table, and `HostAccess.saved()` shows exactly that: the page does not
             count the `[web]` table among the changes still to save. It says why the rest could
@@ -665,8 +666,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
 
         and: 'the lamp\'s file has `ask` under `[web]`, and still `nothing` under `[host_access]`, as the Lamp API reads them'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).web().publish() == LampWebPublishing.ASK
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).hostAccess().may() == LampHostAccess.NOTHING
+            sandbox.settingsPage(app.lampOf(jafar)).web().publish() == LampWebPublishing.ASK
+            sandbox.settingsPage(app.lampOf(jafar)).hostAccess().may() == LampHostAccess.NOTHING
     }
 
     def 'While the genie is awake, Save does not write the `[web]` table, and its lamp keeps the setting it woke with'() {
@@ -697,7 +698,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             app.state().get().find(jafar).orElseThrow().hostAccess().saved().web().publish() == HostAccess.Publish.LISTED
 
         and: 'the lamp\'s file still says `listed`, as the Lamp API reads it'
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).web().publish() == LampWebPublishing.LISTED
+            sandbox.settingsPage(app.lampOf(jafar)).web().publish() == LampWebPublishing.LISTED
     }
 
     def 'While the genie is awake, the host access page lists the web servers its lamp opened: the listed ports, and apart from them the ones its agent opened'() {

@@ -45,10 +45,13 @@ import dev.gui.model.OllamaLibrary;
 import dev.gui.model.OllamaSetup;
 import dev.gui.model.Palette;
 import dev.gui.model.Settings;
-import dev.lamp.LampExitStatus;
+import dev.cli.LampExitStatus;
+import dev.cli.CliCommand;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
-import dev.lamp.LampWallpaper;
+import dev.lamp.LampClient;
+import dev.lamp.LampFailedException;
+import dev.cli.LampEvent;
+import dev.cli.LampWallpaper;
 
 import sprouts.From;
 import sprouts.Tuple;
@@ -429,12 +432,9 @@ public final class GeniesBackend implements Genies {
             try {
                 if (runner != null) runner.sleepAndWait(SECONDS_TO_LET_GO_OF_A_LAMP);
                 if (!Files.exists(lamp)) return;
-                StringBuilder why = new StringBuilder();
-                LampExitStatus removed = Lamp.at(lamp).onEvent(event -> {
-                    if (event instanceof LampEvent.Failure failure) why.append(failure.problem().whatHappened());
-                }).remove();
-                if (removed != LampExitStatus.SUCCESS)
-                    report(new IOException("could not remove the lamp at " + lamp + ": " + why));
+                LampClient.local().run(new CliCommand.Remove.Yes(Tuple.of(Path.class, lamp)));
+            } catch (LampFailedException refused) {
+                report(new IOException("could not remove the lamp at " + lamp + ": " + refused.problem().whatHappened(), refused));
             } catch (IOException | InterruptedException failed) {
                 report(new IOException("could not remove the lamp at " + lamp, failed));
             }
