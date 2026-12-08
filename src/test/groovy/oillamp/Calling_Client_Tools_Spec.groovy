@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.lamp.Lamp
 import dev.cli.LampId
@@ -139,14 +140,14 @@ class Calling_Client_Tools_Spec extends Specification {
             lamp?.close()
     }
 
-    def 'A program that joins while a tool call waits finds the call in `Lamp.agentStatus`, and answers it as failed'() {
+    def 'A program that joins while a tool call waits finds the call in the `CliCommand.Status` answer, and answers it as failed'() {
         reportInfo '''
             A chat protocol may end its own request when the agent calls a client tool, and carry
             the client's answer in a later request. A server for that protocol may then answer
             from another program than the one that submitted the run, for example after the
             server was restarted. That program joins the session after the `ClientToolWaiting`
             event was reported, so it never received it. It finds the waiting call in
-            the `current` run of `Lamp.agentStatus()`, and answers it with `Lamp.answerToolCall`.
+            the `current` run of the `AgentStatus` that `CliCommand.Status` answers, and answers it with `Lamp.answerToolCall`.
             The `AgentStatus` event the session sends a program as it joins names the call too.
 
             Here the agent asks the client to confirm order 1042 with `confirm_order`, and the
@@ -176,7 +177,7 @@ class Calling_Client_Tools_Spec extends Specification {
             var heard = new LinkedBlockingQueue<LampEvent>()
             var joined = Lamp.at(host.lampPath()).launchedBy(host.launcher).onEvent { heard << it }.join()
             assert joined.awaitRunning(Duration.ofSeconds(10))
-            var status = joined.agentStatus()
+            var status = joined.client().run(new CliCommand.Status(joined.directory()))
             LampEvent caughtUp = null
             while (!(caughtUp instanceof LampEvent.AgentStatus) && (caughtUp = heard.poll(10, TimeUnit.SECONDS)) != null) { }
 
@@ -194,7 +195,7 @@ class Calling_Client_Tools_Spec extends Specification {
         then: 'the agent received the answer as the tool’s error, finished, and the status names no waiting call any more'
             shippingEnd.outcome() == LampRunOutcome.FINISHED
             shippingEnd.answer() == 'Not shipped: The person declined.'
-            joined.agentStatus().current().flatMap { it.toolCallWaiting() }.isEmpty()
+            joined.client().run(new CliCommand.Status(joined.directory())).current().flatMap { it.toolCallWaiting() }.isEmpty()
 
         and: 'the conversation stores the result as failed'
             var stored = lamp.conversation(shippingEnd.conversation().orElseThrow()).orElseThrow().transcript().messages().find { it instanceof LampMessage.ToolResult }

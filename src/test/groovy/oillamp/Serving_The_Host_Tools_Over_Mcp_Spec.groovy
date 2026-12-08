@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampFailedException
@@ -283,7 +284,7 @@ class Serving_The_Host_Tools_Over_Mcp_Spec extends Specification {
             !client.answered(command)
 
         when: 'the person says yes'
-            lamp.decidePermission(asked.question(), true)
+            lamp.client().run(new CliCommand.Agent.Allow(lamp.directory(), asked.question()))
 
         then: 'the command is answered, under its own id'
             McpClient.text(client.awaitAnswer(command).result as Map).contains('built')
@@ -314,8 +315,8 @@ class Serving_The_Host_Tools_Over_Mcp_Spec extends Specification {
         then: 'the call is refused as withdrawn'
             waitFor(LampEvent.HostAccessRefused) { it.why().contains('withdrew') }
 
-        when: 'the program gives the person\'s yes anyway, with `Lamp.decidePermission`'
-            lamp.decidePermission(asked.question(), true)
+        when: 'the program gives the person\'s yes anyway, by sending `Agent.Allow` with `LampClient.run`'
+            lamp.client().run(new CliCommand.Agent.Allow(lamp.directory(), asked.question()))
 
         then: 'the session says that no question with that id waits, and the command never ran'
             var closed = thrown(LampFailedException)

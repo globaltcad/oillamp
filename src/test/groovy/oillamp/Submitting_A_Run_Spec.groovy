@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampContext
 import dev.lamp.LampEvent
@@ -88,8 +89,8 @@ class Submitting_A_Run_Spec extends Specification {
             var secondEvents = new CopyOnWriteArrayList<LampEvent>()
             var second = lamp.prompt(LampPrompt.fresh('Name a colour'), { LampEvent event -> secondEvents << event })
 
-        then: '`Lamp.agentStatus` lists the second run as waiting'
-            lamp.agentStatus().waiting()*.id() == [second.run().id()]
+        then: '`CliCommand.Status` lists the second run as waiting'
+            lamp.client().run(new CliCommand.Status(lamp.directory())).waiting()*.id() == [second.run().id()]
 
         when: 'the first answer is released, and each window waits for the `completion()` of its handle'
             releaseFirstAnswer.countDown()

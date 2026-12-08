@@ -10,7 +10,7 @@ public enum LampRunOutcome {
     TIMED_OUT,
     /// The session ended while the agent was working.
     INTERRUPTED,
-    /// Someone stopped it, with `oillamp agent <dir> cancel`, [Lamp#cancel()] or [LampRunHandle#cancel()].
+    /// Someone stopped it, with `oillamp agent <dir> cancel`, [dev.cli.CliCommand.Agent.Cancel] or [LampRunHandle#cancel()].
     CANCELLED,
     /// The run was given a [conversation head][LampConversationHead] that no longer describes its
     /// conversation: for [LampPrompt#continueFrom], because a message was added after the head's

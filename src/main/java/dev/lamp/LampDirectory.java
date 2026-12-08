@@ -17,12 +17,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import sprouts.Tuple;
 
-/// A lamp's directory, whether or not a session runs it: what can be done to the lamp at rest,
-/// and how to start or join its session. [Lamp#at(Path)] returns one.
+/// A lamp's directory: how to start or join its session, and what is still read or written
+/// here instead of being sent as a [dev.cli.CliCommand]. [Lamp#at(Path)] returns one.
+///
+/// Whatever has a [dev.cli.CliCommand] with an answer, such as saving, branching, the schedule or
+/// removing the lamp, is sent with [LampClient#run], which names the lamp's `Path` in the command.
+/// What stays here needs the engine's standard input or its environment, which a command cannot
+/// carry yet: the settings that [#hostAccess()], [#web()], [#autosave()] and
+/// [#historyMaxGrowthGb()] read and write, the conversations, [#prompt], and the start and join of a
+/// session.
 ///
 /// ```
 /// LampDirectory north = Lamp.at(Path.of("/home/me/campaigns/north")).onEvent(ui::show);
-/// List<LampSave> saves = north.history();      // works whether or not a session runs
+/// double growth = north.historyMaxGrowthGb();  // works whether or not a session runs
 /// try (Lamp lamp = north.model("azure/gpt-6.1-sol").start()) { … }
 /// ```
 ///
@@ -36,8 +43,8 @@ import sprouts.Tuple;
 ///   only say how [#start] starts a session. Nothing is written to the lamp before then, and
 ///   [#join] ignores them: the session it joins keeps the settings it was started with.
 ///
-/// The other methods act on the lamp itself, such as [#save], [#history], [#restore],
-/// [#branches], [#switchTo], [#schedule] and [#remove]. Each one runs a short-lived engine process, waits for it, and
+/// The other methods act on the lamp itself, such as [#hostAccess()], [#web()], [#autosave()] and
+/// [#historyMaxGrowthGb()]. Each one runs a short-lived engine process, waits for it, and
 /// passes what it reports to the listeners; each says whether it works while a session runs.
 /// The conversation methods read the agent's home directly, and [#prompt] needs a running session.
 public final class LampDirectory {
@@ -215,7 +222,7 @@ public final class LampDirectory {
     /// A lamp whose `guards` are `allowlists` has no checker, so the instructions are not used.
     ///
     /// The model that judges is the one the agent answers with, from [#model] and later
-    /// [Lamp#useModel], unless the lamp's file names a `checker_model` of its own. A lamp with a
+    /// [dev.cli.CliCommand.Agent.Model], unless the lamp's file names a `checker_model` of its own. A lamp with a
     /// checker and neither does not start: there is no model to judge with.
     ///
     /// The instructions go to the engine in its environment, like [LampDirectory#instructions],
@@ -380,22 +387,6 @@ public final class LampDirectory {
         } catch (IOException | RuntimeException refused) {
             return false;
         }
-    }
-
-    /// Deletes this lamp for good: the agent's home with everything the agent made in it,
-    /// the lamp's state and its configuration. Files in the directory that oillamp did not
-    /// make are left, and so is the directory then.
-    ///
-    /// Part of a lamp belongs to the sandbox's own users, so neither the application nor
-    /// `rm -rf` can delete it; the engine can, as `oillamp remove <dir> --yes`. A lamp whose
-    /// sandbox is still running is refused: close it first.
-    ///
-    /// Blocks until the engine is done. What it reports goes to the listeners.
-    ///
-    /// @return [LampExitStatus#SUCCESS] once the lamp is gone; otherwise the events said why
-    /// @throws IOException when the engine's process could not be started at all
-    public LampExitStatus remove() throws IOException, InterruptedException {
-        return Lamp.runToEnd(launcher, listeners, "remove", directory.toString(), "--yes").status();
     }
 
     /// Reads what a person decides on in the `[host_access]` table of this lamp's

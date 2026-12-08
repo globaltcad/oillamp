@@ -1034,7 +1034,7 @@ the container, and the next start cleans up the rest.
 | `{"op":"shell"}` | `{"ok":true,"argv":["ssh","-F",…]}`; the *asking* process runs that ssh in its own terminal |
 | `{"op":"ask","prompt":…}` | answered once the run has ended: `{"ok":true,"run":"run-3","outcome":"FINISHED","answer":…,"seconds":…,"snapshot":…,"conversation":…}`; `oillamp agent <dir> prompt` waits up to a day for it. With `"conversation"` and `"file"` it continues that conversation, and with `"move_to"` it goes after that entry first. With `"no_wait":"true"` it is answered at once with the run's id |
 | `{"op":"cancel","run":…}` | `{"ok":true,"run":…}`: the run is being stopped, or was taken off the queue; without `run`, the one in progress |
-| `{"op":"model","model":…}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. `oillamp agent <dir> model` and `Lamp.useModel` send it |
+| `{"op":"model","model":…}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. `oillamp agent <dir> model` and `CliCommand.Agent.Model` send it |
 | `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp agent <dir> instructions` and `Lamp.useInstructions` send it |
 | `{"op":"schedule-changed"}` | `{"ok":true}`, and the session looks at the schedule now rather than at its next half minute |
 | `{"op":"follow"}` | `{"ok":true}`, then every event of the session as a line of JSON, until the session ends and closes the connection. The first lines catch up: `SessionOpened`, the last `SessionStateChanged`, the run in progress from its `RunStarted` (with its text pieces joined), a `RunQueued` for each run waiting, and an `AgentStatus`, which ends the catch-up. `oillamp follow` prints them |
@@ -1080,7 +1080,7 @@ conversation:
 
 Then `get_state` says the conversation's id (reported as `RunProgress` `ConversationOpened`) and the model pi
 is on. If the session was given a model (`--model`, `LampDirectory.model`, or later `oillamp agent <dir> model`
-and `Lamp.useModel`, which take effect at the next run) and pi is on another
+and `CliCommand.Agent.Model`, which take effect at the next run) and pi is on another
 one, the harness sends `set_model` with provider `edenai` and that model's id; if pi refuses, the
 run fails with pi's reason, naming the model, and the question is not asked. pi is on another model
 when an old conversation was last answered by another model: pi goes back to that model whenever
@@ -1133,7 +1133,7 @@ lines (`OIL-SCHEDULE-005`), and the next run starts it again.
 | instructions (`--instructions-env`, `LampDirectory.instructions`) | `~/.pi/agent/APPEND_SYSTEM.md` | the text, replacing what was there |
 
 A session without a model, or without instructions, leaves that file as it is. `oillamp agent <dir> model`
-and `Lamp.useModel` write the new model into `settings.json` at once, too, and `oillamp
+and `CliCommand.Agent.Model` write the new model into `settings.json` at once, too, and `oillamp
 instructions` and `Lamp.useInstructions` the new instructions into `APPEND_SYSTEM.md`. pi reads both files
 each time it starts or opens a conversation (`new_session`, `switch_session`), also in a pi
 process that has been running for a while, so a changed default applies to the next new
@@ -1869,6 +1869,14 @@ the plain values of `dev.lamp` that commands answer with, which `The_Shape_Of_Th
 `CliCommand.Answered<R>` from the events, in one `switch`. A prompt or a tool's answer that is to come on the
 engine's standard input is refused for now. Starting a session, `at`, needs secrets handed to the engine and
 is not sent by `LampClient` yet: it gets its own design.
+
+The per-command methods of `LampDirectory` and `Lamp` are gone (step 6a of `docs/API-REDESIGN.md`): saving,
+history, branches, reset, prune, restore, the schedule, `status`, `stop`, `cancel`, the model, `allow` and
+`deny`, `remove` and `list` are all sent with `LampClient.run`, which takes the lamp's `Path` in the command.
+A `Lamp` that is held has `client()`, a `LampClient` with its launcher and listeners, and keeps `stop()`,
+which also waits until the lamp has heard its engine end. `LampDirectory` keeps what needs the engine's
+standard input or environment (step 6b): `hostAccess`, `web`, `autosave`, `historyMaxGrowthGb`, `prompt` and
+the tool's answer, `start`, `join`, `useInstructions`, the conversations and `isRunning`.
 
 Everything else is package-private, and the compiler enforces it. Sub-packages of the engine would
 need public types to talk to each other, which is why the engine is one package. The tests live in

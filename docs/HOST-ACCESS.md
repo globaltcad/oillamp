@@ -379,7 +379,7 @@ The session reports `LampEvent.HostAccessAsked`, the terminal prints it, and an 
 it. The `HostAccessAsked` event carries the question's id, such as `question-3`, unique within the
 session. The answer comes back on the session's control socket, as `{"op":"answer",
 "question":"question-3","yes":"true"}`; an application sends it with
-`Lamp.decidePermission(question, allowed)`, and a person with `oillamp agent <dir> allow|deny <question>`.
+`CliCommand.Agent.Allow` and `Deny`, sent with `LampClient.run`, and a person with `oillamp agent <dir> allow|deny <question>`.
 An answer to a question that no longer waits is refused, so it never decides a later question with
 the same words. The session asks one question at a time, and
 only while it is running; a question that cannot be asked now is declined at once, with the
@@ -406,7 +406,7 @@ try (Lamp lamp = Lamp.at(dir)
 - The engine receives the text in its environment (`OILLAMP_CHECKER_INSTRUCTIONS`, named by
   `--checker-instructions-env`), exactly like the instructions.
 - The model that judges is the one the application gives the agent, with `LampDirectory.model` and
-  later `Lamp.useModel`, unless the lamp's file names a `checker_model`. An application that turns
+  later `CliCommand.Agent.Model`, unless the lamp's file names a `checker_model`. An application that turns
   the feature on in its own settings screen therefore needs no second model setting.
 - **The file still decides whether the door exists.** `checkerInstructions(...)` replaces the
   instructions of a lamp whose `oillamp.toml` already sets `may` to something other than
@@ -565,7 +565,7 @@ That is deliberate: a feature that grants the host should not be one shell-histo
 ### The checker uses the agent's model
 
 A request is judged by the model the agent answers with: the one the session was started with
-(`--model`, `LampDirectory.model`), and the new one once `oillamp agent <dir> model` or `Lamp.useModel` changes it,
+(`--model`, `LampDirectory.model`), and the new one once `oillamp agent <dir> model` or `CliCommand.Agent.Model` changes it,
 from the next request on. The user chose one model for the lamp; that is the one they trust, and
 an application's settings screen should not need a second, separate choice for the guard. A lamp
 that names `checker_model` keeps that model whatever the agent answers with. A lamp with host

@@ -1,6 +1,10 @@
 package oillamp
 
+import dev.cli.CliCommand
+import dev.lamp.LampClient
 import dev.lamp.LampExitStatus
+import dev.lamp.LampFailedException
+import sprouts.Tuple
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampLauncher
@@ -187,7 +191,7 @@ class Holding_A_Lamp_Spec extends Specification {
 
         and: 'nothing runs for the lamp'
             !Lamp.at(host.lampPath()).isRunning()
-            Lamp.running(host.launcher).isEmpty()
+            LampClient.launchedBy(host.launcher).run(new CliCommand.List()).isEmpty()
     }
 
     def 'A lamp left running while it starts goes on starting, and runs on after the application is gone'() {
@@ -414,12 +418,12 @@ class Holding_A_Lamp_Spec extends Specification {
             lamp?.close()
     }
 
-    def '`LampDirectory.remove()` deletes a lamp through the engine'() {
+    def 'Sending `Remove.Yes` with `LampClient.run` deletes a lamp through the engine'() {
         reportInfo """
             An application built on oillamp's Java API that lets its user create lamps, say one per
             conversation, must also let them delete one. Part of a lamp belongs to the sandbox's
             infra user, so the application cannot delete those files itself, but the engine can.
-            `LampDirectory.remove()` runs `oillamp remove <dir> --yes --embedded`, which reports
+            `Remove.Yes`, sent with `LampClient.run`, runs `oillamp remove <dir> --yes --embedded`, which reports
             what it does as events, like everything else the engine does.
         """
         given: 'a lamp that has run once, and is closed'
@@ -427,11 +431,12 @@ class Holding_A_Lamp_Spec extends Specification {
                 assert it.awaitRunning(Duration.ofSeconds(30))
             }
 
-        when: 'the application calls `LampDirectory.remove()`'
-            var status = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(host.launcher).remove()
+        when: 'the application sends `Remove.Yes` for the lamp'
+            var done = LampClient.launchedBy(host.launcher).onEvent { received << it }
+                    .run(new CliCommand.Remove.Yes(Tuple.of(Path, [host.lampPath()])))
 
-        then: 'it returns success, and `.oillamp/` and `oillamp.toml` are gone'
-            status == LampExitStatus.SUCCESS
+        then: 'it answers `Done`, and `.oillamp/` and `oillamp.toml` are gone'
+            done == new CliCommand.Done()
             !Files.exists(host.lampPath().resolve('.oillamp'))
             !Files.exists(host.lampPath().resolve('oillamp.toml'))
 
@@ -463,7 +468,7 @@ class Holding_A_Lamp_Spec extends Specification {
             Files.exists(home.get().resolve('AGENTS.md'))
     }
 
-    def '`LampDirectory.remove()` leaves a directory that is not a lamp alone, and says why'() {
+    def 'Sending `Remove.Yes` leaves a directory that is not a lamp alone, and says why'() {
         reportInfo """
             An application built on oillamp's Java API that was given a wrong path must not delete
             the wrong thing. The engine refuses a directory that is not a lamp, leaves its files
@@ -473,11 +478,13 @@ class Holding_A_Lamp_Spec extends Specification {
             Files.createDirectories(host.lampPath())
             Files.writeString(host.lampPath().resolve('notes.txt'), 'mine')
 
-        when: 'the application calls `LampDirectory.remove()` on it'
-            var status = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(host.launcher).remove()
+        when: 'the application sends `Remove.Yes` for it'
+            LampClient.launchedBy(host.launcher).onEvent { received << it }
+                    .run(new CliCommand.Remove.Yes(Tuple.of(Path, [host.lampPath()])))
 
-        then: 'it does not return success, the file is still there, and a `Failure` event says the directory is not an oillamp lamp'
-            status != LampExitStatus.SUCCESS
+        then: 'it throws a `LampFailedException` that is no success, the file is still there, and a `Failure` event says the directory is not an oillamp lamp'
+            var failed = thrown(LampFailedException)
+            failed.status() != LampExitStatus.SUCCESS
             Files.exists(host.lampPath().resolve('notes.txt'))
             received.any { it instanceof LampEvent.Failure && it.problem().whatHappened().contains('not an oillamp lamp') }
     }

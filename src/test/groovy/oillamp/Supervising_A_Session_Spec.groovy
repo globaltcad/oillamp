@@ -895,7 +895,7 @@ class Supervising_A_Session_Spec extends Specification {
             agent starts a web server on 127.0.0.1, port 5173. Before anything is published, the
             person is asked, with `LampEvent.WebPortAsked`, whether to publish port 5173 to their
             browser. The question has an id, such as `question-1`, by which it is answered: an
-            application with `Lamp.decidePermission`, a person in a terminal with
+            application that sends `Agent.Allow`, a person in a terminal with
             `oillamp agent <dir> allow <question>`. Only a yes publishes it, as `port-5173`.
         """
         given: 'a session for a lamp with `publish = "ask"` and no ports of its own, whose agent listens on 5173'

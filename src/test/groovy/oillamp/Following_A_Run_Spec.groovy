@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
@@ -23,8 +24,8 @@ import java.util.concurrent.TimeUnit
 
 @Title('Following a run')
 @Narrative('''
-Following a run as it happens, and stopping it: `Lamp.prompt`, `RunProgress`, `Lamp.cancel` and
-`Lamp.agentStatus`, and on the command line `oillamp agent <dir> prompt --no-wait` and `oillamp agent <dir> cancel`.
+Following a run as it happens, and stopping it: `Lamp.prompt`, `RunProgress`, `Agent.Cancel` and
+`CliCommand.Status` sent with `LampClient.run`, and on the command line `oillamp agent <dir> prompt --no-wait` and `oillamp agent <dir> cancel`.
 
 A chat app does not wait in silence while the agent works. It hands over the question, gets back
 the run that answers it, and then draws the answer as it is written, each tool as it runs, and the
@@ -138,20 +139,20 @@ class Following_A_Run_Spec extends Specification {
             tool.summary() == LONG_COMMAND.substring(0, 159) + '…'
     }
 
-    def '`Lamp.agentStatus` names the run the agent works on, and the runs waiting behind it'() {
+    def '`CliCommand.Status` names the run the agent works on, and the runs waiting behind it'() {
         reportInfo """
             A program built on oillamp shows whether the agent is busy, for example to mark a
-            question as waiting. `Lamp.agentStatus` names the run in progress and the ones queued
+            question as waiting. `CliCommand.Status`, sent with `LampClient.run`, names the run in progress and the ones queued
             behind it, and says the agent is idle once they are done.
         """
-        when: '`Lamp.prompt` hands over a question the agent works on until it is let go, then a second; `agentStatus` is asked while the agent works, and again once both are done'
+        when: '`Lamp.prompt` hands over a question the agent works on until it is let go, then a second; `CliCommand.Status` is sent while the agent works, and again once both are done'
             var first = held.prompt(LampPrompt.fresh('wait for me'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunStarted) { it.run().id() == first.id() }
             var second = held.prompt(LampPrompt.fresh('then me'), { LampEvent event -> }).run()
-            var busy = held.agentStatus()
+            var busy = held.client().run(new CliCommand.Status(held.directory()))
             release.countDown()
             waitFor(LampEvent.RunFinished) { it.run().id() == second.id() }
-            var idle = held.agentStatus()
+            var idle = held.client().run(new CliCommand.Status(held.directory()))
 
         then: 'while it worked, the agent was busy with the first run, and the second waited'
             busy.busy()
@@ -163,21 +164,21 @@ class Following_A_Run_Spec extends Specification {
             !idle.busy()
     }
 
-    def '`Lamp.cancel` stops the run in progress, and a run still waiting never reaches the agent'() {
+    def '`Agent.Cancel` stops the run in progress, and a run still waiting never reaches the agent'() {
         reportInfo """
-            A program built on oillamp has a stop button that calls `Lamp.cancel`. The session
+            A program built on oillamp has a stop button that sends `Agent.Cancel` with `LampClient.run`. The session
             tells the run in progress to stop, and saves what it did until then in a snapshot, as
             for any run, with a message that says it was cancelled. Given a run's id,
-            `Lamp.cancel` takes a run that still waits out of the queue, and the agent never sees
-            its question. Called when nothing runs, it throws `LampFailedException`, saying the
+            `Agent.Cancel` takes a run that still waits out of the queue, and the agent never sees
+            its question. Sent when nothing runs, it throws `LampFailedException`, saying the
             agent is not working on anything.
         """
-        when: 'a question the agent works on for a minute is sent, then a second; `Lamp.cancel` is given the second\'s id, and then called without one'
+        when: 'a question the agent works on for a minute is sent, then a second; `Agent.Cancel` is sent with the second\'s id, and then without one'
             var working = held.prompt(LampPrompt.fresh('forever and ever'), { LampEvent event -> }).run()
             waitFor(LampEvent.RunStarted) { it.run().id() == working.id() }
             var waiting = held.prompt(LampPrompt.fresh('never asked'), { LampEvent event -> }).run()
-            held.cancel(waiting.id())
-            held.cancel()
+            held.client().run(new CliCommand.Agent.Cancel(held.directory(), Optional.of(waiting.id())))
+            held.client().run(new CliCommand.Agent.Cancel(held.directory(), Optional.empty()))
             var stopped = waitFor(LampEvent.RunFinished) { it.run().id() == working.id() }
 
         then: 'the waiting run ended `CANCELLED`, without the agent seeing its question'
@@ -189,8 +190,8 @@ class Following_A_Run_Spec extends Specification {
             stopped.outcome() == LampRunOutcome.CANCELLED
             stopped.snapshot().map { it.message().contains('cancelled') } == Optional.of(true)
 
-        when: 'nothing runs any more, and `Lamp.cancel` is called'
-            held.cancel()
+        when: 'nothing runs any more, and `Agent.Cancel` is sent'
+            held.client().run(new CliCommand.Agent.Cancel(held.directory(), Optional.empty()))
 
         then: 'it throws `LampFailedException`: the agent is not working on anything'
             var failed = thrown(LampFailedException)

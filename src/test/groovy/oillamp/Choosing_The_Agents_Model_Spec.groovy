@@ -1,6 +1,10 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
+import dev.lamp.LampClient
+import dev.lamp.LampExitStatus
+import dev.lamp.LampFailedException
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampMessage
@@ -30,7 +34,7 @@ import java.util.concurrent.TimeUnit
 @Title('Choosing the agent\'s model')
 @Narrative('''
 The model the agent answers with is chosen with `oillamp at --model` and `oillamp agent <dir> model` on the
-command line, and with `LampDirectory.model` and `Lamp.useModel` in a program built on oillamp's
+command line, and with `LampDirectory.model` and `Agent.Model`, sent with `LampClient.run`, in a program built on oillamp's
 Java API, `dev.lamp`. Genies is such a program: a desktop app that gives each of its agents, its
 genies, a lamp of its own.
 
@@ -225,7 +229,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             Let's consider someone who changes the model on the settings screen of a program built
             on oillamp. They expect the next answer to come from the new model, without the
             sandbox starting again: whatever runs on the agent's desktop would be gone.
-            `oillamp agent <dir> model` on the command line, and `Lamp.useModel` in the Java API, tell the
+            `oillamp agent <dir> model` on the command line, and `Agent.Model` sent with `LampClient.run` in the Java API, tell the
             running session; the next run uses the new model, whether it continues a conversation
             or starts one. pi is told to switch only once per conversation, just as for a model
             given with `oillamp at --model`.
@@ -251,8 +255,8 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             answeredBy(conversation) == [DEEPSEEK, GPT, GPT]
             modelsRecorded(conversation) == [DEEPSEEK, GPT]
 
-        when: 'a program goes back to DeepSeek with `Lamp.useModel`, and the conversation goes on'
-            Lamp.at(lamp).launchedBy(host.launcher).join().withCloseable { it.useModel(DEEPSEEK) }
+        when: 'a program goes back to DeepSeek by sending `Agent.Model` with `LampClient.run`, and the conversation goes on'
+            LampClient.launchedBy(host.launcher).run(new CliCommand.Agent.Model(lamp, DEEPSEEK))
             assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a river').succeeded()
 
         then: 'DeepSeek answered'
@@ -633,14 +637,14 @@ class Choosing_The_Agents_Model_Spec extends Specification {
                     *.progress()*.model() == [Optional.of(DEEPSEEK), Optional.of(GPT)]
     }
 
-    def '`oillamp agent <dir> model` needs a running session, and `Lamp.useModel` refuses a name no service could have'() {
+    def '`oillamp agent <dir> model` needs a running session, and `Agent.Model` refuses a name no service could have'() {
         reportInfo """
             `oillamp agent <lamp> model <id>` changes the model of a running session. For a lamp with no
             session running there is nothing to change: oillamp reports `OIL-SESSION-001` rather
-            than keeping the model for later. A program built on oillamp changes the model with
-            `Lamp.useModel`, which follows the same rule as `oillamp at --model`: it throws
-            `IllegalArgumentException` for a name with a space, or outside ASCII, before it asks
-            the session.
+            than keeping the model for later. A program built on oillamp changes the model by sending
+            `Agent.Model` with `LampClient.run`, which follows the same rule as `oillamp at --model`: the engine
+            refuses a name with a space, or outside ASCII, as a usage error, a `LampFailedException`
+            with the status `USAGE`, before it asks any session.
         """
         given: 'a lamp with no session running'
             aLampWhosePiDefaultsTo(DEEPSEEK)
@@ -651,11 +655,13 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         then: 'it says no session is running'
             noSession.reported('OIL-SESSION-001')
 
-        when: 'a program calls `Lamp.useModel` with a model name that holds a space'
-            Lamp.at(lamp).launchedBy(host.launcher).join().withCloseable { it.useModel('azure/gpt 6.1') }
+        when: 'a program sends `Agent.Model` with a model name that holds a space'
+            LampClient.launchedBy(host.launcher).run(new CliCommand.Agent.Model(lamp, 'azure/gpt 6.1'))
 
-        then: 'the lamp refuses it before asking any session'
-            thrown(IllegalArgumentException)
+        then: 'the engine refuses it as a usage error, and not as a lamp with no session, which it would have said had it asked one'
+            var refused = thrown(LampFailedException)
+            refused.status() == LampExitStatus.USAGE
+            refused.problem().code().value() != 'OIL-SESSION-001'
     }
 
     @Rollup

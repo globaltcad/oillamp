@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import spock.lang.Narrative
@@ -235,7 +236,7 @@ class Working_On_The_Host_Spec extends Specification {
             With `host_access.guards = "allowlists_checker_user"` in the lamp's `oillamp.toml`, a
             command the checker allows still waits for the person. The session sends a `HostAccessAsked` event whose
             text holds the whole command and where it runs, and the program built on oillamp that
-            holds the lamp gives the person's decision with `Lamp.decidePermission`. A yes runs the command. A no, or no answer
+            holds the lamp gives the person's decision by sending `Agent.Allow` or `Agent.Deny`. A yes runs the command. A no, or no answer
             within 60 seconds, refuses it, and nothing runs. Each command is asked about on its
             own: a yes for one is not a yes for the next.
         """
@@ -247,7 +248,7 @@ class Working_On_The_Host_Spec extends Specification {
         when: 'the agent asks to run a command, and the person says yes'
             var first = CompletableFuture.supplyAsync { useTool('host_bash', [command: 'touch first', cwd: '~/project']) }
             var asked = waitFor(LampEvent.HostAccessAsked) { true }
-            lamp.decidePermission(asked.question(), true)
+            lamp.client().run(new CliCommand.Agent.Allow(lamp.directory(), asked.question()))
 
         then: 'the person was shown the whole command and where it runs, and it ran'
             asked.tool() == 'host_bash'
@@ -258,7 +259,7 @@ class Working_On_The_Host_Spec extends Specification {
         when: 'it asks to run another, and the person says no'
             events.clear()
             var second = CompletableFuture.supplyAsync { useTool('host_bash', [command: 'touch second', cwd: '~/project']) }
-            lamp.decidePermission(waitFor(LampEvent.HostAccessAsked) { true }.question(), false)
+            lamp.client().run(new CliCommand.Agent.Deny(lamp.directory(), waitFor(LampEvent.HostAccessAsked) { true }.question()))
 
         then: 'the agent is told the person said no, and the command did not run'
             var refused = second.get(30, TimeUnit.SECONDS)
@@ -292,7 +293,7 @@ class Working_On_The_Host_Spec extends Specification {
             !Files.exists(project.resolve('second'))
 
         when: 'the person allows the first, and the agent asks for a third'
-            lamp.decidePermission(asked.question(), true)
+            lamp.client().run(new CliCommand.Agent.Allow(lamp.directory(), asked.question()))
             var firstAnswer = first.get(30, TimeUnit.SECONDS)
             events.clear()
             var third = CompletableFuture.supplyAsync { useTool('host_bash', [command: 'touch third', cwd: '~/project']) }
@@ -304,7 +305,7 @@ class Working_On_The_Host_Spec extends Specification {
 
         cleanup:
             events.findAll { it instanceof LampEvent.HostAccessAsked }.each {
-                try { lamp.decidePermission(it.question(), false) } catch (Exception answeredAlready) { }
+                try { lamp.client().run(new CliCommand.Agent.Deny(lamp.directory(), it.question())) } catch (Exception answeredAlready) { }
             }
             third?.get(30, TimeUnit.SECONDS)
     }

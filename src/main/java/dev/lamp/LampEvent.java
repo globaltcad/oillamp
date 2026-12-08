@@ -91,7 +91,7 @@ public sealed interface LampEvent {
     record WebPublished(LampWebPort port, boolean openedByTheAgent) implements LampEvent {}
 
     /// The agent listens on a new port in the sandbox, and the user is asked whether to publish it
-    /// to this machine's browser (`web.publish = "ask"`). [Lamp#decidePermission] with `question`
+    /// to this machine's browser (`web.publish = "ask"`). [dev.cli.CliCommand.Agent.Allow] or [dev.cli.CliCommand.Agent.Deny] with `question`
     /// answers, as does `oillamp agent <dir> allow|deny <question>`. A yes publishes it, and
     /// [WebPublished] follows; a no, or no answer within a minute, keeps it unpublished, and the
     /// session does not ask about that port again.
@@ -251,7 +251,7 @@ public sealed interface LampEvent {
     /// @param run the run's id
     record RunProgress(LampId.Run run, LampAgentProgress progress) implements LampEvent {}
 
-    /// What `oillamp status` and [Lamp#agentStatus] report about the agent.
+    /// What `oillamp status` and [dev.cli.CliCommand.Status] report about the agent.
     ///
     /// @param current the run in progress; empty when the agent is idle
     /// @param waiting the runs waiting, in the order they will run
@@ -308,7 +308,7 @@ public sealed interface LampEvent {
     record HostAccessRefused(Optional<LampId.Run> run, String tool, String why) implements LampEvent {}
 
     /// The user is being asked about a request the checker allowed, and needs to look. The answer
-    /// names `question`: [Lamp#decidePermission] sends it, as does
+    /// names `question`: [dev.cli.CliCommand.Agent.Allow] and [dev.cli.CliCommand.Agent.Deny] send it, as does
     /// `oillamp agent <dir> allow|deny <question>`.
     ///
     /// @param question the question's id, which the answer names

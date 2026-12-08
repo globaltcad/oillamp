@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.LampExitStatus
 import dev.cli.LampId
 import dev.lamp.Lamp
@@ -78,7 +79,7 @@ class Following_A_Session_Spec extends Specification {
             var past = held.prompt(LampPrompt.fresh('done before'), { LampEvent event -> }).awaitEnd().run()
             var first = held.prompt(LampPrompt.fresh('wait for me'), { LampEvent event -> }).run()
             var second = held.prompt(LampPrompt.fresh('and then this'), { LampEvent event -> }).run()
-            eventually { held.agentStatus().waiting().any { it.id() == second.id() } }
+            eventually { held.client().run(new CliCommand.Status(held.directory())).waiting().any { it.id() == second.id() } }
 
         when: '`oillamp follow <lamp>` starts, on a thread of its own'
             var following = follow()
@@ -136,7 +137,7 @@ class Following_A_Session_Spec extends Specification {
 
         and: 'the session still runs: it has no exit status, and reports the agent\'s status'
             held.exitStatus().isEmpty()
-            held.agentStatus() != null
+            held.client().run(new CliCommand.Status(held.directory())) != null
     }
 
     def '`oillamp follow` reports that no session runs, rather than waiting for one'() {

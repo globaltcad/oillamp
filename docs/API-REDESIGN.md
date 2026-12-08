@@ -130,7 +130,8 @@ sends it.
 | 3 | `LampId.Save/Conversation` → `Full`/`Partial`, `LampId.Branch`, typed fields; Genies adapted | done, pushed |
 | 4 | Split up `CliOptions`: intent into the commands (flags as `ValueSet<…Flag>`, dry-run inlined), presentation internal (`Parsed`) | done |
 | 5 | Move `CliCommand` (and `LampId`) to the public `dev.cli`; `CliCommand.arguments()`; `LampClient` with `run(..)` | done, apart from `at(..)` |
-| 6 | Retire `LampDirectory`'s per-command methods and the plumbing only they used; move callers and specs over | |
+| 6a | Retire `LampDirectory`'s and `Lamp`'s methods that `LampClient.run` covers; move callers and specs over | done |
+| 6b | The commands that need stdin text or env secrets (`hostAccess`, `web`, `autosave`, `historyMaxGrowthGb` via `config apply -`; prompt and tool answers; `start`, `join`, `useInstructions`): needs a design for how a command carries them | pending |
 | 7 | Genies on `LampClient` | |
 | 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | |
 | 9 | Genies' configuration tabs on the patch model (below) | |

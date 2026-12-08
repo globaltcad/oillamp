@@ -54,17 +54,17 @@ implements their contracts. The spikes pass on the development machine.
 | `oillamp history <dir> [list] [--all]` | Works. Lists the current branch's snapshots; `--all` those of every branch, each with the branches it is on, which works in the scenarios only. |
 | `oillamp history <dir> save [--message <text>]` | Works in the scenarios and on a lamp made by hand (see below). |
 | `oillamp history <dir> restore <snapshot>` | Works in the scenarios and on a lamp made by hand. Refused while a session runs. Brings back the schedule too; that, and keeping the schedule when restoring a snapshot an older oillamp made without it, works in the scenarios only. |
-| `oillamp history <dir> branches` | Works in the scenarios. Also `LampDirectory.branches`. Temporary ref files left by interrupted writes are ignored, whether empty, partial or complete. |
-| `oillamp history <dir> branch <name> [<snapshot>]` | Works in the scenarios, also while a session runs. Also `LampDirectory.branch` and `Lamp.branch`. |
-| `oillamp history <dir> branch --delete <name> [--yes]` | Works in the scenarios, also on branches git packed into `packed-refs`. Without `--yes`, says how many snapshots only that branch holds and exits 2. Also `LampDirectory.deleteBranch` and `wouldDeleteBranch`. |
-| `oillamp history <dir> switch <name>` | Works in the scenarios. Refused while a session runs. Saves the branch it leaves first, if anything changed. Also `LampDirectory.switchTo`. Not yet tried on a lamp with a large home. |
-| `oillamp history <dir> reset <snapshot> [--yes]` | Works in the scenarios. Refused while a session runs or any part of the home cannot be read completely. An unreadable directory leaves the home and branch unchanged; after restoring access, a retry removes unsaved files. Without `--yes`, says what would be lost and exits 2. Also `LampDirectory.reset` and `wouldReset`. |
+| `oillamp history <dir> branches` | Works in the scenarios. Also `CliCommand.History.Branches`. Temporary ref files left by interrupted writes are ignored, whether empty, partial or complete. |
+| `oillamp history <dir> branch <name> [<snapshot>]` | Works in the scenarios, also while a session runs. Also `CliCommand.History.Branch`. |
+| `oillamp history <dir> branch --delete <name> [--yes]` | Works in the scenarios, also on branches git packed into `packed-refs`. Without `--yes`, says how many snapshots only that branch holds and exits 2. Also `CliCommand.History.Branch.Delete` and `Delete.Yes`. |
+| `oillamp history <dir> switch <name>` | Works in the scenarios. Refused while a session runs. Saves the branch it leaves first, if anything changed. Also `CliCommand.History.Switch`. Not yet tried on a lamp with a large home. |
+| `oillamp history <dir> reset <snapshot> [--yes]` | Works in the scenarios. Refused while a session runs or any part of the home cannot be read completely. An unreadable directory leaves the home and branch unchanged; after restoring access, a retry removes unsaved files. Without `--yes`, says what would be lost and exits 2. Also `CliCommand.History.Reset` and `Reset.Yes`. |
 | `oillamp agent <dir> schedule [add \| remove \| enable \| disable \| pause \| resume]` | Works in the scenarios and in a real session (see "Runs and the schedule"). A run later than `schedule.max_delay_minutes` is missed and reported as `RunMissed`; that works in the scenarios, and has not been seen in a real session yet. |
 | `oillamp agent <dir> prompt "<prompt>"` | Works in the scenarios and in a real session with pi. `--in`, `--after`, `--instead-of` and `--no-wait` work in the scenarios, against a stand-in pi that writes session files as pi does; not yet tried with the real pi. |
 | `oillamp agent <dir> cancel [<run>]` | Works in the scenarios. |
-| `oillamp agent <dir> model <id>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useModel`. Not yet tried in a real session; that real pi starts the next new conversation on a default changed while it runs was checked against real pi 1.3.0 (see "Runs and the schedule"). |
+| `oillamp agent <dir> model <id>` | Works in the scenarios, against a stand-in pi. Also `CliCommand.Agent.Model`. Not yet tried in a real session; that real pi starts the next new conversation on a default changed while it runs was checked against real pi 1.3.0 (see "Runs and the schedule"). |
 | `oillamp agent <dir> instructions --instructions-env <name>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useInstructions`. Not yet tried in a real session; that real pi reads `APPEND_SYSTEM.md` again on `new_session` and `switch_session` was read from pi's source (`AgentSessionRuntime` rebuilds its resources), not tried. |
-| `oillamp agent <dir> allow\|deny <question>` | Works in the scenarios: answers a question of a running session, a host request or a port to publish, by its id; an answer to a question that no longer waits is refused. Also `Lamp.decidePermission`. |
+| `oillamp agent <dir> allow\|deny <question>` | Works in the scenarios: answers a question of a running session, a host request or a port to publish, by its id; an answer to a question that no longer waits is refused. Also `CliCommand.Agent.Allow` and `Deny`. |
 | `oillamp agent <dir> conversations [<conversation>]` | Works in the scenarios, on session files written in pi's format. |
 | `oillamp config <dir> check \| show-effective \| path` | Works. Reads the global file and the lamp's, as `at` does. |
 | `oillamp config <dir> apply <file> \| apply-toml <text>` | Works in the scenarios: merges TOML into a sleeping lamp's `oillamp.toml` as `at --apply-config` does, keeping the comments, and refuses what `oillamp.toml` would refuse; `apply -` reads standard input. The settings pages of an application use it through `LampDirectory.hostAccess`, `web`, `autosave` and `historyMaxGrowthGb`. |
@@ -540,7 +540,7 @@ limits are listed in `docs/AGUI.md`.
 - The clipboard tools are refused with a "not built yet" answer: nothing on the host reads or
   writes the user's selection, because that needs a tool oillamp does not carry.
 - Asking the user is covered against the simulated machine only: the question is an event, and
-  the answer comes back with `oillamp agent <dir> allow` or `deny`, or `Lamp.decidePermission`.
+  the answer comes back with `oillamp agent <dir> allow` or `deny`, or `CliCommand.Agent.Allow` or `Deny`.
 - An image built before host access became an MCP server has a pi that may not register MCP
   servers from extensions (pi 1.4.0 does). Such a lamp shows no host tools until `oillamp update`
   builds a new image.

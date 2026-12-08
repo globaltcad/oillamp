@@ -190,8 +190,8 @@ Old snapshots and branch forks may disappear, but retained ids and contents stay
 writes a new size, with the session stopped, and the next save prunes to it.
 `oillamp history <dir> prune` previews cleanup; `prune --yes` applies it with the session stopped.
 Applications receive `LampEvent.HistoryPruned` with removed snapshots and branches, retained
-boundaries, reclaimed bytes, remaining bytes and the target. `LampDirectory.wouldPruneHistory`
-and `pruneHistory` expose manual cleanup, and `LampDirectory.historyMaxGrowthGb` reads and writes
+boundaries, reclaimed bytes, remaining bytes and the target. `CliCommand.History.Prune`
+and `Prune.Yes`, sent with `LampClient.run`, expose manual cleanup, and `LampDirectory.historyMaxGrowthGb` reads and writes
 the size.
 
 A lamp can also keep several states side by side, as **branches**: let the agent try a Rust

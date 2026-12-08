@@ -162,7 +162,7 @@ class Sharing_Conversation_State_Spec extends Specification {
 
         then: 'both windows read the same revision, and both requests were accepted and wait'
             customerHead.revision() == base.revision()
-            customerWindow.agentStatus().waiting()*.id() == [correction.run().id(), birch.run().id()]
+            customerWindow.client().run(new CliCommand.Status(customerWindow.directory())).waiting()*.id() == [correction.run().id(), birch.run().id()]
 
         when: 'the other answer is released, so that the waiting requests get their turns'
             releaseOtherAnswer.countDown()

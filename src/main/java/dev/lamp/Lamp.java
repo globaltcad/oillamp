@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.CliCommand;
 import dev.cli.LampId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -227,7 +228,7 @@ public final class Lamp implements AutoCloseable {
     /// the checker, a model that judges the request against `checkerInstructions`; then the
     /// person, asked about every command and about a path outside the allowlists. A session
     /// tells a program about such a question with a [LampEvent.HostAccessAsked], and the program
-    /// answers with [Lamp#decidePermission].
+    /// answers with [dev.cli.CliCommand.Agent.Allow] or [dev.cli.CliCommand.Agent.Deny].
     ///
     /// Each folder in an allowlist includes everything below it, and links are followed before
     /// a path is compared with it, so a link cannot lead out. A folder is `~`, starts with `~/`
@@ -474,26 +475,6 @@ public final class Lamp implements AutoCloseable {
         return InternalModelListUtil.of(service, Optional.empty());
     }
 
-    /// The sandboxes running on this machine, whoever started them: this application, another
-    /// one, or a person with `oillamp at`. What `oillamp list` answers. Each names its lamp's
-    /// directory, so an application can find lamps it did not make, and [LampDirectory#join]
-    /// them.
-    ///
-    /// Asked of podman, by the labels oillamp gives each sandbox, not of a list oillamp keeps:
-    /// such a list could be wrong, and would be after a session was killed. A lamp whose sandbox
-    /// does not run is not among them; nothing on this machine knows of it but its directory.
-    ///
-    /// @throws LampFailedException when podman could not be asked; the problem says why
-    /// @throws IOException         when the engine's process could not be started at all
-    public static List<LampSandbox> running() throws IOException, InterruptedException, LampFailedException {
-        return running(Lamp::sameJava);
-    }
-
-    /// The sandboxes running on the machine the engine `launcher` starts runs on. See [#running()].
-    public static List<LampSandbox> running(LampLauncher launcher) throws IOException, InterruptedException, LampFailedException {
-        return List.copyOf(answer(runToEnd(launcher, List.of(), "list"), LampEvent.Sandboxes.class).sandboxes().toList());
-    }
-
     /// The lamp directory.
     public Path directory() { return directory; }
 
@@ -510,21 +491,6 @@ public final class Lamp implements AutoCloseable {
 
     /// Deletes a conversation for good. See [#deleteConversation(Path, LampId.Conversation)].
     public void deleteConversation(LampId.Conversation id) throws IOException { deleteConversation(directory, id); }
-
-    /// Allows or refuses what the session asked the person about: a host request, with a
-    /// [LampEvent.HostAccessAsked], or publishing a port, with a [LampEvent.WebPortAsked].
-    /// Allowing lets that one request go on, or publishes that one port; it allows no other.
-    /// A question nobody decides about is answered no after a minute.
-    ///
-    /// Runs `oillamp agent <dir> allow|deny <question>` as a short-lived engine process.
-    ///
-    /// @param question the question's id, as the event gave it ([LampEvent.HostAccessAsked#question()]
-    ///                 or [LampEvent.WebPortAsked#question()])
-    /// @throws LampFailedException when no such question waits: it was answered already, its
-    ///                     minute ran out, the session never asked it, or the session is not running
-    public void decidePermission(LampId.Question question, boolean allowed) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "agent", directory.toString(), allowed ? "allow" : "deny", question.value()).orThrow();
-    }
 
     // ─── runs, and the conversations they write ─────────────────────────────────────────
 
@@ -668,21 +634,6 @@ public final class Lamp implements AutoCloseable {
         return conversationWithKey(directory, key);
     }
 
-    /// Has the agent answer with `id`, a model as the service names it, from its next run on, as
-    /// [LampDirectory#model(String)] would have had it from the start: in new conversations and in old ones,
-    /// for questions and scheduled jobs alike, and as pi's default. A run in progress finishes on
-    /// the model it started with. The session's service and key stay as they are; changing those
-    /// needs a new session.
-    ///
-    /// @throws IllegalArgumentException when `id` is empty or has spaces, which no service's
-    ///                                  model has
-    /// @throws LampFailedException when the session is not running
-    public void useModel(String id) throws IOException, InterruptedException, LampFailedException {
-        if (!id.matches(MODEL_ID))
-            throw new IllegalArgumentException("not a model as a service names it: \"" + id + "\"");
-        runToEnd(launcher, listeners, "agent", directory.toString(), "model", id).orThrow();
-    }
-
     /// Has the agent follow `text` from its next run on, in place of the instructions the session
     /// had, as [LampDirectory#instructions(String)] would have had it from the start: in new
     /// conversations and in old ones, for questions and scheduled jobs alike. A run in progress
@@ -705,32 +656,6 @@ public final class Lamp implements AutoCloseable {
         if (text.isBlank()) throw new IllegalArgumentException("instructions cannot be blank");
         if (text.getBytes(StandardCharsets.UTF_8).length > LONGEST_INSTRUCTIONS)
             throw new IllegalArgumentException("instructions cannot be longer than " + LONGEST_INSTRUCTIONS / 1024 + " KiB");
-    }
-
-    /// Stops the run the agent is working on. What it did until then is saved, as for any run,
-    /// and its [LampEvent.RunFinished] says it was [cancelled][LampRunOutcome#CANCELLED].
-    ///
-    /// @throws LampFailedException when the agent is not working on anything
-    public void cancel() throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "agent", directory.toString(), "cancel").orThrow();
-    }
-
-    /// Stops `run`: the one in progress, or one still waiting, which then never starts.
-    ///
-    /// @throws LampFailedException when no such run is in progress or waiting
-    public void cancel(LampId.Run run) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "agent", directory.toString(), "cancel", run.value()).orThrow();
-    }
-
-    /// What the agent is doing: the run in progress, if any, and the runs waiting.
-    ///
-    /// @throws LampFailedException when the session is not running
-    public LampEvent.AgentStatus agentStatus() throws IOException, InterruptedException, LampFailedException {
-        Ran ran = runToEnd(launcher, listeners, "status", directory.toString());
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.AgentStatus status) return status;
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no status of the agent"));
     }
 
     /// Opens a shell into the sandbox, as the agent user, in a new terminal window on the user's
@@ -878,11 +803,12 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// Ends the session, whoever started it, and waits until it has ended: the sandbox is
-    /// shut down and the lamp saved.
+    /// shut down and the lamp saved. Sends `CliCommand.Stop` as [#client()] does, and then waits
+    /// until this lamp has heard the engine end, which `LampClient.run` cannot wait for.
     ///
     /// @throws LampFailedException when no session is running
     public void stop() throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "stop", directory.toString()).orThrow();
+        client().run(new CliCommand.Stop(directory));
         ended.await();
     }
 

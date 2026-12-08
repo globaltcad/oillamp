@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampDirectory
 import dev.lamp.LampPrompt
@@ -89,7 +90,7 @@ The engine runs in this JVM against the simulated machine, connected to the lamp
 A stand-in model service on loopback plays the checker: it records what it was shown, and
 answers with the verdict the scenario sets. The scenarios speak MCP to the session's
 host-access socket exactly as pi does through `socat` in the sandbox, and give the person's
-decisions with `Lamp.decidePermission`, as such a program would. So what is checked is the real gate, from the
+decisions with `Agent.Allow` and `Agent.Deny` sent by `LampClient.run`, as such a program would. So what is checked is the real gate, from the
 request's first byte to the file on the host.
 ''')
 @Subject([Lamp, LampDirectory])
@@ -1045,8 +1046,8 @@ class Reaching_The_Host_Spec extends Specification {
             the host the agent may reach. With `host_access.guards = "allowlists_checker_user"`,
             a request the checker allows that reaches outside them goes to the person instead of
             being refused. The session sends the question as a `HostAccessAsked` event, and the
-            program built on oillamp that holds the lamp gives the person's decision with
-            `Lamp.decidePermission`. Each question is its own: a yes once is not a yes for the
+            program built on oillamp that holds the lamp gives the person's decision by sending `Agent.Allow` or `Agent.Deny`
+            with `LampClient.run`. Each question is its own: a yes once is not a yes for the
             next one.
 
             Besides such a request, the person is asked only about commands. A read or a write
@@ -1097,7 +1098,7 @@ class Reaching_The_Host_Spec extends Specification {
             for the very same thing once more: the same tool, the same path, the same words.
 
             Each question the session asks has an id of its own, such as `question-1`, in its
-            `HostAccessAsked` event, and `Lamp.decidePermission` names the question by that id. The
+            `HostAccessAsked` event, and `Agent.Allow` or `Agent.Deny` names the question by that id. The
             second question gets a new id. So the late second answer names a question that no
             longer waits, and the session refuses it with a `LampFailedException` that says so. The
             new question still waits for an answer about itself, and here the person refuses it.
@@ -1479,7 +1480,7 @@ class Reaching_The_Host_Spec extends Specification {
             hears of it. With them, the checker judges it, and the person is asked. This time they
             say yes, and the agent gets the note.
 
-            Both answers go back the same way, with `Lamp.decidePermission`, naming the question
+            Both answers go back the same way, with `Agent.Allow` and `Agent.Deny`, naming the question
             by the id the event gave it.
         """
         given: 'a lamp whose program let the agent run commands in its Documents, with the person as the last guard'
@@ -1571,7 +1572,7 @@ class Reaching_The_Host_Spec extends Specification {
             StandInChecker.modelOf(checker.checked.last()) == MODEL
 
         when: 'the program gives the agent another model, and the agent reads again'
-            lamp.useModel('mistral/mistral-large-3')
+            lamp.client().run(new CliCommand.Agent.Model(lamp.directory(), 'mistral/mistral-large-3'))
             ask('host_read_file', [path: '~/Documents/today.md'])
 
         then: 'the checker moved with it, and the log says which model judged each request'
@@ -1588,7 +1589,7 @@ class Reaching_The_Host_Spec extends Specification {
             givenHostAccess(folders: [host.home.resolve('Documents')], checker: 'azure/gpt-6.1-guard')
             start()
             ask('host_read_file', [path: '~/Documents/today.md'])
-            lamp.useModel('mistral/mistral-large-3')
+            lamp.client().run(new CliCommand.Agent.Model(lamp.directory(), 'mistral/mistral-large-3'))
             ask('host_read_file', [path: '~/Documents/today.md'])
 
         then: 'that one judges, whatever the agent answers with'
@@ -1678,7 +1679,8 @@ class Reaching_The_Host_Spec extends Specification {
 
     /** The person's decision, as a program built on oillamp gives it. */
     private void answer(LampId.Question question, boolean allowed) {
-        lamp.decidePermission(question, allowed)
+        lamp.client().run(allowed ? new CliCommand.Agent.Allow(lamp.directory(), question)
+                                  : new CliCommand.Agent.Deny(lamp.directory(), question))
     }
 
     private <T extends LampEvent> T waitFor(Class<T> type, Closure<Boolean> which) {

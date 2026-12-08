@@ -6,7 +6,7 @@ import java.util.Optional;
 /// always means "that lamp is busy": a session runs on it, or one is starting or ending there,
 /// or another oillamp command is changing it.
 ///
-/// [LampDirectory#remove] and [Lamp#exitStatus()] report one, so that an application acts on how
+/// [LampFailedException#status()] and [Lamp#exitStatus()] report one, so that an application acts on how
 /// an engine process ended by name rather than by number. A script reads the same codes from
 /// `oillamp`.
 public enum LampExitStatus {

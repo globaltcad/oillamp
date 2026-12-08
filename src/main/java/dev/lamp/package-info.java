@@ -2,10 +2,10 @@
 /// than from a shell with `oillamp`.
 ///
 /// The engine, `dev.oillamp`, runs the sandbox in a process of its own. This package starts that
-/// process, talks to it and receives what it reports. The way in is [dev.lamp.Lamp#at]:
+/// process, talks to it and receives what it reports. The ways in are [dev.lamp.LampClient#local] and [dev.lamp.Lamp#at]:
 ///
 /// - [dev.lamp.LampDirectory]: a lamp's directory. Says how a session starts, starts or joins
-///   one, and acts on the lamp at rest: its snapshots, schedule, conversations and settings
+///   one, and reads and writes what a command cannot yet carry: conversations and settings
 /// - [dev.lamp.LampClient]: sends a [dev.cli.CliCommand] to the engine and returns its answer
 /// - [dev.lamp.Lamp]: a session the application started or joined, until it closes it
 /// - [dev.lamp.LampEvent]: everything the engine reports, as values, passed to the listeners
