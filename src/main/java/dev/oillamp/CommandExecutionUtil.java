@@ -102,14 +102,14 @@ final class CommandExecutionUtil {
                 console.printBrandedBanner(version, doctor.lamp().map(Path::toString).orElse(""));
                 yield doctor(machine, context, doctor.lamp());
             }
-            case CliCommand.Config config -> switch (config.action()) {
-                case CliCommand.Config.Action.Check _ -> checkConfig(machine, context, config.lamp());
-                case CliCommand.Config.Action.ShowEffective _ -> showEffectiveConfig(machine, context, config.lamp());
-                case CliCommand.Config.Action.ShowPath _ -> {
+            case CliCommand.Config config -> switch (config) {
+                case CliCommand.Config.Check _ -> checkConfig(machine, context, config.lamp());
+                case CliCommand.Config.ShowEffective _ -> showEffectiveConfig(machine, context, config.lamp());
+                case CliCommand.Config.ShowPath _ -> {
                     sink.accept(new LampEvent.Answer(config.lamp().resolve("oillamp.toml").toString()));
                     yield LampExitStatus.SUCCESS;
                 }
-                case CliCommand.Config.Action.Apply apply -> applyConfig(machine, context, config.lamp(), apply.toml());
+                case CliCommand.Config.Apply apply -> applyConfig(machine, context, config.lamp(), apply.toml());
             };
             case CliCommand.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
@@ -141,10 +141,10 @@ final class CommandExecutionUtil {
                     recordings(machine, context, recordings.lamp(), recordings.open(), recordings.prune());
             // The lamp's history. `restore`, `switch` and `reset` need the lamp
             // stopped; the others do not.
-            case CliCommand.History history -> switch (history.action()) {
-                case CliCommand.History.Action.List list -> history(machine, context, history.lamp(), list.all());
-                case CliCommand.History.Action.Branches _ -> branches(machine, context, history.lamp());
-                case CliCommand.History.Action.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
+            case CliCommand.History<?> history -> switch (history) {
+                case CliCommand.History.List list -> history(machine, context, history.lamp(), list.all());
+                case CliCommand.History.Branches _ -> branches(machine, context, history.lamp());
+                case CliCommand.History.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
                     Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
                             .flatMap(writer -> writer.prune(prune.confirmed(), machine.now()));
                     if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>>(Tuple<LampProblem> problems)) {
@@ -158,35 +158,35 @@ final class CommandExecutionUtil {
                     return !prune.confirmed() && event.filter(e -> !e.removed().isEmpty() || e.bytesFreed() > 0).isPresent()
                             ? LampExitStatus.USAGE : LampExitStatus.SUCCESS;
                 });
-                case CliCommand.History.Action.Save save -> {
+                case CliCommand.History.Save save -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield save(machine, context, history.lamp(), save.message());
                 }
-                case CliCommand.History.Action.Restore restore -> {
+                case CliCommand.History.Restore restore -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield restore(machine, context, history.lamp(), restore.snapshot());
                 }
-                case CliCommand.History.Action.Branch create -> {
+                case CliCommand.History.Branch create -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield createBranch(machine, context, history.lamp(), create.name(), create.snapshot());
                 }
-                case CliCommand.History.Action.DeleteBranch delete -> {
+                case CliCommand.History.DeleteBranch delete -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield deleteBranch(machine, context, history.lamp(), delete.name(), delete.confirmed());
                 }
-                case CliCommand.History.Action.Switch switched -> {
+                case CliCommand.History.Switch switched -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield switchBranch(machine, context, history.lamp(), switched.branch());
                 }
-                case CliCommand.History.Action.Reset reset -> {
+                case CliCommand.History.Reset reset -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield reset(machine, context, history.lamp(), reset.snapshot(), reset.confirmed());
                 }
             };
             // `oillamp agent <dir> ...`: the schedule, and the agent it wakes. `schedule` works with or
             // without a session; `prompt` needs one, since the session is what holds the agent.
-            case CliCommand.Agent agent -> switch (agent.action()) {
-                case CliCommand.Agent.Schedule schedule -> schedule(machine, context, agent.lamp(), schedule.action());
+            case CliCommand.Agent agent -> switch (agent) {
+                case CliCommand.Agent.Schedule<?> schedule -> schedule(machine, context, schedule);
                 case CliCommand.Agent.Conversations conversations ->
                         conversations(machine, context, agent.lamp(), conversations.conversation());
                 case CliCommand.Agent.Prompt prompt -> switch (prompt.source()) {
@@ -1343,8 +1343,8 @@ final class CommandExecutionUtil {
     ///
     /// Works whether or not a session runs. A running session reads the schedule again when it
     /// changes, so a job added now can run straight away.
-    private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, CliCommand.Agent.Schedule.Action action) {
-        Result<LampLayout> found = layoutOf(machine, lampPath);
+    private static LampExitStatus schedule(Machine machine, Context context, CliCommand.Agent.Schedule<?> asked) {
+        Result<LampLayout> found = layoutOf(machine, asked.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
             context.sink().acceptProblems(problems2);
             return exitStatusFor(problems2);
@@ -1359,26 +1359,26 @@ final class CommandExecutionUtil {
         ScheduleBook book = new ScheduleBook(layout);
         ZoneId zone = machine.zone();
         Instant now = machine.now();
-        Result<LampEvent> done = switch (action) {
-            case CliCommand.Agent.Schedule.Action.ListJobs _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
-            case CliCommand.Agent.Schedule.Action.Add add -> book.update(schedule -> schedule.add(
+        Result<LampEvent> done = switch (asked) {
+            case CliCommand.Agent.Schedule.List _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
+            case CliCommand.Agent.Schedule.Add add -> book.update(schedule -> schedule.add(
                             new Schedule.Request(add.when(), add.prompt(), add.expires()),
                             LampJobAuthor.USER, now, zone, limits), Schedule.Changed::schedule)
                     .map(added -> new LampEvent.JobAdded(added.job().describe(zone, now)));
-            case CliCommand.Agent.Schedule.Action.Remove remove -> book.update(schedule -> schedule.remove(remove.job().value(),
+            case CliCommand.Agent.Schedule.Remove remove -> book.update(schedule -> schedule.remove(remove.job().value(),
                             LampJobAuthor.USER, layout.root()), Schedule.Changed::schedule)
                     .map(removed -> new LampEvent.JobRemoved(removed.job().describe(zone, now), "removed by you"));
-            case CliCommand.Agent.Schedule.Action.Enable enable -> book.update(schedule -> schedule.enable(enable.job().value(),
+            case CliCommand.Agent.Schedule.Enable enable -> book.update(schedule -> schedule.enable(enable.job().value(),
                             true, now, layout.root()), Schedule.Changed::schedule)
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched on"));
-            case CliCommand.Agent.Schedule.Action.Disable disable -> book.update(schedule -> schedule.enable(disable.job().value(),
+            case CliCommand.Agent.Schedule.Disable disable -> book.update(schedule -> schedule.enable(disable.job().value(),
                             false, now, layout.root()), Schedule.Changed::schedule)
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched off"));
-            case CliCommand.Agent.Schedule.Action.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
+            case CliCommand.Agent.Schedule.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
                             Function.<Schedule>identity())
                     .map(_ -> new LampEvent.ScheduleChanged(
                             "the schedule is paused: no job runs until `oillamp agent " + layout.root() + " schedule resume`"));
-            case CliCommand.Agent.Schedule.Action.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
+            case CliCommand.Agent.Schedule.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
                             Function.<Schedule>identity())
                     .map(_ -> new LampEvent.ScheduleChanged("the schedule runs again"));
         };
@@ -1387,7 +1387,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) done).value());
-        if (!(action instanceof CliCommand.Agent.Schedule.Action.ListJobs)) {
+        if (!(asked instanceof CliCommand.Agent.Schedule.List)) {
             if (!limits.enabled()) context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.scheduleOff(layout.config())));
             // A running session looks at the schedule every half minute; this makes it look now.
