@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.CliCommand;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -677,7 +678,7 @@ final class ConfigLoadingUtil {
         // lamp names another one here. Whether the session has a model at all is known only when
         // it starts; see LampPhase.
         String checkerModel = s.string("checker_model", fallback.checkerModel());
-        if (!checkerModel.isBlank() && ModelOverride.idProblem(checkerModel).isPresent())
+        if (!checkerModel.isBlank() && CliCommand.ModelOverride.idProblem(checkerModel).isPresent())
             s.invalid("checker_model", "\"" + checkerModel + "\"", "a model as the service names it, such as \"azure/gpt-6.1-sol\"");
 
         LampTomlConfig.HostAccess access = new LampTomlConfig.HostAccess(may, guards, readAllowlist, changeAllowlist,

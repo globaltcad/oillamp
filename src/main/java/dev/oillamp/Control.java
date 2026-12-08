@@ -279,7 +279,7 @@ final class Control {
         String line = request.render() + "\n";
         if (line.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > LONGEST_LINE)
             return Result.err(ProblemCatalogUtil.usage("what `oillamp " + command + "` would hand the session is larger than the "
-                    + LONGEST_LINE / (1024 * 1024) + " MiB the session reads", CliCommand.usageOf(command)));
+                    + LONGEST_LINE / (1024 * 1024) + " MiB the session reads", CliCommandParserUtil.usageOf(command)));
         try (SocketChannel channel = SocketChannel.open(UnixDomainSocketAddress.of(socket))) {
             write(channel, line);
             channel.shutdownOutput();

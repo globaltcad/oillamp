@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.CliCommand;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;

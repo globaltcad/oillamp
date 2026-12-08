@@ -48,7 +48,7 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
     ZoneId zone();
 
     /// [#now] in [#zone], as a [Clock], for what reads a time such as `in 2h` without a machine at
-    /// hand, as [CliCommand#parse] does.
+    /// hand, as [CliCommandParserUtil#parse] does.
     default Clock clock() {
         Machine machine = this;
         return new Clock() {

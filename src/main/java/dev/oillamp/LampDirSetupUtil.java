@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.CliCommand;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,6 +37,12 @@ final class LampDirSetupUtil {
         return new LampLayout(state.root(), agentId, host.runtimeDirectory());
     }
 
+    /// `configured`, with each model setting that `override` gives in its place.
+    private static LampTomlConfig.Model withOverride(CliCommand.ModelOverride override, LampTomlConfig.Model configured) {
+        return new LampTomlConfig.Model(override.service().orElse(configured.service()),
+                override.keyEnv().orElse(configured.keyEnv()));
+    }
+
     static Result<LampDirStartupSnapshot> prepare(Machine machine, Context context, CliCommand.At start, LampState state, LampLayout layout,
                                                   HostFacts host, AppliedConfiguration applied, WorkspaceMount workspace) {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
@@ -51,7 +58,7 @@ final class LampDirSetupUtil {
             return Result.err(problems);
 
         LampTomlConfig config = tomlConfFromDisk
-                .withModel(start.model().applyTo(tomlConfFromDisk.model()))
+                .withModel(withOverride(start.model(), tomlConfFromDisk.model()))
                 .withSchedule(
                     start.flags().contains(CliCommand.At.Flag.ENABLE_SCHEDULING)
                         ? tomlConfFromDisk.schedule().switchedOn()
@@ -238,14 +245,14 @@ final class LampDirSetupUtil {
         if (text.isEmpty() || text.get().isBlank())
             return Result.err(ProblemCatalogUtil.usage(
                         "--checker-instructions-env " + variable + ": the variable is not set, or empty",
-                        CliCommand.usageOf("at")
+                        CliCommandParserUtil.usageOf("at")
                     ));
 
         if (text.get().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PiSetupUtil.LONGEST_INSTRUCTIONS)
             return Result.err(ProblemCatalogUtil.usage(
                         "--checker-instructions-env " + variable + ": more than " +
                         PiSetupUtil.LONGEST_INSTRUCTIONS / 1024 + " KiB, far more than any useful instructions",
-                        CliCommand.usageOf("at")
+                        CliCommandParserUtil.usageOf("at")
                     ));
 
         return Result.ok(configured.withCheckerInstructions(text.get()));

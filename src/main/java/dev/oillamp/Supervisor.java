@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.CliCommand;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
@@ -1620,7 +1621,7 @@ final class Supervisor {
             case "model" -> {
                 Optional<String> model = request.arguments().get("model");
                 Optional<String> wrong = model.isEmpty() ? Optional.of("no model was given")
-                                       : ModelOverride.idProblem(model.get());
+                                       : CliCommand.ModelOverride.idProblem(model.get());
                 if (wrong.isPresent()) yield Control.Reply.failed(wrong.get());
                 runs.useModel(model.get());
                 sink.accept(new LampEvent.Ok("run", "the agent answers with " + model.get() + " from its next run on"));

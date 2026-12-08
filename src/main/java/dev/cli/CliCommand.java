@@ -1,0 +1,517 @@
+package dev.cli;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Optional;
+
+import dev.lamp.LampBranch;
+import dev.lamp.LampEvent;
+import dev.lamp.LampId;
+import dev.lamp.LampJob;
+import dev.lamp.LampRunHandle;
+import dev.lamp.LampSandbox;
+import dev.lamp.LampSave;
+import dev.lamp.LampSaveOnBranches;
+
+import sprouts.Tuple;
+import sprouts.ValueSet;
+
+/// Everything oillamp can be asked on the command line: a full specification of its command
+/// line in the form of a record based sum type.
+///
+/// Each [CliCommand] is a record holding what it was asked: its arguments, its options with a
+/// value, and its on/off switches as a set of its own `Flag`s. How a terminal shows things, such
+/// as `--verbose`, is no command's business and is not here.
+///
+/// [#arguments()] writes a command as `oillamp` is called with it. The engine reads a command
+/// line back into a command, and what the two do is each other's inverse.
+///
+/// A command that an application may send is an [Answered] one; `dev.lamp.LampClient#run` sends
+/// it and returns what it answers. The others only make sense in a terminal.
+public sealed interface CliCommand {
+
+    /// The command as `oillamp` is called with it, without the leading `oillamp`: the words a
+    /// shell would pass, such as `history`, the lamp's directory and `save`.
+    ///
+    /// What never goes on a command line is not in the command either: the command holds what
+    /// the line holds, such as `-` for the TOML of `config apply -`, `--prompt-stdin`, or the
+    /// name of the environment variable that holds a secret. The engine's reading of these
+    /// words gives back an equal command, except that an id given whole comes back as the
+    /// partial id the engine always reads from text.
+    default Tuple<String> arguments() {
+        return switch (this) {
+            case NoCommand _  -> line();
+            case Version _    -> line("version");
+            case Help _       -> line("help");
+            case About _      -> line("about");
+            case Guide _      -> line("guide");
+            case Completion _ -> line("completion", "bash");
+            case Image _      -> line("image");
+            case Doctor doctor ->
+                line("doctor").addAll(doctor.lamp().map(Path::toString).stream().toList())
+                              .addAll(switches(doctor.flags()));
+            case Config.Check config         -> configLine(config, "check");
+            case Config.ShowEffective config -> configLine(config, "show-effective");
+            case Config.ShowPath config      -> configLine(config, "path");
+            case Config.Apply config -> switch (config.toml()) {
+                case ConfigText.File file       -> configLine(config, "apply", file.path().toString());
+                case ConfigText.StandardInput _ -> configLine(config, "apply", "-");
+                // After `--`, so that TOML that starts with a dash is not taken for an option.
+                case ConfigText.Inline inline   -> configLine(config, "apply-toml").addAll("--", inline.text());
+            };
+            case At at ->
+                line("at", at.lamp().toString())
+                    .addAll(switches(at.flags()))
+                    .addAll(option("--model-service", at.model().service().map(URI::toString)))
+                    .addAll(option("--model-key-env", at.model().keyEnv()))
+                    .addAll(option("--model", at.model().id()))
+                    .addAll(option("--instructions-env", at.instructionsEnv()))
+                    .addAll(option("--checker-instructions-env", at.hostAccess().map(grant -> grant.checkerInstructionsEnv())))
+                    .addAll(switch (at.configInput().orElse(null)) {
+                        case null                      -> line();
+                        case ConfigInput.File file     -> line("--apply-config", file.path().toString());
+                        case ConfigInput.Inline inline -> line("--apply-config-toml", inline.text());
+                    })
+                    .addAll(option("--mount-workspace-to", at.workspaceSource().map(Path::toString)));
+            case Update update -> line("update", update.lamp().toString()).addAll(switches(update.flags()));
+            case View view     -> line("view", view.lamp().toString()).addAll(switches(view.flags()));
+            case Shell shell   -> line("shell", shell.lamp().toString()).addAll(switches(shell.flags()));
+            case Stop stop     -> line("stop", stop.lamp().toString());
+            case Status status -> line("status", status.lamp().toString());
+            case Follow follow -> line("follow", follow.lamp().toString()).addAll(switches(follow.flags()));
+            case List _        -> line("list");
+            case Remove remove        -> line("remove").addAll(paths(remove.lamps()));
+            case Remove.Yes remove    -> line("remove").addAll(paths(remove.lamps())).addAll("--yes");
+            case Remove.DryRun remove -> line("remove").addAll(paths(remove.lamps())).addAll("--dry-run");
+            case Recordings recordings ->
+                line("recordings", recordings.lamp().toString())
+                    .addAll(option("--open", recordings.open()))
+                    .addAll(switches(recordings.flags()));
+            case History.List list    -> historyLine(list, "list");
+            case History.List.All all -> historyLine(all, "list", "--all");
+            case History.Save save    -> historyLine(save, "save")
+                    .addAll(option("--message", Optional.of(save.message()).filter(text -> !text.isEmpty())));
+            case History.Restore restore   -> historyLine(restore, "restore", restore.snapshot().value());
+            case History.Branches branches -> historyLine(branches, "branches");
+            case History.Branch branch ->
+                historyLine(branch, "branch", branch.name().value())
+                    .addAll(branch.snapshot().map(snapshot -> snapshot.value()).stream().toList());
+            case History.Branch.Delete delete     -> historyLine(delete, "branch", "--delete", delete.name().value());
+            case History.Branch.Delete.Yes delete -> historyLine(delete, "branch", "--delete", delete.name().value(), "--yes");
+            case History.Switch switched          -> historyLine(switched, "switch", switched.branch().value());
+            case History.Reset reset              -> historyLine(reset, "reset", reset.snapshot().value());
+            case History.Reset.Yes reset          -> historyLine(reset, "reset", reset.snapshot().value(), "--yes");
+            case History.Prune prune              -> historyLine(prune, "prune");
+            case History.Prune.Yes prune          -> historyLine(prune, "prune", "--yes");
+            case Agent.Prompt prompt        -> promptLine(prompt, prompt.source(), false);
+            case Agent.Prompt.NoWait prompt -> promptLine(prompt, prompt.source(), true);
+            case Agent.Cancel cancel ->
+                agentLine(cancel, "cancel").addAll(cancel.run().map(run -> run.value()).stream().toList());
+            case Agent.Conversations conversations ->
+                agentLine(conversations, "conversations")
+                    .addAll(conversations.conversation().map(conversation -> conversation.value()).stream().toList());
+            case Agent.Model model -> agentLine(model, "model", model.model());
+            case Agent.Instructions instructions ->
+                agentLine(instructions, "instructions", "--instructions-env", instructions.variable());
+            case Agent.Allow allow -> agentLine(allow, "allow", allow.question().value());
+            case Agent.Deny deny   -> agentLine(deny, "deny", deny.question().value());
+            case Agent.ToolResult result ->
+                agentLine(result, "tool-result")
+                    .addAll(switches(result.flags()))
+                    .addAll(option("--run", result.run().map(run -> run.value())))
+                    .addAll(result.call().value());
+            case Agent.Schedule.List list -> scheduleLine(list, "list");
+            case Agent.Schedule.Add add ->
+                scheduleLine(add, "add")
+                    .addAll(switch (add.when()) {
+                        case Agent.Schedule.When.Repeat repeat -> line("--cron", repeat.cron());
+                        case Agent.Schedule.When.Once once     -> line("--at", once.at().toString());
+                    })
+                    .addAll(option("--expires", add.expires().map(Instant::toString)))
+                    // After `--`, so that a prompt that starts with a dash is not taken for an option.
+                    .addAll("--", add.prompt());
+            case Agent.Schedule.Remove remove   -> scheduleLine(remove, "remove", remove.job().value());
+            case Agent.Schedule.Enable enable   -> scheduleLine(enable, "enable", enable.job().value());
+            case Agent.Schedule.Disable disable -> scheduleLine(disable, "disable", disable.job().value());
+            case Agent.Schedule.Pause pause     -> scheduleLine(pause, "pause");
+            case Agent.Schedule.Resume resume   -> scheduleLine(resume, "resume");
+        };
+    }
+
+    private static Tuple<String> line(String... words) {
+        return Tuple.of(String.class, words);
+    }
+
+    /// `name value`, or nothing when there is no value.
+    private static Tuple<String> option(String name, Optional<String> value) {
+        return value.map(given -> line(name, given)).orElseGet(() -> line());
+    }
+
+    /// The switches in `flags`, each as it is typed: `--` and the constant's name in lower case,
+    /// with a dash for each underscore, such as `--no-viewer` for `NO_VIEWER`, in the order the
+    /// constants are declared.
+    private static <F extends Enum<F>> Tuple<String> switches(ValueSet<F> flags) {
+        return Tuple.of(String.class, flags.stream()
+                .sorted(Comparator.comparingInt(Enum::ordinal))
+                .map(flag -> "--" + flag.name().toLowerCase(Locale.ROOT).replace('_', '-'))
+                .toList());
+    }
+
+    private static Tuple<String> paths(Tuple<Path> paths) {
+        return Tuple.of(String.class, paths.stream().map(Path::toString).toList());
+    }
+
+    private static Tuple<String> configLine(Config config, String action, String... more) {
+        return line("config", config.lamp().toString(), action).addAll(more).addAll(switches(config.flags()));
+    }
+
+    private static Tuple<String> historyLine(History<?> history, String... action) {
+        return line("history", history.lamp().toString()).addAll(action);
+    }
+
+    private static Tuple<String> agentLine(Agent agent, String... action) {
+        return line("agent", agent.lamp().toString()).addAll(action);
+    }
+
+    private static Tuple<String> scheduleLine(Agent.Schedule<?> schedule, String... action) {
+        return agentLine(schedule, "schedule").addAll(action);
+    }
+
+    private static Tuple<String> promptLine(Agent agent, Agent.Prompt.Source source, boolean noWait) {
+        Tuple<String> line = agentLine(agent, "prompt");
+        Tuple<String> waiting = noWait ? line("--no-wait") : line();
+        return switch (source) {
+            case Agent.Prompt.Source.FromStandardInput _ -> line.addAll("--prompt-stdin").addAll(waiting);
+            case Agent.Prompt.Source.Given given -> line
+                .addAll(switch (given.placement()) {
+                    case Agent.Prompt.Placement.Fresh _ -> line();
+                    case Agent.Prompt.Placement.In in   -> line("--in", in.conversation().value());
+                    case Agent.Prompt.Placement.After after ->
+                        line("--in", after.conversation().value(), "--after", after.message());
+                    case Agent.Prompt.Placement.InsteadOf insteadOf ->
+                        line("--in", insteadOf.conversation().value(), "--instead-of", insteadOf.message());
+                })
+                .addAll(waiting)
+                // After `--`, so that a message that starts with a dash is not taken for an option.
+                .addAll("--", given.message());
+        };
+    }
+
+    /// The model settings given on the command line. Each one that is present replaces the
+    /// lamp's own, for this session only. The key itself is never on the command line, which
+    /// other users of the machine can read: only the name of the variable that holds it.
+    ///
+    /// @param service the model service's address
+    /// @param keyEnv  the name of the environment variable that holds the key
+    /// @param id the model the agent answers with in every run of this session, as the service
+    ///           names it, such as `azure/gpt-6.1-sol`. It applies to new conversations and to old
+    ///           ones alike. Without one, pi decides as it always does: its default for a new
+    ///           conversation, and the model a conversation was last on for an old one
+    record ModelOverride(Optional<URI> service, Optional<String> keyEnv, Optional<String> id) {
+
+        /// No setting given: the lamp's own settings apply.
+        public static final ModelOverride NONE = new ModelOverride(Optional.empty(), Optional.empty(), Optional.empty());
+
+        /// Checks the `id`.
+        ///
+        /// @throws IllegalArgumentException for an `id` that no service names a model by
+        public ModelOverride {
+            Optional<String> wrong = id.flatMap(ModelOverride::idProblem);
+            if (wrong.isPresent()) throw new IllegalArgumentException("model \"" + id.get() + "\": " + wrong.get());
+        }
+
+        /// Why `id` cannot be a model's id, or empty if it can. Services name their models with
+        /// letters, digits and punctuation, such as `azure/gpt-6.1-sol` or `llama3.2:3b`, never
+        /// with spaces.
+        public static Optional<String> idProblem(String id) {
+            if (id.matches("[\\x21-\\x7E]{1,200}")) return Optional.empty();
+            return Optional.of("expected a model as the service names it, such as azure/gpt-6.1-sol, "
+                    + "without spaces");
+        }
+    }
+
+
+    /// A command that the Lamp API sends as well, such as `history <dir> branches`: `R` is what
+    /// the API's method for it returns. The others, such as `view` or `at`, are only typed.
+    sealed interface Answered<R> extends CliCommand {}
+
+    /// What a command answers that has nothing to return, once it is done.
+    record Done() {}
+
+    /// Only options, or nothing at all: oillamp shows how to use it, and fails.
+    record NoCommand() implements CliCommand {}
+    /// `oillamp version`.
+    record Version() implements CliCommand {}
+    /// `oillamp help`.
+    record Help() implements CliCommand {}
+    /// `oillamp about`: why oillamp exists, and what it is built from.
+    record About() implements CliCommand {}
+    /// `oillamp guide`: a first session, step by step.
+    record Guide() implements CliCommand {}
+    /// `completion bash`; bash is the only shell there is a script for.
+    record Completion() implements CliCommand {}
+    /// `image`: planned once and then dropped, since the image is rebuilt automatically whenever
+    /// its inputs change. Still read, so that oillamp can say so and point to `update`, rather
+    /// than answer that it knows no such command.
+    record Image() implements CliCommand {}
+    /// `oillamp doctor [<dir>]`: check the host, and the lamp if one is given.
+    record Doctor(Optional<Path> lamp, ValueSet<Doctor.Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--dry-run`: a lamp file in an older oillamp's keys is not rewritten. The host is
+            /// only ever checked.
+            DRY_RUN,
+            /// `--no-install`: taken, and changes nothing, since `doctor` never installs.
+            NO_INSTALL
+        }
+    }
+    /// `oillamp config <dir> <action>`; `check` when no action is given.
+    sealed interface Config extends CliCommand {
+        Path lamp();
+        ValueSet<Config.Flag> flags();
+        public enum Flag {
+            /// `--dry-run`: neither `apply` nor the rewriting of an older oillamp's keys writes
+            /// the lamp's file.
+            DRY_RUN,
+            /// `--no-install`: taken, and changes nothing, since `config` never installs.
+            NO_INSTALL
+        }
+        /// `check`: validate the lamp's settings.
+        public record Check(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
+        /// `show-effective`: print the settings the lamp has, every file and default merged.
+        public record ShowEffective(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
+        /// `path`: print where the lamp's `oillamp.toml` is.
+        public record ShowPath(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
+        /// `apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
+        /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it,
+        /// without starting the lamp.
+        public record Apply(Path lamp, ConfigText toml, ValueSet<Config.Flag> flags) implements Config {}
+    }
+
+    /// Where the TOML that `oillamp config <dir> apply` merges comes from.
+    sealed interface ConfigText {
+        /// A file, as `apply <file>` names it.
+        public record File(Path path) implements ConfigText {}
+        /// Standard input, as `apply -` asks for it: how an application passes the TOML, so that
+        /// what it holds, such as the checker's instructions, never shows among the machine's processes.
+        public record StandardInput() implements ConfigText {}
+        /// The text itself, as `apply-toml <text>` gives it.
+        public record Inline(String text) implements ConfigText {}
+    }
+    /// `oillamp at <dir>`: set up the lamp if it needs it, and run a session.
+    ///
+    /// @param model           `--model-service`, `--model-key-env` and `--model`: where model
+    ///                        requests go, which variable holds the key, in place of the lamp's
+    ///                        `[model]` settings, and which model the agent answers with;
+    ///                        [ModelOverride#NONE] without them
+    /// @param instructionsEnv `--instructions-env`: the environment variable that holds what the
+    ///                        agent is told in addition to pi's own instructions, for this session
+    /// @param hostAccess      `--checker-instructions-env`
+    record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource, ModelOverride model,
+              Optional<String> instructionsEnv, Optional<At.HostAccessGrant> hostAccess, ValueSet<At.Flag> flags)
+            implements CliCommand {
+        public enum Flag {
+            /// `--init`: accept a non-empty directory as a new lamp.
+            INIT,
+            /// `--dry-run`: print the complete plan and change nothing.
+            DRY_RUN,
+            /// `--no-install`: report missing host packages instead of installing them.
+            NO_INSTALL,
+            /// `--no-viewer`: open no viewer.
+            NO_VIEWER,
+            /// `--no-shell`: open no shell window.
+            NO_SHELL,
+            /// `--no-windows`: neither the shell window nor the viewer opens, so no display is
+            /// needed; the user attaches with `oillamp shell` and `oillamp view`, or forwards the
+            /// desktop's socket over ssh.
+            NO_WINDOWS,
+            /// `--enable-scheduling`: `schedule.enabled` is true for this session, whatever
+            /// oillamp.toml says.
+            ENABLE_SCHEDULING,
+            /// `--spawn-opencode-web`: start OpenCode's web interface and print a sign-in link.
+            SPAWN_OPENCODE_WEB
+        }
+
+        /// What an application asked for through the `Lamp` API, in front of the lamp's file: the
+        /// name of the variable that holds the checker instructions. The text itself reaches the
+        /// engine in its environment, never on its command line, because it is long and it is
+        /// nobody else's business.
+        public record HostAccessGrant(String checkerInstructionsEnv) {}
+    }
+
+    sealed interface ConfigInput {
+        public record File(Path path) implements ConfigInput {}
+        public record Inline(String text) implements ConfigInput {}
+    }
+    /// `oillamp update <dir>`: build the lamp's image again.
+    record Update(Path lamp, ValueSet<Update.Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--system`: build the whole image again, from a freshly pulled base image, not
+            /// only the agent tools.
+            SYSTEM,
+            /// `--dry-run`: show the build and change nothing.
+            DRY_RUN,
+            /// `--no-install`: report missing host packages instead of installing them.
+            NO_INSTALL
+        }
+    }
+    /// `oillamp view <dir>`.
+    record View(Path lamp, ValueSet<View.Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--view-only`: watch without typing.
+            VIEW_ONLY
+        }
+    }
+    /// `oillamp shell <dir>`.
+    record Shell(Path lamp, ValueSet<Shell.Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--window`: in a new terminal window, which the session opens, instead of this terminal.
+            WINDOW
+        }
+    }
+    /// `oillamp stop <dir>`: ask a running session to shut down, or clean up after one that crashed.
+    record Stop(Path lamp) implements Answered<Done> {}
+    /// `oillamp status <dir>`: what a running session's agent is doing.
+    record Status(Path lamp) implements Answered<LampEvent.AgentStatus> {}
+    /// `oillamp follow <dir>`.
+    record Follow(Path lamp, ValueSet<Follow.Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--window`: in a new terminal window, which the session opens, instead of this terminal.
+            WINDOW
+        }
+    }
+    /// `oillamp list`: every oillamp sandbox running on this host.
+    record List() implements Answered<Tuple<LampSandbox>> {}
+    /// `remove <dir>...`: only says what would be deleted.
+    record Remove(Tuple<Path> lamps) implements CliCommand {
+        /// `remove <dir>... --yes`: the answer to the one question `remove` asks before it deletes
+        /// the agent's home, not a general "assume yes".
+        public record Yes(Tuple<Path> lamps) implements Answered<Done> {}
+        /// `remove <dir>... --dry-run`, with or without `--yes`: say what would be deleted, and
+        /// show each step of deleting it, but delete nothing.
+        public record DryRun(Tuple<Path> lamps) implements CliCommand {}
+    }
+    /// `oillamp recordings <dir>`; `open` is `--open <session>`.
+    record Recordings(Path lamp, Optional<String> open, ValueSet<Recordings.Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--prune`: apply the configured retention now.
+            PRUNE,
+            /// `--dry-run`: say what pruning would delete, and delete nothing.
+            DRY_RUN
+        }
+    }
+    /// `oillamp history <dir> <action>`; `list` when no action is given.
+    sealed interface History<R> extends Answered<R> {
+        Path lamp();
+        /// The snapshots of the branch the lamp is on.
+        public record List(Path lamp) implements History<Tuple<LampSave>> {
+            /// `list --all`: the snapshots of every branch, not only the current one's.
+            public record All(Path lamp) implements History<Tuple<LampSaveOnBranches>> {}
+        }
+        /// `save [--message <text>]`: take a snapshot; empty when nothing changed since the last one.
+        public record Save(Path lamp, String message) implements History<Optional<LampSave>> {}
+        /// `restore <snapshot>`: bring the lamp back to a snapshot, whole or the beginning of its id.
+        public record Restore(Path lamp, LampId.Save snapshot) implements History<LampSave> {}
+        /// `branches`: the branches of the lamp's history.
+        public record Branches(Path lamp) implements History<Tuple<LampBranch>> {}
+        /// `snapshot` is where the branch starts; without one, at the current branch's newest.
+        public record Branch(Path lamp, LampId.Branch name, Optional<LampId.Save> snapshot) implements History<LampBranch> {
+            /// `branch --delete <name>`: only says what would be deleted.
+            public record Delete(Path lamp, LampId.Branch name) implements History<LampEvent.BranchDeletePlanned> {
+                /// `branch --delete <name> --yes`.
+                public record Yes(Path lamp, LampId.Branch name) implements History<LampEvent.BranchDeleted> {}
+            }
+        }
+        /// `switch <name>`: bring the lamp to another branch.
+        public record Switch(Path lamp, LampId.Branch branch) implements History<LampBranch> {}
+        /// `reset <snapshot>`: only says what would be lost.
+        public record Reset(Path lamp, LampId.Save snapshot) implements History<LampEvent.ResetPlanned> {
+            /// `reset <snapshot> --yes`.
+            public record Yes(Path lamp, LampId.Save snapshot) implements History<LampEvent.ResetDone> {}
+        }
+        /// `prune`: only says which snapshots would be deleted.
+        public record Prune(Path lamp) implements History<Optional<LampEvent.HistoryPrunePlanned>> {
+            /// `prune --yes`.
+            public record Yes(Path lamp) implements History<Optional<LampEvent.HistoryPruned>> {}
+        }
+    }
+    /// `oillamp agent <dir> <action>`: what is asked of the lamp's agent, or of the schedule that
+    /// wakes it.
+    sealed interface Agent extends CliCommand {
+        Path lamp();
+        /// `prompt`: wake the agent with a message, and wait for its answer.
+        public record Prompt(Path lamp, Source source) implements Agent, Answered<LampEvent.RunFinished> {
+            /// `prompt --no-wait`: say which run answers it, and return at once.
+            public record NoWait(Path lamp, Source source) implements Agent, Answered<LampRunHandle> {}
+            /// Where the prompt comes from.
+            public sealed interface Source {
+                /// The message, as the command line gives it, and where `--in`, `--after` and
+                /// `--instead-of` put it. A conversation stays as it was typed, a
+                /// [LampId.Conversation.Partial], which only the lamp's files resolve.
+                public record Given(String message, Placement placement) implements Source {}
+                /// `--prompt-stdin`: the whole prompt, as [dev.lamp.LampPrompt#toJson] writes
+                /// it, comes on standard input. What a program built on oillamp sends.
+                public record FromStandardInput() implements Source {}
+            }
+            /// Where a message given on the command line goes.
+            public sealed interface Placement {
+                /// Without `--in`: in a new conversation.
+                public record Fresh() implements Placement {}
+                /// `--in <conversation>`: at the end of that conversation, named by its id or the
+                /// start of it.
+                public record In(LampId.Conversation conversation) implements Placement {}
+                /// `--in <conversation> --after <message>`: after that message of the agent's.
+                public record After(LampId.Conversation conversation, String message) implements Placement {}
+                /// `--in <conversation> --instead-of <message>`: instead of that message to the agent.
+                public record InsteadOf(LampId.Conversation conversation, String message) implements Placement {}
+            }
+        }
+        /// `cancel [<run>]`: the run named, or the one in progress.
+        public record Cancel(Path lamp, Optional<LampId.Run> run) implements Agent, Answered<Done> {}
+        /// `conversations [<conversation>]`: all of them, or the one named by its id or the start of it.
+        public record Conversations(Path lamp, Optional<LampId.Conversation> conversation) implements Agent {}
+        /// `model <id>`: the model the running session's agent answers with from its next run
+        /// on, as the service names it.
+        public record Model(Path lamp, String model) implements Agent, Answered<Done> {}
+        /// `instructions --instructions-env <name>`: `variable` holds the new instructions.
+        public record Instructions(Path lamp, String variable) implements Agent, Answered<Done> {}
+        /// `allow <question>`: yes to a question a running session asks, named by the id the
+        /// event gave it.
+        public record Allow(Path lamp, LampId.Question question) implements Agent, Answered<Done> {}
+        /// `deny <question>`: no to such a question.
+        public record Deny(Path lamp, LampId.Question question) implements Agent, Answered<Done> {}
+        /// `tool-result <call>`: the answer to a client tool's call that the run in progress
+        /// waits for; the answer itself comes on standard input. `run`, from `--run`, limits it to
+        /// the call of that run.
+        public record ToolResult(Path lamp, LampId.ToolCall call, ValueSet<ToolResult.Flag> flags, Optional<LampId.Run> run)
+                implements Agent, Answered<Done> {
+            public enum Flag {
+                /// `--failed`: the answer is the tool's error.
+                FAILED
+            }
+        }
+        /// `schedule [<action>]`: the jobs that wake the agent; `list` when no action is given.
+        public sealed interface Schedule<R> extends Agent, Answered<R> {
+            /// When a job runs: `--cron` or `--at`, exactly one of them.
+            public sealed interface When {
+                /// `--cron <expression>`: repeatedly, as cron would. The expression is read as the
+                /// job is added, where cron's own mistakes are reported.
+                public record Repeat(String cron) implements When {}
+                /// `--at <time>`: once.
+                public record Once(Instant at) implements When {}
+            }
+            /// `oillamp list`: every oillamp sandbox running on this host.
+            public record List(Path lamp) implements Agent.Schedule<LampEvent.Schedule> {}
+            /// `add (--cron <expression> | --at <time>) [--expires <time>] <prompt>`.
+            public record Add(Path lamp, String prompt, When when, Optional<Instant> expires)
+                    implements Agent.Schedule<LampJob> {}
+            public record Remove(Path lamp, LampId.Job job) implements Agent.Schedule<Done> {}
+            public record Enable(Path lamp, LampId.Job job) implements Agent.Schedule<Done> {}
+            public record Disable(Path lamp, LampId.Job job) implements Agent.Schedule<Done> {}
+            public record Pause(Path lamp) implements Agent.Schedule<Done> {}
+            public record Resume(Path lamp) implements Agent.Schedule<Done> {}
+        }
+    }
+}

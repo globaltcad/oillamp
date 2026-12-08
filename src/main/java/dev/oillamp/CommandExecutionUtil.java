@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.CliCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -48,7 +49,7 @@ final class CommandExecutionUtil {
         // Likewise: an application reading standard output must never see a line that is not JSON.
         if (arguments.contains("--embedded")) console.turnOnPrintAsJson();
 
-        Result<Parsed> parsed = CliCommand.parse(arguments, machine.clock());
+        Result<Parsed> parsed = CliCommandParserUtil.parse(arguments, machine.clock());
         if (parsed instanceof Result.Err<Parsed>(Tuple<LampProblem> problems)) {
             console.printBrandedBanner(version, "");
             for (LampProblem problem : problems)
@@ -65,7 +66,7 @@ final class CommandExecutionUtil {
         return switch (command) {
             case CliCommand.NoCommand _ -> {
                 console.printBrandedBanner(version, "");
-                sink.accept(new LampEvent.Answer(CliCommand.usage()));
+                sink.accept(new LampEvent.Answer(CliCommandParserUtil.usage()));
                 yield LampExitStatus.USAGE;
             }
             case CliCommand.Version _ -> {
@@ -73,7 +74,7 @@ final class CommandExecutionUtil {
                 yield LampExitStatus.SUCCESS;
             }
             case CliCommand.Help _ -> {
-                sink.accept(new LampEvent.Answer(CliCommand.usage()));
+                sink.accept(new LampEvent.Answer(CliCommandParserUtil.usage()));
                 yield LampExitStatus.SUCCESS;
             }
             case CliCommand.About _ -> {
@@ -97,7 +98,7 @@ final class CommandExecutionUtil {
                       + "when its settings or oillamp's own image files change. To get newer agent "
                       + "tools, or newer Debian packages, use `oillamp update <dir>` or "
                       + "`oillamp update <dir> --system`",
-                        CliCommand.usage())));
+                        CliCommandParserUtil.usage())));
                 yield LampExitStatus.USAGE;
             }
             case CliCommand.Doctor doctor -> {
@@ -123,13 +124,13 @@ final class CommandExecutionUtil {
             }
             // These five talk to a running session through its control socket. None of them
             // sets anything up.
-            case CliCommand.View view     -> view(machine, context, view.lamp(), view.viewOnly());
-            case CliCommand.Shell shell   -> shell.window()
+            case CliCommand.View view     -> view(machine, context, view.lamp(), view.flags().contains(CliCommand.View.Flag.VIEW_ONLY));
+            case CliCommand.Shell shell   -> shell.flags().contains(CliCommand.Shell.Flag.WINDOW)
                     ? inAWindow(machine, context, shell.lamp(), "shell", "an extra shell is opening in a new terminal window")
                     : shell(machine, context, shell.lamp());
             case CliCommand.Stop stop     -> stop(machine, context, stop.lamp());
             case CliCommand.Status status -> status(machine, context, status.lamp());
-            case CliCommand.Follow follow -> follow.window()
+            case CliCommand.Follow follow -> follow.flags().contains(CliCommand.Follow.Flag.WINDOW)
                     ? inAWindow(machine, context, follow.lamp(), "follow", "a new terminal window is opening, which follows the session")
                     : follow(machine, context, follow.lamp());
             case CliCommand.List _        -> list(machine, context);
@@ -294,7 +295,7 @@ final class CommandExecutionUtil {
                                : PiSetupUtil.instructionsProblem(text.get());
         if (wrong.isPresent())
             return Result.err(ProblemCatalogUtil.usage("--instructions-env " + variable.get() + ": " + wrong.get(),
-                    CliCommand.usageOf(command)));
+                    CliCommandParserUtil.usageOf(command)));
         return Result.ok(text);
     }
 
@@ -1505,7 +1506,7 @@ final class CommandExecutionUtil {
                                          CliCommand.Agent.Prompt.Source.Given given, boolean waitForAnswer) {
         if (given.message().isBlank()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
-                    "`oillamp agent <dir> prompt` needs a message for the agent", CliCommand.usageOf("agent <dir> prompt")));
+                    "`oillamp agent <dir> prompt` needs a message for the agent", CliCommandParserUtil.usageOf("agent <dir> prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
@@ -1535,7 +1536,7 @@ final class CommandExecutionUtil {
         } catch (IOException | IllegalArgumentException unreadable) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp agent <dir> prompt --prompt-stdin` could not read the prompt on standard input: "
-                    + ProblemCatalogUtil.reason(unreadable), CliCommand.usageOf("agent <dir> prompt")));
+                    + ProblemCatalogUtil.reason(unreadable), CliCommandParserUtil.usageOf("agent <dir> prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
@@ -1604,11 +1605,11 @@ final class CommandExecutionUtil {
         } catch (IOException unreadable) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp agent <dir> tool-result` could not read the answer on standard input: " + ProblemCatalogUtil.reason(unreadable),
-                    CliCommand.usageOf("agent <dir> tool-result"))));
+                    CliCommandParserUtil.usageOf("agent <dir> tool-result"))));
             return LampExitStatus.USAGE;
         }
         Control.Request request = Control.Request.of("answer_tool").with("call", answer.call().value())
-                .with("result", result).with("failed", String.valueOf(answer.failed()));
+                .with("result", result).with("failed", String.valueOf(answer.flags().contains(CliCommand.Agent.ToolResult.Flag.FAILED)));
         if (answer.run().isPresent()) request = request.with("run", answer.run().get().value());
         return askTheSession(machine, context, lampPath, "agent <dir> tool-result", request,
                 _ -> context.sink().accept(new LampEvent.Ok("run", "answered the tool call " + answer.call().value())));
@@ -1652,10 +1653,10 @@ final class CommandExecutionUtil {
         boolean toAgent = conversation.entry(head.get().messageId()).filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
         if (after && toAgent)
             return Result.err(ProblemCatalogUtil.usage("--after " + entry + " names a message to the agent; to send something "
-                    + "instead of it, give --instead-of " + entry, CliCommand.usageOf("agent <dir> prompt")));
+                    + "instead of it, give --instead-of " + entry, CliCommandParserUtil.usageOf("agent <dir> prompt")));
         if (!after && !toAgent)
             return Result.err(ProblemCatalogUtil.usage("--instead-of " + entry + " does not name a message to the agent; to "
-                    + "continue after it, give --after " + entry, CliCommand.usageOf("agent <dir> prompt")));
+                    + "continue after it, give --after " + entry, CliCommandParserUtil.usageOf("agent <dir> prompt")));
         return Result.ok(head.get());
     }
 

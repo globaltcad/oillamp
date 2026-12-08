@@ -6,280 +6,41 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
-import dev.lamp.LampBranch;
-import dev.lamp.LampEvent;
+import dev.cli.CliCommand;
+import dev.cli.CliCommand.About;
+import dev.cli.CliCommand.At;
+import dev.cli.CliCommand.Completion;
+import dev.cli.CliCommand.Config;
+import dev.cli.CliCommand.ConfigInput;
+import dev.cli.CliCommand.ConfigText;
+import dev.cli.CliCommand.Doctor;
+import dev.cli.CliCommand.Follow;
+import dev.cli.CliCommand.Guide;
+import dev.cli.CliCommand.Help;
+import dev.cli.CliCommand.Image;
+import dev.cli.CliCommand.ModelOverride;
+import dev.cli.CliCommand.NoCommand;
+import dev.cli.CliCommand.Recordings;
+import dev.cli.CliCommand.Remove;
+import dev.cli.CliCommand.Shell;
+import dev.cli.CliCommand.Status;
+import dev.cli.CliCommand.Stop;
+import dev.cli.CliCommand.Update;
+import dev.cli.CliCommand.Version;
+import dev.cli.CliCommand.View;
 import dev.lamp.LampId;
-import dev.lamp.LampJob;
-import dev.lamp.LampRunHandle;
-import dev.lamp.LampSandbox;
-import dev.lamp.LampSave;
-import dev.lamp.LampSaveOnBranches;
 
 import sprouts.Association;
 import sprouts.Tuple;
 import sprouts.ValueSet;
 
-/// Declares everything oillamp can be asked on the command line:
-/// a full specification of its CLI API in the form of a record based sum type.
-/// Each [CliCommand] is a record holding what it was asked: its arguments, its options with a
-/// value, and its on/off switches as a set of its own `Flag`s. How the terminal shows things,
-/// such as `--verbose`, is no command's business: [#parse] hands it back beside the command, in
-/// [Parsed]. See [#parse], which reads a command line ([String] array) into one of
-/// the [CliCommand] record or if it fails to do so return a [Result] which says
-/// what is wrong with it; and the usage text.
-sealed interface CliCommand {
+/// Reads a command line into a [CliCommand], and says how to use oillamp: the engine's half of
+/// the command line. The commands themselves, which an application may send as well, are
+/// [CliCommand]; what turns one back into a command line is [CliCommand#arguments()], and
+/// `Reading_A_Command_Line_Spec` keeps the two in step.
+final class CliCommandParserUtil {
 
-    /// A command that the Lamp API sends as well, such as `history <dir> branches`: `R` is what
-    /// the API's method for it returns. The others, such as `view` or `at`, are only typed.
-    sealed interface Answered<R> extends CliCommand {}
-
-    /// What a command answers that has nothing to return, once it is done.
-    record Done() {}
-
-    /// Only options, or nothing at all: oillamp shows how to use it, and fails.
-    record NoCommand() implements CliCommand {}
-    record Version() implements CliCommand {}
-    record Help() implements CliCommand {}
-    record About() implements CliCommand {}
-    record Guide() implements CliCommand {}
-    /// `completion bash`; bash is the only shell there is a script for.
-    record Completion() implements CliCommand {}
-    /// `image`: planned once and then dropped, since the image is rebuilt automatically whenever
-    /// its inputs change. Still read, so that oillamp can say so and point to `update`, rather
-    /// than answer that it knows no such command.
-    record Image() implements CliCommand {}
-    record Doctor(Optional<Path> lamp, ValueSet<Doctor.Flag> flags) implements CliCommand {
-        enum Flag {
-            /// `--dry-run`: a lamp file in an older oillamp's keys is not rewritten. The host is
-            /// only ever checked.
-            DRY_RUN,
-            /// `--no-install`: taken, and changes nothing, since `doctor` never installs.
-            NO_INSTALL
-        }
-    }
-    /// `oillamp config <dir> <action>`; `check` when no action is given.
-    sealed interface Config extends CliCommand {
-        Path lamp();
-        ValueSet<Config.Flag> flags();
-        enum Flag {
-            /// `--dry-run`: neither `apply` nor the rewriting of an older oillamp's keys writes
-            /// the lamp's file.
-            DRY_RUN,
-            /// `--no-install`: taken, and changes nothing, since `config` never installs.
-            NO_INSTALL
-        }
-        /// `check`: validate the lamp's settings.
-        record Check(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
-        /// `show-effective`: print the settings the lamp has, every file and default merged.
-        record ShowEffective(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
-        /// `path`: print where the lamp's `oillamp.toml` is.
-        record ShowPath(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
-        /// `apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
-        /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it,
-        /// without starting the lamp.
-        record Apply(Path lamp, ConfigText toml, ValueSet<Config.Flag> flags) implements Config {}
-    }
-
-    /// Where the TOML that `oillamp config <dir> apply` merges comes from.
-    sealed interface ConfigText {
-        /// A file, as `apply <file>` names it.
-        record File(Path path) implements ConfigText {}
-        /// Standard input, as `apply -` asks for it: how an application passes the TOML, so that
-        /// what it holds, such as the checker's instructions, never shows among the machine's processes.
-        record StandardInput() implements ConfigText {}
-        /// The text itself, as `apply-toml <text>` gives it.
-        record Inline(String text) implements ConfigText {}
-    }
-    /// `oillamp at <dir>`: set up the lamp if it needs it, and run a session.
-    ///
-    /// @param model           `--model-service`, `--model-key-env` and `--model`: where model
-    ///                        requests go, which variable holds the key, in place of the lamp's
-    ///                        `[model]` settings, and which model the agent answers with;
-    ///                        [ModelOverride#NONE] without them
-    /// @param instructionsEnv `--instructions-env`: the environment variable that holds what the
-    ///                        agent is told in addition to pi's own instructions, for this session
-    /// @param hostAccess      `--checker-instructions-env`
-    record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource, ModelOverride model,
-              Optional<String> instructionsEnv, Optional<At.HostAccessGrant> hostAccess, ValueSet<At.Flag> flags)
-            implements CliCommand {
-        enum Flag {
-            /// `--init`: accept a non-empty directory as a new lamp.
-            INIT,
-            /// `--dry-run`: print the complete plan and change nothing.
-            DRY_RUN,
-            /// `--no-install`: report missing host packages instead of installing them.
-            NO_INSTALL,
-            /// `--no-viewer`: open no viewer.
-            NO_VIEWER,
-            /// `--no-shell`: open no shell window.
-            NO_SHELL,
-            /// `--no-windows`: neither the shell window nor the viewer opens, so no display is
-            /// needed; the user attaches with `oillamp shell` and `oillamp view`, or forwards the
-            /// desktop's socket over ssh.
-            NO_WINDOWS,
-            /// `--enable-scheduling`: `schedule.enabled` is true for this session, whatever
-            /// oillamp.toml says.
-            ENABLE_SCHEDULING,
-            /// `--spawn-opencode-web`: start OpenCode's web interface and print a sign-in link.
-            SPAWN_OPENCODE_WEB
-        }
-
-        /// What an application asked for through the `Lamp` API, in front of the lamp's file: the
-        /// name of the variable that holds the checker instructions. The text itself reaches the
-        /// engine in its environment, never on its command line, because it is long and it is
-        /// nobody else's business.
-        record HostAccessGrant(String checkerInstructionsEnv) {}
-    }
-
-    sealed interface ConfigInput {
-        record File(Path path) implements ConfigInput {}
-        record Inline(String text) implements ConfigInput {}
-    }
-    /// `oillamp update <dir>`: build the lamp's image again.
-    record Update(Path lamp, ValueSet<Update.Flag> flags) implements CliCommand {
-        enum Flag {
-            /// `--system`: build the whole image again, from a freshly pulled base image, not
-            /// only the agent tools.
-            SYSTEM,
-            /// `--dry-run`: show the build and change nothing.
-            DRY_RUN,
-            /// `--no-install`: report missing host packages instead of installing them.
-            NO_INSTALL
-        }
-    }
-    record View(Path lamp, boolean viewOnly) implements CliCommand {}
-    /// `oillamp shell <dir>`.
-    ///
-    /// @param window in a new terminal window, which the session opens, instead of this terminal
-    record Shell(Path lamp, boolean window) implements CliCommand {}
-    record Stop(Path lamp) implements Answered<Done> {}
-    record Status(Path lamp) implements Answered<LampEvent.AgentStatus> {}
-    /// `oillamp follow <dir>`.
-    ///
-    /// @param window in a new terminal window, which the session opens, instead of this terminal
-    record Follow(Path lamp, boolean window) implements CliCommand {}
-    record List() implements Answered<Tuple<LampSandbox>> {}
-    /// `remove <dir>...`: only says what would be deleted.
-    record Remove(Tuple<Path> lamps) implements CliCommand {
-        /// `remove <dir>... --yes`: the answer to the one question `remove` asks before it deletes
-        /// the agent's home, not a general "assume yes".
-        record Yes(Tuple<Path> lamps) implements Answered<Done> {}
-        /// `remove <dir>... --dry-run`, with or without `--yes`: say what would be deleted, and
-        /// show each step of deleting it, but delete nothing.
-        record DryRun(Tuple<Path> lamps) implements CliCommand {}
-    }
-    /// `oillamp recordings <dir>`; `open` is `--open <session>`.
-    record Recordings(Path lamp, Optional<String> open, ValueSet<Recordings.Flag> flags) implements CliCommand {
-        enum Flag {
-            /// `--prune`: apply the configured retention now.
-            PRUNE,
-            /// `--dry-run`: say what pruning would delete, and delete nothing.
-            DRY_RUN
-        }
-    }
-    /// `oillamp history <dir> <action>`; `list` when no action is given.
-    sealed interface History<R> extends Answered<R> {
-        Path lamp();
-        /// The snapshots of the branch the lamp is on.
-        record List(Path lamp) implements History<Tuple<LampSave>> {
-            /// `list --all`: the snapshots of every branch, not only the current one's.
-            record All(Path lamp) implements History<Tuple<LampSaveOnBranches>> {}
-        }
-        record Save(Path lamp, String message) implements History<Optional<LampSave>> {}
-        record Restore(Path lamp, LampId.Save snapshot) implements History<LampSave> {}
-        record Branches(Path lamp) implements History<Tuple<LampBranch>> {}
-        /// `snapshot` is where the branch starts; without one, at the current branch's newest.
-        record Branch(Path lamp, LampId.Branch name, Optional<LampId.Save> snapshot) implements History<LampBranch> {
-            /// `branch --delete <name>`: only says what would be deleted.
-            record Delete(Path lamp, LampId.Branch name) implements History<LampEvent.BranchDeletePlanned> {
-                /// `branch --delete <name> --yes`.
-                record Yes(Path lamp, LampId.Branch name) implements History<LampEvent.BranchDeleted> {}
-            }
-        }
-        record Switch(Path lamp, LampId.Branch branch) implements History<LampBranch> {}
-        /// `reset <snapshot>`: only says what would be lost.
-        record Reset(Path lamp, LampId.Save snapshot) implements History<LampEvent.ResetPlanned> {
-            /// `reset <snapshot> --yes`.
-            record Yes(Path lamp, LampId.Save snapshot) implements History<LampEvent.ResetDone> {}
-        }
-        /// `prune`: only says which snapshots would be deleted.
-        record Prune(Path lamp) implements History<Optional<LampEvent.HistoryPrunePlanned>> {
-            /// `prune --yes`.
-            record Yes(Path lamp) implements History<Optional<LampEvent.HistoryPruned>> {}
-        }
-    }
-    /// `oillamp agent <dir> <action>`: what is asked of the lamp's agent, or of the schedule that
-    /// wakes it.
-    sealed interface Agent extends CliCommand {
-        Path lamp();
-        /// `prompt`: wake the agent with a message, and wait for its answer.
-        record Prompt(Path lamp, Source source) implements Agent, Answered<LampEvent.RunFinished> {
-            /// `prompt --no-wait`: say which run answers it, and return at once.
-            record NoWait(Path lamp, Source source) implements Agent, Answered<LampRunHandle> {}
-            /// Where the prompt comes from.
-            sealed interface Source {
-                /// The message, as the command line gives it, and where `--in`, `--after` and
-                /// `--instead-of` put it. A conversation stays as it was typed, a
-                /// [LampId.Conversation.Partial], which only the lamp's files resolve.
-                record Given(String message, Placement placement) implements Source {}
-                /// `--prompt-stdin`: the whole prompt, as [dev.lamp.LampPrompt#toJson] writes
-                /// it, comes on standard input. What a program built on oillamp sends.
-                record FromStandardInput() implements Source {}
-            }
-            /// Where a message given on the command line goes.
-            sealed interface Placement {
-                /// Without `--in`: in a new conversation.
-                record Fresh() implements Placement {}
-                /// `--in <conversation>`: at the end of that conversation, named by its id or the
-                /// start of it.
-                record In(LampId.Conversation conversation) implements Placement {}
-                /// `--in <conversation> --after <message>`: after that message of the agent's.
-                record After(LampId.Conversation conversation, String message) implements Placement {}
-                /// `--in <conversation> --instead-of <message>`: instead of that message to the agent.
-                record InsteadOf(LampId.Conversation conversation, String message) implements Placement {}
-            }
-        }
-        /// `cancel [<run>]`: the run named, or the one in progress.
-        record Cancel(Path lamp, Optional<LampId.Run> run) implements Agent, Answered<Done> {}
-        /// `conversations [<conversation>]`: all of them, or the one named by its id or the start of it.
-        record Conversations(Path lamp, Optional<LampId.Conversation> conversation) implements Agent {}
-        /// `model <id>`: the model the running session's agent answers with from its next run
-        /// on, as the service names it.
-        record Model(Path lamp, String model) implements Agent, Answered<Done> {}
-        /// `instructions --instructions-env <name>`: `variable` holds the new instructions.
-        record Instructions(Path lamp, String variable) implements Agent, Answered<Done> {}
-        /// `allow <question>`: yes to a question a running session asks, named by the id the
-        /// event gave it.
-        record Allow(Path lamp, LampId.Question question) implements Agent, Answered<Done> {}
-        /// `deny <question>`: no to such a question.
-        record Deny(Path lamp, LampId.Question question) implements Agent, Answered<Done> {}
-        /// `tool-result <call>`: the answer to a client tool's call that the run in progress
-        /// waits for; the answer itself comes on standard input. `failed` is `--failed`; `run`,
-        /// from `--run`, limits it to the call of that run.
-        record ToolResult(Path lamp, LampId.ToolCall call, boolean failed, Optional<LampId.Run> run)
-                implements Agent, Answered<Done> {}
-        /// `schedule [<action>]`: the jobs that wake the agent; `list` when no action is given.
-        sealed interface Schedule<R> extends Agent, Answered<R> {
-            /// When a job runs: `--cron` or `--at`, exactly one of them.
-            sealed interface When {
-                /// `--cron <expression>`: repeatedly, as cron would. The expression is read as the
-                /// job is added, where cron's own mistakes are reported.
-                record Repeat(String cron) implements When {}
-                /// `--at <time>`: once.
-                record Once(Instant at) implements When {}
-            }
-            record List(Path lamp) implements Agent.Schedule<LampEvent.Schedule> {}
-            /// `add (--cron <expression> | --at <time>) [--expires <time>] <prompt>`.
-            record Add(Path lamp, String prompt, When when, Optional<Instant> expires)
-                    implements Agent.Schedule<LampJob> {}
-            record Remove(Path lamp, LampId.Job job) implements Agent.Schedule<Done> {}
-            record Enable(Path lamp, LampId.Job job) implements Agent.Schedule<Done> {}
-            record Disable(Path lamp, LampId.Job job) implements Agent.Schedule<Done> {}
-            record Pause(Path lamp) implements Agent.Schedule<Done> {}
-            record Resume(Path lamp) implements Agent.Schedule<Done> {}
-        }
-    }
-
+    private CliCommandParserUtil() {}
 
     /// Reads the command line into a [CliCommand], and how the terminal is to show what it does,
     /// or says what is wrong with it. A time such as `in 2h` is read on `clock`.
@@ -287,14 +48,11 @@ sealed interface CliCommand {
         ValueSet<Presentation> presentation = ValueSet.of(Presentation.class);
         // The options only one command reads. The on/off switches of a command's `Flag` are read
         // from commandOptions.
-        boolean viewOnly = false;
-        boolean window = false;
         boolean confirmed = false;
         boolean wait = true;
         boolean all = false;
         boolean delete = false;
         boolean promptFromInput = false;
-        boolean failed = false;
         // The value of each option in VALUE_OPTIONS that was given, given either as `--open=x` or
         // as the argument after it; pending is the option still waiting for its value.
         Association<String, String> values = Association.between(String.class, String.class);
@@ -337,15 +95,13 @@ sealed interface CliCommand {
                 case "--embedded"      -> presentation = presentation.add(Presentation.EMBEDDED);
                 // A command's `Flag`, read from commandOptions.
                 case "--dry-run", "--no-install", "--init", "--no-viewer", "--no-windows", "--no-shell",
-                     "--spawn-opencode-web", "--enable-scheduling", "--system", "--prune" -> { }
-                case "--view-only"     -> viewOnly = true;
-                case "--window"        -> window = true;
+                     "--spawn-opencode-web", "--enable-scheduling", "--system", "--prune",
+                     "--view-only", "--window", "--failed" -> { }
                 case "--yes"           -> confirmed = true;
                 case "--no-wait"       -> wait = false;
                 case "--all"           -> all = true;
                 case "--delete"        -> delete = true;
                 case "--prompt-stdin"  -> promptFromInput = true;
-                case "--failed"        -> failed = true;
                 default -> {
                     if (VALUE_OPTIONS.contains(option))
                         pending = Optional.of(option);
@@ -541,12 +297,12 @@ sealed interface CliCommand {
                 }
             }
             case "update" -> Result.ok(new Update(Path.of(rest.first()), switchesOf(Update.Flag.class, commandOptions)));
-            case "view"   -> Result.ok(new View(Path.of(rest.first()), viewOnly));
-            case "shell"  -> Result.ok(new Shell(Path.of(rest.first()), window));
+            case "view"   -> Result.ok(new View(Path.of(rest.first()), switchesOf(View.Flag.class, commandOptions)));
+            case "shell"  -> Result.ok(new Shell(Path.of(rest.first()), switchesOf(Shell.Flag.class, commandOptions)));
             case "stop"   -> Result.ok(new Stop(Path.of(rest.first())));
             case "status" -> Result.ok(new Status(Path.of(rest.first())));
-            case "follow" -> Result.ok(new Follow(Path.of(rest.first()), window));
-            case "list"   -> Result.ok(new List());
+            case "follow" -> Result.ok(new Follow(Path.of(rest.first()), switchesOf(Follow.Flag.class, commandOptions)));
+            case "list"   -> Result.ok(new CliCommand.List());
             // The one command that takes several lamps, since a pattern like `test*` is the
             // natural way to clean up after experiments.
             case "remove" -> {
@@ -581,7 +337,7 @@ sealed interface CliCommand {
                 Path lamp = Path.of(rest.first());
                 boolean yes = confirmed;
                 if (action.isEmpty())
-                    yield Result.ok(all ? new History.List.All(lamp) : new History.List(lamp));
+                    yield Result.ok(all ? new CliCommand.History.List.All(lamp) : new CliCommand.History.List(lamp));
                 String usage = usageOf("history <dir> " + action.get());
                 String written = "`oillamp history <dir> " + action.get() + (delete ? " --delete" : "") + "`";
                 yield switch (action.get()) {
@@ -590,10 +346,10 @@ sealed interface CliCommand {
                             yield Result.err(ProblemCatalogUtil.usage(written + " takes nothing more, but was given '"
                                     + after.first() + "'", action.get().equals("list") ? usageOf("history <dir> [list]") : usage));
                         yield Result.ok(switch (action.get()) {
-                            case "list" -> all ? new History.List.All(lamp) : new History.List(lamp);
-                            case "save" -> new History.Save(lamp, message.orElse(""));
-                            case "prune" -> confirmed ? new History.Prune.Yes(lamp) : new History.Prune(lamp);
-                            default     -> new History.Branches(lamp);
+                            case "list" -> all ? new CliCommand.History.List.All(lamp) : new CliCommand.History.List(lamp);
+                            case "save" -> new CliCommand.History.Save(lamp, message.orElse(""));
+                            case "prune" -> confirmed ? new CliCommand.History.Prune.Yes(lamp) : new CliCommand.History.Prune(lamp);
+                            default     -> new CliCommand.History.Branches(lamp);
                         });
                     }
                     case "restore", "reset", "switch" -> {
@@ -608,12 +364,12 @@ sealed interface CliCommand {
                                     + after.get(1) + "'", usage));
                         if (action.get().equals("switch"))
                             yield branchNamed(after.first(), usage)
-                                    .<CliCommand>map(branch -> new History.Switch(lamp, branch));
+                                    .<CliCommand>map(branch -> new CliCommand.History.Switch(lamp, branch));
                         yield snapshotNamed(after.first(), "history <dir> " + action.get()).<CliCommand>map(snapshot ->
                                 switch (action.get()) {
-                                    case "restore" -> new History.Restore(lamp, snapshot);
-                                    default        -> yes ? new History.Reset.Yes(lamp, snapshot)
-                                                           : new History.Reset(lamp, snapshot);
+                                    case "restore" -> new CliCommand.History.Restore(lamp, snapshot);
+                                    default        -> yes ? new CliCommand.History.Reset.Yes(lamp, snapshot)
+                                                           : new CliCommand.History.Reset(lamp, snapshot);
                                 });
                     }
                     case "branch" -> {
@@ -627,11 +383,11 @@ sealed interface CliCommand {
                                     + after.get(most) + "'", usage));
                         Result<LampId.Branch> name = branchNamed(after.first(), usage);
                         if (delete)
-                            yield name.<CliCommand>map(branch -> yes ? new History.Branch.Delete.Yes(lamp, branch)
-                                                                     : new History.Branch.Delete(lamp, branch));
+                            yield name.<CliCommand>map(branch -> yes ? new CliCommand.History.Branch.Delete.Yes(lamp, branch)
+                                                                     : new CliCommand.History.Branch.Delete(lamp, branch));
                         Result<Optional<LampId.Save>> start = after.size() > 1
                                 ? snapshotNamed(after.get(1), "history <dir> branch").map(Optional::of) : Result.ok(Optional.empty());
-                        yield Result.combine(name, start, (branch, at) -> new History.Branch(lamp, branch, at));
+                        yield Result.combine(name, start, (branch, at) -> new CliCommand.History.Branch(lamp, branch, at));
                     }
                     default -> Result.err(ProblemCatalogUtil.usage("'" + action.get() + "' is not something "
                             + "`oillamp history <dir>` does", usageOf("history")));
@@ -668,28 +424,28 @@ sealed interface CliCommand {
                     Instant now = clock.instant();
                     yield asUsageError(Schedule.readWhen(cron, at, now, clock.getZone())
                             .flatMap(when -> Schedule.readEnd(expires, now, clock.getZone())
-                            .<CliCommand>map(end -> new Agent.Schedule.Add(lamp, prompt, when, end))), asWritten);
+                            .<CliCommand>map(end -> new CliCommand.Agent.Schedule.Add(lamp, prompt, when, end))), asWritten);
                 }
                 if (ValueSet.of("remove", "enable", "disable").contains(action))
                     // Stripped, as the schedule finds a job by its id.
                     yield idOf(argument.get().strip(), LampId.Job::new, asWritten).<CliCommand>map(job ->
                             switch (action) {
-                                case "remove" -> new Agent.Schedule.Remove(lamp, job);
-                                case "enable" -> new Agent.Schedule.Enable(lamp, job);
-                                default       -> new Agent.Schedule.Disable(lamp, job);
+                                case "remove" -> new CliCommand.Agent.Schedule.Remove(lamp, job);
+                                case "enable" -> new CliCommand.Agent.Schedule.Enable(lamp, job);
+                                default       -> new CliCommand.Agent.Schedule.Disable(lamp, job);
                             });
                 yield Result.ok(switch (action) {
-                    case "pause"  -> new Agent.Schedule.Pause(lamp);
-                    case "resume" -> new Agent.Schedule.Resume(lamp);
-                    default       -> new Agent.Schedule.List(lamp);
+                    case "pause"  -> new CliCommand.Agent.Schedule.Pause(lamp);
+                    case "resume" -> new CliCommand.Agent.Schedule.Resume(lamp);
+                    default       -> new CliCommand.Agent.Schedule.List(lamp);
                 });
             }
             case "agent conversations" -> {
                 Path lamp = Path.of(rest.first());
                 if (rest.size() < 2)
-                    yield Result.ok(new Agent.Conversations(lamp, Optional.empty()));
+                    yield Result.ok(new CliCommand.Agent.Conversations(lamp, Optional.empty()));
                 yield conversationNamed(rest.get(1), asWritten)
-                        .<CliCommand>map(conversation -> new Agent.Conversations(lamp, Optional.of(conversation)));
+                        .<CliCommand>map(conversation -> new CliCommand.Agent.Conversations(lamp, Optional.of(conversation)));
             }
             case "agent prompt" -> {
                 Optional<String> in = values.get("--in");
@@ -700,7 +456,7 @@ sealed interface CliCommand {
                         yield Result.err(ProblemCatalogUtil.usage(
                                 "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
                                 usageOf(asWritten)));
-                    yield Result.ok(prompted(Path.of(rest.first()), new Agent.Prompt.Source.FromStandardInput(), wait));
+                    yield Result.ok(prompted(Path.of(rest.first()), new CliCommand.Agent.Prompt.Source.FromStandardInput(), wait));
                 }
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
@@ -715,13 +471,13 @@ sealed interface CliCommand {
                 String message = rest.get(1);
                 boolean waitForAnswer = wait;
                 if (in.isEmpty())
-                    yield Result.ok(prompted(lamp, new Agent.Prompt.Source.Given(message, new Agent.Prompt.Placement.Fresh()), wait));
+                    yield Result.ok(prompted(lamp, new CliCommand.Agent.Prompt.Source.Given(message, new CliCommand.Agent.Prompt.Placement.Fresh()), wait));
                 yield conversationNamed(in.get(), asWritten).<CliCommand>map(conversation -> {
-                    Agent.Prompt.Placement placement =
-                            after.isPresent()     ? new Agent.Prompt.Placement.After(conversation, after.get())
-                          : insteadOf.isPresent() ? new Agent.Prompt.Placement.InsteadOf(conversation, insteadOf.get())
-                          :                         new Agent.Prompt.Placement.In(conversation);
-                    return prompted(lamp, new Agent.Prompt.Source.Given(message, placement), waitForAnswer);
+                    CliCommand.Agent.Prompt.Placement placement =
+                            after.isPresent()     ? new CliCommand.Agent.Prompt.Placement.After(conversation, after.get())
+                          : insteadOf.isPresent() ? new CliCommand.Agent.Prompt.Placement.InsteadOf(conversation, insteadOf.get())
+                          :                         new CliCommand.Agent.Prompt.Placement.In(conversation);
+                    return prompted(lamp, new CliCommand.Agent.Prompt.Source.Given(message, placement), waitForAnswer);
                 });
             }
             case "agent model" -> {
@@ -733,21 +489,21 @@ sealed interface CliCommand {
                 if (wrong.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> model` \"" + rest.get(1) + "\": " + wrong.get(), usageOf(asWritten)));
-                yield Result.ok(new Agent.Model(Path.of(rest.first()), rest.get(1)));
+                yield Result.ok(new CliCommand.Agent.Model(Path.of(rest.first()), rest.get(1)));
             }
             case "agent instructions" -> {
                 if (instructionsEnv.isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> instructions` needs the variable that holds them, such as --instructions-env MY_INSTRUCTIONS",
                             usageOf(asWritten)));
-                yield Result.ok(new Agent.Instructions(Path.of(rest.first()), instructionsEnv.get()));
+                yield Result.ok(new CliCommand.Agent.Instructions(Path.of(rest.first()), instructionsEnv.get()));
             }
             case "agent cancel" -> {
                 Path lamp = Path.of(rest.first());
                 if (rest.size() < 2)
-                    yield Result.ok(new Agent.Cancel(lamp, Optional.empty()));
+                    yield Result.ok(new CliCommand.Agent.Cancel(lamp, Optional.empty()));
                 yield idOf(rest.get(1), LampId.Run::new, asWritten)
-                        .<CliCommand>map(run -> new Agent.Cancel(lamp, Optional.of(run)));
+                        .<CliCommand>map(run -> new CliCommand.Agent.Cancel(lamp, Optional.of(run)));
             }
             case "agent allow", "agent deny" -> {
                 if (rest.size() < 2)
@@ -760,7 +516,7 @@ sealed interface CliCommand {
                 LampId.Question question = new LampId.Question(rest.get(1));
                 Path lamp = Path.of(rest.first());
                 yield Result.ok(command.equals("agent allow")
-                        ? new Agent.Allow(lamp, question) : new Agent.Deny(lamp, question));
+                        ? new CliCommand.Agent.Allow(lamp, question) : new CliCommand.Agent.Deny(lamp, question));
             }
             case "agent tool-result" -> {
                 if (rest.size() < 2)
@@ -770,9 +526,9 @@ sealed interface CliCommand {
                 Result<Optional<LampId.Run>> run = values.get("--run").isEmpty() ? Result.ok(Optional.empty())
                         : idOf(values.get("--run").get(), LampId.Run::new, asWritten).map(Optional::of);
                 Path lamp = Path.of(rest.first());
-                boolean asFailure = failed;
+                ValueSet<CliCommand.Agent.ToolResult.Flag> flags = switchesOf(CliCommand.Agent.ToolResult.Flag.class, commandOptions);
                 yield Result.combine(call, run,
-                        (answered, of) -> new Agent.ToolResult(lamp, answered, asFailure, of));
+                        (answered, of) -> new CliCommand.Agent.ToolResult(lamp, answered, flags, of));
             }
             default -> Result.err(ProblemCatalogUtil.usage("'" + command + "' is not an oillamp command", usage()));
         };
@@ -792,7 +548,7 @@ sealed interface CliCommand {
     /// The options each command takes, besides `--verbose`, `--debug` and `--no-color`, which
     /// every command takes. `doctor` and `config` change nothing anyway, so they accept the two
     /// options that promise that.
-    Association<String, ValueSet<String>> OPTIONS_OF =
+    private static final Association<String, ValueSet<String>> OPTIONS_OF =
             Association.between(String.class, ValueSet.classTyped(String.class))
                 .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-shell", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
@@ -832,35 +588,35 @@ sealed interface CliCommand {
                 .put("guide",      ValueSet.of(String.class));
 
     /// The options that take a value.
-    ValueSet<String> VALUE_OPTIONS = ValueSet.of(
+    private static final ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
             "--checker-instructions-env", "--in", "--after", "--instead-of",
             "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
-    ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore",
+    private static final ValueSet<String> HISTORY_ACTIONS = ValueSet.of("list", "save", "restore",
                                                    "branches", "branch", "switch", "reset", "prune");
 
     /// What `oillamp agent <dir>` does: each action talks to the lamp's agent, or to the schedule
     /// that wakes it.
-    ValueSet<String> AGENT_ACTIONS = ValueSet.of("prompt", "cancel", "conversations", "model",
+    private static final ValueSet<String> AGENT_ACTIONS = ValueSet.of("prompt", "cancel", "conversations", "model",
                                                  "instructions", "allow", "deny", "tool-result", "schedule");
 
     /// [#AGENT_ACTIONS] as a usage error lists them.
-    String AGENT_ACTIONS_IN_WORDS = "prompt, cancel, conversations, model, instructions, allow, deny, "
+    private static final String AGENT_ACTIONS_IN_WORDS = "prompt, cancel, conversations, model, instructions, allow, deny, "
                                   + "tool-result and schedule";
 
     /// The commands that take a lamp directory and cannot do without it.
-    ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
+    private static final ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
             "at", "view", "shell", "stop", "status", "follow", "recordings", "config", "remove",
             "history", "agent", "update");
 
     /// The commands that work on one lamp. `remove` takes several.
-    ValueSet<String> ONE_LAMP_ONLY = ValueSet.of(
+    private static final ValueSet<String> ONE_LAMP_ONLY = ValueSet.of(
             "at", "view", "shell", "stop", "status", "follow", "recordings", "doctor", "update");
 
     /// How many arguments may follow the other commands.
-    Association<String, Integer> MOST_ARGUMENTS =
+    private static final Association<String, Integer> MOST_ARGUMENTS =
             Association.between(String.class, Integer.class)
                 .put("config", 3).put("completion", 1)
                 // The lamp, and what follows the action: `agent <dir> schedule remove job-1` gives
@@ -874,8 +630,8 @@ sealed interface CliCommand {
                 .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
 
     /// `agent <dir> prompt`, or with `--no-wait` when `waitForAnswer` is false.
-    private static Agent prompted(Path lamp, Agent.Prompt.Source source, boolean waitForAnswer) {
-        return waitForAnswer ? new Agent.Prompt(lamp, source) : new Agent.Prompt.NoWait(lamp, source);
+    private static CliCommand.Agent prompted(Path lamp, CliCommand.Agent.Prompt.Source source, boolean waitForAnswer) {
+        return waitForAnswer ? new CliCommand.Agent.Prompt(lamp, source) : new CliCommand.Agent.Prompt.NoWait(lamp, source);
     }
 
     /// `read`, with each of its problems given as a usage error of `command`, in the same words.
