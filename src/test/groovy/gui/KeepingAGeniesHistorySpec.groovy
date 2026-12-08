@@ -380,7 +380,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'the lamp has it, at the newest moment, and Jafar still lives on main'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().branches().size() == 2 }
-            Lamp.at(app.lampOf(jafar)).branches().collect { [it.name(), it.current(), it.newest().get().id().value()] } ==
+            Lamp.at(app.lampOf(jafar)).branches().collect { [it.name().value(), it.current(), it.newest().get().id().value()] } ==
                     [['main', true, newest.id()], ['rust-rewrite', false, newest.id()]]
             app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'main'
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'main'
@@ -397,7 +397,7 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the dialog can say why before Genies calls LampDirectory.branch, and no branch is started'
             refused.get().startsWith('A branch\'s name is made of lowercase letters')
             app.state().get().find(jafar).orElseThrow().history().busy().isEmpty()
-            Lamp.at(app.lampOf(jafar)).branches()*.name() == ['main', 'rust-rewrite']
+            Lamp.at(app.lampOf(jafar)).branches()*.name()*.value() == ['main', 'rust-rewrite']
     }
 
     def 'Showing another branch only changes the page, and Move Jafar to … moves the genie there while it sleeps'() {
@@ -439,14 +439,14 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the page shows rust-rewrite, and the genie still lives on main'
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'rust-rewrite'
             app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'main'
-            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name() == 'main'
+            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name().value() == 'main'
 
         when: 'Genies is called to move Jafar while it is awake, as the button would if it were offered'
             SwingUtilities.invokeAndWait { app.switchBranch(jafar, 'rust-rewrite') }
 
         then: 'nothing happens: the button is offered only while Jafar sleeps'
             app.state().get().find(jafar).orElseThrow().history().busy().isEmpty()
-            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name() == 'main'
+            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name().value() == 'main'
 
         when: 'Jafar sleeps, and the user clicks Move Jafar to rust-rewrite…, then Move in the dialog'
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
@@ -455,7 +455,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'Jafar lives on rust-rewrite, and the page follows it there'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'rust-rewrite' && app.state().get().find(jafar).orElseThrow().history().busy().isEmpty() }
-            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name() == 'rust-rewrite'
+            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name().value() == 'rust-rewrite'
             app.state().get().find(jafar).orElseThrow().history().line() == ''
             app.state().get().find(jafar).orElseThrow().history().problem().isEmpty()
 
@@ -593,7 +593,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'try is gone, and the page shows main'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().branches()*.name() == ['main'] }
-            Lamp.at(app.lampOf(jafar)).branches()*.name() == ['main']
+            Lamp.at(app.lampOf(jafar)).branches()*.name()*.value() == ['main']
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'main'
             app.state().get().find(jafar).orElseThrow().history().plan().isEmpty()
     }
