@@ -1,5 +1,6 @@
 package gui
 
+import dev.cli.CliCommand
 import dev.gui.Genies
 import dev.gui.genie.Shelf
 import dev.gui.model.Genie
@@ -7,7 +8,7 @@ import dev.gui.model.GeniesState
 import dev.gui.model.Lang
 import dev.gui.model.Settings
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import oillamp.ScenarioHost
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -110,7 +111,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             app.state().get().selected() == juniper
 
         and: 'the person\'s session goes on, joined, not taken over'
-            Lamp.running(sandbox.launcher)*.lamp() == [north]
+            sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
     def 'Genies joins a lamp made elsewhere although it has no outbox, and leaves its session running'() {
@@ -134,7 +135,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
 
         and: 'the person\'s session goes on'
             person.alive
-            Lamp.running(sandbox.launcher)*.lamp() == [north]
+            sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
     def 'Waking a lamp from elsewhere that is lit joins it, rather than lighting it a second time'() {
@@ -156,7 +157,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
         then: 'it is awake, joined, and still the person\'s'
             waitUntil { app.state().get().find(fromElsewhere).orElseThrow().phase().isAwake() }
             person.alive
-            Lamp.running(sandbox.launcher)*.lamp() == [north]
+            sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
     def 'Waking a lamp from elsewhere whose engine was killed lights it again, rather than join a session that is gone'() {
@@ -196,7 +197,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             waitUntil { app.state().get().find(fromElsewhere).orElseThrow().phase().isAwake() }
             sandbox.engines.any { it.arguments.take(2) == ['at', north.toString()] }
             !sandbox.engines.any { it.arguments.first() == 'follow' }
-            Lamp.running(sandbox.launcher)*.lamp() == [north]
+            sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
     def 'A sleeping lamp from elsewhere that a person lights is joined when Genies looks for lamps'() {
@@ -220,7 +221,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             waitUntil { app.state().get().find(fromElsewhere).orElseThrow().phase().isAwake() }
             app.state().get().genies()*.name() == ['Juniper', 'north']
             person.alive
-            Lamp.running(sandbox.launcher)*.lamp() == [north]
+            sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
     def 'A lamp from elsewhere whose directory is gone says so, cannot be woken, and sleeps again once the directory is back'() {
@@ -313,7 +314,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
         then: 'it left Genies, but its lamp is there, and lit'
             app.state().get().genies()*.name() == ['Juniper']
             Files.isRegularFile(north.resolve('oillamp.toml'))
-            waitUntil { Lamp.running(sandbox.launcher)*.lamp() == [north] }
+            waitUntil { sandbox.client.run(new CliCommand.List())*.lamp() == [north] }
 
         when: 'Genies looks for lamps again, and once more after a while'
             SwingUtilities.invokeAndWait { app.lookForLamps() }
@@ -399,7 +400,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             new Shelf(shelf).genies().find { it.name() == 'north' }.elsewhere() == Optional.of(north)
 
         and: 'north is still lit'
-            Lamp.running(sandbox.launcher)*.lamp() == [north]
+            sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
