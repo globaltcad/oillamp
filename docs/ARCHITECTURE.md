@@ -644,7 +644,8 @@ The same, step by step:
    method for that command. The commands of a scope, such as `agent`, `history` and `config`, are
    records of a sealed sub-interface that names the lamp, such as `CliCommand.History.Save`. A
    command the Lamp API sends too is a `CliCommand.Answered<R>`, `R` being what the API's method
-   returns, or `CliCommand.Done` when it returns nothing.
+   returns, or `CliCommand.Done` when it returns nothing. A flag that changes the answer, such as
+   `--yes`, picks a record of its own, such as `CliCommand.History.Reset.Yes`.
    Ids and times are read into their types here, such as `LampId.Run` and an `Instant` for
    `schedule add --at "in 2h"`, so that an id or a time oillamp cannot read is a usage mistake.
    Every usage mistake exits with code 2.

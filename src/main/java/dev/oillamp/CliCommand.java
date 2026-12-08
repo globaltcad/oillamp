@@ -10,8 +10,10 @@ import dev.lamp.LampBranch;
 import dev.lamp.LampEvent;
 import dev.lamp.LampId;
 import dev.lamp.LampJob;
+import dev.lamp.LampRunHandle;
 import dev.lamp.LampSandbox;
 import dev.lamp.LampSave;
+import dev.lamp.LampSaveOnBranches;
 
 import sprouts.Association;
 import sprouts.Tuple;
@@ -94,37 +96,52 @@ sealed interface CliCommand {
     /// @param window in a new terminal window, which the session opens, instead of this terminal
     record Follow(Path lamp, boolean window, CliOptions options) implements CliCommand {}
     record List(CliOptions options) implements Answered<Tuple<LampSandbox>> {}
-    /// `confirmed` is `--yes`: the answer to the one question `remove` asks before it deletes
-    /// the agent's home, not a general "assume yes".
-    record Remove(Tuple<Path> lamps, boolean confirmed, CliOptions options) implements CliCommand {}
+    /// `remove <dir>...`: only says what would be deleted.
+    record Remove(Tuple<Path> lamps, CliOptions options) implements CliCommand {
+        /// `remove <dir>... --yes`: the answer to the one question `remove` asks before it deletes
+        /// the agent's home, not a general "assume yes".
+        record Yes(Tuple<Path> lamps, CliOptions options) implements Answered<Done> {}
+    }
     record Recordings(Path lamp, Optional<String> open, boolean prune, CliOptions options) implements CliCommand {}
     /// `oillamp history <dir> <action>`; `list` when no action is given.
     sealed interface History<R> extends Answered<R> {
         Path lamp();
-        /// `all` is `--all`: the snapshots of every branch, not only the current one's.
-        record List(Path lamp, boolean all, CliOptions options) implements History<Tuple<LampSave>> {}
+        /// The snapshots of the branch the lamp is on.
+        record List(Path lamp, CliOptions options) implements History<Tuple<LampSave>> {
+            /// `list --all`: the snapshots of every branch, not only the current one's.
+            record All(Path lamp, CliOptions options) implements History<Tuple<LampSaveOnBranches>> {}
+        }
         record Save(Path lamp, String message, CliOptions options) implements History<Optional<LampSave>> {}
         record Restore(Path lamp, String snapshot, CliOptions options) implements History<LampSave> {}
         record Branches(Path lamp, CliOptions options) implements History<Tuple<LampBranch>> {}
         /// `snapshot` is where the branch starts; without one, at the current branch's newest.
-        record Branch(Path lamp, String name, Optional<String> snapshot, CliOptions options) implements History<LampBranch> {}
-        /// `confirmed` is `--yes`; without it, the command only says what would be deleted.
-        record DeleteBranch(Path lamp, String name, boolean confirmed, CliOptions options)
-                implements History<LampEvent.BranchDeletePlanned> {}
+        record Branch(Path lamp, String name, Optional<String> snapshot, CliOptions options) implements History<LampBranch> {
+            /// `branch --delete <name>`: only says what would be deleted.
+            record Delete(Path lamp, String name, CliOptions options) implements History<LampEvent.BranchDeletePlanned> {
+                /// `branch --delete <name> --yes`.
+                record Yes(Path lamp, String name, CliOptions options) implements History<LampEvent.BranchDeleted> {}
+            }
+        }
         record Switch(Path lamp, String branch, CliOptions options) implements History<LampBranch> {}
-        /// `confirmed` is `--yes`; without it, the command only says what would be lost.
-        record Reset(Path lamp, String snapshot, boolean confirmed, CliOptions options)
-                implements History<LampEvent.ResetPlanned> {}
-        record Prune(Path lamp, boolean confirmed, CliOptions options)
-                implements History<Optional<LampEvent.HistoryPrunePlanned>> {}
+        /// `reset <snapshot>`: only says what would be lost.
+        record Reset(Path lamp, String snapshot, CliOptions options) implements History<LampEvent.ResetPlanned> {
+            /// `reset <snapshot> --yes`.
+            record Yes(Path lamp, String snapshot, CliOptions options) implements History<LampEvent.ResetDone> {}
+        }
+        /// `prune`: only says which snapshots would be deleted.
+        record Prune(Path lamp, CliOptions options) implements History<Optional<LampEvent.HistoryPrunePlanned>> {
+            /// `prune --yes`.
+            record Yes(Path lamp, CliOptions options) implements History<Optional<LampEvent.HistoryPruned>> {}
+        }
     }
     /// `oillamp agent <dir> <action>`: what is asked of the lamp's agent, or of the schedule that
     /// wakes it.
     sealed interface Agent extends CliCommand {
         Path lamp();
-        /// `prompt`: wake the agent with a message. `waitForAnswer` is false with `--no-wait`.
-        record Prompt(Path lamp, Source source, boolean waitForAnswer, CliOptions options)
-                implements Agent, Answered<LampEvent.RunFinished> {
+        /// `prompt`: wake the agent with a message, and wait for its answer.
+        record Prompt(Path lamp, Source source, CliOptions options) implements Agent, Answered<LampEvent.RunFinished> {
+            /// `prompt --no-wait`: say which run answers it, and return at once.
+            record NoWait(Path lamp, Source source, CliOptions options) implements Agent, Answered<LampRunHandle> {}
             /// Where the prompt comes from.
             sealed interface Source {
                 /// The message, as the command line gives it, and where `--in`, `--after` and
@@ -467,7 +484,10 @@ sealed interface CliCommand {
             case "list"   -> Result.ok(new List(options));
             // The one command that takes several lamps, since a pattern like `test*` is the
             // natural way to clean up after experiments.
-            case "remove" -> Result.ok(new Remove(rest.mapTo(Path.class, Path::of), confirmed, options));
+            case "remove" -> {
+                Tuple<Path> lamps = rest.mapTo(Path.class, Path::of);
+                yield Result.ok(confirmed ? new Remove.Yes(lamps, options) : new Remove(lamps, options));
+            }
             case "recordings" -> Result.ok(new Recordings(Path.of(rest.first()), values.get("--open"),
                     prune, options));
             case "history" -> {
@@ -493,7 +513,7 @@ sealed interface CliCommand {
                             + "\n" + usageOf("history <dir> branch")));
                 Path lamp = Path.of(rest.first());
                 if (action.isEmpty())
-                    yield Result.ok(new History.List(lamp, all, options));
+                    yield Result.ok(all ? new History.List.All(lamp, options) : new History.List(lamp, options));
                 String usage = usageOf("history <dir> " + action.get());
                 String written = "`oillamp history <dir> " + action.get() + (delete ? " --delete" : "") + "`";
                 yield switch (action.get()) {
@@ -502,9 +522,9 @@ sealed interface CliCommand {
                             yield Result.err(ProblemCatalogUtil.usage(written + " takes nothing more, but was given '"
                                     + after.first() + "'", action.get().equals("list") ? usageOf("history <dir> [list]") : usage));
                         yield Result.ok(switch (action.get()) {
-                            case "list" -> new History.List(lamp, all, options);
+                            case "list" -> all ? new History.List.All(lamp, options) : new History.List(lamp, options);
                             case "save" -> new History.Save(lamp, message.orElse(""), options);
-                            case "prune" -> new History.Prune(lamp, confirmed, options);
+                            case "prune" -> confirmed ? new History.Prune.Yes(lamp, options) : new History.Prune(lamp, options);
                             default     -> new History.Branches(lamp, options);
                         });
                     }
@@ -520,7 +540,8 @@ sealed interface CliCommand {
                                     + after.get(1) + "'", usage));
                         yield Result.ok(switch (action.get()) {
                             case "restore" -> new History.Restore(lamp, after.first(), options);
-                            case "reset"   -> new History.Reset(lamp, after.first(), confirmed, options);
+                            case "reset"   -> confirmed ? new History.Reset.Yes(lamp, after.first(), options)
+                                                            : new History.Reset(lamp, after.first(), options);
                             default        -> new History.Switch(lamp, after.first(), options);
                         });
                     }
@@ -534,7 +555,8 @@ sealed interface CliCommand {
                                     + (delete ? "one branch" : "a name and a snapshot") + ", but was also given '"
                                     + after.get(most) + "'", usage));
                         if (delete)
-                            yield Result.ok(new History.DeleteBranch(lamp, after.first(), confirmed, options));
+                            yield Result.ok(confirmed ? new History.Branch.Delete.Yes(lamp, after.first(), options)
+                                                      : new History.Branch.Delete(lamp, after.first(), options));
                         Optional<String> wrong = dev.oillamp.History.branchNameProblem(after.first());
                         if (wrong.isPresent())
                             yield Result.err(ProblemCatalogUtil.usage("the branch name '" + after.first() + "': "
@@ -604,8 +626,7 @@ sealed interface CliCommand {
                         yield Result.err(ProblemCatalogUtil.usage(
                                 "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
                                 usageOf(asWritten)));
-                    yield Result.ok(new Agent.Prompt(Path.of(rest.first()),
-                            new Agent.Prompt.Source.FromStandardInput(), wait, options));
+                    yield Result.ok(prompted(Path.of(rest.first()), new Agent.Prompt.Source.FromStandardInput(), wait, options));
                 }
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
@@ -621,8 +642,7 @@ sealed interface CliCommand {
                       : after.isPresent()     ? new Agent.Prompt.Placement.After(in.get(), after.get())
                       : insteadOf.isPresent() ? new Agent.Prompt.Placement.InsteadOf(in.get(), insteadOf.get())
                       :                         new Agent.Prompt.Placement.In(in.get());
-                yield Result.ok(new Agent.Prompt(Path.of(rest.first()),
-                        new Agent.Prompt.Source.Given(rest.get(1), placement), wait, options));
+                yield Result.ok(prompted(Path.of(rest.first()), new Agent.Prompt.Source.Given(rest.get(1), placement), wait, options));
             }
             case "agent model" -> {
                 if (rest.size() < 2)
@@ -761,6 +781,11 @@ sealed interface CliCommand {
                 // so that `branch` itself says what it was given too many of.
                 .put("history", 5)
                 .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
+
+    /// `agent <dir> prompt`, or with `--no-wait` when `waitForAnswer` is false.
+    private static Agent prompted(Path lamp, Agent.Prompt.Source source, boolean waitForAnswer, CliOptions options) {
+        return waitForAnswer ? new Agent.Prompt(lamp, source, options) : new Agent.Prompt.NoWait(lamp, source, options);
+    }
 
     /// `read`, with each of its problems given as a usage error of `command`, in the same words.
     private static <T> Result<T> asUsageError(Result<T> read, String command) {

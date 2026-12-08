@@ -133,31 +133,23 @@ final class CommandExecutionUtil {
             case CliCommand.List _        -> list(machine, context);
             // Talks to no session, and refuses if one answers.
             case CliCommand.Remove remove -> {
-                console.printBrandedBanner(version, remove.lamps().size() == 1 ? remove.lamps().first().toString()
-                                                                    : remove.lamps().size() + " lamps");
-                yield remove(machine, context, remove.lamps(), remove.confirmed());
+                console.printBrandedBanner(version, bannerOfRemoving(remove.lamps()));
+                yield remove(machine, context, remove.lamps(), false);
+            }
+            case CliCommand.Remove.Yes remove -> {
+                console.printBrandedBanner(version, bannerOfRemoving(remove.lamps()));
+                yield remove(machine, context, remove.lamps(), true);
             }
             case CliCommand.Recordings recordings ->
                     recordings(machine, context, recordings.lamp(), recordings.open(), recordings.prune());
             // The lamp's history. `restore`, `switch` and `reset` need the lamp
             // stopped; the others do not.
             case CliCommand.History<?> history -> switch (history) {
-                case CliCommand.History.List list -> history(machine, context, history.lamp(), list.all());
+                case CliCommand.History.List _ -> history(machine, context, history.lamp(), false);
+                case CliCommand.History.List.All _ -> history(machine, context, history.lamp(), true);
                 case CliCommand.History.Branches _ -> branches(machine, context, history.lamp());
-                case CliCommand.History.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
-                    Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
-                            .flatMap(writer -> writer.prune(prune.confirmed(), machine.now()));
-                    if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>>(Tuple<LampProblem> problems)) {
-                        context.sink().acceptProblems(problems);
-                        return exitStatusFor(problems);
-                    }
-                    Optional<LampEvent.HistoryPruned> event = ((Result.Ok<Optional<LampEvent.HistoryPruned>>) result).value();
-                    event.ifPresent(e -> context.sink().accept(prune.confirmed() ? e
-                            : new LampEvent.HistoryPrunePlanned(e.removed(), e.boundaries(), e.bytesFreed(), e.remainingBytes(), e.limitBytes())));
-                    if (event.isEmpty()) context.sink().accept(new LampEvent.Info("history", "nothing to prune"));
-                    return !prune.confirmed() && event.filter(e -> !e.removed().isEmpty() || e.bytesFreed() > 0).isPresent()
-                            ? LampExitStatus.USAGE : LampExitStatus.SUCCESS;
-                });
+                case CliCommand.History.Prune _ -> prune(machine, context, history.lamp(), false);
+                case CliCommand.History.Prune.Yes _ -> prune(machine, context, history.lamp(), true);
                 case CliCommand.History.Save save -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield save(machine, context, history.lamp(), save.message());
@@ -170,9 +162,13 @@ final class CommandExecutionUtil {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield createBranch(machine, context, history.lamp(), create.name(), create.snapshot());
                 }
-                case CliCommand.History.DeleteBranch delete -> {
+                case CliCommand.History.Branch.Delete delete -> {
                     console.printBrandedBanner(version, history.lamp().toString());
-                    yield deleteBranch(machine, context, history.lamp(), delete.name(), delete.confirmed());
+                    yield deleteBranch(machine, context, history.lamp(), delete.name(), false);
+                }
+                case CliCommand.History.Branch.Delete.Yes delete -> {
+                    console.printBrandedBanner(version, history.lamp().toString());
+                    yield deleteBranch(machine, context, history.lamp(), delete.name(), true);
                 }
                 case CliCommand.History.Switch switched -> {
                     console.printBrandedBanner(version, history.lamp().toString());
@@ -180,7 +176,11 @@ final class CommandExecutionUtil {
                 }
                 case CliCommand.History.Reset reset -> {
                     console.printBrandedBanner(version, history.lamp().toString());
-                    yield reset(machine, context, history.lamp(), reset.snapshot(), reset.confirmed());
+                    yield reset(machine, context, history.lamp(), reset.snapshot(), false);
+                }
+                case CliCommand.History.Reset.Yes reset -> {
+                    console.printBrandedBanner(version, history.lamp().toString());
+                    yield reset(machine, context, history.lamp(), reset.snapshot(), true);
                 }
             };
             // `oillamp agent <dir> ...`: the schedule, and the agent it wakes. `schedule` works with or
@@ -189,12 +189,8 @@ final class CommandExecutionUtil {
                 case CliCommand.Agent.Schedule<?> schedule -> schedule(machine, context, schedule);
                 case CliCommand.Agent.Conversations conversations ->
                         conversations(machine, context, agent.lamp(), conversations.conversation());
-                case CliCommand.Agent.Prompt prompt -> switch (prompt.source()) {
-                    case CliCommand.Agent.Prompt.Source.Given given ->
-                            prompt(machine, context, agent.lamp(), given, prompt.waitForAnswer());
-                    case CliCommand.Agent.Prompt.Source.FromStandardInput _ ->
-                            promptFromStdin(machine, context, agent.lamp(), prompt.waitForAnswer());
-                };
+                case CliCommand.Agent.Prompt prompt -> promptBySource(machine, context, agent.lamp(), prompt.source(), true);
+                case CliCommand.Agent.Prompt.NoWait prompt -> promptBySource(machine, context, agent.lamp(), prompt.source(), false);
                 case CliCommand.Agent.ToolResult result -> toolResult(machine, context, agent.lamp(), result);
                 case CliCommand.Agent.Cancel cancel -> cancel(machine, context, agent.lamp(), cancel.run());
                 case CliCommand.Agent.Model model -> model(machine, context, agent.lamp(), model.model());
@@ -203,6 +199,39 @@ final class CommandExecutionUtil {
                 case CliCommand.Agent.Allow allow -> answer(machine, context, agent.lamp(), true, allow.question());
                 case CliCommand.Agent.Deny deny -> answer(machine, context, agent.lamp(), false, deny.question());
             };
+        };
+    }
+
+    /// What the banner of `oillamp remove` names: the lamp, or how many there are.
+    private static String bannerOfRemoving(Tuple<Path> lamps) {
+        return lamps.size() == 1 ? lamps.first().toString() : lamps.size() + " lamps";
+    }
+
+    /// `oillamp history <dir> prune [--yes]`: say which snapshots retention would delete, or,
+    /// `confirmed`, delete them. Without `--yes`, exits 2 when there is something to delete.
+    private static LampExitStatus prune(Machine machine, Context context, Path lampPath, boolean confirmed) {
+        return whileStopped(machine, context, lampPath, "prune", layout -> {
+            Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
+                    .flatMap(writer -> writer.prune(confirmed, machine.now()));
+            if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>>(Tuple<LampProblem> problems)) {
+                context.sink().acceptProblems(problems);
+                return exitStatusFor(problems);
+            }
+            Optional<LampEvent.HistoryPruned> event = ((Result.Ok<Optional<LampEvent.HistoryPruned>>) result).value();
+            event.ifPresent(e -> context.sink().accept(confirmed ? e
+                    : new LampEvent.HistoryPrunePlanned(e.removed(), e.boundaries(), e.bytesFreed(), e.remainingBytes(), e.limitBytes())));
+            if (event.isEmpty()) context.sink().accept(new LampEvent.Info("history", "nothing to prune"));
+            return !confirmed && event.filter(e -> !e.removed().isEmpty() || e.bytesFreed() > 0).isPresent()
+                    ? LampExitStatus.USAGE : LampExitStatus.SUCCESS;
+        });
+    }
+
+    /// `oillamp agent <dir> prompt [--no-wait]`: the message given, or the prompt on standard input.
+    private static LampExitStatus promptBySource(Machine machine, Context context, Path lampPath,
+                                                 CliCommand.Agent.Prompt.Source source, boolean waitForAnswer) {
+        return switch (source) {
+            case CliCommand.Agent.Prompt.Source.Given given -> prompt(machine, context, lampPath, given, waitForAnswer);
+            case CliCommand.Agent.Prompt.Source.FromStandardInput _ -> promptFromStdin(machine, context, lampPath, waitForAnswer);
         };
     }
 
