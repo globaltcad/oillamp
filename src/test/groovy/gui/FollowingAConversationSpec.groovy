@@ -318,7 +318,7 @@ class FollowingAConversationSpec extends Specification {
                 new LampConversation.Entry(new LampMessage.FromAgent(new LampId.Message(id), text, '', Tuple.of(LampToolCall, calls),
                         Optional.empty(), Optional.ofNullable(failure)), Optional.of(new LampId.Message(parent)), at, Optional.empty())
             }
-            var conversation = new LampConversation(new LampId.Conversation('c'), 'run-44 (job-3)', 'x.jsonl', at, at, Optional.empty(),
+            var conversation = new LampConversation(new LampId.Conversation.Full('c'), 'run-44 (job-3)', 'x.jsonl', at, at, Optional.empty(),
                     Tuple.of(LampConversation.Entry,
                     new LampConversation.Entry(new LampMessage.ToAgent(new LampId.Message('q1'), 'Make something'),
                             Optional.empty(), at, Optional.empty()),
