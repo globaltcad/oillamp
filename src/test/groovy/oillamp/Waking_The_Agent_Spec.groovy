@@ -3,7 +3,9 @@ package oillamp
 import dev.lamp.LampJobAuthor
 import dev.cli.LampId
 import dev.lamp.LampPrompt
+import dev.cli.CliCommand
 import dev.lamp.Lamp
+import dev.lamp.LampClient
 import dev.lamp.LampEvent
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampSaveKind
@@ -1436,50 +1438,53 @@ class Waking_The_Agent_Spec extends Specification {
             !Files.exists(tools)
     }
 
-    def 'A program built on oillamp schedules jobs and asks the agent through the `Lamp` API'() {
+    def 'A program built on oillamp schedules jobs by sending the `Agent.Schedule` commands with `LampClient.run`, and asks the agent through the `Lamp` API'() {
         reportInfo """
             A program built on oillamp, such as a desktop app, offers what `oillamp agent <dir> schedule` and
-            `oillamp agent <dir> prompt` do with its own controls, through the `Lamp` API. `repeat` and `once` add
-            jobs, `schedule` lists them, `unschedule` removes one, `disable` and `enable` switch one
-            off and on, and `pause` and `resume` act on the whole schedule. In a running session,
+            `oillamp agent <dir> prompt` do with its own controls. It sends `Agent.Schedule.Add` with `When.Repeat` or `When.Once`
+            to add jobs, `Agent.Schedule.List` to list them, `Agent.Schedule.Remove` to remove one,
+            `Agent.Schedule.Disable` and `Agent.Schedule.Enable` to switch one off and on, and
+            `Agent.Schedule.Pause` and `Agent.Schedule.Resume` for the whole schedule, with `LampClient.run`.
+            Through the `Lamp` API, in a running session,
             `prompt` wakes the agent, and the handle it returns waits for the `RunFinished` event
             with the agent's answer, the run's outcome and the snapshot that saved the run.
         """
-        given: 'a lamp whose schedule is on, and a `Lamp` for it'
+        given: 'a lamp whose schedule is on, and a `LampClient` and a `LampDirectory` for it'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nchat_quiet_minutes = 0\n')
             anAgent { prompt -> 'Hello from the sandbox.' }
+            var client = LampClient.launchedBy(host.launcher)
             var lamps = Lamp.at(lamp).launchedBy(host.launcher)
 
-        when: 'the program adds, lists, switches off and on, pauses, resumes and removes jobs, then starts a session and asks "Say hello"'
-            var job = lamps.repeat('0 8 * * *', 'Morning check')
-            var once = lamps.once('in 1h', '- starts with a dash')
-            var listed = lamps.schedule()
-            lamps.unschedule(job.id())
-            var ending = lamps.repeat('0 8 * * *', 'For two days', NOW.plus(Duration.ofDays(2)))
-            var atAnInstant = lamps.once(NOW.plus(Duration.ofMinutes(90)), 'At an instant')
-            lamps.disable(ending.id())
-            var switchedOff = lamps.schedule().jobs().find { it.id() == ending.id() }
-            lamps.enable(ending.id())
-            lamps.pause()
-            var paused = lamps.schedule().paused()
-            lamps.resume()
-            lamps.unschedule(ending.id())
-            lamps.unschedule(atAnInstant.id())
+        when: 'the program sends the commands that add, list, switch off and on, pause, resume and remove jobs, then starts a session and asks "Say hello"'
+            var job = client.run(new CliCommand.Agent.Schedule.Add(lamp, 'Morning check', new CliCommand.Agent.Schedule.When.Repeat('0 8 * * *'), Optional.empty()))
+            var once = client.run(new CliCommand.Agent.Schedule.Add(lamp, '- starts with a dash', new CliCommand.Agent.Schedule.When.Once(NOW.plus(Duration.ofHours(1))), Optional.empty()))
+            var listed = client.run(new CliCommand.Agent.Schedule.List(lamp))
+            client.run(new CliCommand.Agent.Schedule.Remove(lamp, job.id()))
+            var ending = client.run(new CliCommand.Agent.Schedule.Add(lamp, 'For two days', new CliCommand.Agent.Schedule.When.Repeat('0 8 * * *'), Optional.of(NOW.plus(Duration.ofDays(2)))))
+            var atAnInstant = client.run(new CliCommand.Agent.Schedule.Add(lamp, 'At an instant', new CliCommand.Agent.Schedule.When.Once(NOW.plus(Duration.ofMinutes(90))), Optional.empty()))
+            client.run(new CliCommand.Agent.Schedule.Disable(lamp, ending.id()))
+            var switchedOff = client.run(new CliCommand.Agent.Schedule.List(lamp)).jobs().find { it.id() == ending.id() }
+            client.run(new CliCommand.Agent.Schedule.Enable(lamp, ending.id()))
+            client.run(new CliCommand.Agent.Schedule.Pause(lamp))
+            var paused = client.run(new CliCommand.Agent.Schedule.List(lamp)).paused()
+            client.run(new CliCommand.Agent.Schedule.Resume(lamp))
+            client.run(new CliCommand.Agent.Schedule.Remove(lamp, ending.id()))
+            client.run(new CliCommand.Agent.Schedule.Remove(lamp, atAnInstant.id()))
             var running = lamps.onEvent { reported << it }.start()
             assert running.awaitRunning(Duration.ofSeconds(30))
             var answer = running.prompt(LampPrompt.fresh('Say hello'), { LampEvent event -> }).awaitEnd()
             running.close()
 
-        then: 'each call did what it names, and the prompt\'s run ended with the agent\'s answer and a snapshot'
+        then: 'each command did what it names, and the prompt\'s run ended with the agent\'s answer and a snapshot'
             job.when() == '0 8 * * *'
             once.prompt() == '- starts with a dash'
             listed.jobs()*.id()*.value() == ['job-1', 'job-2']
-            lamps.schedule().jobs()*.id()*.value() == ['job-2']
+            client.run(new CliCommand.Agent.Schedule.List(lamp)).jobs()*.id()*.value() == ['job-2']
             ending.expires() == Optional.of(NOW.plus(Duration.ofDays(2)))
             atAnInstant.next() == Optional.of(NOW.plus(Duration.ofMinutes(90)))
             !switchedOff.enabled()
             paused
-            !lamps.schedule().paused()
+            !client.run(new CliCommand.Agent.Schedule.List(lamp)).paused()
             answer.outcome() == LampRunOutcome.FINISHED
             answer.answer() == 'Hello from the sandbox.'
             answer.snapshot().isPresent()

@@ -571,71 +571,6 @@ public final class LampDirectory {
                 "config", directory.toString(), "apply", "-");
     }
 
-    /// This lamp's schedule: the jobs that wake the agent while a session runs.
-    ///
-    /// @throws LampFailedException when the schedule could not be read; the problem says why
-    /// @throws IOException when the engine's process could not be started at all
-    public LampEvent.Schedule schedule() throws IOException, InterruptedException, LampFailedException {
-        return Lamp.schedule(launcher, listeners, directory);
-    }
-
-    /// Adds a job that wakes the agent again and again, as `cron` says.
-    ///
-    /// @param cron   five fields, as cron has them, on this machine's clock, such as
-    ///               `0 9 * * 1-5` for nine on every weekday
-    /// @param prompt what the agent is asked each time
-    /// @throws LampFailedException when the expression cannot be read; the problem says why
-    public LampJob repeat(String cron, String prompt) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.addJob(launcher, listeners, directory, "--cron", cron, prompt);
-    }
-
-    /// The same, taken off the schedule at `until`.
-    public LampJob repeat(String cron, String prompt, Instant until) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.addJob(launcher, listeners, directory, "--cron", cron, prompt, "--expires", until.toString());
-    }
-
-    /// Adds a job that wakes the agent once.
-    ///
-    /// @param at when: `2026-10-01 09:00` on this machine's clock, `2026-10-01T07:00Z`, or
-    ///           `in 2h`
-    /// @throws LampFailedException when the time cannot be read or has passed; the problem says why
-    public LampJob once(String at, String prompt) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.addJob(launcher, listeners, directory, "--at", at, prompt);
-    }
-
-    /// Adds a job that wakes the agent once, at `at`.
-    ///
-    /// @throws LampFailedException when `at` has passed
-    public LampJob once(Instant at, String prompt) throws IOException, InterruptedException, LampFailedException {
-        return once(at.toString(), prompt);
-    }
-
-    /// Switches a job back on. A repeating job then runs at its next time from now, not once
-    /// for each time it was off.
-    ///
-    /// @throws LampFailedException when there is no such job
-    public void enable(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "enable", job.value()).orThrow();
-    }
-
-    /// Switches a job off. It stays on the schedule, and does not run until it is switched on.
-    ///
-    /// @throws LampFailedException when there is no such job
-    public void disable(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "disable", job.value()).orThrow();
-    }
-
-    /// Pauses the whole schedule: no job runs until [#resume].
-    public void pause() throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "pause").orThrow();
-    }
-
-    /// Lets the schedule run again after [#pause]. Each repeating job counts as if it had just
-    /// run, and runs at its next time from now; the times the pause covered are not missed.
-    public void resume() throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "resume").orThrow();
-    }
-
     /// Every conversation the agent had in this lamp, the most recent first. See
     /// [Lamp#conversations(Path)].
     public List<LampConversation> conversations() {
@@ -659,13 +594,5 @@ public final class LampDirectory {
     /// @throws LampFailedException when no session is running, or the prompt has no place to go
     public LampEvent.RunFinished prompt(LampPrompt prompt) throws IOException, InterruptedException, LampFailedException {
         return Lamp.promptAndWait(launcher, listeners, directory, prompt);
-    }
-
-    /// Takes a job off the schedule, whoever added it.
-    ///
-    /// @param job such as `job-3`
-    /// @throws LampFailedException when there is no such job
-    public void unschedule(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        Lamp.runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "remove", job.value()).orThrow();
     }
 }

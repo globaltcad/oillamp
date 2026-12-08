@@ -218,38 +218,6 @@ public final class Lamp implements AutoCloseable {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no history size limit"));
     }
 
-    static LampEvent.Schedule schedule(
-        final LampLauncher launcher,
-        final List<Consumer<LampEvent>> listeners,
-        final Path directory
-    ) throws IOException, InterruptedException, LampFailedException {
-        Ran ran = runToEnd(launcher, listeners, "agent", directory.toString(), "schedule");
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.Schedule schedule) return schedule;
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no schedule"));
-    }
-
-    static LampJob addJob(
-        final LampLauncher launcher,
-        final List<Consumer<LampEvent>> listeners,
-        final Path directory,
-        final String option,
-        final String when,
-        final String prompt,
-        final String... more
-    ) throws IOException, InterruptedException, LampFailedException
-    {
-        List<String> command = new ArrayList<>(List.of("agent", directory.toString(), "schedule", "add", option, when));
-        command.addAll(List.of(more));
-        command.addAll(List.of("--", prompt));
-        Ran ran = runToEnd(launcher, listeners, command.toArray(String[]::new));
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.JobAdded(LampJob job)) return job;
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no job"));
-    }
-
     /// The values in the `[host_access]` table of a lamp's `oillamp.toml` that a person decides
     /// on, as [LampDirectory#hostAccess()] reads them and [LampDirectory#hostAccess(HostAccess)]
     /// writes them.
@@ -534,21 +502,6 @@ public final class Lamp implements AutoCloseable {
     /// can be done while the session runs, such as `client().run(new CliCommand.History.Save(directory(), ""))`.
     public LampClient client() { return LampClient.launchedBy(launcher, listeners); }
 
-    /// This lamp's schedule, as [LampDirectory#schedule] reads it.
-    public LampEvent.Schedule schedule() throws IOException, InterruptedException, LampFailedException {
-        return schedule(launcher, listeners, directory);
-    }
-
-    /// Adds a repeating job, as [LampDirectory#repeat] does. The running session sees it at once.
-    public LampJob repeat(String cron, String prompt) throws IOException, InterruptedException, LampFailedException {
-        return addJob(launcher, listeners, directory, "--cron", cron, prompt);
-    }
-
-    /// Adds a job that runs once, as [LampDirectory#once] does. The running session sees it at once.
-    public LampJob once(String at, String prompt) throws IOException, InterruptedException, LampFailedException {
-        return addJob(launcher, listeners, directory, "--at", at, prompt);
-    }
-
     /// Every conversation the agent had in this lamp, the most recent first.
     public List<LampConversation> conversations() { return conversations(directory); }
 
@@ -557,11 +510,6 @@ public final class Lamp implements AutoCloseable {
 
     /// Deletes a conversation for good. See [#deleteConversation(Path, LampId.Conversation)].
     public void deleteConversation(LampId.Conversation id) throws IOException { deleteConversation(directory, id); }
-
-    /// Takes a job off the schedule, as [LampDirectory#unschedule] does.
-    public void unschedule(LampId.Job job) throws IOException, InterruptedException, LampFailedException {
-        runToEnd(launcher, listeners, "agent", directory.toString(), "schedule", "remove", job.value()).orThrow();
-    }
 
     /// Allows or refuses what the session asked the person about: a host request, with a
     /// [LampEvent.HostAccessAsked], or publishing a port, with a [LampEvent.WebPortAsked].
