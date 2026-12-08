@@ -415,7 +415,7 @@ final class History {
         Optional<String> wrong = branchNameProblem(name);
         if (wrong.isPresent())
             return Result.err(ProblemCatalogUtil.usage("the branch name '" + name + "': " + wrong.get(),
-                    Command.usageOf("history <dir> branch")));
+                    CliCommand.usageOf("history <dir> branch")));
         return locked(() -> {
             try {
                 if (branchNames().contains(name) || headBranch().equals(name))

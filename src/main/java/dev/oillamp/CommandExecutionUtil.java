@@ -18,7 +18,7 @@ import dev.lamp.*;
 
 import sprouts.Tuple;
 
-/// Runs what the command line asks for. [#execute] parses it into a [Command] sum type and calls then
+/// Runs what the command line asks for. [#execute] parses it into a [CliCommand] sum type and calls then
 /// routes it to a method responsible for that particular command.
 ///
 /// These command handling methods run the phases in order, turn their results into exit codes, and report
@@ -47,62 +47,62 @@ final class CommandExecutionUtil {
         // Likewise: an application reading standard output must never see a line that is not JSON.
         if (arguments.contains("--embedded")) console.turnOnPrintAsJson();
 
-        Result<Command> parsed = Command.parse(arguments);
-        if (parsed instanceof Result.Err<Command>(Tuple<LampProblem> problems)) {
+        Result<CliCommand> parsed = CliCommand.parse(arguments);
+        if (parsed instanceof Result.Err<CliCommand>(Tuple<LampProblem> problems)) {
             console.printBrandedBanner(version, "");
             for (LampProblem problem : problems)
                 sink.accept(new LampEvent.Failure(problem));
             return LampExitStatus.USAGE;
         }
-        Command command = ((Result.Ok<Command>) parsed).value();
+        CliCommand command = ((Result.Ok<CliCommand>) parsed).value();
 
         // The renderer was created before the cliOptions were known, so tell it now.
         console.verbose(command.options().verbose());
         Context context = new Context(sink, command.options(), version);
 
         return switch (command) {
-            case Command.NoCommand _ -> {
+            case CliCommand.NoCommand _ -> {
                 console.printBrandedBanner(version, "");
-                sink.accept(new LampEvent.Answer(Command.usage()));
+                sink.accept(new LampEvent.Answer(CliCommand.usage()));
                 yield LampExitStatus.USAGE;
             }
-            case Command.Version _ -> {
+            case CliCommand.Version _ -> {
                 sink.accept(new LampEvent.Answer("oillamp " + version + "\njava " + Runtime.version()));
                 yield LampExitStatus.SUCCESS;
             }
-            case Command.Help _ -> {
-                sink.accept(new LampEvent.Answer(Command.usage()));
+            case CliCommand.Help _ -> {
+                sink.accept(new LampEvent.Answer(CliCommand.usage()));
                 yield LampExitStatus.SUCCESS;
             }
-            case Command.About _ -> {
+            case CliCommand.About _ -> {
                 sink.accept(new LampEvent.Answer(IntroductionTextUtil.about(version)));
                 yield LampExitStatus.SUCCESS;
             }
-            case Command.Guide _ -> {
+            case CliCommand.Guide _ -> {
                 sink.accept(new LampEvent.Answer(IntroductionTextUtil.guide()));
                 yield LampExitStatus.SUCCESS;
             }
-            case Command.Completion _ -> {
+            case CliCommand.Completion _ -> {
                 // Straight to stdout, with no banner: the output is meant to be evaluated by a
                 // shell, and anything else printed would be evaluated along with it.
                 console.printPlain(GeneratedFileTextUtil.bashCompletion());
                 yield LampExitStatus.SUCCESS;
             }
             // Explain that there is no such command, instead of answering "unknown command".
-            case Command.Image _ -> {
+            case CliCommand.Image _ -> {
                 sink.accept(new LampEvent.Failure(ProblemCatalogUtil.usage(
                         "there is no 'image' command: oillamp builds the sandbox image again by itself "
                       + "when its settings or oillamp's own image files change. To get newer agent "
                       + "tools, or newer Debian packages, use `oillamp update <dir>` or "
                       + "`oillamp update <dir> --system`",
-                        Command.usage())));
+                        CliCommand.usage())));
                 yield LampExitStatus.USAGE;
             }
-            case Command.Doctor doctor -> {
+            case CliCommand.Doctor doctor -> {
                 console.printBrandedBanner(version, doctor.lamp().map(Path::toString).orElse(""));
                 yield doctor(machine, context, doctor.lamp());
             }
-            case Command.Config config -> switch (config.action()) {
+            case CliCommand.Config config -> switch (config.action()) {
                 case CHECK          -> checkConfig(machine, context, config.lamp());
                 case SHOW_EFFECTIVE -> showEffectiveConfig(machine, context, config.lamp());
                 case PATH -> {
@@ -110,41 +110,41 @@ final class CommandExecutionUtil {
                     yield LampExitStatus.SUCCESS;
                 }
             };
-            case Command.ApplyConfig apply -> applyConfig(machine, context, apply);
-            case Command.At at -> {
+            case CliCommand.ApplyConfig apply -> applyConfig(machine, context, apply);
+            case CliCommand.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
                 yield at(machine, context, at, console);
             }
-            case Command.Update update -> {
+            case CliCommand.Update update -> {
                 console.printBrandedBanner(version, update.lamp().toString());
                 yield update(machine, context, update.lamp(), update.system());
             }
             // These five talk to a running session through its control socket. None of them
             // sets anything up.
-            case Command.View view     -> view(machine, context, view.lamp(), view.viewOnly());
-            case Command.Shell shell   -> shell.window()
+            case CliCommand.View view     -> view(machine, context, view.lamp(), view.viewOnly());
+            case CliCommand.Shell shell   -> shell.window()
                     ? inAWindow(machine, context, shell.lamp(), "shell", "an extra shell is opening in a new terminal window")
                     : shell(machine, context, shell.lamp());
-            case Command.Stop stop     -> stop(machine, context, stop.lamp());
-            case Command.Status status -> status(machine, context, status.lamp());
-            case Command.Follow follow -> follow.window()
+            case CliCommand.Stop stop     -> stop(machine, context, stop.lamp());
+            case CliCommand.Status status -> status(machine, context, status.lamp());
+            case CliCommand.Follow follow -> follow.window()
                     ? inAWindow(machine, context, follow.lamp(), "follow", "a new terminal window is opening, which follows the session")
                     : follow(machine, context, follow.lamp());
-            case Command.List _        -> list(machine, context);
+            case CliCommand.List _        -> list(machine, context);
             // Talks to no session, and refuses if one answers.
-            case Command.Remove remove -> {
+            case CliCommand.Remove remove -> {
                 console.printBrandedBanner(version, remove.lamps().size() == 1 ? remove.lamps().first().toString()
                                                                     : remove.lamps().size() + " lamps");
                 yield remove(machine, context, remove.lamps(), remove.confirmed());
             }
-            case Command.Recordings recordings ->
+            case CliCommand.Recordings recordings ->
                     recordings(machine, context, recordings.lamp(), recordings.open(), recordings.prune());
             // The lamp's history. `restore`, `switch` and `reset` need the lamp
             // stopped; the others do not.
-            case Command.History history -> switch (history.action()) {
-                case Command.History.Action.ListSnapshots list -> history(machine, context, history.lamp(), list.all());
-                case Command.History.Action.ListBranches _ -> branches(machine, context, history.lamp());
-                case Command.History.Action.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
+            case CliCommand.History history -> switch (history.action()) {
+                case CliCommand.History.Action.ListSnapshots list -> history(machine, context, history.lamp(), list.all());
+                case CliCommand.History.Action.ListBranches _ -> branches(machine, context, history.lamp());
+                case CliCommand.History.Action.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
                     Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
                             .flatMap(writer -> writer.prune(prune.confirmed(), machine.now()));
                     if (result instanceof Result.Err<Optional<LampEvent.HistoryPruned>>(Tuple<LampProblem> problems)) {
@@ -158,43 +158,43 @@ final class CommandExecutionUtil {
                     return !prune.confirmed() && event.filter(e -> !e.removed().isEmpty() || e.bytesFreed() > 0).isPresent()
                             ? LampExitStatus.USAGE : LampExitStatus.SUCCESS;
                 });
-                case Command.History.Action.Save save -> {
+                case CliCommand.History.Action.Save save -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield save(machine, context, history.lamp(), save.message());
                 }
-                case Command.History.Action.Restore restore -> {
+                case CliCommand.History.Action.Restore restore -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield restore(machine, context, history.lamp(), restore.snapshot());
                 }
-                case Command.History.Action.CreateBranch create -> {
+                case CliCommand.History.Action.CreateBranch create -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield createBranch(machine, context, history.lamp(), create.name(), create.snapshot());
                 }
-                case Command.History.Action.DeleteBranch delete -> {
+                case CliCommand.History.Action.DeleteBranch delete -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield deleteBranch(machine, context, history.lamp(), delete.name(), delete.confirmed());
                 }
-                case Command.History.Action.Switch switched -> {
+                case CliCommand.History.Action.Switch switched -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield switchBranch(machine, context, history.lamp(), switched.branch());
                 }
-                case Command.History.Action.Reset reset -> {
+                case CliCommand.History.Action.Reset reset -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield reset(machine, context, history.lamp(), reset.snapshot(), reset.confirmed());
                 }
             };
             // `oillamp agent <dir> ...`: the schedule, and the agent it wakes. `schedule` works with or
             // without a session; `prompt` needs one, since the session is what holds the agent.
-            case Command.Schedule schedule -> schedule(machine, context, schedule.lamp(), schedule.action());
-            case Command.Conversations conversations ->
+            case CliCommand.Schedule schedule -> schedule(machine, context, schedule.lamp(), schedule.action());
+            case CliCommand.Conversations conversations ->
                     conversations(machine, context, conversations.lamp(), conversations.conversation());
-            case Command.Prompt prompt    -> prompt(machine, context, prompt);
-            case Command.PromptFromStdin prompt -> promptFromStdin(machine, context, prompt);
-            case Command.AnswerTool answer -> answerTool(machine, context, answer);
-            case Command.Cancel cancel -> cancel(machine, context, cancel.lamp(), cancel.run());
-            case Command.Model model   -> model(machine, context, model.lamp(), model.model());
-            case Command.Instructions instructions -> instructions(machine, context, instructions.lamp());
-            case Command.Answer answer -> answer(machine, context, answer.lamp(), answer.yes(), answer.question());
+            case CliCommand.Prompt prompt    -> prompt(machine, context, prompt);
+            case CliCommand.PromptFromStdin prompt -> promptFromStdin(machine, context, prompt);
+            case CliCommand.AnswerTool answer -> answerTool(machine, context, answer);
+            case CliCommand.Cancel cancel -> cancel(machine, context, cancel.lamp(), cancel.run());
+            case CliCommand.Model model   -> model(machine, context, model.lamp(), model.model());
+            case CliCommand.Instructions instructions -> instructions(machine, context, instructions.lamp());
+            case CliCommand.Answer answer -> answer(machine, context, answer.lamp(), answer.yes(), answer.question());
         };
     }
 
@@ -239,7 +239,7 @@ final class CommandExecutionUtil {
                                : PiSetupUtil.instructionsProblem(text.get());
         if (wrong.isPresent())
             return Result.err(ProblemCatalogUtil.usage("--instructions-env " + variable.get() + ": " + wrong.get(),
-                    Command.usageOf(command)));
+                    CliCommand.usageOf(command)));
         return Result.ok(text);
     }
 
@@ -251,7 +251,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus at(
         final Machine machine,
         final Context context,
-        final Command.At start,
+        final CliCommand.At start,
         final ConsoleRenderer console
     ) {
         Path lampPath = start.lamp();
@@ -532,16 +532,16 @@ final class CommandExecutionUtil {
     private record StartupOverlay(ConfigSource source, boolean ifAbsent) {}
 
     private static Result<Optional<StartupOverlay>> readConfigInput(Machine machine, Context context,
-                                                                   Optional<Command.ConfigInput> input) {
+                                                                   Optional<CliCommand.ConfigInput> input) {
         if (input.isEmpty()) return Result.ok(Optional.empty());
-        if (input.get() instanceof Command.ConfigInput.Inline(String text)) {
+        if (input.get() instanceof CliCommand.ConfigInput.Inline(String text)) {
             // Private launch protocol with LampDirectory; ordinary CLI overlays still edit existing files.
             boolean ifAbsent = context.cliOptions().embedded()
                     && machine.environmentVariable("OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT").filter("1"::equals).isPresent();
             return Result.ok(Optional.of(new StartupOverlay(
                     ConfigSource.overlay(Path.of("<--apply-config-toml>"), text), ifAbsent)));
         }
-        Path requested = ((Command.ConfigInput.File) input.get()).path();
+        Path requested = ((CliCommand.ConfigInput.File) input.get()).path();
         Path path = machine.environmentVariable("PWD").map(Path::of).orElse(Path.of(""))
                 .resolve(requested).toAbsolutePath().normalize();
         try {
@@ -1336,7 +1336,7 @@ final class CommandExecutionUtil {
     ///
     /// Works whether or not a session runs. A running session reads the schedule again when it
     /// changes, so a job added now can run straight away.
-    private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, Command.Schedule.Action action) {
+    private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, CliCommand.Schedule.Action action) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
             context.sink().acceptProblems(problems2);
@@ -1353,25 +1353,25 @@ final class CommandExecutionUtil {
         ZoneId zone = machine.zone();
         Instant now = machine.now();
         Result<LampEvent> done = switch (action) {
-            case Command.Schedule.Action.ListJobs _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
-            case Command.Schedule.Action.Add add -> book.update(schedule -> schedule.add(new Schedule.Request(add.cron(),
+            case CliCommand.Schedule.Action.ListJobs _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
+            case CliCommand.Schedule.Action.Add add -> book.update(schedule -> schedule.add(new Schedule.Request(add.cron(),
                             add.at(), add.prompt(), add.expires()),
                             LampJobAuthor.USER, now, zone, limits), Schedule.Changed::schedule)
                     .map(added -> new LampEvent.JobAdded(added.job().describe(zone, now)));
-            case Command.Schedule.Action.Remove remove -> book.update(schedule -> schedule.remove(remove.job(),
+            case CliCommand.Schedule.Action.Remove remove -> book.update(schedule -> schedule.remove(remove.job(),
                             LampJobAuthor.USER, layout.root()), Schedule.Changed::schedule)
                     .map(removed -> new LampEvent.JobRemoved(removed.job().describe(zone, now), "removed by you"));
-            case Command.Schedule.Action.Enable enable -> book.update(schedule -> schedule.enable(enable.job(),
+            case CliCommand.Schedule.Action.Enable enable -> book.update(schedule -> schedule.enable(enable.job(),
                             true, now, layout.root()), Schedule.Changed::schedule)
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched on"));
-            case Command.Schedule.Action.Disable disable -> book.update(schedule -> schedule.enable(disable.job(),
+            case CliCommand.Schedule.Action.Disable disable -> book.update(schedule -> schedule.enable(disable.job(),
                             false, now, layout.root()), Schedule.Changed::schedule)
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched off"));
-            case Command.Schedule.Action.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
+            case CliCommand.Schedule.Action.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
                             Function.<Schedule>identity())
                     .map(_ -> new LampEvent.ScheduleChanged(
                             "the schedule is paused: no job runs until `oillamp agent " + layout.root() + " schedule resume`"));
-            case Command.Schedule.Action.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
+            case CliCommand.Schedule.Action.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
                             Function.<Schedule>identity())
                     .map(_ -> new LampEvent.ScheduleChanged("the schedule runs again"));
         };
@@ -1380,7 +1380,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) done).value());
-        if (!(action instanceof Command.Schedule.Action.ListJobs)) {
+        if (!(action instanceof CliCommand.Schedule.Action.ListJobs)) {
             if (!limits.enabled()) context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.scheduleOff(layout.config())));
             // A running session looks at the schedule every half minute; this makes it look now.
@@ -1445,10 +1445,10 @@ final class CommandExecutionUtil {
     /// The prompt goes into a new conversation, unless `--in` names one; `--after` or
     /// `--instead-of` then name a message in it. Without waiting, the run's id is reported, and the
     /// answer comes on the session's own events.
-    private static LampExitStatus prompt(Machine machine, Context context, Command.Prompt command) {
+    private static LampExitStatus prompt(Machine machine, Context context, CliCommand.Prompt command) {
         if (command.prompt().isBlank()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
-                    "`oillamp agent <dir> prompt` needs a message for the agent", Command.usageOf("agent <dir> prompt")));
+                    "`oillamp agent <dir> prompt` needs a message for the agent", CliCommand.usageOf("agent <dir> prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
@@ -1469,7 +1469,7 @@ final class CommandExecutionUtil {
     /// `oillamp agent <dir> prompt --prompt-stdin`: as `oillamp agent <dir> prompt`, for the whole prompt a program built
     /// on oillamp wrote to standard input: where it goes, and what goes with it. The session
     /// checks the rest, such as a head that is out of date, when it takes the prompt.
-    private static LampExitStatus promptFromStdin(Machine machine, Context context, Command.PromptFromStdin command) {
+    private static LampExitStatus promptFromStdin(Machine machine, Context context, CliCommand.PromptFromStdin command) {
         dev.lamp.LampPrompt prompt;
         try {
             byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
@@ -1478,7 +1478,7 @@ final class CommandExecutionUtil {
         } catch (IOException | IllegalArgumentException unreadable) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp agent <dir> prompt --prompt-stdin` could not read the prompt on standard input: "
-                    + ProblemCatalogUtil.reason(unreadable), Command.usageOf("agent <dir> prompt")));
+                    + ProblemCatalogUtil.reason(unreadable), CliCommand.usageOf("agent <dir> prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
@@ -1529,7 +1529,7 @@ final class CommandExecutionUtil {
 
     /// `oillamp agent <dir> tool-result <call>`: the answer, on standard input, to the call of a client's
     /// tool that the run in progress waits for.
-    private static LampExitStatus answerTool(Machine machine, Context context, Command.AnswerTool answer) {
+    private static LampExitStatus answerTool(Machine machine, Context context, CliCommand.AnswerTool answer) {
         String result;
         try {
             byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
@@ -1538,7 +1538,7 @@ final class CommandExecutionUtil {
         } catch (IOException unreadable) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp agent <dir> tool-result` could not read the answer on standard input: " + ProblemCatalogUtil.reason(unreadable),
-                    Command.usageOf("agent <dir> tool-result"))));
+                    CliCommand.usageOf("agent <dir> tool-result"))));
             return LampExitStatus.USAGE;
         }
         Control.Request request = Control.Request.of("answer_tool").with("call", answer.toolCallId())
@@ -1551,7 +1551,7 @@ final class CommandExecutionUtil {
     /// The prompt `oillamp agent <dir> prompt` sends, with the conversation found by its id or the start of it,
     /// and the message `--after` or `--instead-of` names checked, so that a mistake is reported
     /// here, before anything is saved or started.
-    private static Result<dev.lamp.LampPrompt> promptFor(Command.Prompt command, Path lamp) {
+    private static Result<dev.lamp.LampPrompt> promptFor(CliCommand.Prompt command, Path lamp) {
         if (command.conversation().isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(command.prompt()));
         Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, command.conversation().get());
         if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(command.conversation().get(), lamp));
@@ -1567,10 +1567,10 @@ final class CommandExecutionUtil {
         boolean toAgent = found.get().entry(head.get().messageId()).filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
         if (command.after().isPresent() && toAgent)
             return Result.err(ProblemCatalogUtil.usage("--after " + entry.get() + " names a message to the agent; to send something "
-                    + "instead of it, give --instead-of " + entry.get(), Command.usageOf("agent <dir> prompt")));
+                    + "instead of it, give --instead-of " + entry.get(), CliCommand.usageOf("agent <dir> prompt")));
         if (command.insteadOf().isPresent() && !toAgent)
             return Result.err(ProblemCatalogUtil.usage("--instead-of " + entry.get() + " does not name a message to the agent; to "
-                    + "continue after it, give --after " + entry.get(), Command.usageOf("agent <dir> prompt")));
+                    + "continue after it, give --after " + entry.get(), CliCommand.usageOf("agent <dir> prompt")));
         return Result.ok(command.after().isPresent() ? dev.lamp.LampPrompt.forkFrom(head.get(), command.prompt())
                                                  : dev.lamp.LampPrompt.insteadOf(head.get(), command.prompt()));
     }
@@ -1643,7 +1643,7 @@ final class CommandExecutionUtil {
     /// The merged settings, the user-wide file's included, are checked before anything is written,
     /// and a file that already says what the TOML says is left as it is. Refused while a session
     /// runs, which read the file as it started and would not see the change.
-    private static LampExitStatus applyConfig(Machine machine, Context context, Command.ApplyConfig asked) {
+    private static LampExitStatus applyConfig(Machine machine, Context context, CliCommand.ApplyConfig asked) {
         Result<LampLayout> found = layoutOf(machine, asked.lamp());
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
@@ -1660,15 +1660,15 @@ final class CommandExecutionUtil {
         Path origin;
         try {
             switch (asked.toml()) {
-                case Command.ConfigText.Inline(String text) -> {
+                case CliCommand.ConfigText.Inline(String text) -> {
                     toml = text;
                     origin = Path.of("<oillamp config apply-toml>");
                 }
-                case Command.ConfigText.StandardInput _ -> {
+                case CliCommand.ConfigText.StandardInput _ -> {
                     toml = new String(machine.standardInput().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
                     origin = Path.of("<oillamp config apply ->");
                 }
-                case Command.ConfigText.File(Path path) -> {
+                case CliCommand.ConfigText.File(Path path) -> {
                     // As `oillamp at --apply-config` finds its file.
                     origin = machine.environmentVariable("PWD").map(Path::of).orElse(Path.of(""))
                             .resolve(path).toAbsolutePath().normalize();
@@ -1677,7 +1677,7 @@ final class CommandExecutionUtil {
             }
         } catch (IOException e) {
             Tuple<LampProblem> unread = Tuple.of(LampProblem.class,
-                    ProblemCatalogUtil.configUnparseable(asked.toml() instanceof Command.ConfigText.File(Path path)
+                    ProblemCatalogUtil.configUnparseable(asked.toml() instanceof CliCommand.ConfigText.File(Path path)
                             ? path : Path.of("<standard input>"), ProblemCatalogUtil.reason(e)));
             context.sink().acceptProblems(unread);
             return exitStatusFor(unread);

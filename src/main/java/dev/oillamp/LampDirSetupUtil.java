@@ -237,14 +237,14 @@ final class LampDirSetupUtil {
         if (text.isEmpty() || text.get().isBlank())
             return Result.err(ProblemCatalogUtil.usage(
                         "--checker-instructions-env " + variable + ": the variable is not set, or empty",
-                        Command.usageOf("at")
+                        CliCommand.usageOf("at")
                     ));
 
         if (text.get().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PiSetupUtil.LONGEST_INSTRUCTIONS)
             return Result.err(ProblemCatalogUtil.usage(
                         "--checker-instructions-env " + variable + ": more than " +
                         PiSetupUtil.LONGEST_INSTRUCTIONS / 1024 + " KiB, far more than any useful instructions",
-                        Command.usageOf("at")
+                        CliCommand.usageOf("at")
                     ));
 
         return Result.ok(configured.withCheckerInstructions(text.get()));

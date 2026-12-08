@@ -15,33 +15,33 @@ import sprouts.ValueSet;
 
 /// Declares everything oillamp can be asked on the command line:
 /// a full specification of its CLI API in the form of a record based sum type.
-/// Each [Command] is a record holding the args and cliOptions it was given.
+/// Each [CliCommand] is a record holding the args and cliOptions it was given.
 /// See [#parse], which reads a command line ([String] array) into one of
-/// the [Command] record or if it fails to do so return a [Result] which says
+/// the [CliCommand] record or if it fails to do so return a [Result] which says
 /// what is wrong with it; and the usage text.
-sealed interface Command {
+sealed interface CliCommand {
 
     CliOptions options();
 
     /// Only cliOptions, or nothing at all: oillamp shows how to use it, and fails.
-    record NoCommand(CliOptions options) implements Command {}
-    record Version(CliOptions options) implements Command {}
-    record Help(CliOptions options) implements Command {}
-    record About(CliOptions options) implements Command {}
-    record Guide(CliOptions options) implements Command {}
+    record NoCommand(CliOptions options) implements CliCommand {}
+    record Version(CliOptions options) implements CliCommand {}
+    record Help(CliOptions options) implements CliCommand {}
+    record About(CliOptions options) implements CliCommand {}
+    record Guide(CliOptions options) implements CliCommand {}
     /// `completion bash`; bash is the only shell there is a script for.
-    record Completion(CliOptions options) implements Command {}
+    record Completion(CliOptions options) implements CliCommand {}
     /// Planned once and then dropped: the image is rebuilt automatically whenever its inputs
     /// change, so there is nothing to manage by hand.
-    record Image(CliOptions options) implements Command {}
-    record Doctor(Optional<Path> lamp, CliOptions options) implements Command {}
-    record Config(Path lamp, Config.Action action, CliOptions options) implements Command {
+    record Image(CliOptions options) implements CliCommand {}
+    record Doctor(Optional<Path> lamp, CliOptions options) implements CliCommand {}
+    record Config(Path lamp, Config.Action action, CliOptions options) implements CliCommand {
         enum Action { CHECK, SHOW_EFFECTIVE, PATH }
     }
     /// `oillamp config <dir> apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
     /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it, without
     /// starting the lamp.
-    record ApplyConfig(Path lamp, ConfigText toml, CliOptions options) implements Command {}
+    record ApplyConfig(Path lamp, ConfigText toml, CliOptions options) implements CliCommand {}
 
     /// Where the TOML that `oillamp config <dir> apply` merges comes from.
     sealed interface ConfigText {
@@ -54,7 +54,7 @@ sealed interface Command {
         record Inline(String text) implements ConfigText {}
     }
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource,
-              boolean spawnOpenCodeWeb, boolean openShell, CliOptions options) implements Command {}
+              boolean spawnOpenCodeWeb, boolean openShell, CliOptions options) implements CliCommand {}
 
     sealed interface ConfigInput {
         record File(Path path) implements ConfigInput {}
@@ -62,24 +62,24 @@ sealed interface Command {
     }
     /// `system`: build the whole image again, from a freshly pulled base image, not only the
     /// agent tools.
-    record Update(Path lamp, boolean system, CliOptions options) implements Command {}
-    record View(Path lamp, boolean viewOnly, CliOptions options) implements Command {}
+    record Update(Path lamp, boolean system, CliOptions options) implements CliCommand {}
+    record View(Path lamp, boolean viewOnly, CliOptions options) implements CliCommand {}
     /// `oillamp shell <dir>`.
     ///
     /// @param window in a new terminal window, which the session opens, instead of this terminal
-    record Shell(Path lamp, boolean window, CliOptions options) implements Command {}
-    record Stop(Path lamp, CliOptions options) implements Command {}
-    record Status(Path lamp, CliOptions options) implements Command {}
+    record Shell(Path lamp, boolean window, CliOptions options) implements CliCommand {}
+    record Stop(Path lamp, CliOptions options) implements CliCommand {}
+    record Status(Path lamp, CliOptions options) implements CliCommand {}
     /// `oillamp follow <dir>`.
     ///
     /// @param window in a new terminal window, which the session opens, instead of this terminal
-    record Follow(Path lamp, boolean window, CliOptions options) implements Command {}
-    record List(CliOptions options) implements Command {}
+    record Follow(Path lamp, boolean window, CliOptions options) implements CliCommand {}
+    record List(CliOptions options) implements CliCommand {}
     /// `confirmed` is `--yes`: the answer to the one question `remove` asks before it deletes
     /// the agent's home, not a general "assume yes".
-    record Remove(Tuple<Path> lamps, boolean confirmed, CliOptions options) implements Command {}
-    record Recordings(Path lamp, Optional<String> open, boolean prune, CliOptions options) implements Command {}
-    record History(Path lamp, History.Action action, CliOptions options) implements Command {
+    record Remove(Tuple<Path> lamps, boolean confirmed, CliOptions options) implements CliCommand {}
+    record Recordings(Path lamp, Optional<String> open, boolean prune, CliOptions options) implements CliCommand {}
+    record History(Path lamp, History.Action action, CliOptions options) implements CliCommand {
         /// What `oillamp history <dir>` is asked to do; `ListSnapshots` when nothing is asked.
         sealed interface Action {
             /// `all` is `--all`: the snapshots of every branch, not only the current one's.
@@ -97,7 +97,7 @@ sealed interface Command {
             record Prune(boolean confirmed) implements History.Action {}
         }
     }
-    record Schedule(Path lamp, Schedule.Action action, CliOptions options) implements Command {
+    record Schedule(Path lamp, Schedule.Action action, CliOptions options) implements CliCommand {
         /// What `oillamp agent <dir> schedule` is asked to do; `ListJobs` when nothing is asked.
         sealed interface Action {
             record ListJobs() implements Schedule.Action {}
@@ -110,33 +110,33 @@ sealed interface Command {
             record Resume() implements Schedule.Action {}
         }
     }
-    record Conversations(Path lamp, Optional<String> conversation, CliOptions options) implements Command {}
+    record Conversations(Path lamp, Optional<String> conversation, CliOptions options) implements CliCommand {}
     /// `oillamp agent <dir> prompt "<message>"`. `conversation` is the one `--in` names, by its id or
     /// the start of it; without one the message starts a new conversation. `after` names a
     /// message of the agent's in it to continue after; `insteadOf` a message to the agent, to
     /// send this one instead of.
     record Prompt(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
-                  Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements Command {}
+                  Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements CliCommand {}
     /// `oillamp agent <dir> prompt --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
     /// writes it, comes on standard input. What a program built on oillamp sends.
-    record PromptFromStdin(Path lamp, boolean waitForAnswer, CliOptions options) implements Command {}
-    record Cancel(Path lamp, Optional<String> run, CliOptions options) implements Command {}
+    record PromptFromStdin(Path lamp, boolean waitForAnswer, CliOptions options) implements CliCommand {}
+    record Cancel(Path lamp, Optional<String> run, CliOptions options) implements CliCommand {}
     /// `model` is the model the running session's agent answers with from its next run on, as
     /// the service names it.
-    record Model(Path lamp, String model, CliOptions options) implements Command {}
+    record Model(Path lamp, String model, CliOptions options) implements CliCommand {}
     /// The new instructions are in the variable that [CliOptions#instructionsEnv()] names.
-    record Instructions(Path lamp, CliOptions options) implements Command {}
+    record Instructions(Path lamp, CliOptions options) implements CliCommand {}
     /// The person's answer to a question a running session asks, named by the id the event gave
     /// it: `oillamp agent <dir> allow <question>` when `yes`, `deny` otherwise.
-    record Answer(Path lamp, boolean yes, LampId.Question question, CliOptions options) implements Command {}
+    record Answer(Path lamp, boolean yes, LampId.Question question, CliOptions options) implements CliCommand {}
     /// `oillamp agent <dir> tool-result <call>`: the answer to a client tool's call that the run in
     /// progress waits for; the answer itself comes on standard input. `run` limits it to the call
     /// of that run.
-    record AnswerTool(Path lamp, String toolCallId, boolean failed, Optional<String> run, CliOptions options) implements Command {}
+    record AnswerTool(Path lamp, String toolCallId, boolean failed, Optional<String> run, CliOptions options) implements CliCommand {}
 
 
-    /// Reads the command line into a [Command], or says what is wrong with it.
-    static Result<Command> parse(Tuple<String> arguments) {
+    /// Reads the command line into a [CliCommand], or says what is wrong with it.
+    static Result<CliCommand> parse(Tuple<String> arguments) {
         CliOptions options = CliOptions.defaults();
         // The cliOptions only one command reads.
         boolean viewOnly = false;
