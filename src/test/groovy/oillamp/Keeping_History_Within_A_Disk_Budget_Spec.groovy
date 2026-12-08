@@ -216,7 +216,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
 
             Writing the size deletes nothing by itself: the next save does, or `History.Prune.Yes`,
             so the program can first show what `History.Prune` would delete. A size
-            outside 0 to 10000 GB is refused before the engine starts, with an `IllegalArgumentException`,
+            outside 0 to 10000 GB is refused by the engine, and thrown as a `LampFailedException`,
             and `oillamp config <dir> apply-toml 'history.max_growth_gb = "lots"'` is refused as a mistake
             in the settings that says a size is a number.
         '''

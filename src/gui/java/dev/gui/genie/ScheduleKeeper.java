@@ -15,11 +15,13 @@ import java.util.function.UnaryOperator;
 import dev.gui.model.Genie;
 import dev.gui.model.JobDraft;
 import dev.gui.model.Schedule;
-import dev.lamp.LampEvent;
-import dev.lamp.LampDirectory;
+import dev.cli.LampEvent;
+import java.nio.file.Path;
+import dev.lamp.LampClient;
+import dev.cli.CliCommand;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampId;
-import dev.lamp.LampJob;
+import dev.cli.LampId;
+import dev.cli.LampJob;
 
 /// Reads and changes one genie's schedule, through the Lamp API, whether the genie is awake or
 /// asleep: the schedule lives in the lamp, not in its sandbox.
@@ -29,7 +31,8 @@ import dev.lamp.LampJob;
 /// comes of it is a change to the genie, handed to `changes`, as [GenieRunner] does.
 public final class ScheduleKeeper {
 
-    private final LampDirectory lamp;
+    private final Path directory;
+    private final LampClient client;
     private final Consumer<UnaryOperator<Genie>> changes;
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("schedule").factory());
     /// Whether a reading waits its turn already; one reading then covers every change before it.
@@ -38,9 +41,10 @@ public final class ScheduleKeeper {
     /// lamp does not make the keeper read it.
     private volatile boolean watched;
 
-    /// @param lamp the genie's lamp, unlit: [LampLighter#unlit]
-    public ScheduleKeeper(LampDirectory lamp, Consumer<UnaryOperator<Genie>> changes) {
-        this.lamp = lamp;
+    /// @param client sends the commands to the genie's lamp, unlit: [LampLighter#client]
+    public ScheduleKeeper(Path directory, LampClient client, Consumer<UnaryOperator<Genie>> changes) {
+        this.directory = directory;
+        this.client = client;
         this.changes = changes;
     }
 
@@ -51,8 +55,8 @@ public final class ScheduleKeeper {
         work.execute(() -> {
             readingQueued.set(false);
             try {
-                LampEvent.Schedule schedule = lamp.schedule();
-                var runs = LampApiConversionUtil.runs(lamp.history());
+                LampEvent.Schedule schedule = client.run(new CliCommand.Agent.Schedule.List(directory));
+                var runs = LampApiConversionUtil.runs(client.run(new CliCommand.History.List(directory)));
                 var jobs = LampApiConversionUtil.jobs(schedule);
                 ZoneId zone = ZoneId.of(schedule.zone());
                 change(it -> it.readAs(schedule.paused(), zone, jobs, runs));
@@ -79,15 +83,17 @@ public final class ScheduleKeeper {
                 if (draft.repeats()) {
                     String cron = draft.recurrence().orElseThrow().cron();
                     Optional<Instant> until = draft.ends().map(end -> end.atZone(zone).toInstant());
-                    added = until.isPresent() ? lamp.repeat(cron, prompt, until.get()) : lamp.repeat(cron, prompt);
+                    added = client.run(new CliCommand.Agent.Schedule.Add(directory, prompt,
+                            new CliCommand.Agent.Schedule.When.Repeat(cron), until));
                 } else {
-                    added = lamp.once(draft.once().orElseThrow().atZone(zone).toInstant(), prompt);
+                    added = client.run(new CliCommand.Agent.Schedule.Add(directory, prompt,
+                            new CliCommand.Agent.Schedule.When.Once(draft.once().orElseThrow().atZone(zone).toInstant()), Optional.empty()));
                 }
                 if (draft.replaces().isPresent()) {
-                    boolean wasOff = lamp.schedule().jobs().stream()
+                    boolean wasOff = client.run(new CliCommand.Agent.Schedule.List(directory)).jobs().stream()
                             .anyMatch(job -> job.id().value().equals(draft.replaces().get()) && !job.enabled());
-                    if (wasOff) lamp.disable(added.id());
-                    lamp.unschedule(new LampId.Job(draft.replaces().get()));
+                    if (wasOff) client.run(new CliCommand.Agent.Schedule.Disable(directory, added.id()));
+                    client.run(new CliCommand.Agent.Schedule.Remove(directory, new LampId.Job(draft.replaces().get())));
                 }
                 String id = added.id().value();
                 change(it -> it.closeEditor().withPicked(id));
@@ -102,22 +108,22 @@ public final class ScheduleKeeper {
 
     /// Takes job `id` off the schedule, whoever added it.
     public void remove(String id) {
-        act(() -> lamp.unschedule(new LampId.Job(id)), Schedule.Problem.CouldNotRemove::new);
+        act(() -> client.run(new CliCommand.Agent.Schedule.Remove(directory, new LampId.Job(id))), Schedule.Problem.CouldNotRemove::new);
     }
 
     /// Switches job `id` on or off.
     public void switchJob(String id, boolean on) {
         act(() -> {
-            if (on) lamp.enable(new LampId.Job(id));
-            else lamp.disable(new LampId.Job(id));
+            if (on) client.run(new CliCommand.Agent.Schedule.Enable(directory, new LampId.Job(id)));
+            else client.run(new CliCommand.Agent.Schedule.Disable(directory, new LampId.Job(id)));
         }, on ? Schedule.Problem.CouldNotSwitchOn::new : Schedule.Problem.CouldNotSwitchOff::new);
     }
 
     /// Pauses the whole schedule, or lets it run again.
     public void pause(boolean paused) {
         act(() -> {
-            if (paused) lamp.pause();
-            else lamp.resume();
+            if (paused) client.run(new CliCommand.Agent.Schedule.Pause(directory));
+            else client.run(new CliCommand.Agent.Schedule.Resume(directory));
         }, paused ? Schedule.Problem.CouldNotPause::new : Schedule.Problem.CouldNotResume::new);
     }
 

@@ -87,6 +87,7 @@ public sealed interface CliCommand {
             case Follow follow -> line("follow", follow.lamp().toString()).addAll(switches(follow.flags()));
             case Acp acp       -> line("acp", acp.lamp().toString()).addAll(option("--model", acp.model()));
             case List _        -> line("list");
+            case Genies _      -> line("genies");
             case Remove remove        -> line("remove").addAll(paths(remove.lamps()));
             case Remove.Yes remove    -> line("remove").addAll(paths(remove.lamps())).addAll("--yes");
             case Remove.DryRun remove -> line("remove").addAll(paths(remove.lamps())).addAll("--dry-run");
@@ -164,7 +165,7 @@ public sealed interface CliCommand {
             case Agent.Prompt prompt        -> promptInput(prompt.source());
             case Agent.Prompt.NoWait prompt -> promptInput(prompt.source());
             case Agent.ToolResult result    -> result.answer();
-            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
+            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Genies _, Doctor _,
                  Config.Check _, Config.ShowEffective _, Config.ShowPath _, At _, Update _, View _, Shell _, Stop _,
                  Status _, Follow _, Acp _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History.List _, History.List.All _, History.Save _, History.Restore _, History.Branches _,
@@ -206,7 +207,7 @@ public sealed interface CliCommand {
                 instructions.text().ifPresent(text -> variables.put(instructions.variable(), text.value()));
             case Agent.Model model ->
                 model.key().ifPresent(key -> variables.put(ModelOverride.KEY_VARIABLE, key.value()));
-            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
+            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Genies _, Doctor _,
                  Config _, Update _, View _, Shell _, Stop _,
                  Status _, Follow _, Acp _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History<?> _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
@@ -782,6 +783,8 @@ public sealed interface CliCommand {
             if (wrong.isPresent()) throw new IllegalArgumentException("model \"" + model.get() + "\": " + wrong.get());
         }
     }
+    /// `genies`: open Genies, the desktop app, which stays in the foreground until its window is closed.
+    record Genies() implements CliCommand {}
     /// `remove <dir>...`: only says what would be deleted.
     record Remove(Tuple<Path> lamps) implements CliCommand {
         /// `remove <dir>... --yes`: the answer to the one question `remove` asks before it deletes
