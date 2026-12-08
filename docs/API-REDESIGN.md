@@ -167,9 +167,11 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 | 6a | Retire `LampDirectory`'s and `Lamp`'s methods that `LampClient.run` covers; move callers and specs over | done |
 | 6b | Commands hold their stdin text and secrets (`Secret`, `standardInput()`, `environment()`, `Config.Apply` and `Config.ShowEffective` answering `LampSettings`); `LampClient.run` sends them; `LampClient.at`, `join` and `isRunning`; `LampDirectory` retired | done |
 | 6c | `LampEvent` and the values in it move to `dev.cli`, which depends on nothing but the JDK and sprouts; `Agent.Prompt.NoWait` answers a `LampRun`; the `Lamp.HostAccess`, `Web` and `Autosave` settings are nested in `LampSettings` | done |
-| 7 | Genies on `LampClient` | |
-| 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | |
+| 7 | Genies on `LampClient` | done (one `GUI:` commit at the tip of the Genies branch) |
+| 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | next |
 | 9 | Genies' configuration tabs on the patch model (below) | |
+
+How to continue, in full detail, is in [API-REDESIGN-HANDOVER.md](API-REDESIGN-HANDOVER.md).
 
 ## Parked work, to rebuild on the new API
 
