@@ -185,8 +185,8 @@ final class LampApiConversionUtil {
             };
             moments = moments.add(new History.Moment(snapshot.id().value(), snapshot.at(), kind, snapshot.message(),
                     snapshot.run().map(LampId.Run::value).orElse(""), snapshot.job().map(LampId.Job::value).orElse(""),
-                    snapshot.outcome().map(LampApiConversionUtil::outcome), snapshot.conversation().map(LampId.Conversation::value).orElse(""),
-                    listed.branches()));
+                    snapshot.outcome().map(LampApiConversionUtil::outcome), snapshot.conversation().map(LampId.Conversation.Full::value).orElse(""),
+                    listed.branches().mapTo(String.class, LampId.Branch::value)));
         }
         return moments;
     }
@@ -195,7 +195,7 @@ final class LampApiConversionUtil {
     static Tuple<History.Branch> branches(List<LampBranch> branches) {
         Tuple<History.Branch> shown = Tuple.of(History.Branch.class);
         for (LampBranch branch : branches)
-            shown = shown.add(new History.Branch(branch.name(), branch.current(), branch.newest().map(save -> save.id().value()).orElse("")));
+            shown = shown.add(new History.Branch(branch.name().value(), branch.current(), branch.newest().map(save -> save.id().value()).orElse("")));
         return shown;
     }
 
@@ -207,7 +207,7 @@ final class LampApiConversionUtil {
     /// What deleting the snapshots saved longest ago would delete, as the history page asks the user.
     static History.Plan.Prune pruning(LampEvent.HistoryPrunePlanned planned) {
         Tuple<String> branches = Tuple.of(String.class);
-        for (LampSaveOnBranches removed : planned.removed()) branches = branches.addAll(removed.branches());
+        for (LampSaveOnBranches removed : planned.removed()) branches = branches.addAll(removed.branches().mapTo(String.class, LampId.Branch::value));
         return new History.Plan.Prune(planned.removed().size(), branches.makeDistinct().sort(String::compareTo), planned.bytesFreed());
     }
 

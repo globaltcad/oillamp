@@ -380,7 +380,7 @@ public final class GenieRunner {
 
     /// Shows the conversation pi knows by `id`, where it stands, such as the one a job's run had.
     public void openConversation(String id) {
-        work.execute(() -> Lamp.conversation(directory, new LampId.Conversation(id)).ifPresentOrElse(conversation -> showConversation(conversation.file(), ""),
+        work.execute(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> showConversation(conversation.file(), ""),
                 () -> showProblem(new Notice.ConversationGone())));
     }
 
@@ -899,7 +899,7 @@ public final class GenieRunner {
                 putOutLamp();
                 changes.accept(Genie::asleep);
             }
-            changeHome(History.Problem.CouldNotGoBack::new, lamp -> lamp.restore(new LampId.Save(moment.id())));
+            changeHome(History.Problem.CouldNotGoBack::new, lamp -> lamp.restore(new LampId.Save.Full(moment.id())));
         });
     }
 
@@ -911,7 +911,7 @@ public final class GenieRunner {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.MovingTo(branch))
                     .noNote().noProblem().withPlan(Optional.empty())));
-            changeHome(reason -> new History.Problem.CouldNotMoveTo(branch, reason), lamp -> lamp.switchTo(branch));
+            changeHome(reason -> new History.Problem.CouldNotMoveTo(branch, reason), lamp -> lamp.switchTo(new LampId.Branch(branch)));
         });
     }
 
@@ -922,7 +922,7 @@ public final class GenieRunner {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.Resetting())
                     .noNote().noProblem().withPlan(Optional.empty())));
-            changeHome(History.Problem.CouldNotReset::new, lamp -> lamp.reset(new LampId.Save(moment)));
+            changeHome(History.Problem.CouldNotReset::new, lamp -> lamp.reset(new LampId.Save.Full(moment)));
         });
     }
 
