@@ -6,10 +6,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
-import dev.lamp.LampHostAccess;
 import dev.lamp.LampId;
-import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampWebPublishing;
 
 import sprouts.Association;
 import sprouts.Tuple;
@@ -33,8 +30,9 @@ sealed interface CliCommand {
     record Guide(CliOptions options) implements CliCommand {}
     /// `completion bash`; bash is the only shell there is a script for.
     record Completion(CliOptions options) implements CliCommand {}
-    /// Planned once and then dropped: the image is rebuilt automatically whenever its inputs
-    /// change, so there is nothing to manage by hand.
+    /// `image`: planned once and then dropped, since the image is rebuilt automatically whenever
+    /// its inputs change. Still read, so that oillamp can say so and point to `update`, rather
+    /// than answer that it knows no such command.
     record Image(CliOptions options) implements CliCommand {}
     record Doctor(Optional<Path> lamp, CliOptions options) implements CliCommand {}
     record Config(Path lamp, Config.Action action, CliOptions options) implements CliCommand {

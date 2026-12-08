@@ -641,7 +641,10 @@ The same, step by step:
    unexpected exception and reports it as `OIL-INTERNAL-001`, so you never see a raw stack trace.
 2. **`CommandExecutionUtil.execute`** has `CliCommand.parse` read the command line by hand (no
    library) into a `CliCommand`, a sealed interface with one record per command, and calls the
-   method for that command.
+   method for that command. A command with actions of its own, such as `agent`, `history` and
+   `config`, is one record whose sealed `Action` says which, such as `CliCommand.Agent.Prompt`.
+   Ids and times are read into their types here, such as `LampId.Run` and an `Instant` for
+   `schedule add --at "in 2h"`, so that an id or a time oillamp cannot read is a usage mistake.
    Every usage mistake exits with code 2.
 3. **Host phase (`CommandExecutionUtil`).**
     - `HostProbeUtil.probe` collects `HostFacts`: the distribution, your user and groups, the graphical
