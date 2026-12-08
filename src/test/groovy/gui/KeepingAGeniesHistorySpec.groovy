@@ -1,5 +1,6 @@
 package gui
 
+import dev.cli.CliCommand
 import dev.gui.Genies
 import dev.gui.model.Genie
 import dev.gui.model.GeniesState
@@ -244,7 +245,7 @@ class KeepingAGeniesHistorySpec extends Specification {
             SwingUtilities.invokeAndWait { app.autosave(jafar, app.state().get().find(jafar).orElseThrow().history().autosave().get().withWaking(true)) }
 
         then: 'the lamp\'s file has it'
-            waitUntil { Lamp.at(app.lampOf(jafar)).autosave().startup() }
+            waitUntil { sandbox.settingsPage(app.lampOf(jafar)).autosave().startup() }
             waitUntil { app.state().get().find(jafar).orElseThrow().history().autosave().get().waking() }
             app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.ENGLISH) == 'wakes, finishes a job or was asked nothing for 10 minutes'
             app.state().get().find(jafar).orElseThrow().history().problem().isEmpty()
@@ -253,7 +254,7 @@ class KeepingAGeniesHistorySpec extends Specification {
             SwingUtilities.invokeAndWait { app.autosave(jafar, app.state().get().find(jafar).orElseThrow().history().autosave().get().withChatQuietMinutes(60)) }
 
         then: 'the lamp\'s file has it, and the page says it'
-            waitUntil { Lamp.at(app.lampOf(jafar)).autosave().chatQuietMinutes() == 60 }
+            waitUntil { sandbox.settingsPage(app.lampOf(jafar)).autosave().chatQuietMinutes() == 60 }
             waitUntil { app.state().get().find(jafar).orElseThrow().history().autosave().get().chatQuietMinutes() == 60 }
             app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.ENGLISH) == 'wakes, finishes a job or was asked nothing for 1 hour'
             app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.GERMAN) == 'aufwacht, einen Auftrag beendet oder 1 Stunde lang nichts gefragt wurde'
@@ -352,13 +353,13 @@ class KeepingAGeniesHistorySpec extends Specification {
         reportInfo """
             Let's consider a genie, Jafar, that answered once and went to sleep. On its history
             page the user clicks "New branch…", types rust-rewrite, and Genies calls
-            `LampDirectory.branch('rust-rewrite')`, which starts the branch at the newest moment of
+            `History.Branch`, which starts the branch at the newest moment of
             the branch Jafar lives on, main. Starting a branch changes nothing in Jafar's home: it
             only writes the branch into the lamp's history, pointing at that moment. So Jafar
             stays on main, the page still shows main's line, and main's newest card says
             "⑂ rust-rewrite stands here". rust-rewrite gets no line of its own until it has a
             moment of its own. A name oillamp would refuse, such as "Rust Rewrite", is caught by
-            `History.branchNameProblem` before Genies calls `LampDirectory.branch`, and the
+            `History.branchNameProblem` before Genies calls `History.Branch`, and the
             dialog opens again with the sentence it gives.
         """
         given: 'Jafar answered once and sleeps, with its history open'
@@ -380,7 +381,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'the lamp has it, at the newest moment, and Jafar still lives on main'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().branches().size() == 2 }
-            Lamp.at(app.lampOf(jafar)).branches().collect { [it.name().value(), it.current(), it.newest().get().id().value()] } ==
+            sandbox.client.run(new CliCommand.History.Branches(app.lampOf(jafar))).collect { [it.name().value(), it.current(), it.newest().get().id().value()] } ==
                     [['main', true, newest.id()], ['rust-rewrite', false, newest.id()]]
             app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'main'
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'main'
@@ -394,10 +395,10 @@ class KeepingAGeniesHistorySpec extends Specification {
             var refused = app.state().get().find(jafar).orElseThrow().history().branchNameProblem('Rust Rewrite', Lang.ENGLISH)
             SwingUtilities.invokeAndWait { app.startBranch(jafar, 'Rust Rewrite', '') }
 
-        then: 'the dialog can say why before Genies calls LampDirectory.branch, and no branch is started'
+        then: 'the dialog can say why before Genies calls History.Branch, and no branch is started'
             refused.get().startsWith('A branch\'s name is made of lowercase letters')
             app.state().get().find(jafar).orElseThrow().history().busy().isEmpty()
-            Lamp.at(app.lampOf(jafar)).branches()*.name()*.value() == ['main', 'rust-rewrite']
+            sandbox.client.run(new CliCommand.History.Branches(app.lampOf(jafar)))*.name()*.value() == ['main', 'rust-rewrite']
     }
 
     def 'Showing another branch only changes the page, and Move Jafar to … moves the genie there while it sleeps'() {
@@ -405,9 +406,9 @@ class KeepingAGeniesHistorySpec extends Specification {
             Let's consider Jafar, living on main, with a branch rust-rewrite started at main's
             newest moment. Clicking the chip rust-rewrite above the lines calls `History.showLine`
             through the window's lens: the page shows rust-rewrite's line with its words, and that
-            is all. Jafar's home stays main's, and `LampDirectory.branches()` still marks main as
+            is all. Jafar's home stays main's, and `History.Branches` still marks main as
             the current branch. Moving Jafar is a button of its own, "Move Jafar to rust-rewrite…",
-            which calls `LampDirectory.switchTo('rust-rewrite')`. The lamp refuses that while its
+            which calls `History.Switch`. The lamp refuses that while its
             sandbox runs, so Genies offers it only while Jafar sleeps, and does nothing while it
             is awake. Once moved, the page follows Jafar's branch again, and a save goes to
             rust-rewrite alone. When the user clicks the chip main, that save is a dot on a line
@@ -439,14 +440,14 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the page shows rust-rewrite, and the genie still lives on main'
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'rust-rewrite'
             app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'main'
-            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name().value() == 'main'
+            sandbox.client.run(new CliCommand.History.Branches(app.lampOf(jafar))).find { it.current() }.name().value() == 'main'
 
         when: 'Genies is called to move Jafar while it is awake, as the button would if it were offered'
             SwingUtilities.invokeAndWait { app.switchBranch(jafar, 'rust-rewrite') }
 
         then: 'nothing happens: the button is offered only while Jafar sleeps'
             app.state().get().find(jafar).orElseThrow().history().busy().isEmpty()
-            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name().value() == 'main'
+            sandbox.client.run(new CliCommand.History.Branches(app.lampOf(jafar))).find { it.current() }.name().value() == 'main'
 
         when: 'Jafar sleeps, and the user clicks Move Jafar to rust-rewrite…, then Move in the dialog'
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
@@ -455,7 +456,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'Jafar lives on rust-rewrite, and the page follows it there'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().lampBranch() == 'rust-rewrite' && app.state().get().find(jafar).orElseThrow().history().busy().isEmpty() }
-            Lamp.at(app.lampOf(jafar)).branches().find { it.current() }.name().value() == 'rust-rewrite'
+            sandbox.client.run(new CliCommand.History.Branches(app.lampOf(jafar))).find { it.current() }.name().value() == 'rust-rewrite'
             app.state().get().find(jafar).orElseThrow().history().line() == ''
             app.state().get().find(jafar).orElseThrow().history().problem().isEmpty()
 
@@ -476,17 +477,17 @@ class KeepingAGeniesHistorySpec extends Specification {
             lines.rows().find { it instanceof Lines.Row.Between }.strands().first().dots()*.moment()*.message() == ['in Rust']
     }
 
-    def 'Reset to here… shows what `LampDirectory.wouldReset` says would be lost, and only "Reset main" takes the later moments off the branch'() {
+    def 'Reset to here… shows what `History.Reset` says would be lost, and only "Reset main" takes the later moments off the branch'() {
         reportInfo """
             Let's consider Jafar, asleep, that answered in two chats, each saved as it slept after
             it, and whose home has a file no moment holds yet. The user clicks the first chat's
             card, then "Reset to here…". Genies calls
-            `LampDirectory.wouldReset(snapshot)`, which changes nothing, and the page shows what
+            `History.Reset`, which changes nothing, and the page shows what
             it said: the moment of the second chat would leave main, and the unsaved file would
             be lost. A reset keeps no copy, unlike going back, so the page shows this in a banner,
             with "Cancel", "Go back instead" and "Reset main". Cancel removes the banner and changes
             nothing. Clicking "Reset to here…" again and then "Reset main" calls
-            `LampDirectory.reset(snapshot)`: the branch ends at the first chat, the file is
+            `History.Reset.Yes`: the branch ends at the first chat, the file is
             gone, and no moment says it went back, so there is nothing to undo.
         """
         given: 'Jafar answered in two chats, sleeps, and has a file no moment holds'
@@ -553,10 +554,10 @@ class KeepingAGeniesHistorySpec extends Specification {
         reportInfo """
             Let's consider Jafar, asleep on main, with a branch try that it was moved to, saved
             one moment on, and was moved back from. The page shows try, and the user clicks
-            "Delete try…". Genies calls `LampDirectory.wouldDeleteBranch('try')`, and the page
+            "Delete try…". Genies calls `History.Branch.Delete`, and the page
             shows what the lamp answered in a banner: "One moment is on try alone, and goes with
             it." The user clicks the banner's "Delete try", Genies calls
-            `LampDirectory.deleteBranch('try')`, and the page, which showed try, follows Jafar's
+            `History.Branch.Delete.Yes`, and the page, which showed try, follows Jafar's
             branch again, since try is gone.
         """
         given: 'Jafar sleeps on main, and try holds one moment of its own'
@@ -593,7 +594,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'try is gone, and the page shows main'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().branches()*.name() == ['main'] }
-            Lamp.at(app.lampOf(jafar)).branches()*.name()*.value() == ['main']
+            sandbox.client.run(new CliCommand.History.Branches(app.lampOf(jafar)))*.name()*.value() == ['main']
             app.state().get().find(jafar).orElseThrow().history().shownLine() == 'main'
             app.state().get().find(jafar).orElseThrow().history().plan().isEmpty()
     }
@@ -602,10 +603,10 @@ class KeepingAGeniesHistorySpec extends Specification {
         reportInfo """
             Let's consider Jafar, asleep, whose lamp's `oillamp.toml` lets its history grow 2 GB
             beyond its first moment, as a new lamp's does. The page reads that with
-            `LampDirectory.historyMaxGrowthGb()`. The user picks a far smaller size, about 32 KB,
-            and Genies writes it with `LampDirectory.historyMaxGrowthGb(0.00003)`; while Jafar is
+            `Config.ShowEffective`. The user picks a far smaller size, about 32 KB,
+            and Genies writes it with `Config.Apply`; while Jafar is
             awake it does not, since a lamp reads its file as it wakes. With nothing saved past
-            the size, clicking "Tidy up now…" calls `LampDirectory.wouldPruneHistory()`, and the page
+            the size, clicking "Tidy up now…" calls `History.Prune`, and the page
             says "The history fits within its size, so there is nothing to delete." Then the user saves a 64 KB file twice, in two versions.
             The second save takes the history past its size, so oillamp deletes the first moment,
             and reports it in a `HistoryPruned` event, which lists that moment among those
@@ -626,7 +627,7 @@ class KeepingAGeniesHistorySpec extends Specification {
             SwingUtilities.invokeAndWait { app.maxGrowth(jafar, 0.00003) }
 
         then: 'the lamp\'s file has it'
-            waitUntil { Lamp.at(app.lampOf(jafar)).historyMaxGrowthGb() == 0.00003d }
+            waitUntil { sandbox.settingsPage(app.lampOf(jafar)).historyMaxGrowthGb() == 0.00003d }
             app.state().get().find(jafar).orElseThrow().history().maxGrowthGb() == Optional.of(0.00003d)
 
         when: 'the user clicks Tidy up now… with nothing saved'
@@ -658,7 +659,7 @@ class KeepingAGeniesHistorySpec extends Specification {
 
         then: 'nothing is written while it is awake'
             app.state().get().find(jafar).orElseThrow().history().maxGrowthGb() == Optional.of(0.00003d)
-            Lamp.at(app.lampOf(jafar)).historyMaxGrowthGb() == 0.00003d
+            sandbox.settingsPage(app.lampOf(jafar)).historyMaxGrowthGb() == 0.00003d
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

@@ -312,7 +312,7 @@ public record History(
     /// first. The page shows it, and the change happens only once the user confirms.
     public sealed interface Plan {
         /// Resetting the branch the genie lives on back to the moment `target`, as
-        /// `LampDirectory.reset` does.
+        /// `CliCommand.History.Reset.Yes` does.
         ///
         /// @param moments how many moments after `target` would no longer be on the branch
         /// @param unsaved whether the genie's home has changes no moment holds, which would be lost

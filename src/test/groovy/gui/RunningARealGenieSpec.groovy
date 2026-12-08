@@ -8,7 +8,7 @@ import dev.gui.model.Entry
 import dev.gui.model.Genie
 import dev.gui.model.Settings
 import dev.lamp.Lamp
-import dev.lamp.LampWallpaper
+import dev.cli.LampWallpaper
 import oillamp.RealLamps
 import oillamp.Spike
 import spock.lang.Requires

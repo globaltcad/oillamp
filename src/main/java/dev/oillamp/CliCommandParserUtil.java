@@ -327,6 +327,7 @@ final class CliCommandParserUtil {
             case "status" -> Result.ok(new Status(Path.of(rest.first())));
             case "follow" -> Result.ok(new Follow(Path.of(rest.first()), switchesOf(Follow.Flag.class, commandOptions)));
             case "list"   -> Result.ok(new CliCommand.List());
+            case "genies" -> Result.ok(new CliCommand.Genies());
             // The one command that takes several lamps, since a pattern like `test*` is the
             // natural way to clean up after experiments.
             case "remove" -> {

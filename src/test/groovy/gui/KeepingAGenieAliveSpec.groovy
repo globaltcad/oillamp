@@ -1,5 +1,7 @@
 package gui
 
+import dev.cli.CliCommand
+import dev.lamp.LampClient
 import dev.gui.genie.GenieRunner
 import dev.gui.genie.LampLighterImpl
 import dev.gui.genie.LampLighter
@@ -10,14 +12,14 @@ import dev.gui.model.Genie
 import dev.gui.model.Notice
 import dev.gui.model.Settings
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
-import dev.lamp.LampMessage
-import dev.lamp.LampPrompt
-import dev.lamp.LampId
+import dev.cli.LampEvent
+import dev.cli.LampMessage
+import dev.cli.LampPrompt
+import dev.cli.LampId
 import dev.lamp.LampRunHandle
-import dev.lamp.LampSessionStatus
-import dev.lamp.LampWallpaper
-import dev.lamp.LampWebPort
+import dev.cli.LampSessionStatus
+import dev.cli.LampWallpaper
+import dev.cli.LampWebPort
 import oillamp.ScenarioHost
 import spock.lang.Specification
 import sprouts.Tuple
@@ -524,7 +526,7 @@ class KeepingAGenieAliveSpec extends Specification {
                         listeners << events
                         real.light(directory, name, lang, settings, key, wallpaper, progress, events, starting)
                     },
-                    unlit: { Path directory -> real.unlit(directory) }] as LampLighter,
+                    client: { real.client() }] as LampLighter,
                     { UnaryOperator<Genie> change -> synchronized (this) { genie = change.apply(genie) } } as Consumer)
 
         and: 'Jafar woke, slept, and woke again'
@@ -561,7 +563,7 @@ class KeepingAGenieAliveSpec extends Specification {
                             events.accept(event)
                         } as Consumer<LampEvent>, starting)
                     },
-                    unlit: { Path directory -> real.unlit(directory) }] as LampLighter,
+                    client: { real.client() }] as LampLighter,
                     { UnaryOperator<Genie> change ->
                         synchronized (this) {
                             genie = change.apply(genie)
@@ -606,7 +608,7 @@ class KeepingAGenieAliveSpec extends Specification {
                         listeners << events
                         real.light(directory, name, lang, settings, key, wallpaper, progress, events, starting)
                     },
-                    unlit: { Path directory -> real.unlit(directory) }] as LampLighter,
+                    client: { real.client() }] as LampLighter,
                     { UnaryOperator<Genie> change -> synchronized (this) { genie = change.apply(genie) } } as Consumer)
 
         and: 'Jafar woke, its session was stopped from a terminal, and it woke again'
@@ -662,8 +664,8 @@ class KeepingAGenieAliveSpec extends Specification {
 
         and: 'nothing runs for its lamp'
             !runner.isAwake()
-            !Lamp.at(lamp).isRunning()
-            Lamp.running(host.launcher).isEmpty()
+            !LampClient.isRunning(lamp)
+            host.client.run(new CliCommand.List()).isEmpty()
     }
 
     def 'Closing Genies with a genie still waking, kept running, returns at once, and its lamp comes up all the same'() {
@@ -694,7 +696,7 @@ class KeepingAGenieAliveSpec extends Specification {
             took < Duration.ofSeconds(1)
 
         and: 'the lamp\'s session comes up all the same'
-            waitUntil { Lamp.at(lamp).isRunning() }
+            waitUntil { LampClient.isRunning(lamp) }
 
         cleanup:
             host.oillamp.run('stop', lamp.toString())
@@ -728,8 +730,8 @@ class KeepingAGenieAliveSpec extends Specification {
             genie.phase() == Genie.Phase.ASLEEP
 
         and: 'nothing runs for its lamp'
-            !Lamp.at(lamp).isRunning()
-            Lamp.running(host.launcher).isEmpty()
+            !LampClient.isRunning(lamp)
+            host.client.run(new CliCommand.List()).isEmpty()
     }
 
     def 'A waking genie can be put to sleep while its lamp is lit, but not while Genies joins a lamp that runs already'() {
@@ -764,7 +766,7 @@ class KeepingAGenieAliveSpec extends Specification {
         given: 'Jafar\'s lamp, left running by a Genies that closed'
             awake()
             runner.leaveRunningAndWait(30)
-            assert Lamp.at(lamp).isRunning()
+            assert LampClient.isRunning(lamp)
 
         and: 'a Genies that holds no lamp of Jafar\'s'
             synchronized (this) { genie = Genie.named('Jafar') }
@@ -959,7 +961,7 @@ class KeepingAGenieAliveSpec extends Specification {
             real.join(directory, events).map { noted(it) }
         }
         return [light: light, join: join, isLit: { Path directory -> real.isLit(directory) },
-                unlit: { Path directory -> real.unlit(directory) }] as LampLighter
+                client: { real.client() }] as LampLighter
     }
 
     /** oillamp's engine in this JVM, through the Lamp API, noting every event its lamps report in `heard`. */
@@ -972,7 +974,7 @@ class KeepingAGenieAliveSpec extends Specification {
                     } as Consumer<LampEvent>, starting)
                 },
                 isLit: { Path directory -> real.isLit(directory) },
-                unlit: { Path directory -> real.unlit(directory) }] as LampLighter
+                client: { real.client() }] as LampLighter
     }
 
     /** Whether the lamp has begun to build its sandbox image, as `heard` tells. */
@@ -989,7 +991,7 @@ class KeepingAGenieAliveSpec extends Specification {
                 void cancel(LampId.Run run) { lit.cancel(run) }
                 void useModel(String model) { lit.useModel(model) }
                 void useInstructions(String text) { lit.useInstructions(text) }
-                void decidePermission(dev.lamp.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
+                void decidePermission(dev.cli.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
                 void close() { closed << 'closed'; lit.close() }
                 void leaveRunning() { lit.leaveRunning() }
             }

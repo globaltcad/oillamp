@@ -11,11 +11,11 @@ import dev.gui.model.Settings
 import dev.gui.model.Transcript
 import dev.gui.pi.PiEvent
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
-import dev.lamp.LampPrompt
-import dev.lamp.LampId
+import dev.cli.LampEvent
+import dev.cli.LampPrompt
+import dev.cli.LampId
 import dev.lamp.LampRunHandle
-import dev.lamp.LampWallpaper
+import dev.cli.LampWallpaper
 import oillamp.ScenarioHost
 import sprouts.Tuple
 import spock.lang.Narrative
@@ -47,7 +47,7 @@ where pi keeps its settings: the lamp's engine looks after that.
  Genies                                   Lamp API                     the lamp's engine
  ──────                                   ────────                     ─────────────────
  a genie wakes:
-   GenieRunner.wake ─▶ LampLighterImpl.light ─▶ Lamp.at(dir)
+   GenieRunner.wake ─▶ LampLighterImpl.light ─▶ LampClient.at
                                               .modelService(url)      ─▶ oillamp at <dir> --embedded
                                               .modelKey(key)               --model <id> …
                                               .model(id)                   writes pi's default model
@@ -404,7 +404,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
         }
         var join = { Path directory, Consumer<LampEvent> events -> real.join(directory, events).map { noted(it) } }
         return [light: light, join: join, isLit: { Path directory -> real.isLit(directory) },
-                unlit: { Path directory -> real.unlit(directory) }] as LampLighter
+                client: { real.client() }] as LampLighter
     }
 
     /** `lit`, except that putting it out is noted. */
@@ -416,7 +416,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             void cancel(LampId.Run run) { lit.cancel(run) }
             void useModel(String model) { lit.useModel(model) }
             void useInstructions(String text) { lit.useInstructions(text) }
-            void decidePermission(dev.lamp.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
+            void decidePermission(dev.cli.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
             void close() { closed << 'closed'; lit.close() }
             void leaveRunning() { lit.leaveRunning() }
         }
