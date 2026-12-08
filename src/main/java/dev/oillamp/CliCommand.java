@@ -80,15 +80,15 @@ sealed interface CliCommand {
     record Remove(Tuple<Path> lamps, boolean confirmed, CliOptions options) implements CliCommand {}
     record Recordings(Path lamp, Optional<String> open, boolean prune, CliOptions options) implements CliCommand {}
     record History(Path lamp, History.Action action, CliOptions options) implements CliCommand {
-        /// What `oillamp history <dir>` is asked to do; `ListSnapshots` when nothing is asked.
+        /// What `oillamp history <dir>` is asked to do; `List` when nothing is asked.
         sealed interface Action {
             /// `all` is `--all`: the snapshots of every branch, not only the current one's.
-            record ListSnapshots(boolean all) implements History.Action {}
+            record List(boolean all) implements History.Action {}
             record Save(String message) implements History.Action {}
             record Restore(String snapshot) implements History.Action {}
-            record ListBranches() implements History.Action {}
+            record Branches() implements History.Action {}
             /// `snapshot` is where the branch starts; without one, at the current branch's newest.
-            record CreateBranch(String name, Optional<String> snapshot) implements History.Action {}
+            record Branch(String name, Optional<String> snapshot) implements History.Action {}
             /// `confirmed` is `--yes`; without it, the action only says what would be deleted.
             record DeleteBranch(String name, boolean confirmed) implements History.Action {}
             record Switch(String branch) implements History.Action {}
@@ -462,7 +462,7 @@ sealed interface CliCommand {
                             + "\n" + usageOf("history <dir> branch")));
                 Path lamp = Path.of(rest.first());
                 if (action.isEmpty())
-                    yield Result.ok(new History(lamp, new History.Action.ListSnapshots(all), options));
+                    yield Result.ok(new History(lamp, new History.Action.List(all), options));
                 String usage = usageOf("history <dir> " + action.get());
                 String written = "`oillamp history <dir> " + action.get() + (delete ? " --delete" : "") + "`";
                 yield switch (action.get()) {
@@ -471,10 +471,10 @@ sealed interface CliCommand {
                             yield Result.err(ProblemCatalogUtil.usage(written + " takes nothing more, but was given '"
                                     + after.first() + "'", action.get().equals("list") ? usageOf("history <dir> [list]") : usage));
                         yield Result.ok(new History(lamp, switch (action.get()) {
-                            case "list" -> new History.Action.ListSnapshots(all);
+                            case "list" -> new History.Action.List(all);
                             case "save" -> new History.Action.Save(message.orElse(""));
                             case "prune" -> new History.Action.Prune(confirmed);
-                            default     -> new History.Action.ListBranches();
+                            default     -> new History.Action.Branches();
                         }, options));
                     }
                     case "restore", "reset", "switch" -> {
@@ -508,7 +508,7 @@ sealed interface CliCommand {
                         if (wrong.isPresent())
                             yield Result.err(ProblemCatalogUtil.usage("the branch name '" + after.first() + "': "
                                     + wrong.get(), usage));
-                        yield Result.ok(new History(lamp, new History.Action.CreateBranch(after.first(),
+                        yield Result.ok(new History(lamp, new History.Action.Branch(after.first(),
                                 after.size() > 1 ? Optional.of(after.get(1)) : Optional.empty()), options));
                     }
                     default -> Result.err(ProblemCatalogUtil.usage("'" + action.get() + "' is not something "

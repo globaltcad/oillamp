@@ -142,8 +142,8 @@ final class CommandExecutionUtil {
             // The lamp's history. `restore`, `switch` and `reset` need the lamp
             // stopped; the others do not.
             case CliCommand.History history -> switch (history.action()) {
-                case CliCommand.History.Action.ListSnapshots list -> history(machine, context, history.lamp(), list.all());
-                case CliCommand.History.Action.ListBranches _ -> branches(machine, context, history.lamp());
+                case CliCommand.History.Action.List list -> history(machine, context, history.lamp(), list.all());
+                case CliCommand.History.Action.Branches _ -> branches(machine, context, history.lamp());
                 case CliCommand.History.Action.Prune prune -> whileStopped(machine, context, history.lamp(), "prune", layout -> {
                     Result<Optional<LampEvent.HistoryPruned>> result = historyWriter(machine, context, layout)
                             .flatMap(writer -> writer.prune(prune.confirmed(), machine.now()));
@@ -166,7 +166,7 @@ final class CommandExecutionUtil {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield restore(machine, context, history.lamp(), restore.snapshot());
                 }
-                case CliCommand.History.Action.CreateBranch create -> {
+                case CliCommand.History.Action.Branch create -> {
                     console.printBrandedBanner(version, history.lamp().toString());
                     yield createBranch(machine, context, history.lamp(), create.name(), create.snapshot());
                 }
