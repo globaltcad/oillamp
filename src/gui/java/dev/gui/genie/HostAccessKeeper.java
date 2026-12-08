@@ -15,16 +15,17 @@ import dev.gui.model.Genie;
 import dev.gui.model.HostAccess;
 import dev.gui.model.Notifications;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
-import dev.lamp.LampDirectory;
+import dev.cli.LampEvent;
+import dev.lamp.LampClient;
+import dev.cli.CliCommand;
+import dev.cli.LampConfig;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampHostVerdict;
+import dev.cli.LampHostVerdict;
 
 import sprouts.Tuple;
 
 /// Reads a genie's host access from its lamp, and writes the rules its page shows into it, with
-/// [LampDirectory#hostAccess()] and [LampDirectory#hostAccess(Lamp.HostAccess)] for
-/// `[host_access]`, and [LampDirectory#web()] and [LampDirectory#web(Lamp.Web)] for `[web]`.
+/// [LampSettingsPage], for `[host_access]` and `[web]`.
 /// Writing needs the genie asleep; the page only offers it then. Also hears the requests the
 /// genie's lamp asks the user while it is awake, and the web servers it published.
 ///
@@ -33,14 +34,14 @@ import sprouts.Tuple;
 public final class HostAccessKeeper {
 
     private final Path directory;
-    private final LampDirectory lamp;
+    private final LampSettingsPage settings;
     private final Consumer<UnaryOperator<Genie>> changes;
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("host-access").factory());
 
-    /// @param lamp the genie's lamp, unlit: [LampLighter#unlit]
-    public HostAccessKeeper(Path directory, LampDirectory lamp, Consumer<UnaryOperator<Genie>> changes) {
+    /// @param client sends the commands to the genie's lamp, unlit: [LampLighter#client]
+    public HostAccessKeeper(Path directory, LampClient client, Consumer<UnaryOperator<Genie>> changes) {
         this.directory = directory;
-        this.lamp = lamp;
+        this.settings = new LampSettingsPage(client, directory);
         this.changes = changes;
     }
 
@@ -54,7 +55,8 @@ public final class HostAccessKeeper {
                 return;
             }
             try {
-                HostAccess.Rules read = LampApiConversionUtil.rules(lamp.hostAccess(), LampApiConversionUtil.web(lamp.web()));
+                LampConfig all = settings.config();
+                HostAccess.Rules read = LampApiConversionUtil.rules(all.hostAccess(), LampApiConversionUtil.web(all.web()));
                 change(it -> it.readAs(true, read));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withProblem(new HostAccess.Problem.CouldNotRead(reason(failed))));
@@ -81,9 +83,9 @@ public final class HostAccessKeeper {
             HostAccess.Rules written = saved;
             try {
                 if (webChanged)
-                    written = written.withWeb(LampApiConversionUtil.web(lamp.web(LampApiConversionUtil.web(wanted.web()))));
+                    written = written.withWeb(LampApiConversionUtil.web(settings.web(LampApiConversionUtil.web(wanted.web()))));
                 if (hostAccessChanged)
-                    written = LampApiConversionUtil.rules(lamp.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web());
+                    written = LampApiConversionUtil.rules(settings.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web());
                 HostAccess.Rules all = written;
                 change(it -> it.readAs(true, all));
             } catch (IOException | LampFailedException failed) {

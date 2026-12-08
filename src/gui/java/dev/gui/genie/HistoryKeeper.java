@@ -15,11 +15,13 @@ import dev.gui.model.Genie;
 import dev.gui.model.History;
 import dev.gui.model.Notice;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
-import dev.lamp.LampDirectory;
+import dev.cli.LampEvent;
+import dev.lamp.LampClient;
+import dev.cli.CliCommand;
+import dev.cli.LampConfig;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampId;
-import dev.lamp.LampSave;
+import dev.cli.LampId;
+import dev.cli.LampSave;
 
 import sprouts.Tuple;
 
@@ -30,10 +32,8 @@ import sprouts.Tuple;
 /// [GenieRunner#goBackTo], [GenieRunner#switchTo] and [GenieRunner#reset], which change the
 /// genie's home and so need its lamp out.
 ///
-/// Also reads and writes when oillamp saves by itself, with [LampDirectory#autosave()] and
-/// [LampDirectory#autosave(Lamp.Autosave)], and how far the history may grow, with
-/// [LampDirectory#historyMaxGrowthGb()] and [LampDirectory#historyMaxGrowthGb(double)]; writing
-/// needs the genie asleep, and the page only offers it then.
+/// Also reads and writes when oillamp saves by itself, and how far the history may grow, through
+/// [LampSettingsPage]; writing needs the genie asleep, and the page only offers it then.
 ///
 /// Each call starts an engine process that ends by itself, which takes a moment, so the work is
 /// done one piece after the other on a thread of its own, and the calls return at once. Each
@@ -41,7 +41,8 @@ import sprouts.Tuple;
 public final class HistoryKeeper {
 
     private final Path directory;
-    private final LampDirectory lamp;
+    private final LampClient client;
+    private final LampSettingsPage settings;
     private final Consumer<UnaryOperator<Genie>> changes;
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("history").factory());
     /// Whether a reading waits its turn already; one reading then covers every change before it.
@@ -52,17 +53,22 @@ public final class HistoryKeeper {
     /// lamp does not make the keeper read it.
     private volatile boolean watched;
 
-    /// @param lamp the genie's lamp, unlit: [LampLighter#unlit]. What the engine reports while it
-    ///             works for the keeper, such as a save that deleted old moments, is heard too
-    public HistoryKeeper(Path directory, LampDirectory lamp, Consumer<UnaryOperator<Genie>> changes) {
+    /// @param client sends the commands to the genie's lamp, unlit: [LampLighter#client]. What the
+    ///               engine reports while it works for the keeper, such as a save that deleted old
+    ///               moments, is heard too
+    public HistoryKeeper(Path directory, LampClient client, Consumer<UnaryOperator<Genie>> changes) {
         this.directory = directory;
-        this.lamp = lamp.onEvent(this::onLampEvent);
+        this.client = client.onEvent(this::onLampEvent);
+        this.settings = new LampSettingsPage(this.client, directory);
         this.changes = changes;
     }
 
-    /// The genie's lamp, unlit, for the runner's changes to the history: what the engine reports
-    /// while it makes them reaches the keeper.
-    LampDirectory lamp() { return lamp; }
+    /// The client for the genie's lamp, unlit, for the runner's changes to the history: what the
+    /// engine reports while it makes them reaches the keeper.
+    LampClient client() { return client; }
+
+    /// The genie's lamp.
+    Path directory() { return directory; }
 
     /// Reads the history, on the keeper's thread, after whatever waits there already. A reading
     /// that waits its turn already covers this one too. A change the keeper makes reads the
@@ -86,8 +92,8 @@ public final class HistoryKeeper {
             return;
         }
         try {
-            var branches = LampApiConversionUtil.branches(lamp.branches());
-            var moments = LampApiConversionUtil.moments(lamp.historyOfAllBranches());
+            var branches = LampApiConversionUtil.branches(client.run(new CliCommand.History.Branches(directory)));
+            var moments = LampApiConversionUtil.moments(client.run(new CliCommand.History.List.All(directory)));
             change(it -> it.readAs(reading, branches, moments));
         } catch (IOException | LampFailedException failed) {
             change(it -> it.withProblem(new History.Problem.CouldNotRead(reason(failed))));
@@ -107,9 +113,8 @@ public final class HistoryKeeper {
                 return;
             }
             try {
-                Lamp.Autosave read = lamp.autosave();
-                double gb = lamp.historyMaxGrowthGb();
-                change(it -> it.withAutosave(Optional.of(asShown(read))).withMaxGrowthGb(Optional.of(gb)));
+                LampConfig read = settings.config();
+                change(it -> it.withAutosave(Optional.of(asShown(read.autosave()))).withMaxGrowthGb(Optional.of(read.history().maxGrowthGb())));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withProblem(new History.Problem.CouldNotReadSettings(reason(failed))));
             } catch (InterruptedException interrupted) {
@@ -124,7 +129,7 @@ public final class HistoryKeeper {
         change(it -> it.withAutosave(Optional.of(wanted)).noProblem());
         work.execute(() -> {
             try {
-                Lamp.Autosave written = lamp.autosave(new Lamp.Autosave(wanted.waking(), wanted.sleeping(),
+                LampConfig.Autosave written = settings.autosave(new LampConfig.Autosave(wanted.waking(), wanted.sleeping(),
                                                                          wanted.beforeRun(), wanted.afterRun(),
                                                                          wanted.chatQuietMinutes()));
                 change(it -> it.withAutosave(Optional.of(asShown(written))));
@@ -145,7 +150,7 @@ public final class HistoryKeeper {
         change(it -> it.withMaxGrowthGb(Optional.of(gb)).noProblem());
         work.execute(() -> {
             try {
-                double written = lamp.historyMaxGrowthGb(gb);
+                double written = settings.historyMaxGrowthGb(gb);
                 change(it -> it.withMaxGrowthGb(Optional.of(written)));
             } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 change(it -> it.withProblem(new History.Problem.CouldNotChangeMaxGrowth(reason(failed))));
@@ -156,7 +161,7 @@ public final class HistoryKeeper {
         });
     }
 
-    private static History.Autosave asShown(Lamp.Autosave lamps) {
+    private static History.Autosave asShown(LampConfig.Autosave lamps) {
         return new History.Autosave(lamps.startup(), lamps.shutdown(), lamps.beforeRun(), lamps.afterRun(),
                                     lamps.chatQuietMinutes());
     }
@@ -171,7 +176,7 @@ public final class HistoryKeeper {
         change(it -> it.withBusy(new History.Busy.Saving()).noNote().noProblem());
         work.execute(() -> {
             try {
-                Optional<LampSave> saved = lamp.save(message.strip());
+                Optional<LampSave> saved = client.run(new CliCommand.History.Save(directory, message.strip()));
                 change(it -> saved.isPresent() ? it.notBusy().withPicked(saved.get().id().value())
                         : it.notBusy().withPicked(it.moments().isEmpty() ? "" : it.moments().first().id()).withNote(History.Note.NOTHING_CHANGED));
                 Notice told = saved.isEmpty() ? new Notice.HistoryNote(History.Note.NOTHING_CHANGED) : new Notice.Saved(message);
@@ -195,8 +200,8 @@ public final class HistoryKeeper {
         change(it -> it.withBusy(new History.Busy.StartingBranch(name)).noNote().noProblem().withPlan(Optional.empty()));
         work.execute(() -> {
             try {
-                if (moment.isEmpty()) lamp.branch(new LampId.Branch(name));
-                else lamp.branch(new LampId.Branch(name), new LampId.Save.Full(moment));
+                client.run(new CliCommand.History.Branch(directory, new LampId.Branch(name),
+                        moment.isEmpty() ? Optional.empty() : Optional.of(new LampId.Save.Full(moment))));
                 change(it -> it.notBusy());
             } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 change(it -> it.notBusy().withProblem(new History.Problem.CouldNotStartBranch(name, reason(failed))));
@@ -212,7 +217,7 @@ public final class HistoryKeeper {
     /// for the page to ask the user.
     public void planDeletingBranch(String name) {
         plan(new History.Busy.LookingAtBranch(name), reason -> new History.Problem.CouldNotLookAtBranch(name, reason), () -> {
-            LampEvent.BranchDeletePlanned planned = lamp.wouldDeleteBranch(new LampId.Branch(name));
+            LampEvent.BranchDeletePlanned planned = client.run(new CliCommand.History.Branch.Delete(directory, new LampId.Branch(name)));
             return Optional.of(new History.Plan.DeleteBranch(planned.branch().value(), planned.snapshots()));
         });
     }
@@ -223,7 +228,7 @@ public final class HistoryKeeper {
         change(it -> it.withBusy(new History.Busy.DeletingBranch(name)).noProblem().withPlan(Optional.empty()));
         work.execute(() -> {
             try {
-                lamp.deleteBranch(new LampId.Branch(name));
+                client.run(new CliCommand.History.Branch.Delete.Yes(directory, new LampId.Branch(name)));
                 change(it -> it.notBusy());
             } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 change(it -> it.notBusy().withProblem(new History.Problem.CouldNotDeleteBranch(name, reason(failed))));
@@ -239,7 +244,7 @@ public final class HistoryKeeper {
     /// away, for the page to ask the user. Only while the genie sleeps.
     public void planReset(String moment) {
         plan(new History.Busy.LookingAtReset(), History.Problem.CouldNotLookAtReset::new, () -> {
-            LampEvent.ResetPlanned planned = lamp.wouldReset(new LampId.Save.Full(moment));
+            LampEvent.ResetPlanned planned = client.run(new CliCommand.History.Reset(directory, new LampId.Save.Full(moment)));
             return Optional.of(new History.Plan.Reset(planned.target().id().value(), planned.snapshots(), planned.unsaved()));
         });
     }
@@ -250,7 +255,7 @@ public final class HistoryKeeper {
     /// page to ask the user; when none, the page says so instead. Only while the genie sleeps.
     public void planPruning() {
         plan(new History.Busy.LookingAtWhatDoesNotFit(), History.Problem.CouldNotLookAtWhatDoesNotFit::new, () -> {
-            Optional<LampEvent.HistoryPrunePlanned> planned = lamp.wouldPruneHistory();
+            Optional<LampEvent.HistoryPrunePlanned> planned = client.run(new CliCommand.History.Prune(directory));
             Optional<History.Plan> pruning = planned.filter(it -> !it.removed().isEmpty()).map(LampApiConversionUtil::pruning);
             if (pruning.isEmpty())
                 change(it -> it.withNote(History.Note.NOTHING_TO_DELETE));
@@ -265,7 +270,7 @@ public final class HistoryKeeper {
         change(it -> it.withBusy(new History.Busy.DeletingOldMoments()).noProblem().withPlan(Optional.empty()));
         work.execute(() -> {
             try {
-                lamp.pruneHistory();
+                client.run(new CliCommand.History.Prune.Yes(directory));
                 change(it -> it.notBusy());
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.notBusy().withProblem(new History.Problem.CouldNotDeleteOldMoments(reason(failed))));

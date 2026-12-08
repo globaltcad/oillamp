@@ -32,7 +32,7 @@ import java.time.ZoneId
  *
  *  <p>All of it is {@code History.lines(zone)}, a pure function of the history, so these
  *  scenarios build histories by hand, as the lamp would report them through
- *  {@code LampDirectory.branches()} and {@code LampDirectory.historyOfAllBranches()}, and read
+ *  {@code History.Branches} and {@code History.List.All}, and read
  *  the rows the page draws.
  */
 class DrawingAGeniesBranchesSpec extends Specification {
@@ -234,7 +234,7 @@ class DrawingAGeniesBranchesSpec extends Specification {
     def 'A reading that finishes after a newer one changes nothing, and the same reading again changes nothing either'() {
         reportInfo """
             Let's consider a genie whose history page read its history twice: `HistoryKeeper`
-            called `LampDirectory.branches()` and `LampDirectory.historyOfAllBranches()` for each
+            called `History.Branches` and `History.List.All` for each
             reading, numbering it as it started, and a save in between added a moment, so the
             second reading holds it and the first does not. Readings are engine
             processes, and nothing promises that the first finishes first. Whatever order
@@ -264,7 +264,7 @@ class DrawingAGeniesBranchesSpec extends Specification {
         reportInfo """
             Let's consider a genie living on main, whose page shows its branch try, with try's
             newest moment picked. The user clicked "Delete try…", Genies called
-            `LampDirectory.wouldDeleteBranch('try')`, and the banner says one moment is on try
+            `History.Branch.Delete`, and the banner says one moment is on try
             alone; the user has not clicked "Delete try" yet. That number holds only for the
             history the lamp counted it in. A reading with the same moments and branches keeps
             the banner. A reading with one more moment on try, saved meanwhile by
@@ -304,13 +304,13 @@ class DrawingAGeniesBranchesSpec extends Specification {
             gone.picked() == ''
     }
 
-    def 'A branch name is checked as oillamp checks it, before Genies calls `LampDirectory.branch`: "#name"'() {
+    def 'A branch name is checked as oillamp checks it, before Genies calls `History.Branch`: "#name"'() {
         reportInfo """
             Let's consider a user who types a name for a new branch in the dialog that "New
             branch…" opens. oillamp keeps branches as files in a git repository, and refuses a
             name git would not take. `History.branchNameProblem` checks oillamp's rules first, so
             the dialog opens again, with the name typed and a sentence above it that says what is
-            wrong, rather than the call to `LampDirectory.branch` failing after the dialog closed.
+            wrong, rather than the call to `History.Branch` failing after the dialog closed.
         """
         given:
             var history = History.UNREAD.readAs(1, branches(lampOn('main', moment('m', 60, 'main'))), moments(moment('m', 60, 'main')))
