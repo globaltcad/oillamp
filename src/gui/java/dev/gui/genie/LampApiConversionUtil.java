@@ -17,22 +17,23 @@ import dev.gui.model.Recurrence;
 import dev.gui.model.Schedule;
 import dev.gui.pi.PiEvent;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
-import dev.lamp.LampAgentProgress;
-import dev.lamp.LampBranch;
-import dev.lamp.LampConversation;
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampId;
-import dev.lamp.LampJob;
-import dev.lamp.LampJobAuthor;
-import dev.lamp.LampMessage;
-import dev.lamp.LampRunOutcome;
-import dev.lamp.LampSave;
-import dev.lamp.LampSaveKind;
-import dev.lamp.LampSaveOnBranches;
-import dev.lamp.LampWebPort;
-import dev.lamp.LampWebPublishing;
+import dev.cli.LampEvent;
+import dev.cli.LampConfig;
+import dev.cli.LampAgentProgress;
+import dev.cli.LampBranch;
+import dev.cli.LampConversation;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
+import dev.cli.LampId;
+import dev.cli.LampJob;
+import dev.cli.LampJobAuthor;
+import dev.cli.LampMessage;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampSave;
+import dev.cli.LampSaveKind;
+import dev.cli.LampSaveOnBranches;
+import dev.cli.LampWebPort;
+import dev.cli.LampWebPublishing;
 
 import sprouts.Tuple;
 
@@ -142,7 +143,7 @@ final class LampApiConversionUtil {
 
     /// The runs jobs had, from the lamp's snapshots, the most recent last. A run's last snapshot
     /// says which job it was, how it ended, and holds what the genie said last below its first line.
-    static Tuple<Schedule.Run> runs(List<LampSave> snapshots) {
+    static Tuple<Schedule.Run> runs(Tuple<LampSave> snapshots) {
         Tuple<Schedule.Run> runs = Tuple.of(Schedule.Run.class);
         for (LampSave snapshot : snapshots.reversed()) {
             if (snapshot.kind() != LampSaveKind.RUN || snapshot.job().isEmpty() || snapshot.run().isEmpty()) continue;
@@ -168,7 +169,7 @@ final class LampApiConversionUtil {
 
     /// The lamp's snapshots on every branch as the history page shows them, newest first, as
     /// oillamp lists them, each with the branches it is on.
-    static Tuple<History.Moment> moments(List<LampSaveOnBranches> snapshots) {
+    static Tuple<History.Moment> moments(Tuple<LampSaveOnBranches> snapshots) {
         Tuple<History.Moment> moments = Tuple.of(History.Moment.class);
         for (LampSaveOnBranches listed : snapshots) {
             LampSave snapshot = listed.snapshot();
@@ -192,7 +193,7 @@ final class LampApiConversionUtil {
     }
 
     /// The lamp's branches as the history page shows them.
-    static Tuple<History.Branch> branches(List<LampBranch> branches) {
+    static Tuple<History.Branch> branches(Tuple<LampBranch> branches) {
         Tuple<History.Branch> shown = Tuple.of(History.Branch.class);
         for (LampBranch branch : branches)
             shown = shown.add(new History.Branch(branch.name().value(), branch.current(), branch.newest().map(save -> save.id().value()).orElse("")));
@@ -213,27 +214,27 @@ final class LampApiConversionUtil {
 
     /// A lamp's host access as its page shows it, with `web`: the same values, each allowlist
     /// one folder per line.
-    static HostAccess.Rules rules(Lamp.HostAccess access, HostAccess.Web web) {
+    static HostAccess.Rules rules(LampConfig.HostAccess access, HostAccess.Web web) {
         return HostAccess.Rules.of(may(access.may()), guards(access.guards()), access.readAllowlist(), access.changeAllowlist(),
                                    access.checkerInstructions(), web);
     }
 
     /// The rules the page shows, as the lamp's file keeps them under `[host_access]`.
-    static Lamp.HostAccess hostAccess(HostAccess.Rules rules) {
-        return new Lamp.HostAccess(may(rules.may()), guards(rules.guards()), rules.readFolders(), rules.changeFolders(),
+    static LampConfig.HostAccess hostAccess(HostAccess.Rules rules) {
+        return new LampConfig.HostAccess(may(rules.may()), guards(rules.guards()), rules.readFolders(), rules.changeFolders(),
                                    rules.checkerInstructions());
     }
 
     /// Which web servers the lamp's file lets this computer's browser open, as the page shows it.
-    static HostAccess.Web web(Lamp.Web web) {
+    static HostAccess.Web web(LampConfig.Web web) {
         return new HostAccess.Web(publish(web.publish()),
                 web.ports().mapTo(HostAccess.ListedPort.class, port -> new HostAccess.ListedPort(port.name(), port.sandboxPort())));
     }
 
     /// The web servers the page shows, as the lamp's file keeps them under `[web]`.
-    static Lamp.Web web(HostAccess.Web web) {
-        return new Lamp.Web(publish(web.publish()),
-                web.ports().mapTo(Lamp.Web.ListedPort.class, port -> new Lamp.Web.ListedPort(port.name(), port.sandboxPort())));
+    static LampConfig.Web web(HostAccess.Web web) {
+        return new LampConfig.Web(publish(web.publish()),
+                web.ports().mapTo(LampConfig.Web.ListedPort.class, port -> new LampConfig.Web.ListedPort(port.name(), port.sandboxPort())));
     }
 
     /// The web servers a lamp's session published, as the page lists them.

@@ -1861,7 +1861,7 @@ the behaviour an application that embeds oillamp needs (`LampClient`, `Lamp`, `L
 | `LampEvent` | `dev.cli` | The stream of things oillamp reports. An application renders these itself. |
 | `LampProblem` | `dev.cli` | Structured errors, so a caller can inspect them rather than parse text. |
 | `LampExitStatus` | `dev.cli` | The process exit codes, by name. |
-| `Lamp` | `dev.lamp` | An application's handle on a lamp: starts the engine as `oillamp at <dir> --embedded` in a separate process, reads its events, and ends the session on `close()`, unless it was left running (`leaveRunning()`). `LampClient.join(dir)` returns the same handle on a session that is already running, through `oillamp follow <dir> --embedded`; closing that one ends nothing, and `stop()` ends the session for either. |
+| `Lamp` | `dev.lamp` | An application's handle on a lamp: starts the engine as `oillamp at <dir> --embedded` in a separate process, reads its events, runs commands in the sandbox (`exec`), names the desktop's VNC socket (`desktop()`), and ends the session on `close()`, unless it was left running (`leaveRunning()`). `LampClient.join(dir)` returns the same handle on a session that is already running, through `oillamp follow <dir> --embedded`; closing that one ends nothing, and `stop()` ends the session for either. |
 
 `LampEvent`, `LampProblem` and `LampExitStatus` are in `dev.cli` because both the engine and an
 application embedding it use them, and they are values. An event writes and reads its own JSON there, with a

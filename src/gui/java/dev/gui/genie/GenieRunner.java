@@ -34,18 +34,19 @@ import dev.gui.model.Notice;
 import dev.gui.model.Settings;
 import dev.gui.pi.PiEvent;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
-import dev.lamp.LampAgentProgress;
-import dev.lamp.LampConversation;
-import dev.lamp.LampConversationHead;
-import dev.lamp.LampDirectory;
+import dev.cli.LampEvent;
+import dev.cli.LampAgentProgress;
+import dev.cli.LampConversation;
+import dev.cli.LampConversationHead;
+import dev.lamp.LampClient;
+import dev.cli.CliCommand;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampId;
-import dev.lamp.LampMessage;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampRun;
-import dev.lamp.LampRunOutcome;
-import dev.lamp.LampWallpaper;
+import dev.cli.LampId;
+import dev.cli.LampMessage;
+import dev.cli.LampPrompt;
+import dev.cli.LampRun;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampWallpaper;
 
 import sprouts.Tuple;
 
@@ -144,9 +145,9 @@ public final class GenieRunner {
         this.fromElsewhere = fromElsewhere;
         this.lighter = lighter;
         this.changes = changes;
-        this.schedule = new ScheduleKeeper(lighter.unlit(directory), changes);
-        this.history = new HistoryKeeper(directory, lighter.unlit(directory), changes);
-        this.hostAccess = new HostAccessKeeper(directory, lighter.unlit(directory), changes);
+        this.schedule = new ScheduleKeeper(directory, lighter.client(), changes);
+        this.history = new HistoryKeeper(directory, lighter.client(), changes);
+        this.hostAccess = new HostAccessKeeper(directory, lighter.client(), changes);
     }
 
     /// The genie's schedule, which can be read and changed awake or asleep.
@@ -899,7 +900,7 @@ public final class GenieRunner {
                 putOutLamp();
                 changes.accept(Genie::asleep);
             }
-            changeHome(History.Problem.CouldNotGoBack::new, lamp -> lamp.restore(new LampId.Save.Full(moment.id())));
+            changeHome(History.Problem.CouldNotGoBack::new, (client, lamp) -> client.run(new CliCommand.History.Restore(lamp, new LampId.Save.Full(moment.id()))));
         });
     }
 
@@ -911,7 +912,7 @@ public final class GenieRunner {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.MovingTo(branch))
                     .noNote().noProblem().withPlan(Optional.empty())));
-            changeHome(reason -> new History.Problem.CouldNotMoveTo(branch, reason), lamp -> lamp.switchTo(new LampId.Branch(branch)));
+            changeHome(reason -> new History.Problem.CouldNotMoveTo(branch, reason), (client, lamp) -> client.run(new CliCommand.History.Switch(lamp, new LampId.Branch(branch))));
         });
     }
 
@@ -922,14 +923,14 @@ public final class GenieRunner {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.Resetting())
                     .noNote().noProblem().withPlan(Optional.empty())));
-            changeHome(History.Problem.CouldNotReset::new, lamp -> lamp.reset(new LampId.Save.Full(moment)));
+            changeHome(History.Problem.CouldNotReset::new, (client, lamp) -> client.run(new CliCommand.History.Reset.Yes(lamp, new LampId.Save.Full(moment))));
         });
     }
 
     /// A change to the genie's home, with its lamp out, through the history's keeper.
     @FunctionalInterface
     private interface HomeChange {
-        void change(LampDirectory lamp) throws IOException, InterruptedException, LampFailedException;
+        void change(LampClient client, Path lamp) throws IOException, InterruptedException, LampFailedException;
     }
 
     /// Makes `change` to the genie's asleep home, then reads what came of it: the home, its lamp's
@@ -940,7 +941,7 @@ public final class GenieRunner {
     /// @param failure what failed, with why, when oillamp could not make the change
     private void changeHome(Function<String, History.Problem> failure, HomeChange change) {
         try {
-            change.change(history.lamp());
+            change.change(history.client(), history.directory());
             showConversation(fileOrMostRecent(where.file()), where.leaf());
             // The outbox changed too; it is looked into again when the genie wakes.
             changes.accept(genie -> genie.withHandouts(Tuple.of(Handout.class))

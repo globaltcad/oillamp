@@ -7,10 +7,10 @@ import dev.gui.model.Handout
 import dev.gui.model.Lang
 import dev.gui.model.Schedule
 import dev.gui.pi.PiEvent
-import dev.lamp.LampConversation
-import dev.lamp.LampId
-import dev.lamp.LampMessage
-import dev.lamp.LampToolCall
+import dev.cli.LampConversation
+import dev.cli.LampId
+import dev.cli.LampMessage
+import dev.cli.LampToolCall
 import spock.lang.Specification
 import sprouts.Tuple
 

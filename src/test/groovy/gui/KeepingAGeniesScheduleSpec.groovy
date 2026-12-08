@@ -1,5 +1,6 @@
 package gui
 
+import dev.cli.CliCommand
 import dev.gui.Genies
 import dev.gui.model.Entry
 import dev.gui.model.Genie
@@ -9,7 +10,7 @@ import dev.gui.model.JobDraft
 import dev.gui.model.Schedule
 import dev.gui.model.Settings
 import dev.lamp.Lamp
-import dev.lamp.LampMessage
+import dev.cli.LampMessage
 import oillamp.ScenarioHost
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -190,7 +191,8 @@ class KeepingAGeniesScheduleSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            var tidying = Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).once('in 5m', 'Tidy the downloads folder')
+            var tidying = sandbox.client.run(new CliCommand.Agent.Schedule.Add(app.lampOf(jafar), 'Tidy the downloads folder',
+                    new CliCommand.Agent.Schedule.When.Once(NOW.plus(Duration.ofMinutes(5))), Optional.empty()))
             SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.SCHEDULE) } }
 
         when: 'it wakes ten minutes later, when the job is due'
@@ -241,7 +243,8 @@ class KeepingAGeniesScheduleSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            Lamp.at(app.lampOf(jafar)).launchedBy(sandbox.launcher).once('in 5m', 'Water the plants')
+            sandbox.client.run(new CliCommand.Agent.Schedule.Add(app.lampOf(jafar), 'Water the plants',
+                    new CliCommand.Agent.Schedule.When.Once(NOW.plus(Duration.ofMinutes(5))), Optional.empty()))
             sandbox.machine { it.clockAt(NOW.plus(Duration.ofMinutes(10))) }
             SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }

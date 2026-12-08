@@ -15,15 +15,16 @@ import dev.gui.model.LampWindow;
 import dev.gui.model.Lang;
 import dev.gui.model.Settings;
 import dev.lamp.Lamp;
-import dev.lamp.LampEvent;
-import dev.lamp.LampDirectory;
+import dev.cli.LampEvent;
+import dev.cli.CliCommand;
+import dev.lamp.LampClient;
 import dev.lamp.LampFailedException;
 import dev.lamp.LampLauncher;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampId;
+import dev.cli.LampPrompt;
+import dev.cli.LampId;
 import dev.lamp.LampRunHandle;
-import dev.lamp.LampSandbox;
-import dev.lamp.LampWallpaper;
+import dev.cli.LampSandbox;
+import dev.cli.LampWallpaper;
 
 /// Lights genies' lamps with oillamp, the way any application does: through [Lamp], and nothing
 /// else.
@@ -67,17 +68,17 @@ public final class LampLighterImpl implements LampLighter {
         final Consumer<LampEvent> events,
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
-        LampDirectory lampDir;
+        CliCommand.At lampDir;
         try {
-            lampDir = unlit(directory).model(settings.model().strip());
+            lampDir = CliCommand.At.of(directory).withModel(settings.model().strip());
         } catch (IllegalArgumentException wrong) {
             throw new Failed(new Genie.Broke.NotAModelsName(settings.model().strip()), wrong);
         }
         return light(
                 lampDir
-                    .instructions(GenieInstructionsUtil.about(name, lang))
-                    .enableScheduling()
-                    .wallpaper(wallpaper),
+                    .withInstructions(new CliCommand.Secret(GenieInstructionsUtil.about(name, lang)))
+                    .with(CliCommand.At.Flag.ENABLE_SCHEDULING)
+                    .withConfig(CliCommand.ConfigInput.FirstStart.display(Optional.of(wallpaper), Optional.empty())),
                 settings,
                 key,
                 progress,
@@ -97,13 +98,13 @@ public final class LampLighterImpl implements LampLighter {
         final Consumer<LampEvent> events,
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
-        return light(unlit(directory), settings, key, progress, events, starting);
+        return light(CliCommand.At.of(directory), settings, key, progress, events, starting);
     }
 
     /// A lamp put out while it starts ends its engine at once, which the engine takes for being
     /// asked to stop starting: it removes what it started, and so does not run.
     private Lit light(
-        final LampDirectory unlit,
+        final CliCommand.At unlit,
         final Settings settings,
         final String key,
         final Consumer<Genie.Activity> progress,
@@ -111,16 +112,16 @@ public final class LampLighterImpl implements LampLighter {
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
         AtomicReference<String> problem = new AtomicReference<>("");
-        Lamp lamp = unlit
-                .modelService(URI.create(settings.service().strip()))
-                .modelKey(key)
+        Lamp lamp = client()
                 .onEvent(event -> {
                     if (event instanceof LampEvent.Failure failure)
                         problem.set(failure.problem().title() + ": " + failure.problem().whatHappened());
                     describe(event).ifPresent(progress);
                     events.accept(event);
                 })
-                .start();
+                .at(unlit
+                        .withModelService(URI.create(settings.service().strip()))
+                        .withModelKey(new CliCommand.Secret(key)));
         starting.accept(new Starting() {
             @Override public void putOut() { lamp.close(); }
             @Override public void leaveRunning() { lamp.leaveRunning(); }
@@ -140,9 +141,8 @@ public final class LampLighterImpl implements LampLighter {
 
     @Override
     public Optional<Lit> join(Path directory, Consumer<LampEvent> events) throws IOException, InterruptedException {
-        LampDirectory starting = unlit(directory);
-        if (!starting.isRunning()) return Optional.empty();
-        Lamp lamp = starting.onEvent(events).join();
+        if (!LampClient.isRunning(directory)) return Optional.empty();
+        Lamp lamp = client().onEvent(events).join(directory);
         if (!lamp.awaitRunning(JOINING_TIME)) {
             lamp.close();
             return Optional.empty();
@@ -162,13 +162,16 @@ public final class LampLighterImpl implements LampLighter {
             @Override public LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer)
                     throws IOException, InterruptedException, LampFailedException { return lamp.prompt(question, observer); }
             @Override public void cancel(LampId.Run run)
-                    throws IOException, InterruptedException, LampFailedException { lamp.cancel(run); }
+                    throws IOException, InterruptedException, LampFailedException { lamp.client().run(new CliCommand.Agent.Cancel(lamp.directory(), Optional.of(run))); }
             @Override public void useModel(String model)
-                    throws IOException, InterruptedException, LampFailedException { lamp.useModel(model); }
+                    throws IOException, InterruptedException, LampFailedException { lamp.client().run(new CliCommand.Agent.Model(lamp.directory(), model)); }
             @Override public void useInstructions(String text)
-                    throws IOException, InterruptedException, LampFailedException { lamp.useInstructions(text); }
+                    throws IOException, InterruptedException, LampFailedException { lamp.client().run(new CliCommand.Agent.Instructions(lamp.directory(),
+                            CliCommand.Agent.Instructions.VARIABLE, Optional.of(new CliCommand.Secret(text)))); }
             @Override public void decidePermission(LampId.Question question, boolean allowed)
-                    throws IOException, InterruptedException, LampFailedException { lamp.decidePermission(question, allowed); }
+                    throws IOException, InterruptedException, LampFailedException { lamp.client().run(allowed
+                            ? new CliCommand.Agent.Allow(lamp.directory(), question)
+                            : new CliCommand.Agent.Deny(lamp.directory(), question)); }
             @Override public void open(LampWindow window) throws IOException, InterruptedException, LampFailedException {
                 switch (window) {
                     case SHELL -> lamp.openShell();
@@ -198,17 +201,15 @@ public final class LampLighterImpl implements LampLighter {
     @Override
     public List<Path> running() throws IOException, InterruptedException {
         try {
-            List<LampSandbox> sandboxes = launcher.isPresent() ? Lamp.running(launcher.get()) : Lamp.running();
-            return sandboxes.stream().map(LampSandbox::lamp).toList();
+            return client().run(new CliCommand.List()).stream().map(LampSandbox::lamp).toList();
         } catch (LampFailedException failed) {
             throw new IOException(failed.problem().title() + ": " + failed.problem().whatHappened(), failed);
         }
     }
 
     @Override
-    public LampDirectory unlit(Path directory) {
-        LampDirectory lamp = Lamp.at(directory);
-        return launcher.isPresent() ? lamp.launchedBy(launcher.get()) : lamp;
+    public LampClient client() {
+        return launcher.isPresent() ? LampClient.launchedBy(launcher.get()) : LampClient.local();
     }
 
     /// What the lamp is doing, in the few words the genie's status has room for.
