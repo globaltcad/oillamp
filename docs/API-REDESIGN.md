@@ -91,6 +91,30 @@ sends it.
   events) stays an object. Everything else is a `CliCommand`. Settings for starting a session, such
   as the model key and instructions, are intent, so they belong to `At`.
 
+### What a command holds that is not on the command line (decided 2026-12-08)
+
+Some commands need text that never goes on a command line, where every user of the machine can read
+it in the process list: TOML for `config apply -`, a prompt, a tool's answer, the model key, the
+agent's instructions. **The record holds all of it.** Three methods of `CliCommand` say how it
+travels, so that `LampClient.run` sends a command and nothing beside it:
+
+- `arguments()`: the command line, with `-`, `--prompt-stdin` or `--instructions-env <name>` where
+  the text would be;
+- `standardInput()`: the text the engine reads from its standard input, if any;
+- `environment()`: the variables the engine is started with, if any. The names are chosen by the
+  command (for example `OILLAMP_MODEL_KEY`), not by the caller.
+
+- **Secrets** (the model key, instructions, checker instructions) are a small `Secret` value:
+  `toString` prints `***secret***`, `equals` compares the value, so that logs, events and test
+  failures never show one.
+- **Round trip:** `parse(arguments(c))` equals `c` apart from what travelled in `standardInput()`
+  and `environment()`; the round-trip spec checks that, and the two methods on their own.
+- **`config apply`** has three sources, all as commands: a TOML string, a file path, and (step 8) a
+  patch model. A string and a patch travel on standard input (`apply -`), never as `apply-toml` on
+  the command line. `Config.Apply` is `Answered` (it answers the settings the file now has).
+- **`at`** starts a session and so returns an object, not a value: `LampClient.at(At)` is its own
+  entry point and follows the same rules for its secrets.
+
 ### Configuration: a patch model (later)
 
 - **Patches:** `LampConfig.Patch` represents a whole `oillamp.toml`, or part of one. Tables and
