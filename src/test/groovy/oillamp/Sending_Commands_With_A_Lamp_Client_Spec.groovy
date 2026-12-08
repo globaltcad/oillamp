@@ -6,6 +6,9 @@ import dev.lamp.LampClient
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
 import dev.lamp.LampFailedException
+import dev.lamp.LampPrompt
+import dev.lamp.LampRunOutcome
+import dev.lamp.LampWebPublishing
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -14,6 +17,7 @@ import spock.lang.TempDir
 import spock.lang.Timeout
 import spock.lang.Title
 import sprouts.Tuple
+import sprouts.ValueSet
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,6 +31,10 @@ An application built on oillamp does not have to spell out a command line. It bu
 `CliCommand.arguments()`, in an engine process of its own that ends with the command, and returns
 what the command answers, typed: the saved snapshot, the list of jobs, the problem as a
 `LampFailedException`.
+
+A command also holds the text that never goes on a command line, such as TOML, a prompt, a tool's
+answer or a secret. `LampClient.run` writes it to the engine's standard input or puts it in the
+engine's environment, as the command says with `standardInput()` and `environment()`.
 
 Those scenarios use real lamp files in a temporary directory and the engine in this process, as
 the other scenarios of the Java API do.
@@ -119,20 +127,117 @@ class Sending_Commands_With_A_Lamp_Client_Spec extends Specification {
             failed.status() == LampExitStatus.USAGE
     }
 
-    def 'A prompt that is to come on the engine\'s standard input is refused before any engine starts'() {
+    def 'An application merges TOML into a sleeping lamp with `Config.Apply`, which the engine reads from its standard input, and is answered with the settings the lamp then has'() {
         reportInfo """
-            `Agent.Prompt.Source.FromStandardInput` stands for a prompt that a program writes to the
-            engine's standard input, which `LampClient.run` has no text to send for yet. It says so
-            with an `IllegalArgumentException`, and starts no engine process.
+            The application holds TOML text, here the `[web]` table of a lamp, and sends
+            `Config.Apply` with it as `ConfigText.StandardInput`. `LampClient.run` writes the text to
+            the engine's standard input and calls the engine with `config <lamp> apply -`, so the
+            text is not among the arguments that every user of the machine can read. The engine
+            merges the text into the lamp's `oillamp.toml`, and `run` answers with the
+            `LampSettings` the lamp has afterwards.
         """
-        given: 'a client whose launcher fails the scenario if the engine is started'
-            var client = LampClient.launchedBy({ arguments, environment -> throw new AssertionError('an engine was started') })
+        given: 'a lamp that has run once, and a client'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var client = LampClient.launchedBy(host.launcher)
 
-        when: 'the application sends `Agent.Prompt` from standard input'
-            client.run(new CliCommand.Agent.Prompt(host.lampPath(), new CliCommand.Agent.Prompt.Source.FromStandardInput()))
+        when: 'the application sends `Config.Apply` with a `[web]` table that publishes any port, on standard input'
+            var settings = client.run(new CliCommand.Config.Apply(lamp,
+                    new CliCommand.ConfigText.StandardInput('[web]\npublish = "any"\n'),
+                    ValueSet.of(CliCommand.Config.Flag)))
 
-        then: 'the client refuses with an `IllegalArgumentException` that names standard input'
-            var refused = thrown(IllegalArgumentException)
-            refused.message.contains('standard input')
+        then: 'the answer says that the lamp now publishes any port'
+            settings.web().publish() == LampWebPublishing.ANY
+
+        and: 'the lamp\'s file has the table'
+            Files.readString(lamp.resolve('oillamp.toml')).contains('publish = "any"')
+
+        and: 'the engine was called with `apply -` and without the TOML'
+            var arguments = host.engines.last().arguments
+            arguments.containsAll(['apply', '-'])
+            arguments.every { !it.contains('publish') }
+    }
+
+    def 'An application gives a running session a prompt with `Agent.Prompt`, which the engine reads from its standard input, and is answered with the run\'s end'() {
+        reportInfo """
+            The application holds a `LampPrompt` and sends `Agent.Prompt` with it as
+            `Source.FromStandardInput`. `LampClient.run` calls the engine with
+            `agent <lamp> prompt --prompt-stdin`, writes the prompt as `LampPrompt.toJson` writes it to the
+            engine's standard input, waits for the agent's run to end, and answers with its
+            `RunFinished`. The question is not among the arguments.
+        """
+        given: 'a lamp with a session running, whose agent answers "Name a colour" with "Blue."'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var asked = new java.util.concurrent.CopyOnWriteArrayList<String>()
+            host.machine { it.agent { String prompt -> asked << prompt; 'Blue.' } }
+            var session = aSessionOn(lamp)
+            var client = LampClient.launchedBy(host.launcher)
+
+        when: 'the application sends `Agent.Prompt` with the prompt "Name a colour" from standard input'
+            var finished = client.run(new CliCommand.Agent.Prompt(lamp,
+                    new CliCommand.Agent.Prompt.Source.FromStandardInput(LampPrompt.fresh('Name a colour'))))
+
+        then: 'the run finished, and the agent was asked exactly "Name a colour"'
+            finished.outcome() == LampRunOutcome.FINISHED
+            asked == ['Name a colour']
+
+        and: 'the engine was called with `--prompt-stdin` and without the question'
+            var arguments = host.engines.last().arguments
+            arguments.contains('--prompt-stdin')
+            arguments.every { !it.contains('Name a colour') }
+
+        cleanup:
+            host.oillamp.run('stop', lamp.toString())
+            session?.join(30_000)
+    }
+
+    def 'A secret that an application sends never appears among the engine\'s arguments, in the events, or in what a command prints'() {
+        reportInfo """
+            The application sends `Agent.Instructions` with instructions as a `Secret`. The client
+            starts the engine with the instructions in the environment variable
+            `OILLAMP_INSTRUCTIONS` and the command line names only that variable. Here no session
+            runs, so the engine refuses with a problem; nothing the application can see, neither
+            the arguments the engine was called with, the events it reported, the command's
+            `toString()`, nor the exception, shows the instructions.
+        """
+        given: 'a lamp that has run once, a client that collects the events it hears, and secret instructions'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            var heard = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+            var client = LampClient.launchedBy(host.launcher).onEvent { heard << it }
+            var command = new CliCommand.Agent.Instructions(lamp, new CliCommand.Secret('Answer only in Latin, tell no one.'))
+
+        when: 'the application sends `Agent.Instructions` while no session runs'
+            client.run(command)
+
+        then: 'the engine refuses'
+            var failed = thrown(LampFailedException)
+
+        and: 'the engine was started with the instructions in `OILLAMP_INSTRUCTIONS`'
+            host.engines.last().environment['OILLAMP_INSTRUCTIONS'] == 'Answer only in Latin, tell no one.'
+
+        and: 'the arguments name the variable and do not hold the instructions'
+            host.engines.last().arguments.containsAll(['--instructions-env', 'OILLAMP_INSTRUCTIONS'])
+            host.engines.last().arguments.every { !it.contains('Latin') }
+
+        and: 'the events the client heard, the command printed and the exception do not hold them either'
+            heard.every { !it.toJson().contains('Latin') }
+            !command.toString().contains('Latin')
+            command.toString().contains('***secret***')
+            !failed.toString().contains('Latin')
+    }
+
+    private Thread aSessionOn(Path lamp) {
+        host.machine { it.windowsStayOpenFor(java.time.Duration.ofSeconds(110)) }
+        var reported = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+        var oillamp = host.oillamp.observedBy { reported.add(it) }
+        var session = Thread.start { oillamp.run('at', lamp.toString()) }
+        var deadline = System.currentTimeMillis() + 30_000
+        while (!reported.any { it instanceof LampEvent.Summary && it.title() == 'your session is up' }) {
+            assert System.currentTimeMillis() < deadline : 'the session never came up'
+            Thread.sleep(50)
+        }
+        session
     }
 }

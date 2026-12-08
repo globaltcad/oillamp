@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -66,6 +65,11 @@ public final class LampClient {
     /// Runs `command` as a short-lived engine process, waits for it, and returns its answer.
     /// What the engine reports goes to the listeners on the way.
     ///
+    /// The engine is called with [CliCommand#arguments()], started with
+    /// [CliCommand#environment()] in addition to what it inherits, and given
+    /// [CliCommand#standardInput()], if there is any, on its standard input, so that a prompt, a
+    /// tool's answer, TOML or a [CliCommand.Secret] never appears on a command line.
+    ///
     /// The answer of a command that asks first and does only when confirmed, such as
     /// [History.Reset], is what it would do, and the engine's refusal to go on is no failure.
     /// A [Agent.Prompt.NoWait] answers with a [LampRunHandle] that names the run but does not
@@ -73,21 +77,13 @@ public final class LampClient {
     /// no session of this client reports the run's events; [Lamp] follows runs.
     ///
     /// @param <R> what `command` answers
-    /// @throws IllegalArgumentException for a command that needs what a client cannot send: a
-    ///         prompt, or a tool's answer, on the engine's standard input
     /// @throws LampFailedException when the engine refused the command or could not do it; the
     ///         problem says why
     /// @throws IOException when the engine's process could not be started at all
     @SuppressWarnings("unchecked")
     public <R> R run(CliCommand.Answered<R> command) throws IOException, InterruptedException, LampFailedException {
-        if ((command instanceof Agent.Prompt prompt && prompt.source() instanceof Agent.Prompt.Source.FromStandardInput)
-                || (command instanceof Agent.Prompt.NoWait noWait && noWait.source() instanceof Agent.Prompt.Source.FromStandardInput))
-            throw new IllegalArgumentException("a prompt on the engine's standard input cannot be sent yet: "
-                    + "give the message with Agent.Prompt.Source.Given");
-        if (command instanceof Agent.ToolResult)
-            throw new IllegalArgumentException("a tool's answer comes on the engine's standard input, "
-                    + "which cannot be sent yet");
-        Lamp.Ran ran = Lamp.runToEnd(launcher, listeners, command.arguments().stream().toArray(String[]::new));
+        Lamp.Ran ran = InternalLampUtil.runToEnd(launcher, listeners, command.environment(), command.standardInput(),
+                command.arguments().stream().toArray(String[]::new));
         Object answer = switch (command) {
             case CliCommand.Config.ShowEffective _    -> settings(ran);
             case CliCommand.Config.Apply _            -> settings(ran);
