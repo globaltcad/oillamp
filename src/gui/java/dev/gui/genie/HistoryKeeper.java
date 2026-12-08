@@ -195,10 +195,10 @@ public final class HistoryKeeper {
         change(it -> it.withBusy(new History.Busy.StartingBranch(name)).noNote().noProblem().withPlan(Optional.empty()));
         work.execute(() -> {
             try {
-                if (moment.isEmpty()) lamp.branch(name);
-                else lamp.branch(name, new LampId.Save(moment));
+                if (moment.isEmpty()) lamp.branch(new LampId.Branch(name));
+                else lamp.branch(new LampId.Branch(name), new LampId.Save.Full(moment));
                 change(it -> it.notBusy());
-            } catch (IOException | LampFailedException failed) {
+            } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 change(it -> it.notBusy().withProblem(new History.Problem.CouldNotStartBranch(name, reason(failed))));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -212,8 +212,8 @@ public final class HistoryKeeper {
     /// for the page to ask the user.
     public void planDeletingBranch(String name) {
         plan(new History.Busy.LookingAtBranch(name), reason -> new History.Problem.CouldNotLookAtBranch(name, reason), () -> {
-            LampEvent.BranchDeletePlanned planned = lamp.wouldDeleteBranch(name);
-            return Optional.of(new History.Plan.DeleteBranch(planned.branch(), planned.snapshots()));
+            LampEvent.BranchDeletePlanned planned = lamp.wouldDeleteBranch(new LampId.Branch(name));
+            return Optional.of(new History.Plan.DeleteBranch(planned.branch().value(), planned.snapshots()));
         });
     }
 
@@ -223,9 +223,9 @@ public final class HistoryKeeper {
         change(it -> it.withBusy(new History.Busy.DeletingBranch(name)).noProblem().withPlan(Optional.empty()));
         work.execute(() -> {
             try {
-                lamp.deleteBranch(name);
+                lamp.deleteBranch(new LampId.Branch(name));
                 change(it -> it.notBusy());
-            } catch (IOException | LampFailedException failed) {
+            } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 change(it -> it.notBusy().withProblem(new History.Problem.CouldNotDeleteBranch(name, reason(failed))));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -239,7 +239,7 @@ public final class HistoryKeeper {
     /// away, for the page to ask the user. Only while the genie sleeps.
     public void planReset(String moment) {
         plan(new History.Busy.LookingAtReset(), History.Problem.CouldNotLookAtReset::new, () -> {
-            LampEvent.ResetPlanned planned = lamp.wouldReset(new LampId.Save(moment));
+            LampEvent.ResetPlanned planned = lamp.wouldReset(new LampId.Save.Full(moment));
             return Optional.of(new History.Plan.Reset(planned.target().id().value(), planned.snapshots(), planned.unsaved()));
         });
     }
@@ -291,7 +291,7 @@ public final class HistoryKeeper {
             try {
                 Optional<History.Plan> plan = asking.ask();
                 change(it -> it.notBusy().withPlan(plan));
-            } catch (IOException | LampFailedException failed) {
+            } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 change(it -> it.notBusy().withProblem(refused.apply(reason(failed))));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
