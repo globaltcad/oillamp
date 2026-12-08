@@ -1,5 +1,10 @@
 package dev.lamp;
 
+import dev.cli.LampClientTool;
+import dev.cli.LampEvent;
+import dev.cli.LampRun;
+import dev.cli.LampRunOutcome;
+
 import dev.cli.LampId;
 import java.io.IOException;
 import java.util.concurrent.CompletionStage;

@@ -256,13 +256,13 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         java.util.List<ClientAnswer> callClientTools(java.util.Map<String, String> argumentsByTool) throws InterruptedException;
 
         /// The tools the client provides for this run.
-        java.util.List<dev.lamp.LampClientTool> clientTools();
+        java.util.List<dev.cli.LampClientTool> clientTools();
 
         /// The messages of the conversation before this run's question, as the agent is given them.
-        java.util.List<dev.lamp.LampMessage> priorMessages();
+        java.util.List<dev.cli.LampMessage> priorMessages();
 
         /// What the client gave the agent to know during this run, besides the question.
-        java.util.List<dev.lamp.LampContext> context();
+        java.util.List<dev.cli.LampContext> context();
 
         /// The conversation's shared state as it is now, as JSON text; empty when it has none.
         Optional<String> sharedState();

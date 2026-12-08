@@ -3,7 +3,7 @@ package oillamp
 import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import dev.lamp.LampFailedException
 import spock.lang.Narrative
 import spock.lang.Specification

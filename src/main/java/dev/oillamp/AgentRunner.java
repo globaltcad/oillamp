@@ -1,5 +1,7 @@
 package dev.oillamp;
 
+import dev.cli.LampConversation;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -19,18 +21,18 @@ import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
-import dev.lamp.LampEvent;
+import dev.cli.LampEvent;
 import dev.cli.LampId;
-import dev.lamp.LampJob;
-import dev.lamp.LampJobAuthor;
-import dev.lamp.LampRunOutcome;
-import dev.lamp.LampSaveKind;
+import dev.cli.LampJob;
+import dev.cli.LampJobAuthor;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampSaveKind;
 
-import dev.lamp.LampSave;
-import dev.lamp.LampRun;
-import dev.lamp.LampAgentProgress;
-import dev.lamp.LampProblem;
-import dev.lamp.LampPrompt;
+import dev.cli.LampSave;
+import dev.cli.LampRun;
+import dev.cli.LampAgentProgress;
+import dev.cli.LampProblem;
+import dev.cli.LampPrompt;
 import sprouts.Association;
 import sprouts.Tuple;
 
@@ -554,7 +556,7 @@ final class AgentRunner {
     private Harness.Extras extrasOf(Pending pending) {
         if (pending.prompt().isEmpty()) return Harness.Extras.NONE;
         LampPrompt prompt = pending.prompt().get();
-        Optional<dev.lamp.LampConversationHead> head = switch (prompt.placement()) {
+        Optional<dev.cli.LampConversationHead> head = switch (prompt.placement()) {
             case LampPrompt.Placement.ContinueFrom from -> Optional.of(from.head());
             case LampPrompt.Placement.ForkFrom from -> Optional.of(from.head());
             case LampPrompt.Placement.InsteadOf instead -> Optional.of(instead.head());
@@ -562,13 +564,13 @@ final class AgentRunner {
         };
         Optional<String> state = prompt.state().or(() -> head
                 .flatMap(at -> dev.lamp.Lamp.conversationHead(layout.root(), at.conversationId(), at.messageId()))
-                .flatMap(dev.lamp.LampConversationHead::state));
+                .flatMap(dev.cli.LampConversationHead::state));
         Optional<dev.cli.LampId.ConversationKey> key = switch (prompt.placement()) {
             case LampPrompt.Placement.Fresh fresh -> fresh.key();
             case LampPrompt.Placement.Importing importing -> importing.key();
             default -> Optional.empty();
         };
-        Optional<dev.lamp.LampTranscript> history = prompt.placement() instanceof LampPrompt.Placement.Importing importing
+        Optional<dev.cli.LampTranscript> history = prompt.placement() instanceof LampPrompt.Placement.Importing importing
                 ? Optional.of(importing.history()) : Optional.empty();
         return new Harness.Extras(prompt.messageId(), state, prompt.context(), prompt.clientTools(), key, history);
     }

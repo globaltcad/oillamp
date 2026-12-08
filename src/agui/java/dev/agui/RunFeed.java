@@ -7,12 +7,12 @@ import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-import dev.lamp.LampAgentProgress;
-import dev.lamp.LampEvent;
+import dev.cli.LampAgentProgress;
+import dev.cli.LampEvent;
 import dev.lamp.LampFailedException;
 import dev.cli.LampId;
 import dev.lamp.LampRunHandle;
-import dev.lamp.LampRunOutcome;
+import dev.cli.LampRunOutcome;
 
 import sprouts.Tuple;
 

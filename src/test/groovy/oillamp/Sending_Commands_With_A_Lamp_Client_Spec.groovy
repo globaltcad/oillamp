@@ -1,14 +1,18 @@
 package oillamp
 
+import dev.cli.LampJob
+import dev.cli.LampSave
+import dev.cli.LampSettings
+
 import dev.cli.CliCommand
 import dev.cli.LampId
 import dev.lamp.LampClient
-import dev.lamp.LampEvent
-import dev.lamp.LampExitStatus
+import dev.cli.LampEvent
+import dev.cli.LampExitStatus
 import dev.lamp.LampFailedException
-import dev.lamp.LampPrompt
-import dev.lamp.LampRunOutcome
-import dev.lamp.LampWebPublishing
+import dev.cli.LampPrompt
+import dev.cli.LampRunOutcome
+import dev.cli.LampWebPublishing
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -186,6 +190,35 @@ class Sending_Commands_With_A_Lamp_Client_Spec extends Specification {
             var arguments = host.engines.last().arguments
             arguments.contains('--prompt-stdin')
             arguments.every { !it.contains('Name a colour') }
+
+        cleanup:
+            host.oillamp.run('stop', lamp.toString())
+            session?.join(30_000)
+    }
+
+    def 'An application hands a running session a prompt without waiting with `Agent.Prompt.NoWait`, and is answered with the `LampRun` the engine accepted'() {
+        reportInfo """
+            The application sends `Agent.Prompt.NoWait` with the prompt "Name a colour". The engine
+            accepts the run, reports it as `RunAccepted`, and ends the command at once, without the
+            agent's answer. `LampClient.run` answers with the `LampRun` of that event, a value that
+            names the run by its `LampId.Run`. The client does not follow the run: that is what a
+            `Lamp` that holds the session does.
+        """
+        given: 'a lamp with a session running, whose agent answers every prompt with "Blue."'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            host.machine { it.agent { String prompt -> 'Blue.' } }
+            var session = aSessionOn(lamp)
+            var heard = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+            var client = LampClient.launchedBy(host.launcher).onEvent { heard << it }
+
+        when: 'the application sends `Agent.Prompt.NoWait` with the prompt "Name a colour" given on the command line'
+            var run = client.run(new CliCommand.Agent.Prompt.NoWait(lamp,
+                    new CliCommand.Agent.Prompt.Source.Given('Name a colour', new CliCommand.Agent.Prompt.Placement.Fresh())))
+
+        then: 'the answer is the run that the engine reported as accepted'
+            run instanceof dev.cli.LampRun
+            heard.any { it instanceof LampEvent.RunAccepted && it.run() == run }
 
         cleanup:
             host.oillamp.run('stop', lamp.toString())

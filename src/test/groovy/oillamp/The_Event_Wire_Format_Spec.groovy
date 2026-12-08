@@ -1,30 +1,31 @@
 package oillamp
 
-import dev.lamp.LampJobAuthor
+import dev.cli.LampSettings;
+import dev.cli.LampJobAuthor
 import dev.cli.LampId
-import dev.lamp.LampEvent
-import dev.lamp.LampMessage
-import dev.lamp.LampStartupPhase
-import dev.lamp.LampSave
-import dev.lamp.LampToolCall
-import dev.lamp.LampBranch
-import dev.lamp.LampSaveOnBranches
-import dev.lamp.LampSandbox
-import dev.lamp.LampSaveKind
-import dev.lamp.LampJob
-import dev.lamp.LampProblem
-import dev.lamp.LampStep
-import dev.lamp.LampSessionStatus
+import dev.cli.LampEvent
+import dev.cli.LampMessage
+import dev.cli.LampStartupPhase
+import dev.cli.LampSave
+import dev.cli.LampToolCall
+import dev.cli.LampBranch
+import dev.cli.LampSaveOnBranches
+import dev.cli.LampSandbox
+import dev.cli.LampSaveKind
+import dev.cli.LampJob
+import dev.cli.LampProblem
+import dev.cli.LampStep
+import dev.cli.LampSessionStatus
 import dev.lamp.Lamp
-import dev.lamp.LampWebPort
-import dev.lamp.LampWebPublishing
-import dev.lamp.LampRun
-import dev.lamp.LampRunOutcome
-import dev.lamp.LampAgentProgress
-import dev.lamp.LampHostAccess
-import dev.lamp.LampHostAccessGuards
-import dev.lamp.LampHostRisk
-import dev.lamp.LampHostVerdict
+import dev.cli.LampWebPort
+import dev.cli.LampWebPublishing
+import dev.cli.LampRun
+import dev.cli.LampRunOutcome
+import dev.cli.LampAgentProgress
+import dev.cli.LampHostAccess
+import dev.cli.LampHostAccessGuards
+import dev.cli.LampHostRisk
+import dev.cli.LampHostVerdict
 import spock.lang.Narrative
 import spock.lang.Specification
 import spock.lang.Subject
@@ -82,17 +83,17 @@ class The_Event_Wire_Format_Spec extends Specification {
             Optional.of(Instant.parse('2026-10-13T18:14:03Z')), true,
             Tuple.of(Instant, Instant.parse('2026-09-30T07:00:00Z'), Instant.parse('2026-10-01T07:00:00Z')))
 
-    static final dev.lamp.LampConversation CONVERSATION = new dev.lamp.LampConversation(
+    static final dev.cli.LampConversation CONVERSATION = new dev.cli.LampConversation(
             new LampId.Conversation.Full('01a0ec69-de1c-7234-914c-b970a862c13e'), 'run-12 (job-3)', '.pi/agent/sessions/--home-agent--/x.jsonl',
             Instant.parse('2026-09-29T18:14:03Z'), Instant.parse('2026-09-29T18:15:00Z'), Optional.of(new LampId.ConversationKey('chat-7')),
-            Tuple.of(dev.lamp.LampConversation.Entry,
-                new dev.lamp.LampConversation.Entry(new LampMessage.ToAgent(new LampId.Message('q1'), 'What "now"?\nTell me.'),
+            Tuple.of(dev.cli.LampConversation.Entry,
+                new dev.cli.LampConversation.Entry(new LampMessage.ToAgent(new LampId.Message('q1'), 'What "now"?\nTell me.'),
                         Optional.empty(), Instant.parse('2026-09-29T18:14:03Z'), Optional.of('{"plan":null}')),
-                new dev.lamp.LampConversation.Entry(new LampMessage.FromAgent(new LampId.Message('a1'), '', 'thinking…',
+                new dev.cli.LampConversation.Entry(new LampMessage.FromAgent(new LampId.Message('a1'), '', 'thinking…',
                         Tuple.of(LampToolCall, new LampToolCall(new LampId.ToolCall('c1'), 'bash', '{"command":"ls"}')),
                         Optional.of('azure/gpt-6.1-sol'), Optional.of('529 overloaded')),
                         Optional.of(new LampId.Message('q1')), Instant.parse('2026-09-29T18:15:00Z'), Optional.empty()),
-                new dev.lamp.LampConversation.Entry(new LampMessage.ToolResult(new LampId.Message('t1'), new LampId.ToolCall('c1'), 'a\nb', true),
+                new dev.cli.LampConversation.Entry(new LampMessage.ToolResult(new LampId.Message('t1'), new LampId.ToolCall('c1'), 'a\nb', true),
                         Optional.of(new LampId.Message('a1')), Instant.parse('2026-09-29T18:15:01Z'), Optional.empty())))
 
     static final LampWebPort WEB_PORT = new LampWebPort('opencode', 4096, 41237,
@@ -193,7 +194,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun)),
             new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.of(
                     new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))))), Tuple.of(LampRun)),
-            new LampEvent.Conversations(Tuple.of(dev.lamp.LampConversation, CONVERSATION)),
+            new LampEvent.Conversations(Tuple.of(dev.cli.LampConversation, CONVERSATION)),
             new LampEvent.ConversationShown(CONVERSATION),
             new LampEvent.HostAccessEnabled(Tuple.of(String, 'host_read_file', 'host_list_dir'),
                                              Optional.of('azure/gpt-6.1-sol')),
@@ -210,9 +211,9 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.HostAccessSettings(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
                     Tuple.of(String, '~', '/srv/data'), Tuple.of(String, '~/Documents'),
                     '{"may_read": ["~/Documents"]}\nAnd nothing private.'),
-            new LampEvent.WebSettings(LampWebPublishing.ASK, Tuple.of(Lamp.Web.ListedPort,
-                    new Lamp.Web.ListedPort('opencode', 4096), new Lamp.Web.ListedPort('site', 8080))),
-            new LampEvent.WebSettings(LampWebPublishing.OFF, Tuple.of(Lamp.Web.ListedPort)),
+            new LampEvent.WebSettings(LampWebPublishing.ASK, Tuple.of(LampSettings.Web.ListedPort,
+                    new LampSettings.Web.ListedPort('opencode', 4096), new LampSettings.Web.ListedPort('site', 8080))),
+            new LampEvent.WebSettings(LampWebPublishing.OFF, Tuple.of(LampSettings.Web.ListedPort)),
             new LampEvent.AutosaveSettings(false, true, true, false, 10),
             new LampEvent.HistoryGrowthLimit(0.00003),
             new LampEvent.HistoryGrowthLimit(2),

@@ -2,14 +2,14 @@ package oillamp
 
 import dev.lamp.LampClient
 import dev.cli.CliCommand
-import dev.lamp.LampExitStatus
+import dev.cli.LampExitStatus
 import dev.lamp.Lamp
-import dev.lamp.LampMessage
+import dev.cli.LampMessage
 import dev.cli.LampId
-import dev.lamp.LampPrompt
-import dev.lamp.LampEvent
-import dev.lamp.LampRunOutcome
-import dev.lamp.LampConversation
+import dev.cli.LampPrompt
+import dev.cli.LampEvent
+import dev.cli.LampRunOutcome
+import dev.cli.LampConversation
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification

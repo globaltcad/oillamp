@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import sprouts.Association;

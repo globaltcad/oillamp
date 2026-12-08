@@ -5,7 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 
-import dev.lamp.LampWebPublishing;
+import dev.cli.LampWebPublishing;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 

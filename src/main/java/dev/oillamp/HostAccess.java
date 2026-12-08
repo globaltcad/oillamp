@@ -20,10 +20,10 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
-import dev.lamp.LampRun;
-import dev.lamp.LampHostVerdict;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
+import dev.cli.LampRun;
+import dev.cli.LampHostVerdict;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;

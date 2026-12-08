@@ -1,14 +1,16 @@
 package oillamp
 
+import dev.cli.LampConversationHead
+
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampClient
-import dev.lamp.LampAgentProgress
-import dev.lamp.LampEvent
+import dev.cli.LampAgentProgress
+import dev.cli.LampEvent
 import dev.lamp.LampFailedException
-import dev.lamp.LampPrompt
-import dev.lamp.LampRunOutcome
+import dev.cli.LampPrompt
+import dev.cli.LampRunOutcome
 import spock.lang.Narrative
 import spock.lang.Specification
 import spock.lang.Subject

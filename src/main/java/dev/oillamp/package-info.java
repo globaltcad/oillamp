@@ -9,9 +9,9 @@
 ///
 /// What oillamp says lives in `dev.lamp`, because an application that embeds oillamp reads it too:
 ///
-/// - [dev.lamp.LampEvent]: what oillamp reports, as values
-/// - [dev.lamp.LampProblem]: what went wrong, with evidence and fixes
-/// - [dev.lamp.LampExitStatus]: how the process ended
+/// - [dev.cli.LampEvent]: what oillamp reports, as values
+/// - [dev.cli.LampProblem]: what went wrong, with evidence and fixes
+/// - [dev.cli.LampExitStatus]: how the process ended
 ///
 /// Everything else is package-private, so that it can be changed without breaking any caller.
 /// Java enforces this: a package-private class cannot be used from another package. That is also

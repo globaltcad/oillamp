@@ -1,5 +1,38 @@
 package oillamp
 
+import dev.cli.LampAgentProgress
+import dev.cli.LampBranch
+import dev.cli.LampClientTool
+import dev.cli.LampContext
+import dev.cli.LampConversation
+import dev.cli.LampConversationHead
+import dev.cli.LampEvent
+import dev.cli.LampExitStatus
+import dev.cli.LampHostAccess
+import dev.cli.LampHostAccessGuards
+import dev.cli.LampHostRisk
+import dev.cli.LampHostVerdict
+import dev.cli.LampJob
+import dev.cli.LampJobAuthor
+import dev.cli.LampMessage
+import dev.cli.LampProblem
+import dev.cli.LampPrompt
+import dev.cli.LampRun
+import dev.cli.LampRunOutcome
+import dev.cli.LampSandbox
+import dev.cli.LampSave
+import dev.cli.LampSaveKind
+import dev.cli.LampSaveOnBranches
+import dev.cli.LampSessionStatus
+import dev.cli.LampSettings
+import dev.cli.LampStartupPhase
+import dev.cli.LampStep
+import dev.cli.LampToolCall
+import dev.cli.LampTranscript
+import dev.cli.LampWallpaper
+import dev.cli.LampWebPort
+import dev.cli.LampWebPublishing
+
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -24,35 +57,32 @@ class The_Shape_Of_The_Code_Spec extends Specification {
     /** The engine, as far as anything outside it is concerned. */
     static final Set<String> ENGINE_API = ['OilLamp', 'Machine'] as Set
 
-    /** What an application that embeds oillamp sees: the words oillamp speaks in, and a lamp. */
+    /** What an application that embeds oillamp starts and drives: the behaviour, as thin as it can be. */
     static final Set<String> EMBEDDING_API = [
-            'LampEvent', 'LampProblem', 'LampExitStatus', 'Lamp', 'LampFailedException', 'LampSave',
-            'LampSaveKind', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSessionStatus',
-            'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess', 'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt',
-            'LampConversation', 'LampLauncher', 'LampBranch', 'LampSaveOnBranches', 'LampSandbox', 'LampWallpaper',
-            'LampWebPort', 'LampWebPublishing', 'LampRunHandle', 'LampConversationHead', 'LampTranscript',
-            'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampClient', 'LampSettings'
+            'Lamp', 'LampClient', 'LampLauncher', 'LampRunHandle', 'LampFailedException'
     ] as Set
 
     /**
-     * The only types of `dev.lamp` that `dev.cli` may use: values that a command holds or answers
-     * with. None of them does anything; `Lamp`, `LampClient` and `LampLauncher` are
-     * not here, and never will be. `LampRunHandle` is the one that is not a plain record: it is what
-     * `agent prompt --no-wait` answers with.
+     * The inputs and outputs of the system, as public immutable values: the commands, the ids,
+     * the events and the values they hold. `dev.cli` uses only the JDK, sprouts and itself.
      */
-    static final Set<String> VALUES_COMMANDS_USE = [
-            'LampEvent', 'LampSave', 'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampSandbox',
-            'LampRunHandle', 'LampPrompt', 'LampSettings', 'LampWallpaper'
+    static final Set<String> VALUE_API = [
+            'CliCommand', 'LampId', 'LampEvent', 'LampProblem', 'LampExitStatus', 'LampSave', 'LampSaveKind',
+            'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep',
+            'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
+            'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
+            'LampConversationHead', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
+            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampSettings'
     ] as Set
 
-    static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API
+    static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API + VALUE_API
 
     def 'The engine, `dev.oillamp`, exposes two types, and nothing else'() {
         reportInfo """
             The public types are the part that cannot be changed later without breaking someone.
             Keeping the engine's to two, the entry point `OilLamp` and the `Machine` it runs
             against, leaves everything else free to be rewritten. The events, problems and exit
-            statuses it speaks in are public too, but they are in `dev.lamp`, because a program
+            statuses it speaks in are public too, but they are in `dev.cli`, because a program
             that embeds oillamp reads them as well.
 
             The compiler enforces this, not a convention: the engine is one package, so a class
@@ -157,47 +187,46 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             reaching.isEmpty()
     }
 
-    def 'The commands, `dev.cli`, expose only `CliCommand` and `LampId`, and use nothing but the JDK, sprouts, themselves and the values listed in `VALUES_COMMANDS_USE`'() {
+    def 'The values, `dev.cli`, expose exactly the types listed in `VALUE_API`, and use nothing but the JDK, sprouts and themselves'() {
         reportInfo """
-            `dev.cli.CliCommand` is oillamp's command line as values: one record for each command
-            that can be typed. The engine reads a command line into one, an application sends
-            one with `LampClient`, and a graphical program builds one to say what it wants. All of
-            them depend on it, so it must depend on none of them.
+            The inputs and outputs of the system are values: the commands one asks with, the ids they
+            hold, and the events and answers that come back. They are public and immutable, and
+            they are all of `dev.cli`. The engine reads a command line into one, an application
+            sends one with `LampClient`, and a graphical program builds one to say what it wants.
+            All of them depend on these values, so the values depend on none of them.
 
-            It may use the Java library, `sprouts` (the collections the commands hold their fields
-            in), itself, and the plain values of `dev.lamp` that a command holds or answers with,
-            such as the event that a status command answers with. It may
-            not use the engine, `dev.oillamp`, which would make the records know how a command
-            runs, nor anything in `dev.lamp` that does something, such as `Lamp` or
-            `LampLauncher`, which would make the values depend on the code that sends them.
+            They may use the Java library, `sprouts` (the collections they hold their fields in),
+            and each other. They may not use the engine, `dev.oillamp`, which would make a record
+            know how a command runs, nor `dev.lamp`, which does the starting and the following, nor
+            a library such as a JSON reader: a value that can write itself as JSON does so with
+            what the JDK gives it.
 
-            Every type of `dev.lamp` it does use is listed in `VALUES_COMMANDS_USE`. Adding one
-            there is a decision about what the commands are made of, and is made here, in the open.
+            Every public top-level type is listed in `VALUE_API`. Adding one there is a decision
+            about what the system is made of, and is made here, in the open.
         """
         given: 'the classes of `dev.cli`'
-            var commands = code.findAll { it.packageName == 'dev.cli' }
-            assert !commands.isEmpty()
+            var values = code.findAll { it.packageName == 'dev.cli' }
+            assert !values.isEmpty()
 
         when: 'every dependency of a class in `dev.cli` that is neither the JDK, sprouts nor `dev.cli` itself is collected'
             var unlisted = [] as Set
-            commands.each { type ->
+            values.each { type ->
                 type.directDependenciesFromSelf.each { dependency ->
                     var target = dependency.targetClass.array ? dependency.targetClass.baseComponentType : dependency.targetClass
                     var name = target.fullName
                     boolean allowed = name.startsWith('java.') || name.startsWith('sprouts.') || target.packageName == 'dev.cli'
-                                   || (target.packageName == 'dev.lamp' && outermostNameOf(target) in VALUES_COMMANDS_USE)
                     if (!allowed) unlisted << "${type.simpleName} -> ${name}"
                 }
             }
 
         and: 'the public top-level types of `dev.cli` are listed'
-            var exposed = commands.findAll { it.enclosingClass.empty && !it.simpleName.contains('\$') }
-                                  .findAll { it.simpleName != 'package-info' }
-                                  .findAll { it.modifiers.contains(JavaModifier.PUBLIC) }*.simpleName
+            var exposed = values.findAll { it.enclosingClass.empty && !it.simpleName.contains('\$') }
+                                .findAll { it.simpleName != 'package-info' }
+                                .findAll { it.modifiers.contains(JavaModifier.PUBLIC) }*.simpleName
 
-        then: 'nothing else is used, and the only public top-level types are `CliCommand` and `LampId`, the ids its commands hold'
+        then: 'nothing else is used, and the public top-level types are exactly those in `VALUE_API`'
             unlisted.isEmpty()
-            exposed.sort() == ['CliCommand', 'LampId']
+            exposed.sort() == VALUE_API.sort()
     }
 
     def 'The AG-UI server, `dev.agui`, exposes one type, and uses nothing of the engine but the client API in `dev.lamp`'() {
@@ -254,10 +283,11 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             var leaks = []
             // By package as well as name: a dev.lamp type may share its name with an internal one.
             code.findAll { (it.packageName == 'dev.oillamp' && it.simpleName in ENGINE_API)
-                        || (it.packageName == 'dev.lamp' && it.simpleName in EMBEDDING_API) }.each { type ->
+                        || (it.packageName == 'dev.lamp' && it.simpleName in EMBEDDING_API)
+                        || (it.packageName == 'dev.cli' && it.simpleName in VALUE_API) }.each { type ->
                 type.methods.findAll { it.modifiers.contains(JavaModifier.PUBLIC) }.each { method ->
                     (method.rawParameterTypes + [method.rawReturnType]).each { used ->
-                        if (used.packageName in ['dev.oillamp', 'dev.lamp'] && !used.modifiers.contains(JavaModifier.PUBLIC))
+                        if (used.packageName in ['dev.oillamp', 'dev.lamp', 'dev.cli'] && !used.modifiers.contains(JavaModifier.PUBLIC))
                             leaks << "${type.simpleName}.${method.name} exposes ${used.simpleName}"
                     }
                 }

@@ -4,7 +4,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

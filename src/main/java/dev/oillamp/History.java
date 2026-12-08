@@ -50,13 +50,13 @@ import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
-import dev.lamp.LampBranch;
+import dev.cli.LampBranch;
 import dev.cli.LampId;
-import dev.lamp.LampSaveKind;
-import dev.lamp.LampProblem;
-import dev.lamp.LampSave;
-import dev.lamp.LampSaveOnBranches;
-import dev.lamp.LampEvent;
+import dev.cli.LampSaveKind;
+import dev.cli.LampProblem;
+import dev.cli.LampSave;
+import dev.cli.LampSaveOnBranches;
+import dev.cli.LampEvent;
 
 import sprouts.Association;
 import sprouts.Tuple;

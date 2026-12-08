@@ -1,6 +1,6 @@
 package dev.oillamp;
 
-import dev.lamp.LampEvent;
+import dev.cli.LampEvent;
 
 import sprouts.ValueSet;
 

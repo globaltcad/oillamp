@@ -1,9 +1,10 @@
 package oillamp
 
+import dev.cli.LampSettings;
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampClient
-import dev.lamp.LampSettings
+import dev.cli.LampSettings
 import sprouts.Tuple
 import sprouts.ValueSet
 
@@ -39,9 +40,9 @@ class SettingsPage {
                 ValueSet.of(CliCommand.Config.Flag)))
     }
 
-    Lamp.HostAccess hostAccess() { settings().hostAccess() }
+    LampSettings.HostAccess hostAccess() { settings().hostAccess() }
 
-    Lamp.HostAccess hostAccess(Lamp.HostAccess wanted) {
+    LampSettings.HostAccess hostAccess(LampSettings.HostAccess wanted) {
         apply('[host_access]\n'
                 + "may = ${text(wanted.may().configName())}\n"
                 + "guards = ${text(wanted.guards().configName())}\n"
@@ -50,17 +51,17 @@ class SettingsPage {
                 + "checker_instructions = ${text(wanted.checkerInstructions())}\n").hostAccess()
     }
 
-    Lamp.Web web() { settings().web() }
+    LampSettings.Web web() { settings().web() }
 
-    Lamp.Web web(Lamp.Web wanted) {
+    LampSettings.Web web(LampSettings.Web wanted) {
         apply('[web]\n'
                 + "publish = ${text(wanted.publish().configName())}\n"
                 + "ports = { ${wanted.ports().collect { port -> text(port.name()) + ' = ' + port.sandboxPort() }.join(', ')} }\n").web()
     }
 
-    Lamp.Autosave autosave() { settings().autosave() }
+    LampSettings.Autosave autosave() { settings().autosave() }
 
-    Lamp.Autosave autosave(Lamp.Autosave wanted) {
+    LampSettings.Autosave autosave(LampSettings.Autosave wanted) {
         apply('[autosave]\n'
                 + "startup = ${wanted.startup()}\n"
                 + "shutdown = ${wanted.shutdown()}\n"

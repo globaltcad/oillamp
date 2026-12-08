@@ -778,18 +778,18 @@ final class SimulatedMachine implements Machine {
         /// client tools, and saves the key and the state.
         private void begin(String json) throws IOException {
             com.fasterxml.jackson.databind.JsonNode given = JSON.readTree(json);
-            List<dev.lamp.LampClientTool> tools = new ArrayList<>();
+            List<dev.cli.LampClientTool> tools = new ArrayList<>();
             for (com.fasterxml.jackson.databind.JsonNode tool : given.path("clientTools")) {
                 if (OWN_TOOLS.contains(tool.path("name").asText())) {
                     notify("oillamp: could not begin: the agent has a tool called " + tool.path("name").asText() + " already");
                     return;
                 }
-                tools.add(new dev.lamp.LampClientTool(tool.path("name").asText(), tool.path("description").asText(),
+                tools.add(new dev.cli.LampClientTool(tool.path("name").asText(), tool.path("description").asText(),
                         tool.path("parameters").toString()));
             }
-            List<dev.lamp.LampContext> context = new ArrayList<>();
+            List<dev.cli.LampContext> context = new ArrayList<>();
             for (com.fasterxml.jackson.databind.JsonNode one : given.path("context"))
-                context.add(new dev.lamp.LampContext(one.path("description").asText(), one.path("value").asText()));
+                context.add(new dev.cli.LampContext(one.path("description").asText(), one.path("value").asText()));
             if (given.path("key").isTextual() && !hasKey()) {
                 com.fasterxml.jackson.databind.node.ObjectNode key = JSON.createObjectNode().put("type", "custom").put("customType", "oillamp-key");
                 key.putObject("data").put("key", given.path("key").asText());
@@ -805,8 +805,8 @@ final class SimulatedMachine implements Machine {
 
         /// The run that `/oillamp-begin` prepared: the ids its messages get, as the extension
         /// gives them, its context and its client tools.
-        private record Begun(String prefix, Optional<String> questionId, List<dev.lamp.LampContext> context,
-                             List<dev.lamp.LampClientTool> clientTools, java.util.concurrent.atomic.AtomicInteger count) {
+        private record Begun(String prefix, Optional<String> questionId, List<dev.cli.LampContext> context,
+                             List<dev.cli.LampClientTool> clientTools, java.util.concurrent.atomic.AtomicInteger count) {
             static final Begun NONE = new Begun("", Optional.empty(), List.of(), List.of(), new java.util.concurrent.atomic.AtomicInteger());
 
             /// The id the next message gets; empty when no run was begun, as the extension then gives none.
@@ -1080,9 +1080,9 @@ final class SimulatedMachine implements Machine {
                 return given;
             }
 
-            @Override public List<dev.lamp.LampClientTool> clientTools() { return run.clientTools(); }
+            @Override public List<dev.cli.LampClientTool> clientTools() { return run.clientTools(); }
 
-            @Override public List<dev.lamp.LampContext> context() { return run.context(); }
+            @Override public List<dev.cli.LampContext> context() { return run.context(); }
 
             @Override public Optional<String> sharedState() { return sharedStateHere(); }
 
@@ -1091,7 +1091,7 @@ final class SimulatedMachine implements Machine {
                         "The shared state is replaced.", false, Optional.of(json));
             }
 
-            @Override public List<dev.lamp.LampMessage> priorMessages() {
+            @Override public List<dev.cli.LampMessage> priorMessages() {
                 Optional<String> before = Optional.empty();
                 Map<String, com.fasterxml.jackson.databind.JsonNode> byId = new HashMap<>();
                 List<com.fasterxml.jackson.databind.JsonNode> line = branch();

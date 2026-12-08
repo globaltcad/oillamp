@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import dev.lamp.LampStep;
+import dev.cli.LampStep;
 
 import sprouts.Association;
 import sprouts.Tuple;

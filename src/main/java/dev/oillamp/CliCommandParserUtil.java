@@ -1,5 +1,7 @@
 package dev.oillamp;
 
+import dev.cli.LampPrompt;
+
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -636,8 +638,8 @@ final class CliCommandParserUtil {
 
     /// `read`, with each of its problems given as a usage error of `command`, in the same words.
     private static <T> Result<T> asUsageError(Result<T> read, String command) {
-        if (!(read instanceof Result.Err<T>(Tuple<dev.lamp.LampProblem> problems))) return read;
-        return Result.err(problems.mapTo(dev.lamp.LampProblem.class,
+        if (!(read instanceof Result.Err<T>(Tuple<dev.cli.LampProblem> problems))) return read;
+        return Result.err(problems.mapTo(dev.cli.LampProblem.class,
                 problem -> ProblemCatalogUtil.usage(problem.whatHappened(), usageOf(command))));
     }
 

@@ -1,5 +1,10 @@
 package dev.lamp;
 
+import dev.cli.LampEvent;
+import dev.cli.LampRun;
+import dev.cli.LampSave;
+import dev.cli.LampSettings;
+
 import java.io.IOException;
 import java.net.UnixDomainSocketAddress;
 import java.nio.channels.SocketChannel;
@@ -7,11 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import sprouts.Association;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
 import dev.cli.CliCommand;
@@ -84,9 +86,8 @@ public final class LampClient {
     ///
     /// The answer of a command that asks first and does only when confirmed, such as
     /// [History.Reset], is what it would do, and the engine's refusal to go on is no failure.
-    /// A [Agent.Prompt.NoWait] answers with a [LampRunHandle] that names the run but does not
-    /// follow it: [LampRunHandle#completion()] fails and [LampRunHandle#awaitEnd()] throws, since
-    /// no session of this client reports the run's events; [Lamp] follows runs.
+    /// A [Agent.Prompt.NoWait] answers with the [LampRun] the engine accepted, and does not follow
+    /// it: no session of this client reports the run's events. [Lamp] follows runs.
     ///
     /// @param <R> what `command` answers
     /// @throws LampFailedException when the engine refused the command or could not do it; the
@@ -116,7 +117,7 @@ public final class LampClient {
             case History.Prune _                      -> prunePlanned(ran);
             case History.Prune.Yes _                  -> pruned(ran);
             case Agent.Prompt _                       -> finished(ran);
-            case Agent.Prompt.NoWait noWait           -> accepted(ran, noWait.lamp());
+            case Agent.Prompt.NoWait noWait           -> accepted(ran);
             case Agent.Cancel _                       -> done(ran);
             case Agent.Model _                        -> done(ran);
             case Agent.Instructions _                 -> done(ran);
@@ -261,40 +262,10 @@ public final class LampClient {
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no answer"));
     }
 
-    private LampRunHandle accepted(Lamp.Ran ran, Path lamp) throws LampFailedException {
+    private static LampRun accepted(Lamp.Ran ran) throws LampFailedException {
         for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.RunAccepted(LampRun run)) return new Submitted(run, lamp);
+            if (event instanceof LampEvent.RunAccepted(LampRun run)) return run;
         ran.orThrow();
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no run"));
-    }
-
-    /// A run that was handed to the agent, which this client does not follow.
-    private final class Submitted implements LampRunHandle {
-        private static final String NOT_FOLLOWED = "a LampClient does not follow the run; a Lamp that holds the session does";
-        private final LampRun run;
-        private final Path lamp;
-
-        Submitted(LampRun run, Path lamp) {
-            this.run = run;
-            this.lamp = lamp;
-        }
-
-        @Override public LampRun run() { return run; }
-
-        @Override public CompletionStage<LampEvent.RunFinished> completion() {
-            return CompletableFuture.failedFuture(new IllegalStateException(NOT_FOLLOWED));
-        }
-
-        @Override public LampEvent.RunFinished awaitEnd() {
-            throw new IllegalStateException(NOT_FOLLOWED);
-        }
-
-        @Override public void cancel() throws IOException, InterruptedException, LampFailedException {
-            LampClient.this.run(new Agent.Cancel(lamp, Optional.of(run.id())));
-        }
-
-        @Override public void answerToolCall(dev.cli.LampId.ToolCall toolCallId, String result, boolean failed) {
-            throw new UnsupportedOperationException("a tool's answer comes on the engine's standard input, which a LampClient cannot send yet");
-        }
     }
 }

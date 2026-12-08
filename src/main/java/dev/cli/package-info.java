@@ -7,10 +7,15 @@
 /// writes it as the words `oillamp` is called with. The engine reads such words back into the
 /// same command, and `dev.lamp.LampClient#run` sends the commands that have an answer.
 ///
+/// The inputs and outputs of the system are values as well, and they are here too: the events the
+/// engine reports ([dev.cli.LampEvent]), the problems and exit statuses, the saves, branches,
+/// jobs, runs, prompts and conversations that commands and events hold. Each is a public,
+/// immutable record, enum or sealed interface.
+///
 /// Other packages may use this one: the engine, `dev.lamp`, Genies and the AG-UI server.
 ///
-/// It uses nothing outside itself except the JDK, `sprouts`, and the value types of `dev.lamp`
-/// that commands answer with: the records and events named in [dev.cli.CliCommand.Answered]. It never uses the engine, `dev.oillamp`, nor anything of
-/// `dev.lamp` that does something, such as `Lamp` or `LampClient`. `The_Shape_Of_The_Code_Spec`
-/// enforces this.
+/// It uses nothing outside itself except the JDK and `sprouts`. It never uses the engine,
+/// `dev.oillamp`, nor `dev.lamp`, which starts the engine and follows sessions; even the JSON
+/// an event travels in is written and read here, with what the JDK gives.
+/// `The_Shape_Of_The_Code_Spec` enforces this and lists the public types.
 package dev.cli;

@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 /// A place on the host that forwards each connection into a Unix socket inside the sandbox.
 ///

@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

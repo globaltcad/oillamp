@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostAccessGuards;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
 
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;

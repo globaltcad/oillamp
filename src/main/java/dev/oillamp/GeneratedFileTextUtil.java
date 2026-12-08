@@ -1,7 +1,7 @@
 package dev.oillamp;
 
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostAccessGuards;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
 
 import sprouts.Association;
 import sprouts.Tuple;

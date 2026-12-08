@@ -3,9 +3,9 @@ package oillamp
 import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampPrompt
-import dev.lamp.LampEvent
-import dev.lamp.LampRunOutcome
+import dev.cli.LampPrompt
+import dev.cli.LampEvent
+import dev.cli.LampRunOutcome
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Rollup
@@ -409,7 +409,7 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
     private Path piFile(String name) { agentHome().resolve('.pi/agent').resolve(name) }
 
     /** The warnings with {@code code} that the session reported. */
-    private List<dev.lamp.LampProblem> warnings(String code) {
+    private List<dev.cli.LampProblem> warnings(String code) {
         reported.findAll { it instanceof LampEvent.Warning && it.problem().code().value() == code }*.problem()
     }
 

@@ -7,11 +7,11 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampProblem;
-import dev.lamp.LampWallpaper;
-import dev.lamp.LampWebPublishing;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
+import dev.cli.LampProblem;
+import dev.cli.LampWallpaper;
+import dev.cli.LampWebPublishing;
 
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;

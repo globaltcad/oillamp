@@ -17,11 +17,11 @@ import java.util.function.Consumer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import dev.lamp.LampEvent;
+import dev.cli.LampEvent;
 import dev.cli.LampId;
-import dev.lamp.LampRunOutcome;
-import dev.lamp.LampProblem;
-import dev.lamp.LampAgentProgress;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampProblem;
+import dev.cli.LampAgentProgress;
 
 /// The agent, as a running session holds it: pi in RPC mode, in the sandbox, reached through ssh.
 ///
@@ -99,15 +99,15 @@ final class Harness implements AutoCloseable {
     private record ToolAnswer(String text, boolean failed) {}
 
     /// What goes with a question besides its text, as a program sent it with
-    /// [dev.lamp.LampPrompt]: the question's message id, the shared state the agent starts with,
+    /// [dev.cli.LampPrompt]: the question's message id, the shared state the agent starts with,
     /// context, tools the client provides, the key of a new conversation, and the history of an
     /// imported one.
     ///
     /// @param answerWithin how long the agent waits for a client tool's answer
-    record Extras(Optional<LampId.Message> messageId, Optional<String> state, sprouts.Tuple<dev.lamp.LampContext> context,
-                  Optional<dev.lamp.LampPrompt.ClientTools> clientTools, Optional<LampId.ConversationKey> key,
-                  Optional<dev.lamp.LampTranscript> history) {
-        static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.lamp.LampContext.class),
+    record Extras(Optional<LampId.Message> messageId, Optional<String> state, sprouts.Tuple<dev.cli.LampContext> context,
+                  Optional<dev.cli.LampPrompt.ClientTools> clientTools, Optional<LampId.ConversationKey> key,
+                  Optional<dev.cli.LampTranscript> history) {
+        static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.cli.LampContext.class),
                 Optional.empty(), Optional.empty(), Optional.empty());
     }
 
@@ -378,7 +378,7 @@ final class Harness implements AutoCloseable {
     private void clientToolCalled(Machine.Conversation agent, JsonNode request, Instant deadline, Extras extras,
                                   Consumer<LampAgentProgress> progress) throws IOException {
         JsonNode call = JsonUtil.parse(request.path("title").asText().substring(CLIENT_TOOL.length())).orElse(JsonUtil.object());
-        Instant answerBy = machine.now().plus(extras.clientTools().map(dev.lamp.LampPrompt.ClientTools::answerWithin).orElse(Duration.ofMinutes(10)));
+        Instant answerBy = machine.now().plus(extras.clientTools().map(dev.cli.LampPrompt.ClientTools::answerWithin).orElse(Duration.ofMinutes(10)));
         if (answerBy.isAfter(deadline)) answerBy = deadline;
         LampId.ToolCall id;
         try {
@@ -403,9 +403,9 @@ final class Harness implements AutoCloseable {
         extras.state().ifPresent(state -> begin.put("state", state));
         extras.key().ifPresent(key -> begin.put("key", key.value()));
         var context = begin.putArray("context");
-        for (dev.lamp.LampContext one : extras.context()) context.addObject().put("description", one.description()).put("value", one.value());
+        for (dev.cli.LampContext one : extras.context()) context.addObject().put("description", one.description()).put("value", one.value());
         var tools = begin.putArray("clientTools");
-        for (dev.lamp.LampClientTool tool : extras.clientTools().map(dev.lamp.LampPrompt.ClientTools::tools).orElse(sprouts.Tuple.of(dev.lamp.LampClientTool.class)))
+        for (dev.cli.LampClientTool tool : extras.clientTools().map(dev.cli.LampPrompt.ClientTools::tools).orElse(sprouts.Tuple.of(dev.cli.LampClientTool.class)))
             tools.addObject().put("name", tool.name()).put("description", tool.description())
                  .set("parameters", JsonUtil.parse(tool.parametersJson()).orElse(JsonUtil.object()));
         return extensionCommand(agent, BEGIN, begin.toString(), BEGAN, COULD_NOT_BEGIN);
@@ -439,7 +439,7 @@ final class Harness implements AutoCloseable {
     /// Writes `history` into a new conversation file of pi's, as pi writes one, and returns where,
     /// relative to the agent's home. Each message keeps its id as `oillampId`, so that the
     /// transcript reads it back.
-    private Optional<String> imported(dev.lamp.LampTranscript history) {
+    private Optional<String> imported(dev.cli.LampTranscript history) {
         String id = java.util.UUID.randomUUID().toString();
         Instant now = machine.now();
         String relative = PiConversationImportUtil.FOLDER + "/" + now.toString().replace(':', '-') + "_" + id + ".jsonl";
@@ -512,7 +512,7 @@ final class Harness implements AutoCloseable {
                             JsonNode call = update.path("toolCall");
                             JsonNode arguments = call.path("arguments");
                             LampId.ToolCall id = new LampId.ToolCall(call.path("id").asText());
-                            progress.accept(new LampAgentProgress.ToolCallEnded(current, new dev.lamp.LampToolCall(id,
+                            progress.accept(new LampAgentProgress.ToolCallEnded(current, new dev.cli.LampToolCall(id,
                                     call.path("name").asText(toolsByCall.getOrDefault(id, "")),
                                     arguments.isObject() ? arguments.toString() : "{}")));
                         }

@@ -1,8 +1,8 @@
 package oillamp
 
-import dev.lamp.LampExitStatus
-import dev.lamp.LampEvent
-import dev.lamp.LampProblem
+import dev.cli.LampExitStatus
+import dev.cli.LampEvent
+import dev.cli.LampProblem
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -731,8 +731,8 @@ class Using_The_Command_Line_Spec extends Specification {
         and: '`show-effective` prints the settings as an answer, which `check` does not'
             shown.status() == LampExitStatus.SUCCESS
             shown.console() != check.console()
-            shown.events().any { it instanceof dev.lamp.LampEvent.Answer }
-            !check.events().any { it instanceof dev.lamp.LampEvent.Answer }
+            shown.events().any { it instanceof dev.cli.LampEvent.Answer }
+            !check.events().any { it instanceof dev.cli.LampEvent.Answer }
 
         and: '`fix` is refused, with the actions there are'
             unknown.status() == LampExitStatus.USAGE
@@ -863,7 +863,7 @@ class Using_The_Command_Line_Spec extends Specification {
 
         then: 'oillamp takes a snapshot with that message'
             saved.succeeded()
-            var snapshot = saved.events().find { it instanceof dev.lamp.LampEvent.Saved }.snapshot()
+            var snapshot = saved.events().find { it instanceof dev.cli.LampEvent.Saved }.snapshot()
             snapshot.message() == 'before the upgrade'
 
         when: '`oillamp history <dir>` runs without an action'
@@ -871,22 +871,22 @@ class Using_The_Command_Line_Spec extends Specification {
 
         then: 'it lists the new snapshot first, as the newest'
             listed.succeeded()
-            listed.events().find { it instanceof dev.lamp.LampEvent.History }.snapshots().first().id() == snapshot.id()
+            listed.events().find { it instanceof dev.cli.LampEvent.History }.snapshots().first().id() == snapshot.id()
 
         when: '`oillamp history <dir> list` runs'
             var listedByName = host.oillamp.run('history', lamp, 'list')
 
         then: 'it lists the same snapshots'
             listedByName.succeeded()
-            listedByName.events().find { it instanceof dev.lamp.LampEvent.History }.snapshots()*.id() ==
-                    listed.events().find { it instanceof dev.lamp.LampEvent.History }.snapshots()*.id()
+            listedByName.events().find { it instanceof dev.cli.LampEvent.History }.snapshots()*.id() ==
+                    listed.events().find { it instanceof dev.cli.LampEvent.History }.snapshots()*.id()
 
         when: '`oillamp history <dir> restore` is given the snapshot\'s short id'
             var restored = host.oillamp.run('history', lamp, 'restore', snapshot.shortId())
 
         then: 'oillamp restores the snapshot'
             restored.succeeded()
-            restored.events().any { it instanceof dev.lamp.LampEvent.Restored }
+            restored.events().any { it instanceof dev.cli.LampEvent.Restored }
 
         when: '`oillamp config <dir> show-effective` runs, and then `oillamp config <dir> apply-toml \'autosave.startup = true\'`'
             var shown = host.oillamp.run('config', lamp, 'show-effective')

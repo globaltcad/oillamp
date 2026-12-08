@@ -1,15 +1,15 @@
 package oillamp
 
-import dev.lamp.LampJobAuthor
+import dev.cli.LampJobAuthor
 import dev.cli.LampId
-import dev.lamp.LampPrompt
+import dev.cli.LampPrompt
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampClient
-import dev.lamp.LampEvent
-import dev.lamp.LampRunOutcome
-import dev.lamp.LampSaveKind
-import dev.lamp.LampRun
+import dev.cli.LampEvent
+import dev.cli.LampRunOutcome
+import dev.cli.LampSaveKind
+import dev.cli.LampRun
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper

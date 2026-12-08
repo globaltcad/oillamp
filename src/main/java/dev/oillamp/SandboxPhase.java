@@ -1,7 +1,7 @@
 package dev.oillamp;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampStartupPhase;
+import dev.cli.LampEvent;
+import dev.cli.LampStartupPhase;
 
 import sprouts.Association;
 import sprouts.Tuple;

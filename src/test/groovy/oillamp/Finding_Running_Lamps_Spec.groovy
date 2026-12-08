@@ -3,9 +3,9 @@ package oillamp
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampClient
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import dev.lamp.LampFailedException
-import dev.lamp.LampSandbox
+import dev.cli.LampSandbox
 import spock.lang.Narrative
 import spock.lang.Specification
 import spock.lang.Subject

@@ -5,9 +5,9 @@ import dev.cli.CliCommand
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
-import dev.lamp.LampExitStatus
-import dev.lamp.LampWallpaper
+import dev.cli.LampEvent
+import dev.cli.LampExitStatus
+import dev.cli.LampWallpaper
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification

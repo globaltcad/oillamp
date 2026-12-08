@@ -2,13 +2,13 @@ package oillamp
 
 import dev.cli.CliCommand
 import dev.lamp.LampClient
-import dev.lamp.LampExitStatus
+import dev.cli.LampExitStatus
 import dev.lamp.LampFailedException
 import sprouts.Tuple
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import dev.lamp.LampLauncher
-import dev.lamp.LampProblem
+import dev.cli.LampProblem
 import spock.lang.Narrative
 import spock.lang.Specification
 import spock.lang.Subject

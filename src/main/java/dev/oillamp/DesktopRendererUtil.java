@@ -1,8 +1,8 @@
 package dev.oillamp;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
-import dev.lamp.LampProblem.Evidence;
+import dev.cli.LampProblem.Evidence;
 import sprouts.Tuple;
 import java.util.Optional;
 

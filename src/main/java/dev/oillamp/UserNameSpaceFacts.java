@@ -1,6 +1,6 @@
 package dev.oillamp;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 /// Whether rootless podman can create user namespaces on this host, found by running
 /// `podman unshare true`.

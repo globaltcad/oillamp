@@ -35,7 +35,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 

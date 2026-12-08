@@ -2,7 +2,7 @@ package dev.oillamp;
 
 import java.util.Optional;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import sprouts.Association;
 import sprouts.Tuple;

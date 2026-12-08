@@ -19,15 +19,15 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
-import dev.lamp.LampEvent;
+import dev.cli.LampEvent;
 import dev.cli.LampId;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampExitStatus;
-import dev.lamp.LampProblem;
-import dev.lamp.LampSaveKind;
-import dev.lamp.LampSessionStatus;
-import dev.lamp.LampWebPort;
-import dev.lamp.LampWebPublishing;
+import dev.cli.LampPrompt;
+import dev.cli.LampExitStatus;
+import dev.cli.LampProblem;
+import dev.cli.LampSaveKind;
+import dev.cli.LampSessionStatus;
+import dev.cli.LampWebPort;
+import dev.cli.LampWebPublishing;
 import dev.oillamp.Relay.Listening.OnLoopbackPort;
 import dev.oillamp.Relay.Listening.OnUnixSocket;
 

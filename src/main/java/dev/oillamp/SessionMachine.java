@@ -4,9 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
-import dev.lamp.LampExitStatus;
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
+import dev.cli.LampExitStatus;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

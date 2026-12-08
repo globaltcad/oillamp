@@ -2,8 +2,8 @@ package oillamp
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import dev.lamp.LampExitStatus
-import dev.lamp.LampEvent
+import dev.cli.LampExitStatus
+import dev.cli.LampEvent
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification

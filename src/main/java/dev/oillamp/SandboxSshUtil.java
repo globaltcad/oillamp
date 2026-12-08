@@ -1,5 +1,7 @@
 package dev.oillamp;
 
+import dev.cli.LampEvent;
+
 import java.nio.file.Path;
 
 import sprouts.Tuple;

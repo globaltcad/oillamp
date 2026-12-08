@@ -3,7 +3,7 @@ package dev.oillamp;
 import java.time.Duration;
 import java.util.Optional;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

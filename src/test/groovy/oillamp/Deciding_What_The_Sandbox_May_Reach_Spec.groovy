@@ -1,6 +1,6 @@
 package oillamp
 
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification

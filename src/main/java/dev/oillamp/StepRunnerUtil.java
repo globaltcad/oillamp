@@ -11,8 +11,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
 
 import sprouts.Association;
 import sprouts.Pair;

@@ -1,5 +1,20 @@
 package dev.oillamp;
 
+import dev.cli.LampAgentProgress;
+import dev.cli.LampBranch;
+import dev.cli.LampEvent;
+import dev.cli.LampHostVerdict;
+import dev.cli.LampJob;
+import dev.cli.LampJobAuthor;
+import dev.cli.LampMessage;
+import dev.cli.LampProblem;
+import dev.cli.LampRun;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampSandbox;
+import dev.cli.LampSave;
+import dev.cli.LampSaveOnBranches;
+import dev.cli.LampStep;
+
 import java.io.Console;
 import java.time.Duration;
 import java.time.Instant;
@@ -508,11 +523,11 @@ final class ConsoleRenderer {
     }
 
     /// The conversations `oillamp agent <dir> conversations` lists, the most recent first.
-    private static String listing(Tuple<dev.lamp.LampConversation> conversations) {
+    private static String listing(Tuple<dev.cli.LampConversation> conversations) {
         if (conversations.isEmpty())
             return "no conversations yet — they appear once the agent is asked something";
         StringBuilder out = new StringBuilder(String.format("%-20s %-19s %-9s %s", "CONVERSATION", "LAST (UTC)", "QUESTIONS", "TITLE"));
-        for (dev.lamp.LampConversation conversation : conversations) {
+        for (dev.cli.LampConversation conversation : conversations) {
             long questions = conversation.entries().stream().filter(entry -> entry.message() instanceof LampMessage.ToAgent).count();
             out.append('\n').append(String.format("%-20s %-19s %-9d %s", conversation.shortId(),
                     when(conversation.modified()), questions, shortened(conversation.title(), 60)));
@@ -523,10 +538,10 @@ final class ConsoleRenderer {
     /// One conversation: the line it stands on, with the ids of its questions and answers, which
     /// `oillamp agent <dir> prompt --after` and `--instead-of` take, and where it forks. The agent wrote all of
     /// it, so nothing in it may reach the terminal as a control sequence.
-    private static String describe(dev.lamp.LampConversation conversation) {
+    private static String describe(dev.cli.LampConversation conversation) {
         StringBuilder out = new StringBuilder(printable(conversation.title())).append("  (")
                 .append(conversation.id()).append(")\n");
-        for (dev.lamp.LampConversation.Entry entry : conversation.line()) {
+        for (dev.cli.LampConversation.Entry entry : conversation.line()) {
             String text = UntrustedTextUtil.printable(entry.message().text().strip());
             switch (entry.message()) {
                 case LampMessage.ToAgent _ ->
@@ -538,7 +553,7 @@ final class ConsoleRenderer {
                     if (!text.isEmpty() || fromAgent.failed())
                         out.append(entry.id()).append("  agent: ").append(fromAgent.failed() ? "(failed: " + failure + ") " : "")
                            .append(text.replace("\n", "\n" + " ".repeat(18))).append('\n');
-                    for (dev.lamp.LampToolCall call : fromAgent.toolCalls())
+                    for (dev.cli.LampToolCall call : fromAgent.toolCalls())
                         out.append(" ".repeat(18)).append("⚙ ").append(printable(call.name())).append(": ")
                            .append(printable(call.summary())).append('\n');
                 }

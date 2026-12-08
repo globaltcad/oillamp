@@ -4,8 +4,8 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
-import dev.lamp.LampExitStatus
+import dev.cli.LampEvent
+import dev.cli.LampExitStatus
 import dev.oillamp.OilLamp
 import groovy.json.JsonSlurper
 import spock.lang.Narrative

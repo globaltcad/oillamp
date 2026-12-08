@@ -7,8 +7,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
 
 import sprouts.Association;
 import sprouts.Tuple;

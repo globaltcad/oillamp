@@ -2,7 +2,7 @@ package dev.oillamp;
 
 import java.time.Instant;
 
-import dev.lamp.LampProblem;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

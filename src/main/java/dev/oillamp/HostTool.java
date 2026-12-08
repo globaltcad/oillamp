@@ -6,9 +6,9 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostRisk;
-import dev.lamp.LampHostVerdict;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostRisk;
+import dev.cli.LampHostVerdict;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import sprouts.Association;
@@ -22,7 +22,7 @@ import sprouts.Tuple;
 /// executing tier, which the lamp keeps closed unless its `host_access.may` is `read_change_run`.
 ///
 /// Everything here decides and nothing does. [HostAccess] carries the decisions out, after the
-/// checks in [HostPaths] and the checker's [Verdict][dev.lamp.LampHostVerdict]. What each tool is
+/// checks in [HostPaths] and the checker's [Verdict][dev.cli.LampHostVerdict]. What each tool is
 /// called and described as is [HostToolKind].
 ///
 /// Adding a tool means adding a case to every `switch` over it, which the compiler insists on.

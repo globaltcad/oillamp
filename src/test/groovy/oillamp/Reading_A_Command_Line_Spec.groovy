@@ -2,7 +2,7 @@ package oillamp
 
 import dev.cli.CliCommand
 import dev.cli.LampId
-import dev.lamp.LampPrompt
+import dev.cli.LampPrompt
 import dev.oillamp.CliCommandParserUtil
 import spock.lang.Narrative
 import spock.lang.Specification

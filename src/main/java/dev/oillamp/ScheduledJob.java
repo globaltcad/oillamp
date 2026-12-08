@@ -5,9 +5,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
 
-import dev.lamp.LampJobAuthor;
+import dev.cli.LampJobAuthor;
 
-import dev.lamp.LampJob;
+import dev.cli.LampJob;
 import sprouts.Tuple;
 
 /// One job on a lamp's schedule: a prompt, and when it wakes the agent with it.

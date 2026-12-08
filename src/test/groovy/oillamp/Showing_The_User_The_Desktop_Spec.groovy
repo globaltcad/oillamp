@@ -1,6 +1,6 @@
 package oillamp
 
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper

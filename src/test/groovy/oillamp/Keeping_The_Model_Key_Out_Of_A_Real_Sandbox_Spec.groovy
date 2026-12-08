@@ -1,7 +1,7 @@
 package oillamp
 
-import dev.lamp.LampExitStatus
-import dev.lamp.LampEvent
+import dev.cli.LampExitStatus
+import dev.cli.LampEvent
 import dev.oillamp.Machine
 import dev.oillamp.OilLamp
 import groovy.json.JsonSlurper

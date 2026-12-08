@@ -1,5 +1,9 @@
 package dev.lamp;
 
+import dev.cli.LampEvent;
+import dev.cli.LampExitStatus;
+import dev.cli.LampProblem;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import sprouts.Association;

@@ -9,9 +9,9 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Consumer;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampRun;
-import dev.lamp.LampAgentProgress;
+import dev.cli.LampEvent;
+import dev.cli.LampRun;
+import dev.cli.LampAgentProgress;
 
 import sprouts.Tuple;
 

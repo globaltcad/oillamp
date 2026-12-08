@@ -1,10 +1,12 @@
 package oillamp
 
+import dev.cli.LampToolCall
+
 import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.cli.LampId
-import dev.lamp.LampMessage
+import dev.cli.LampMessage
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
 import spock.lang.Narrative

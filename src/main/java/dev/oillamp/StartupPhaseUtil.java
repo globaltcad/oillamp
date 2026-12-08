@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampStartupPhase;
+import dev.cli.LampEvent;
+import dev.cli.LampStartupPhase;
 
 /// Reports one phase of starting a lamp around all the work it does: [LampEvent.PhaseStarted]
 /// before it, and [LampEvent.PhaseFinished] after it, with how long the whole phase took.

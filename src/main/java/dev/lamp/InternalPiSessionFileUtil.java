@@ -1,5 +1,10 @@
 package dev.lamp;
 
+import dev.cli.LampAgentProgress;
+import dev.cli.LampConversation;
+import dev.cli.LampMessage;
+import dev.cli.LampToolCall;
+
 import dev.cli.LampId;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;

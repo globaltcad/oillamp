@@ -38,10 +38,10 @@ public sealed interface LampId {
         return new IllegalArgumentException("the branch name '" + name + "': " + why);
     }
 
-    /// The id of a [dev.lamp.LampMessage], of any kind: the same while a run reports the message as it is
-    /// written and afterwards in [dev.lamp.LampConversation#transcript()]. Unique within its conversation,
+    /// The id of a [dev.cli.LampMessage], of any kind: the same while a run reports the message as it is
+    /// written and afterwards in [dev.cli.LampConversation#transcript()]. Unique within its conversation,
     /// on all its branches. Lamp gives each message one, unless the client gave its message to
-    /// the agent one with [dev.lamp.LampPrompt#withMessageId].
+    /// the agent one with [dev.cli.LampPrompt#withMessageId].
     ///
     /// @throws IllegalArgumentException for an id a message cannot have
     record Message(String value) implements LampId {
@@ -49,13 +49,13 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [dev.lamp.LampConversation], as pi chose it, such as
+    /// The id of a [dev.cli.LampConversation], as pi chose it, such as
     /// `01a0ec69-de1c-7234-914c-b970a862c13e`: [Full], the whole id, as Lamp reports it, or
     /// [Partial], a beginning of one, as people type it. Where Lamp takes one, either will do; a
     /// [Partial] names the one conversation whose id starts with it.
     sealed interface Conversation extends LampId {
 
-        /// The whole id of a conversation, as every [dev.lamp.LampConversation], [dev.lamp.LampRun] and event
+        /// The whole id of a conversation, as every [dev.cli.LampConversation], [dev.cli.LampRun] and event
         /// reports it.
         ///
         /// @throws IllegalArgumentException for an id a conversation cannot have
@@ -85,7 +85,7 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [dev.lamp.LampRun], such as `run-12`, unique within its session.
+    /// The id of a [dev.cli.LampRun], such as `run-12`, unique within its session.
     ///
     /// @throws IllegalArgumentException for an id a run cannot have
     record Run(String value) implements LampId {
@@ -94,8 +94,8 @@ public sealed interface LampId {
     }
 
     /// The id of a question a running session asks the person, such as `question-3`: a host
-    /// request to allow, with a [dev.lamp.LampEvent.HostAccessAsked], or a port to publish, with a
-    /// [dev.lamp.LampEvent.WebPortAsked]. Unique within its session, so that an answer reaches the question
+    /// request to allow, with a [dev.cli.LampEvent.HostAccessAsked], or a port to publish, with a
+    /// [dev.cli.LampEvent.WebPortAsked]. Unique within its session, so that an answer reaches the question
     /// it was given for, and never a later one with the same words.
     ///
     /// @throws IllegalArgumentException for an id a question cannot have
@@ -104,7 +104,7 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [dev.lamp.LampJob], such as `job-3`, unique among the lamp's jobs.
+    /// The id of a [dev.cli.LampJob], such as `job-3`, unique among the lamp's jobs.
     ///
     /// @throws IllegalArgumentException for an id a job cannot have
     record Job(String value) implements LampId {
@@ -112,13 +112,13 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [dev.lamp.LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
+    /// The id of a [dev.cli.LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
     /// history names it: [Full], the whole id, as Lamp reports it, or [Partial], a beginning of
     /// one, as people type it. Where Lamp takes one, either will do; a [Partial] names the one
     /// snapshot whose id starts with it.
     sealed interface Save extends LampId {
 
-        /// The whole id of a snapshot, as every [dev.lamp.LampSave] and event reports it.
+        /// The whole id of a snapshot, as every [dev.cli.LampSave] and event reports it.
         ///
         /// @throws IllegalArgumentException for an id a snapshot cannot have
         record Full(String value) implements Save {
@@ -150,8 +150,8 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [dev.lamp.LampToolCall], as the model service or the client chose it; the
-    /// [result][dev.lamp.LampMessage.ToolResult] that answers the call names it. Unique within its
+    /// The id of a [dev.cli.LampToolCall], as the model service or the client chose it; the
+    /// [result][dev.cli.LampMessage.ToolResult] that answers the call names it. Unique within its
     /// conversation, on all its branches.
     ///
     /// @throws IllegalArgumentException for an id a tool call cannot have

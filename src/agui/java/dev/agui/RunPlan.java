@@ -6,14 +6,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import dev.lamp.LampClientTool;
-import dev.lamp.LampConversation;
-import dev.lamp.LampConversationHead;
+import dev.cli.LampClientTool;
+import dev.cli.LampConversation;
+import dev.cli.LampConversationHead;
 import dev.cli.LampId;
-import dev.lamp.LampMessage;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampToolCall;
-import dev.lamp.LampTranscript;
+import dev.cli.LampMessage;
+import dev.cli.LampPrompt;
+import dev.cli.LampToolCall;
+import dev.cli.LampTranscript;
 
 import sprouts.Tuple;
 

@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
 
-import dev.lamp.LampJobAuthor;
-import dev.lamp.LampSaveKind;
+import dev.cli.LampJobAuthor;
+import dev.cli.LampSaveKind;
 
 import sprouts.Association;
 import sprouts.Tuple;

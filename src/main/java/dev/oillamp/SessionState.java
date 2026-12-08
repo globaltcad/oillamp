@@ -1,10 +1,12 @@
 package dev.oillamp;
 
+import dev.cli.LampSessionStatus;
+
 import java.time.Instant;
 import java.util.Optional;
 
-import dev.lamp.LampExitStatus;
-import dev.lamp.LampProblem;
+import dev.cli.LampExitStatus;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

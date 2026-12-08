@@ -1,7 +1,7 @@
 package dev.oillamp;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
 import sprouts.Tuple;
 
 import java.util.Objects;

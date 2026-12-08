@@ -1,13 +1,15 @@
 package oillamp
 
+import dev.cli.LampToolCall
+
 import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampPrompt
-import dev.lamp.LampEvent
+import dev.cli.LampPrompt
+import dev.cli.LampEvent
 import dev.cli.LampId
-import dev.lamp.LampAgentProgress
-import dev.lamp.LampRunOutcome
+import dev.cli.LampAgentProgress
+import dev.cli.LampRunOutcome
 import dev.lamp.LampFailedException
 import dev.oillamp.OilLamp
 import spock.lang.Narrative

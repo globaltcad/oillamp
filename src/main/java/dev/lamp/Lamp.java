@@ -1,5 +1,23 @@
 package dev.lamp;
 
+import dev.cli.LampSettings;
+
+import dev.cli.LampAgentProgress;
+import dev.cli.LampClientTool;
+import dev.cli.LampConversation;
+import dev.cli.LampConversationHead;
+import dev.cli.LampEvent;
+import dev.cli.LampExitStatus;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
+import dev.cli.LampProblem;
+import dev.cli.LampPrompt;
+import dev.cli.LampRun;
+import dev.cli.LampSaveKind;
+import dev.cli.LampSessionStatus;
+import dev.cli.LampWebPort;
+import dev.cli.LampWebPublishing;
+
 import dev.cli.CliCommand;
 import dev.cli.LampId;
 import org.slf4j.Logger;
@@ -164,32 +182,32 @@ public final class Lamp implements AutoCloseable {
 
     /// The values the engine reported as a [LampEvent.HostAccessSettings], which is only how
     /// they travel from the engine to here.
-    static HostAccess hostAccessOf(Ran ran) throws LampFailedException {
+    static LampSettings.HostAccess hostAccessOf(Ran ran) throws LampFailedException {
         ran.orThrow();
         for (LampEvent event : ran.events())
             if (event instanceof LampEvent.HostAccessSettings settings)
-                return new HostAccess(settings.may(), settings.guards(), settings.readAllowlist(),
+                return new LampSettings.HostAccess(settings.may(), settings.guards(), settings.readAllowlist(),
                                       settings.changeAllowlist(), settings.checkerInstructions());
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no host access settings"));
     }
 
     /// The values the engine reported as a [LampEvent.AutosaveSettings].
-    static Autosave autosaveOf(Ran ran) throws LampFailedException {
+    static LampSettings.Autosave autosaveOf(Ran ran) throws LampFailedException {
         ran.orThrow();
         for (LampEvent event : ran.events())
             if (event instanceof LampEvent.AutosaveSettings(
                     boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes
             ))
-                return new Autosave(startup, shutdown, beforeRun, afterRun, chatQuietMinutes);
+                return new LampSettings.Autosave(startup, shutdown, beforeRun, afterRun, chatQuietMinutes);
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no autosave settings"));
     }
 
     /// The values the engine reported as a [LampEvent.WebSettings].
-    static Web webOf(Ran ran) throws LampFailedException {
+    static LampSettings.Web webOf(Ran ran) throws LampFailedException {
         ran.orThrow();
         for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.WebSettings(LampWebPublishing publish, Tuple<Web.ListedPort> ports))
-                return new Web(publish, ports);
+            if (event instanceof LampEvent.WebSettings(LampWebPublishing publish, Tuple<LampSettings.Web.ListedPort> ports))
+                return new LampSettings.Web(publish, ports);
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no web settings"));
     }
 
@@ -200,94 +218,6 @@ public final class Lamp implements AutoCloseable {
             if (event instanceof LampEvent.HistoryGrowthLimit(double maxGrowthGb)) return maxGrowthGb;
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no history size limit"));
     }
-
-    /// The values in the `[host_access]` table of a lamp's `oillamp.toml` that a person decides
-    /// on, as [dev.cli.CliCommand.Config.ShowEffective] reads them and [dev.cli.CliCommand.Config.Apply]
-    /// writes them.
-    ///
-    /// `may` says what the agent may do on the host at all. `guards` says what each request
-    /// passes through first, in this order: the allowlists, which oillamp checks itself; then
-    /// the checker, a model that judges the request against `checkerInstructions`; then the
-    /// person, asked about every command and about a path outside the allowlists. A session
-    /// tells a program about such a question with a [LampEvent.HostAccessAsked], and the program
-    /// answers with [dev.cli.CliCommand.Agent.Allow] or [dev.cli.CliCommand.Agent.Deny].
-    ///
-    /// Each folder in an allowlist includes everything below it, and links are followed before
-    /// a path is compared with it, so a link cannot lead out. A folder is `~`, starts with `~/`
-    /// (the user's home on the host), or is absolute. Reading needs a path inside either list,
-    /// changing one or running a command in it a path inside `changeAllowlist`.
-    ///
-    /// @param may                 what the agent may do on the host
-    /// @param guards              what each request passes through before it happens
-    /// @param readAllowlist       the folders the agent may read
-    /// @param changeAllowlist     the folders the agent may read and change, and run commands in
-    /// @param checkerInstructions the text the checker model judges every host request against;
-    ///                            unused with [LampHostAccessGuards#ALLOWLISTS]
-    public record HostAccess(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist,
-                             Tuple<String> changeAllowlist, String checkerInstructions) {
-        public HostAccess {
-            for (String folder : readAllowlist.addAll(changeAllowlist))
-                if (folder.contains(":") || folder.contains("\n"))
-                    throw new IllegalArgumentException("an allowlist folder cannot hold a colon or a line break: " + folder);
-        }
-
-        /// Whether commands would run with nothing but the allowlists in their way: no checker,
-        /// and nobody asked. Allowed, because it is the user's machine; oillamp warns loudly
-        /// whenever a lamp is set up so, with the problem `OIL-HOSTACCESS-016`.
-        public boolean runsCommandsUnchecked() {
-            return may == LampHostAccess.MAY_READ_CHANGE_RUN && !guards.checks();
-        }
-    }
-
-    /// When oillamp saves a lamp by itself, so that it can go back there: the `[autosave]` table
-    /// of its `oillamp.toml`, as [dev.cli.CliCommand.Config.ShowEffective] reads it and [dev.cli.CliCommand.Config.Apply]
-    /// writes it. A save someone asks for, with [dev.cli.CliCommand.History.Save], happens whatever these say.
-    ///
-    /// @param startup   as a session starts, before the sandbox runs. Off unless switched on
-    /// @param shutdown  as a session ends, after the sandbox has stopped. Off unless switched on
-    /// @param beforeRun just before a job's run wakes the agent, so that what the person changed
-    ///                  and what the run changed are separate snapshots. On unless switched off
-    /// @param afterRun  as a job's run ends, with the agent's last message. A job's prompt tells
-    ///                  the agent what its last runs said and changed from these, so without them
-    ///                  it is told nothing about them. On unless switched off
-    /// @param chatQuietMinutes how long a chat must have been quiet before its prompts' runs are
-    ///                  saved, together. They are saved too as a job's run begins, and as the
-    ///                  session ends, whatever `shutdown` says. 0 saves around each prompt's run as
-    ///                  `beforeRun` and `afterRun` say for a job's run instead. 10 unless changed,
-    ///                  and at most a day, 1440
-    public record Autosave(boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes) {}
-
-    /// Which web servers inside a lamp's sandbox the host's browser may open: the `[web]` table
-    /// of its `oillamp.toml`, as [dev.cli.CliCommand.Config.ShowEffective] reads it and [dev.cli.CliCommand.Config.Apply]
-    /// writes it.
-    ///
-    /// A session publishes the listed ports as it opens, unless `publish` is
-    /// [LampWebPublishing#OFF], whether or not anything in the sandbox listens on them yet. With
-    /// [LampWebPublishing#ASK] and [LampWebPublishing#ANY], ports the agent opens during the
-    /// session may follow. Each published port reaches the host as a [LampWebPort], in
-    /// [LampSessionStatus#webPorts()].
-    ///
-    /// @param publish which ports are published
-    /// @param ports   the listed ports, sorted by name, as the file reads back
-    public record Web(LampWebPublishing publish, Tuple<ListedPort> ports) {
-
-        /// One entry of `web.ports`: a name, and the port inside the sandbox it names.
-        ///
-        /// The engine refuses a name other than up to 32 lowercase letters, digits and dashes, a
-        /// port outside 1024–65535 or one of oillamp's own in the sandbox (3128, 3129 and 2828),
-        /// a port of one of the lamp's `[[network.forwards]]`, and a name or port listed twice.
-        ///
-        /// @param name        what the port is for, such as `opencode`; a published port's
-        ///                    [LampWebPort#name()]
-        /// @param sandboxPort the port inside the sandbox, such as `4096`
-        public record ListedPort(String name, int sandboxPort) {
-            public ListedPort {
-                if (name.contains(",") || name.contains("="))
-                    throw new IllegalArgumentException("a listed port's name cannot hold a comma or an equals sign: " + name);
-            }
-        }
-    }
-
 
     // ─── conversations ─────────────────────────────────────────────────────────────────────
 

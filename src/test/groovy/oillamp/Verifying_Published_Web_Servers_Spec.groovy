@@ -3,8 +3,8 @@ package oillamp
 import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
-import dev.lamp.LampWebPort
+import dev.cli.LampEvent
+import dev.cli.LampWebPort
 import spock.lang.Narrative
 import spock.lang.Requires
 import spock.lang.Shared

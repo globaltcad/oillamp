@@ -14,7 +14,7 @@ import sprouts.Association;
 import sprouts.Pair;
 import java.util.concurrent.LinkedBlockingQueue;
 
-import dev.lamp.LampExitStatus;
+import dev.cli.LampExitStatus;
 import dev.lamp.LampLauncher;
 
 /// Runs the engine commands of a program that uses the `dev.lamp` API inside a session's own

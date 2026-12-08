@@ -14,9 +14,9 @@ import java.util.function.Supplier;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampHostVerdict;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
+import dev.cli.LampHostVerdict;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;

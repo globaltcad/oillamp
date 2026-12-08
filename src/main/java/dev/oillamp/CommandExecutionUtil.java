@@ -1,5 +1,20 @@
 package dev.oillamp;
 
+import dev.cli.LampSettings;
+import dev.cli.LampBranch;
+import dev.cli.LampEvent;
+import dev.cli.LampExitStatus;
+import dev.cli.LampJob;
+import dev.cli.LampJobAuthor;
+import dev.cli.LampProblem;
+import dev.cli.LampRun;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampSandbox;
+import dev.cli.LampSave;
+import dev.cli.LampSaveKind;
+import dev.cli.LampStartupPhase;
+import dev.cli.LampStep;
+
 import dev.cli.CliCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -1481,11 +1496,11 @@ final class CommandExecutionUtil {
         }
         Path root = ((Result.Ok<LampLayout>) found).value().root();
         if (which.isEmpty()) {
-            context.sink().accept(new LampEvent.Conversations(Tuple.of(dev.lamp.LampConversation.class,
+            context.sink().accept(new LampEvent.Conversations(Tuple.of(dev.cli.LampConversation.class,
                     dev.lamp.Lamp.conversations(root))));
             return LampExitStatus.SUCCESS;
         }
-        Optional<dev.lamp.LampConversation> conversation = dev.lamp.Lamp.conversation(root, which.get());
+        Optional<dev.cli.LampConversation> conversation = dev.lamp.Lamp.conversation(root, which.get());
         if (conversation.isEmpty()) {
             Tuple<LampProblem> missing = Tuple.of(LampProblem.class, ProblemCatalogUtil.noSuchConversation(which.get().value(), root));
             context.sink().acceptProblems(missing);
@@ -1517,23 +1532,23 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<dev.lamp.LampPrompt> prompt = promptFor(given, layout.root());
-        if (prompt instanceof Result.Err<dev.lamp.LampPrompt>(Tuple<LampProblem> problems)) {
+        Result<dev.cli.LampPrompt> prompt = promptFor(given, layout.root());
+        if (prompt instanceof Result.Err<dev.cli.LampPrompt>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
-        return send(context, layout, ((Result.Ok<dev.lamp.LampPrompt>) prompt).value(), waitForAnswer);
+        return send(context, layout, ((Result.Ok<dev.cli.LampPrompt>) prompt).value(), waitForAnswer);
     }
 
     /// `oillamp agent <dir> prompt --prompt-stdin`: as `oillamp agent <dir> prompt`, for the whole prompt a program built
     /// on oillamp wrote to standard input: where it goes, and what goes with it. The session
     /// checks the rest, such as a head that is out of date, when it takes the prompt.
     private static LampExitStatus promptFromStdin(Machine machine, Context context, Path lampPath, boolean waitForAnswer) {
-        dev.lamp.LampPrompt prompt;
+        dev.cli.LampPrompt prompt;
         try {
             byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
             if (read.length > LONGEST_PROMPT) throw new IllegalArgumentException("the prompt is larger than 32 MiB");
-            prompt = dev.lamp.LampPrompt.fromJson(new String(read, java.nio.charset.StandardCharsets.UTF_8));
+            prompt = dev.cli.LampPrompt.fromJson(new String(read, java.nio.charset.StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException unreadable) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp agent <dir> prompt --prompt-stdin` could not read the prompt on standard input: "
@@ -1551,13 +1566,13 @@ final class CommandExecutionUtil {
 
     /// Gives the session `given`, and reports the run: at once, or once it has ended. A
     /// conversation named by a beginning of its id is named whole first, as the session would.
-    private static LampExitStatus send(Context context, LampLayout layout, dev.lamp.LampPrompt given, boolean waitForAnswer) {
+    private static LampExitStatus send(Context context, LampLayout layout, dev.cli.LampPrompt given, boolean waitForAnswer) {
         Result<PromptCheckUtil.Resolved> named = PromptCheckUtil.resolved(layout, given);
         if (!(named instanceof Result.Ok<PromptCheckUtil.Resolved>(PromptCheckUtil.Resolved resolved, var _))) {
             context.sink().acceptProblems(named.problems());
             return exitStatusFor(named.problems());
         }
-        dev.lamp.LampPrompt prompt = resolved.prompt();
+        dev.cli.LampPrompt prompt = resolved.prompt();
         Control.Request request = Control.Request.of("prompt").with("prompt_json", prompt.toJson());
         if (!waitForAnswer) {
             Result<Control.Reply> taken = Control.ask(layout.controlSocket(), layout.root(), request.with("no_wait", "true"), "agent <dir> prompt");
@@ -1619,7 +1634,7 @@ final class CommandExecutionUtil {
     /// The prompt `oillamp agent <dir> prompt` sends, with the conversation found by its id or the start of it,
     /// and the message `--after` or `--instead-of` names checked, so that a mistake is reported
     /// here, before anything is saved or started.
-    private static Result<dev.lamp.LampPrompt> promptFor(CliCommand.Agent.Prompt.Source.Given given, Path lamp) {
+    private static Result<dev.cli.LampPrompt> promptFor(CliCommand.Agent.Prompt.Source.Given given, Path lamp) {
         String message = given.message();
         Optional<LampId.Conversation> conversation = switch (given.placement()) {
             case CliCommand.Agent.Prompt.Placement.Fresh _ -> Optional.empty();
@@ -1627,31 +1642,31 @@ final class CommandExecutionUtil {
             case CliCommand.Agent.Prompt.Placement.After after -> Optional.of(after.conversation());
             case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> Optional.of(insteadOf.conversation());
         };
-        if (conversation.isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(message));
-        Optional<dev.lamp.LampConversation> found = dev.lamp.Lamp.conversation(lamp, conversation.get());
+        if (conversation.isEmpty()) return Result.ok(dev.cli.LampPrompt.fresh(message));
+        Optional<dev.cli.LampConversation> found = dev.lamp.Lamp.conversation(lamp, conversation.get());
         if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(conversation.get().value(), lamp));
         return switch (given.placement()) {
             case CliCommand.Agent.Prompt.Placement.After after -> headOf(found.get(), after.message(), true, lamp)
-                    .map(head -> dev.lamp.LampPrompt.forkFrom(head, message));
+                    .map(head -> dev.cli.LampPrompt.forkFrom(head, message));
             case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> headOf(found.get(), insteadOf.message(), false, lamp)
-                    .map(head -> dev.lamp.LampPrompt.insteadOf(head, message));
-            default -> Result.ok(dev.lamp.LampPrompt.in(found.get().id(), message));
+                    .map(head -> dev.cli.LampPrompt.insteadOf(head, message));
+            default -> Result.ok(dev.cli.LampPrompt.in(found.get().id(), message));
         };
     }
 
     /// Where `entry`, the message `--after` (when `after`) or `--instead-of` names, stands in
     /// `conversation`, checked to be a message of the agent's for `--after`, and one to the agent
     /// for `--instead-of`.
-    private static Result<dev.lamp.LampConversationHead> headOf(dev.lamp.LampConversation conversation, String entry,
+    private static Result<dev.cli.LampConversationHead> headOf(dev.cli.LampConversation conversation, String entry,
                                                               boolean after, Path lamp) {
-        Optional<dev.lamp.LampConversationHead> head;
+        Optional<dev.cli.LampConversationHead> head;
         try {
             head = dev.lamp.Lamp.conversationHead(lamp, conversation.id(), new dev.cli.LampId.Message(entry));
         } catch (IllegalArgumentException notAnId) {
             head = Optional.empty();
         }
         if (head.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(entry, lamp));
-        boolean toAgent = conversation.entry(head.get().messageId()).filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
+        boolean toAgent = conversation.entry(head.get().messageId()).filter(e -> e.message() instanceof dev.cli.LampMessage.ToAgent).isPresent();
         if (after && toAgent)
             return Result.err(ProblemCatalogUtil.usage("--after " + entry + " names a message to the agent; to send something "
                     + "instead of it, give --instead-of " + entry, CliCommandParserUtil.usageOf("agent <dir> prompt")));
@@ -1706,8 +1721,8 @@ final class CommandExecutionUtil {
     private static LampEvent.WebSettings webSettings(LampTomlConfig.Web web) {
         return new LampEvent.WebSettings(
                 web.publish(),
-                web.ports().mapTo(Lamp.Web.ListedPort.class,
-                    port -> new Lamp.Web.ListedPort(
+                web.ports().mapTo(LampSettings.Web.ListedPort.class,
+                    port -> new LampSettings.Web.ListedPort(
                             port.name(),
                             port.port()
                     )

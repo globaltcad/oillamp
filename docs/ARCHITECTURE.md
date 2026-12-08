@@ -1845,8 +1845,9 @@ and the relay adds it to each model request. `EDENAI_BASE_URL`, `EDENAI_API_KEY`
 
 ## How the Java code is organised
 
-About 12,500 lines in three packages: the engine, `dev.oillamp`; `dev.cli`, the command line as values
-(`CliCommand`, and `LampId`); and `dev.lamp`, which holds what an application that embeds oillamp needs.
+About 12,500 lines in three packages: the engine, `dev.oillamp`; `dev.cli`, the inputs and outputs of the
+system as public immutable values (`CliCommand`, `LampId`, `LampEvent` and the values they hold); and `dev.lamp`,
+the behaviour an application that embeds oillamp needs (`LampClient`, `Lamp`, `LampLauncher`, `LampRunHandle`).
 
 ### The public types
 
@@ -1854,15 +1855,15 @@ About 12,500 lines in three packages: the engine, `dev.oillamp`; `dev.cli`, the 
 |---|---|---|
 | `OilLamp` | `dev.oillamp` | The entry point. `OilLamp.on(machine).run(argv)` is the whole tool. |
 | `Machine` | `dev.oillamp` | Everything oillamp does to the outside world goes through it, so a caller (a test, a future GUI) must be able to supply one. |
-| `LampEvent` | `dev.lamp` | The stream of things oillamp reports. An application renders these itself. |
-| `LampProblem` | `dev.lamp` | Structured errors, so a caller can inspect them rather than parse text. |
-| `LampExitStatus` | `dev.lamp` | The process exit codes, by name. |
+| `LampEvent` | `dev.cli` | The stream of things oillamp reports. An application renders these itself. |
+| `LampProblem` | `dev.cli` | Structured errors, so a caller can inspect them rather than parse text. |
+| `LampExitStatus` | `dev.cli` | The process exit codes, by name. |
 | `Lamp` | `dev.lamp` | An application's handle on a lamp: starts the engine as `oillamp at <dir> --embedded` in a separate process, reads its events, and ends the session on `close()`, unless it was left running (`leaveRunning()`). `LampClient.join(dir)` returns the same handle on a session that is already running, through `oillamp follow <dir> --embedded`; closing that one ends nothing, and `stop()` ends the session for either. |
 
-`LampEvent`, `LampProblem` and `LampExitStatus` are in `dev.lamp` because both the engine and an
-application embedding it use them.
-`dev.lamp` never imports `dev.oillamp`. `dev.cli` imports nothing but the JDK, sprouts and itself, apart from
-the plain values of `dev.lamp` that commands answer with, which `The_Shape_Of_The_Code_Spec` lists.
+`LampEvent`, `LampProblem` and `LampExitStatus` are in `dev.cli` because both the engine and an
+application embedding it use them, and they are values. An event writes and reads its own JSON there, with a
+small reader and writer of its own, since `dev.cli` imports nothing but the JDK, sprouts and itself;
+`The_Shape_Of_The_Code_Spec` enforces that and lists the public types. `dev.lamp` never imports `dev.oillamp`.
 
 `LampClient` (`dev.lamp`) sends a `CliCommand`: `LampClient.local().run(command)` runs
 `command.arguments()` as a short-lived engine process and reads the answer `R` of a

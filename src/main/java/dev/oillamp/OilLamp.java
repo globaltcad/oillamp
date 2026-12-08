@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import dev.lamp.LampExitStatus;
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
+import dev.cli.LampExitStatus;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
 
 import sprouts.Tuple;
 

@@ -4,14 +4,14 @@ import java.util.Optional;
 import java.util.Set;
 
 import dev.lamp.Lamp;
-import dev.lamp.LampClientTool;
-import dev.lamp.LampConversation;
-import dev.lamp.LampConversationHead;
+import dev.cli.LampClientTool;
+import dev.cli.LampConversation;
+import dev.cli.LampConversationHead;
 import dev.cli.LampId;
-import dev.lamp.LampMessage;
-import dev.lamp.LampProblem;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampPrompt.Placement;
+import dev.cli.LampMessage;
+import dev.cli.LampProblem;
+import dev.cli.LampPrompt;
+import dev.cli.LampPrompt.Placement;
 
 /// The checks a [LampPrompt] passes before the agent gets it: once when the session takes it, so
 /// that the program that sent it learns at once, and again when its turn comes, because the

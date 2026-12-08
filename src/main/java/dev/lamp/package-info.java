@@ -7,11 +7,13 @@
 /// - [dev.lamp.LampClient]: sends a [dev.cli.CliCommand] to the engine and returns its answer,
 ///   starts a session with a [dev.cli.CliCommand.At], and joins one that runs
 /// - [dev.lamp.Lamp]: a session the application started or joined, until it closes it
-/// - [dev.lamp.LampEvent]: everything the engine reports, as values, passed to the listeners
-/// - [dev.lamp.LampProblem], [dev.lamp.LampFailedException] and [dev.lamp.LampExitStatus]: what
-///   went wrong, and how an engine process ended
-/// - the values these carry, such as [dev.lamp.LampSave], [dev.lamp.LampBranch], [dev.lamp.LampJob],
-///   [dev.lamp.LampRun], [dev.lamp.LampConversation] and [dev.lamp.LampPrompt]
+/// - [dev.lamp.LampFailedException]: a command the engine refused, with the [dev.cli.LampProblem]
+/// - [dev.lamp.LampRunHandle] and [dev.lamp.LampLauncher]: a run a session follows, and how the
+///   engine's process is started
+///
+/// This package is behaviour only. What goes in and out are values, in `dev.cli`: the commands,
+/// [dev.cli.LampEvent], everything the engine reports and passed to the listeners, and what
+/// these carry, such as [dev.cli.LampSave], [dev.cli.LampRun] and [dev.cli.LampPrompt].
 ///
 /// Every public type here starts with `Lamp` and every other one with `Internal`, so that a name
 /// says whether it is a promise to applications. The engine uses these types too, but this

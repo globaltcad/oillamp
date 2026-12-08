@@ -1,7 +1,7 @@
 package dev.oillamp;
 
-import dev.lamp.LampExitStatus;
-import dev.lamp.LampEvent;
+import dev.cli.LampExitStatus;
+import dev.cli.LampEvent;
 
 /// Something the supervisor should do during a session.
 ///

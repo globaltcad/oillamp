@@ -3,10 +3,10 @@ package dev.oillamp;
 import java.net.URI;
 import java.util.Optional;
 
-import dev.lamp.LampHostAccess;
-import dev.lamp.LampHostAccessGuards;
-import dev.lamp.LampWallpaper;
-import dev.lamp.LampWebPublishing;
+import dev.cli.LampHostAccess;
+import dev.cli.LampHostAccessGuards;
+import dev.cli.LampWallpaper;
+import dev.cli.LampWebPublishing;
 
 import sprouts.Association;
 import sprouts.Tuple;

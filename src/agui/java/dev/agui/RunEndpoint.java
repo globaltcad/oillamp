@@ -13,9 +13,9 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
 import dev.lamp.Lamp;
-import dev.lamp.LampConversation;
+import dev.cli.LampConversation;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampPrompt;
+import dev.cli.LampPrompt;
 import dev.lamp.LampRunHandle;
 
 /// The server's one endpoint: `POST` with a `RunAgentInput`, answered with the run's events as

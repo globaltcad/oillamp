@@ -1,5 +1,7 @@
 package dev.oillamp;
 
+import dev.cli.LampPrompt;
+
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -8,10 +10,10 @@ import java.util.Optional;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import dev.lamp.LampMessage;
+import dev.cli.LampMessage;
 import dev.cli.LampId;
-import dev.lamp.LampToolCall;
-import dev.lamp.LampTranscript;
+import dev.cli.LampToolCall;
+import dev.cli.LampTranscript;
 
 /// Writes a transcript a program imports with `LampPrompt.importing` as a conversation file of
 /// pi's, in the form pi writes one (`docs/session-format.md` in pi's package): a header, then one

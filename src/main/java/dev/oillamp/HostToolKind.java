@@ -2,7 +2,7 @@ package dev.oillamp;
 
 import java.util.Optional;
 
-import dev.lamp.LampHostRisk;
+import dev.cli.LampHostRisk;
 
 import sprouts.Tuple;
 

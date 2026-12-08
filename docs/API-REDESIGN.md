@@ -16,6 +16,16 @@ sends it.
 - **The CLI is generated from the model,** not the other way around.
 - **Refactors shrink code.** No bloat, no layer that only translates.
 
+## Design principles
+
+- **Values are the best interfaces.** The inputs and outputs of the system are public, immutable values in
+  `dev.cli`: the commands, the ids, the events and the answers, and what they hold. `dev.cli` depends on
+  nothing but the JDK and sprouts (and itself), so even an event's JSON is written and read there, by hand.
+- **Behaviour is as thin as it can be, and lives only in `dev.lamp`:** starting the engine, sending a
+  command, a session that follows runs. `dev.lamp` has five public types.
+- **The CLI is generated from the model:** a `CliCommand` writes its own arguments, and the engine reads
+  them back into the same value.
+
 ## Decisions
 
 ### `CliCommand`, the typed model of the command line
@@ -156,6 +166,7 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 | 5 | Move `CliCommand` (and `LampId`) to the public `dev.cli`; `CliCommand.arguments()`; `LampClient` with `run(..)` | done |
 | 6a | Retire `LampDirectory`'s and `Lamp`'s methods that `LampClient.run` covers; move callers and specs over | done |
 | 6b | Commands hold their stdin text and secrets (`Secret`, `standardInput()`, `environment()`, `Config.Apply` and `Config.ShowEffective` answering `LampSettings`); `LampClient.run` sends them; `LampClient.at`, `join` and `isRunning`; `LampDirectory` retired | done |
+| 6c | `LampEvent` and the values in it move to `dev.cli`, which depends on nothing but the JDK and sprouts; `Agent.Prompt.NoWait` answers a `LampRun`; the `Lamp.HostAccess`, `Web` and `Autosave` settings are nested in `LampSettings` | done |
 | 7 | Genies on `LampClient` | |
 | 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | |
 | 9 | Genies' configuration tabs on the patch model (below) | |

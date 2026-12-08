@@ -3,15 +3,15 @@ package oillamp
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampClient
-import dev.lamp.LampExitStatus
+import dev.cli.LampExitStatus
 import dev.lamp.LampFailedException
-import dev.lamp.LampPrompt
-import dev.lamp.LampEvent
-import dev.lamp.LampMessage
+import dev.cli.LampPrompt
+import dev.cli.LampEvent
+import dev.cli.LampMessage
 import dev.cli.LampId
-import dev.lamp.LampRunOutcome
-import dev.lamp.LampAgentProgress
-import dev.lamp.LampConversation
+import dev.cli.LampRunOutcome
+import dev.cli.LampAgentProgress
+import dev.cli.LampConversation
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -727,7 +727,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
     }
 
     /** The warnings with {@code code} that the session reported. */
-    private List<dev.lamp.LampProblem> warnings(String code) {
+    private List<dev.cli.LampProblem> warnings(String code) {
         reported.findAll { it instanceof LampEvent.Warning && it.problem().code().value() == code }*.problem()
     }
 

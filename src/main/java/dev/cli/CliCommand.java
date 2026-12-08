@@ -10,17 +10,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-import dev.lamp.LampBranch;
-import dev.lamp.LampEvent;
-import dev.cli.LampId;
-import dev.lamp.LampJob;
-import dev.lamp.LampPrompt;
-import dev.lamp.LampRunHandle;
-import dev.lamp.LampSandbox;
-import dev.lamp.LampSave;
-import dev.lamp.LampSaveOnBranches;
-import dev.lamp.LampSettings;
-import dev.lamp.LampWallpaper;
 
 import sprouts.Association;
 import sprouts.Tuple;
@@ -715,14 +704,14 @@ public sealed interface CliCommand {
         /// `prompt`: wake the agent with a message, and wait for its answer.
         public record Prompt(Path lamp, Source source) implements Agent, Answered<LampEvent.RunFinished> {
             /// `prompt --no-wait`: say which run answers it, and return at once.
-            public record NoWait(Path lamp, Source source) implements Agent, Answered<LampRunHandle> {}
+            public record NoWait(Path lamp, Source source) implements Agent, Answered<LampRun> {}
             /// Where the prompt comes from.
             public sealed interface Source {
                 /// The message, as the command line gives it, and where `--in`, `--after` and
                 /// `--instead-of` put it. A conversation stays as it was typed, a
                 /// [LampId.Conversation.Partial], which only the lamp's files resolve.
                 public record Given(String message, Placement placement) implements Source {}
-                /// `--prompt-stdin`: the whole prompt, as [dev.lamp.LampPrompt#toJson] writes
+                /// `--prompt-stdin`: the whole prompt, as [dev.cli.LampPrompt#toJson] writes
                 /// it, comes on standard input. What a program built on oillamp sends.
                 ///
                 /// @param prompt the prompt the command writes to the engine's standard input. A

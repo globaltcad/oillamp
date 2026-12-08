@@ -13,9 +13,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-import dev.lamp.LampRunOutcome;
-import dev.lamp.LampSaveKind;
-import dev.lamp.LampSave;
+import dev.cli.LampRunOutcome;
+import dev.cli.LampSaveKind;
+import dev.cli.LampSave;
 
 import sprouts.Association;
 import sprouts.Tuple;

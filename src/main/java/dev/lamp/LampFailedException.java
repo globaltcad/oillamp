@@ -1,5 +1,8 @@
 package dev.lamp;
 
+import dev.cli.LampExitStatus;
+import dev.cli.LampProblem;
+
 /// The engine said no, or could not do what was asked. [#problem()] says why, in full.
 public final class LampFailedException extends Exception {
 

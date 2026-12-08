@@ -2,9 +2,9 @@ package oillamp
 
 import dev.lamp.LampClient
 import dev.cli.CliCommand
-import dev.lamp.LampExitStatus
+import dev.cli.LampExitStatus
 import dev.lamp.Lamp
-import dev.lamp.LampEvent
+import dev.cli.LampEvent
 import spock.lang.Narrative
 import spock.lang.Requires
 import spock.lang.Specification

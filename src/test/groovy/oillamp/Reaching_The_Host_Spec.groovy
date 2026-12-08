@@ -1,14 +1,15 @@
 package oillamp
 
 import dev.lamp.LampClient
+import dev.cli.LampSettings;
 import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampPrompt
-import dev.lamp.LampEvent
+import dev.cli.LampPrompt
+import dev.cli.LampEvent
 import dev.lamp.LampFailedException
 import dev.cli.LampId
-import dev.lamp.LampHostAccess
-import dev.lamp.LampHostAccessGuards
+import dev.cli.LampHostAccess
+import dev.cli.LampHostAccessGuards
 import sprouts.Tuple
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -261,7 +262,7 @@ class Reaching_The_Host_Spec extends Specification {
                 (1..14).each { pi.toolCall('bash', "ls step-${it}") }
                 pi.think('The user wants the Q3 summary. ')
                 pi.think('The notes are in ~/Documents/q3.md on their computer.')
-                waitFor(LampEvent.RunProgress) { it.progress() instanceof dev.lamp.LampAgentProgress.ReasoningText
+                waitFor(LampEvent.RunProgress) { it.progress() instanceof dev.cli.LampAgentProgress.ReasoningText
                                                  && it.progress().delta().contains('on their computer') }
                 answered.putAll(ask('host_read_file', [path: '~/Documents/q3.md']))
                 'I read it.'
@@ -1217,7 +1218,7 @@ class Reaching_The_Host_Spec extends Specification {
                 """.stripIndent())
             var settings = host.settingsPage(host.lampPath())
             var rules = '{\n  "may_read": ["~/Documents"]\n}'
-            var wanted = new Lamp.HostAccess(LampHostAccess.MAY_READ, LampHostAccessGuards.ALLOWLISTS_CHECKER,
+            var wanted = new LampSettings.HostAccess(LampHostAccess.MAY_READ, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~/Documents'), Tuple.of(String), rules)
             start()
 
@@ -1226,7 +1227,7 @@ class Reaching_The_Host_Spec extends Specification {
 
         then: 'the lamp refuses, and the file is as it was'
             var busy = thrown(LampFailedException)
-            busy.status() == dev.lamp.LampExitStatus.LAMP_BUSY
+            busy.status() == dev.cli.LampExitStatus.LAMP_BUSY
             settings.hostAccess().may() == LampHostAccess.NOTHING
 
         when: 'the session ends, and the program writes again'
@@ -1261,7 +1262,7 @@ class Reaching_The_Host_Spec extends Specification {
         when: 'the session ends, and the program asks for a checker with no instructions'
             lamp.close()
             lamp = null
-            settings.hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ, LampHostAccessGuards.ALLOWLISTS_CHECKER,
+            settings.hostAccess(new LampSettings.HostAccess(LampHostAccess.MAY_READ, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~/Documents'), Tuple.of(String), ''))
 
         then: 'the lamp refuses that as it would refuse the file, and the file keeps its instructions'
@@ -1304,7 +1305,7 @@ class Reaching_The_Host_Spec extends Specification {
                 '''.stripIndent())
 
         when: 'a program lets the agent read, with new checker instructions'
-            host.settingsPage(host.lampPath()).hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ,
+            host.settingsPage(host.lampPath()).hostAccess(new LampSettings.HostAccess(LampHostAccess.MAY_READ,
                     LampHostAccessGuards.ALLOWLISTS_CHECKER, Tuple.of(String, '/home/me/Documents'), Tuple.of(String),
                     '{"may_read": ["~/Documents"]}'))
 
@@ -1341,7 +1342,7 @@ class Reaching_The_Host_Spec extends Specification {
             host.givenConfig(host.lampPath(), 'schema_version = 1\n')
 
         when: 'a program writes the settings: nothing, the usual guards, `~` in both allowlists, and instructions'
-            host.settingsPage(host.lampPath()).hostAccess(new Lamp.HostAccess(LampHostAccess.NOTHING,
+            host.settingsPage(host.lampPath()).hostAccess(new LampSettings.HostAccess(LampHostAccess.NOTHING,
                     LampHostAccessGuards.ALLOWLISTS_CHECKER, Tuple.of(String, '~'), Tuple.of(String, '~'), 'x'))
 
         then: 'the file has the table, with the five keys'
@@ -1384,7 +1385,7 @@ class Reaching_The_Host_Spec extends Specification {
             aLampThatHasRun(host.lampPath())
             host.givenConfig(host.lampPath(), 'schema_version = 1\n')
             var lamp = host.settingsPage(host.lampPath())
-            var settings = new Lamp.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
+            var settings = new LampSettings.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~'), Tuple.of(String, '~'), instructions)
 
         when: 'a program writes the checker instructions, twice'
@@ -1409,9 +1410,9 @@ class Reaching_The_Host_Spec extends Specification {
     def 'A program reads and writes what the agent may do and what guards it, and in a new lamp\'s file each value keeps its column and its comment'() {
         reportInfo """
             Let's consider a program with a settings page for host access, such as Genies, and the
-            five values a person decides on in `[host_access]`, as `Lamp.HostAccess` holds them:
+            five values a person decides on in `[host_access]`, as `LampSettings.HostAccess` holds them:
 
-            | key in `[host_access]`  | `Lamp.HostAccess`         | what it says                                                    |
+            | key in `[host_access]`  | `LampSettings.HostAccess`         | what it says                                                    |
             |-------------------------|---------------------------|-----------------------------------------------------------------|
             | `may`                   | `may()`                   | what the agent may do: nothing, read, read and change, or also run commands |
             | `guards`                | `guards()`                | what each request passes first: the allowlists, then the checker, then the person |
@@ -1434,11 +1435,11 @@ class Reaching_The_Host_Spec extends Specification {
             var settings = host.settingsPage(host.lampPath())
 
         expect: 'the new lamp lets the agent do nothing, behind the allowlists and the checker, with `~` in both allowlists'
-            settings.hostAccess() == new Lamp.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
+            settings.hostAccess() == new LampSettings.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~'), Tuple.of(String, '~'), '')
 
         when: 'the program lets the agent run commands, asks the person too, and names other folders'
-            var wanted = new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
+            var wanted = new LampSettings.HostAccess(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
                     Tuple.of(String, '~/Documents', '/srv/data'), Tuple.of(String, '~/Documents/drafts'), INSTRUCTIONS)
             var written = settings.hostAccess(wanted)
 
@@ -1480,7 +1481,7 @@ class Reaching_The_Host_Spec extends Specification {
             Files.writeString(host.home.resolve('Notes/today.md'), 'Call the bank.')
             aLampThatHasRun(host.lampPath())
             host.settingsPage(host.lampPath())
-                .hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
+                .hostAccess(new LampSettings.HostAccess(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
                         Tuple.of(String, host.home.resolve('Documents').toString()),
                         Tuple.of(String, host.home.resolve('Documents').toString()), INSTRUCTIONS))
             checker.verdict = '{"decision":"allow","risk":"executing","reason":"The user asked for a clean build."}'

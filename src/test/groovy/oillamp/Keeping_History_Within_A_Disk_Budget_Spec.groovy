@@ -4,9 +4,9 @@ import dev.lamp.Lamp
 import dev.cli.CliCommand
 import dev.lamp.LampClient
 import dev.cli.LampId
-import dev.lamp.LampPrompt
-import dev.lamp.LampEvent
-import dev.lamp.LampExitStatus
+import dev.cli.LampPrompt
+import dev.cli.LampEvent
+import dev.cli.LampExitStatus
 import dev.lamp.LampFailedException
 import dev.oillamp.OilLamp
 import spock.lang.Narrative

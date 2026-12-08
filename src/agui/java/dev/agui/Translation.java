@@ -13,8 +13,8 @@ import java.util.Set;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import dev.lamp.LampAgentProgress;
-import dev.lamp.LampEvent;
+import dev.cli.LampAgentProgress;
+import dev.cli.LampEvent;
 
 import sprouts.Tuple;
 

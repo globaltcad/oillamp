@@ -24,8 +24,8 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import dev.lamp.LampEvent;
-import dev.lamp.LampProblem;
+import dev.cli.LampEvent;
+import dev.cli.LampProblem;
 
 import sprouts.Association;
 import sprouts.Pair;

@@ -1,5 +1,7 @@
 package dev.oillamp;
 
+import dev.cli.LampPrompt;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -7,12 +9,12 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import dev.lamp.LampProblem;
-import dev.lamp.LampSave;
-import dev.lamp.LampProblem.Code;
-import dev.lamp.LampProblem.Evidence;
-import dev.lamp.LampProblem.Fix;
-import dev.lamp.LampProblem.Severity;
+import dev.cli.LampProblem;
+import dev.cli.LampSave;
+import dev.cli.LampProblem.Code;
+import dev.cli.LampProblem.Evidence;
+import dev.cli.LampProblem.Fix;
+import dev.cli.LampProblem.Severity;
 
 import sprouts.Tuple;
 
