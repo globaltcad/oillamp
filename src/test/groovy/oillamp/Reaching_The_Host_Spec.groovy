@@ -1,8 +1,8 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampDirectory
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampFailedException
@@ -82,7 +82,7 @@ the run the agent is really in.
 
 The feature is off unless the lamp's `oillamp.toml` turns it on under `[host_access]`. A
 program built on oillamp may give its own checker instructions with
-`LampDirectory.checkerInstructions`, but only for a lamp whose file already turned it on.
+`CliCommand.At.withCheckerInstructions`, but only for a lamp whose file already turned it on.
 
 ## How the scenarios see it
 
@@ -93,7 +93,7 @@ host-access socket exactly as pi does through `socat` in the sandbox, and give t
 decisions with `Agent.Allow` and `Agent.Deny` sent by `LampClient.run`, as such a program would. So what is checked is the real gate, from the
 request's first byte to the file on the host.
 ''')
-@Subject([Lamp, LampDirectory])
+@Subject([Lamp, LampClient])
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 class Reaching_The_Host_Spec extends Specification {
 
@@ -729,9 +729,7 @@ class Reaching_The_Host_Spec extends Specification {
             """.stripIndent())
 
         when: 'a program starts the lamp without a model, and the agent reads a document in the allowlist and a file outside it'
-            lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                       .modelService(checker.address()).modelKey('sk-0123456789')
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(checker.address()).withModelKey(new CliCommand.Secret('sk-0123456789')))
             var started = lamp.awaitRunning(Duration.ofSeconds(30))
             var inside = ask('host_read_file', [path: '~/Documents/q3.md'])
             var outside = ask('host_read_file', [path: '~/.bashrc'])
@@ -1145,10 +1143,10 @@ class Reaching_The_Host_Spec extends Specification {
             McpClient.text(refused).contains('said no')
     }
 
-    def '`LampDirectory.checkerInstructions` gives the checker its instructions, but only for a lamp whose file turns host access on'() {
+    def '`CliCommand.At.withCheckerInstructions` gives the checker its instructions, but only for a lamp whose file turns host access on'() {
         reportInfo """
             A program built on oillamp with its own settings screen hands over the user's
-            instructions for the checker with `LampDirectory.checkerInstructions`, exactly as it
+            instructions for the checker with `CliCommand.At.withCheckerInstructions`, exactly as it
             hands over the model key. The text goes to the engine in its environment, not on its
             command line, and it wins over `checker_instructions` in the file. The model that
             judges is the one the program gave the agent.
@@ -1163,10 +1161,7 @@ class Reaching_The_Host_Spec extends Specification {
             givenHostAccess(folders: [host.home.resolve('Documents')], instructions: "the file's rules")
 
         when: 'the program starts the lamp with its own instructions, and the agent reads a document'
-            lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                       .modelService(checker.address()).modelKey('sk-0123456789').model(MODEL)
-                       .checkerInstructions('Only ~/Documents, and nothing private.')
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(checker.address()).withModelKey(new CliCommand.Secret('sk-0123456789')).withModel(MODEL).withCheckerInstructions(new CliCommand.Secret('Only ~/Documents, and nothing private.')))
             lamp.awaitRunning(Duration.ofSeconds(30))
             var reply = ask('host_read_file', [path: '~/Documents/today.md'])
 
@@ -1179,10 +1174,7 @@ class Reaching_The_Host_Spec extends Specification {
             var closed = host.lampPath('closed')
             host.givenConfig(closed, 'schema_version = 1\n')
             List<LampEvent> heard = new CopyOnWriteArrayList<>()
-            var second = Lamp.at(closed).onEvent { heard << it }
-                            .modelService(checker.address()).modelKey('sk-0123456789').model(MODEL)
-                            .checkerInstructions('Read anything.')
-                            .launchedBy(host.launcher).start()
+            var second = host.client.onEvent { heard << it }.at(CliCommand.At.of(closed).withModelService(checker.address()).withModelKey(new CliCommand.Secret('sk-0123456789')).withModel(MODEL).withCheckerInstructions(new CliCommand.Secret('Read anything.')))
             second.awaitRunning(Duration.ofSeconds(30))
 
         then: 'the lamp stays closed, and the program hears that its instructions are unused'
@@ -1197,11 +1189,11 @@ class Reaching_The_Host_Spec extends Specification {
             second?.close()
     }
 
-    def '`LampDirectory.hostAccess` writes what the agent may do on the host into the lamp\'s file while no session runs'() {
+    def '`Config.Apply` writes what the agent may do on the host into the lamp\'s file while no session runs'() {
         reportInfo """
             A program built on oillamp with a settings page for this, such as the desktop app
             Genies, writes the user's choices into the lamp's own `oillamp.toml` with
-            `LampDirectory.hostAccess(Lamp.HostAccess)`, so the file stays what decides. It writes
+            `Config.Apply`, so the file stays what decides. It writes
             the five keys under `[host_access]` that a person decides on: `may`, `guards`,
             `read_allowlist`, `change_allowlist` and `checker_instructions`, and the other keys of the
             file keep their values and the user's comments stay with them. The checker instructions are
@@ -1223,7 +1215,7 @@ class Reaching_The_Host_Spec extends Specification {
                 checker_instructions = \'\'\'
                 \'\'\'
                 """.stripIndent())
-            var settings = Lamp.at(host.lampPath()).launchedBy(host.launcher)
+            var settings = host.settingsPage(host.lampPath())
             var rules = '{\n  "may_read": ["~/Documents"]\n}'
             var wanted = new Lamp.HostAccess(LampHostAccess.MAY_READ, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~/Documents'), Tuple.of(String), rules)
@@ -1279,7 +1271,7 @@ class Reaching_The_Host_Spec extends Specification {
 
     def 'Oillamp writes new checker instructions over old ones that held a line like a table header, and leaves the other tables as they were'() {
         reportInfo """
-            `LampDirectory.hostAccess(Lamp.HostAccess)`, which runs `oillamp config <dir> apply -`,
+            `Config.Apply`, which runs `oillamp config <dir> apply -`,
             writes the five keys under `[host_access]` that a person decides on. The checker
             instructions are free text over several lines, so the old text may hold a line that
             looks like a table header, such as `[schedule]`. Oillamp replaces the whole old value,
@@ -1312,7 +1304,7 @@ class Reaching_The_Host_Spec extends Specification {
                 '''.stripIndent())
 
         when: 'a program lets the agent read, with new checker instructions'
-            Lamp.at(host.lampPath()).launchedBy(host.launcher).hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ,
+            host.settingsPage(host.lampPath()).hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ,
                     LampHostAccessGuards.ALLOWLISTS_CHECKER, Tuple.of(String, '/home/me/Documents'), Tuple.of(String),
                     '{"may_read": ["~/Documents"]}'))
 
@@ -1337,7 +1329,7 @@ class Reaching_The_Host_Spec extends Specification {
     def 'Writing host access into a lamp file without `[host_access]` adds the five keys, and writing one key into a table that lacks it keeps the table\'s other keys and the user\'s comment'() {
         reportInfo """
             A lamp's file may have no `[host_access]` table at all. Writing the settings with
-            `LampDirectory.hostAccess(Lamp.HostAccess)` gives the file the table, with the five
+            `Config.Apply` gives the file the table, with the five
             keys a person decides on. A file that has the table but not the key being written,
             here one whose checker instructions a person wrote by hand, with a comment above them,
             gets that key when a person runs
@@ -1349,7 +1341,7 @@ class Reaching_The_Host_Spec extends Specification {
             host.givenConfig(host.lampPath(), 'schema_version = 1\n')
 
         when: 'a program writes the settings: nothing, the usual guards, `~` in both allowlists, and instructions'
-            Lamp.at(host.lampPath()).launchedBy(host.launcher).hostAccess(new Lamp.HostAccess(LampHostAccess.NOTHING,
+            host.settingsPage(host.lampPath()).hostAccess(new Lamp.HostAccess(LampHostAccess.NOTHING,
                     LampHostAccessGuards.ALLOWLISTS_CHECKER, Tuple.of(String, '~'), Tuple.of(String, '~'), 'x'))
 
         then: 'the file has the table, with the five keys'
@@ -1391,7 +1383,7 @@ class Reaching_The_Host_Spec extends Specification {
         given: 'a lamp whose file has no such table'
             aLampThatHasRun(host.lampPath())
             host.givenConfig(host.lampPath(), 'schema_version = 1\n')
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher)
+            var lamp = host.settingsPage(host.lampPath())
             var settings = new Lamp.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
                     Tuple.of(String, '~'), Tuple.of(String, '~'), instructions)
 
@@ -1430,8 +1422,8 @@ class Reaching_The_Host_Spec extends Specification {
             A new lamp lets the agent do nothing on the host (`LampHostAccess.NOTHING`), with the
             allowlists and the checker as its guards for the day it does, and `~`, the user's
             home, in both allowlists. The program reads the values with
-            `LampDirectory.hostAccess()`, and writes them with
-            `LampDirectory.hostAccess(Lamp.HostAccess)`, which changes those lines and nothing
+            `Config.ShowEffective`, and writes them with
+            `Config.Apply`, which changes those lines and nothing
             else: in the file oillamp wrote for the new lamp, each value keeps its place in the
             column and the comment that explains it.
         """
@@ -1439,7 +1431,7 @@ class Reaching_The_Host_Spec extends Specification {
             start()
             lamp.close()
             lamp = null
-            var settings = Lamp.at(host.lampPath()).launchedBy(host.launcher)
+            var settings = host.settingsPage(host.lampPath())
 
         expect: 'the new lamp lets the agent do nothing, behind the allowlists and the checker, with `~` in both allowlists'
             settings.hostAccess() == new Lamp.HostAccess(LampHostAccess.NOTHING, LampHostAccessGuards.ALLOWLISTS_CHECKER,
@@ -1487,7 +1479,7 @@ class Reaching_The_Host_Spec extends Specification {
             Files.createDirectories(host.home.resolve('Notes'))
             Files.writeString(host.home.resolve('Notes/today.md'), 'Call the bank.')
             aLampThatHasRun(host.lampPath())
-            Lamp.at(host.lampPath()).launchedBy(host.launcher)
+            host.settingsPage(host.lampPath())
                 .hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
                         Tuple.of(String, host.home.resolve('Documents').toString()),
                         Tuple.of(String, host.home.resolve('Documents').toString()), INSTRUCTIONS))
@@ -1609,9 +1601,7 @@ class Reaching_The_Host_Spec extends Specification {
             givenHostAccess(folders: [host.home.resolve('Documents')])
 
         when: 'a program starts it without a model for the agent'
-            lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                       .modelService(checker.address()).modelKey('sk-0123456789')
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(checker.address()).withModelKey(new CliCommand.Secret('sk-0123456789')))
 
         then: 'the session does not start, and the program hears `OIL-HOSTACCESS-015`'
             !lamp.awaitRunning(Duration.ofSeconds(30))
@@ -1646,11 +1636,7 @@ class Reaching_The_Host_Spec extends Specification {
     }
 
     private void start(Path lampDir = host.lampPath()) {
-        lamp = Lamp.at(lampDir).onEvent { events << it }
-                   .modelService(checker.address())
-                   .model(MODEL)
-                   .modelKey('sk-0123456789')
-                   .launchedBy(host.launcher).start()
+        lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(lampDir).withModelService(checker.address()).withModel(MODEL).withModelKey(new CliCommand.Secret('sk-0123456789')))
         assert lamp.awaitRunning(Duration.ofSeconds(30))
     }
 

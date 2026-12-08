@@ -1,9 +1,10 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.lamp.Lamp
-import dev.lamp.LampDirectory
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
 import dev.lamp.LampWallpaper
@@ -26,7 +27,7 @@ A lamp's settings come from four places, and for each setting the last place tha
 2. `~/.config/oillamp/config.toml`, the user-wide file, for every lamp of the user;
 3. the lamp's own `oillamp.toml`;
 4. TOML applied as the lamp starts, with `oillamp at --apply-config <file>` or
-   `--apply-config-toml <text>`, or by an application through `LampDirectory`, or applied to a
+   `--apply-config-toml <text>`, or by an application through `LampClient.at`, or applied to a
    sleeping lamp with `oillamp config <dir> apply <file>` or `apply-toml <text>`. oillamp saves the applied settings into
    the lamp's `oillamp.toml`, so the next start has them too.
 
@@ -44,7 +45,7 @@ When applied settings change an existing `oillamp.toml`, oillamp writes the whol
 that layout, and carries the user's own comments over to the settings and tables they were
 written for.
 ''')
-@Subject([OilLamp, LampDirectory])
+@Subject([OilLamp, LampClient])
 class Writing_The_Lamp_File_Spec extends Specification {
 
     @TempDir Path tmp
@@ -60,8 +61,8 @@ class Writing_The_Lamp_File_Spec extends Specification {
             Let's consider the three ways a new lamp gets its `oillamp.toml`: a person runs
             `oillamp at <dir>`; a person or a setup script runs `oillamp at <dir>
             --apply-config-toml <text>`; or an application such as Genies chooses a wallpaper with
-            `LampDirectory.wallpaper` and `LampDirectory.background` and calls
-            `LampDirectory.start()`.
+            `ConfigInput.FirstStart.display` and calls
+            `LampClient.at`.
 
             Each way, oillamp writes the same documented file. The settings the lamp was given are
             active lines, each in its documented place and with oillamp's comment beside it. Every
@@ -82,9 +83,8 @@ class Writing_The_Lamp_File_Spec extends Specification {
                     assert host.oillamp.run('at', lamp.toString(), '--apply-config-toml',
                             'display.wallpaper = "waves-dark"\nnetwork.default = "deny"\n').succeeded()
                     break
-                case 'by an application through `LampDirectory`':
-                    var running = Lamp.at(lamp).wallpaper(LampWallpaper.WAVES_DARK).background('#1b2a44')
-                            .launchedBy(host.launcher).start()
+                case 'by an application through `LampClient.at`':
+                    var running = host.client.at(CliCommand.At.of(lamp).withConfig(CliCommand.ConfigInput.FirstStart.display(Optional.of(LampWallpaper.WAVES_DARK), Optional.of('#1b2a44'))))
                     assert running.awaitRunning(Duration.ofSeconds(30))
                     running.close()
                     break
@@ -119,7 +119,7 @@ class Writing_The_Lamp_File_Spec extends Specification {
             'by `oillamp at`'                               || ['schema_version': 1]
             'by `oillamp at --apply-config-toml`'           || ['schema_version': 1, 'display.wallpaper': 'waves-dark',
                                                                  'network.default': 'deny']
-            'by an application through `LampDirectory`'     || ['schema_version': 1, 'display.wallpaper': 'waves-dark',
+            'by an application through `LampClient.at`'     || ['schema_version': 1, 'display.wallpaper': 'waves-dark',
                                                                  'display.background': '#1b2a44']
     }
 
@@ -645,7 +645,7 @@ class Writing_The_Lamp_File_Spec extends Specification {
         """
         given: 'a lamp whose session runs, and the text of its `oillamp.toml`'
             var lamp = host.lampPath()
-            var running = Lamp.at(lamp).launchedBy(host.launcher).start()
+            var running = host.client.at(CliCommand.At.of(lamp))
             assert running.awaitRunning(Duration.ofSeconds(30))
             var before = Files.readString(lamp.resolve('oillamp.toml'))
 

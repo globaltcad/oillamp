@@ -8,7 +8,6 @@ import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
 import dev.lamp.LampFailedException
-import dev.lamp.LampDirectory
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -39,7 +38,7 @@ snapshot.
 The scenarios set limits of a small fraction of a GB, and save files of 64 KB of random bytes,
 which do not compress, so that files really are deleted from disk without writing gigabytes.
 ''')
-@Subject([OilLamp, LampClient, LampDirectory])
+@Subject([OilLamp, LampClient])
 class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
     @TempDir Path tmp
     ScenarioHost host
@@ -206,12 +205,12 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             client.run(new CliCommand.History.List(lamp))*.id() == [newest.id()]
     }
 
-    def 'A program built on oillamp reads and changes `history.max_growth_gb` with `LampDirectory.historyMaxGrowthGb`, and only that line of `oillamp.toml` changes'() {
+    def 'A program built on oillamp reads and changes `history.max_growth_gb` with `Config.Apply`, and only that line of `oillamp.toml` changes'() {
         reportInfo '''
             Let's consider a program built on oillamp whose settings page shows how far a lamp's
             history may grow beyond its first snapshot, and lets its user change that.
-            `LampDirectory.historyMaxGrowthGb()` reads `max_growth_gb` under `[history]` in the lamp's
-            `oillamp.toml`, and `LampDirectory.historyMaxGrowthGb(0.5)` writes it, by running
+            `Config.ShowEffective` reads `max_growth_gb` under `[history]` in the lamp's
+            `oillamp.toml`, and `Config.Apply` writes it, by running
             `oillamp config <dir> show-effective` and `oillamp config <dir> apply -`. The file is also the
             user's, so the comment on that line stays, and every other line too.
 
@@ -224,7 +223,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         given: 'a lamp with the file a new lamp gets, saved twice with two versions of a 64 KB file'
             def lamp = host.lampPath()
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def directory = host.settingsPage(lamp)
             def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
@@ -263,8 +262,9 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         when: 'the program asks for -1 GB, a size no lamp can have'
             directory.historyMaxGrowthGb(-1)
 
-        then: 'it is refused before the engine starts, and the file keeps its size'
-            thrown(IllegalArgumentException)
+        then: 'the engine refuses it with `OIL-CONFIG-004`, which the client throws as a `LampFailedException`, and the file keeps its size'
+            def refused = thrown(LampFailedException)
+            refused.problem().code().toString() == 'OIL-CONFIG-004'
             directory.historyMaxGrowthGb() == 0.00003d
 
         when: '`oillamp config <dir> apply-toml \'history.max_growth_gb = "lots"\'` is run'
@@ -277,21 +277,21 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             directory.historyMaxGrowthGb() == 0.00003d
     }
 
-    def '`LampDirectory.historyMaxGrowthGb` refuses to change the size while a session runs'() {
+    def '`Config.Apply` refuses to change the size while a session runs'() {
         reportInfo '''
             Let's consider a program built on oillamp that holds a running session of a lamp, and whose user changes
             how far the lamp's history may grow. A session reads `oillamp.toml` only as it starts, and its
             saves prune with the size it read then, so a new `max_growth_gb` would not reach it. So
-            `LampDirectory.historyMaxGrowthGb(1)` throws a `LampFailedException` with the status
+            `Config.Apply` throws a `LampFailedException` with the status
             `LAMP_BUSY` while the session runs, and the file stays as it was. Reading the size works all
             the same.
         '''
         given: 'a lamp whose session runs'
             def lamp = host.lampPath()
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def directory = host.settingsPage(lamp)
             host.machine { it.windowsStayOpenFor(Duration.ofSeconds(60)) }
-            def running = directory.start()
+            def running = host.client.at(CliCommand.At.of(lamp))
             assert running.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the program sets 1 GB'
@@ -370,7 +370,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def began = new CountDownLatch(1)
             def finish = new CountDownLatch(1)
             host.machine { it.agent { prompt -> began.countDown(); assert finish.await(30, TimeUnit.SECONDS); 'Done.' } }
-            def lamp = Lamp.at(lampPath).launchedBy(host.launcher).start()
+            def lamp = host.client.at(CliCommand.At.of(lampPath))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             def answer = CompletableFuture.supplyAsync { lamp.prompt(LampPrompt.fresh('Work on it'), { LampEvent event -> }).awaitEnd() }
             assert began.await(30, TimeUnit.SECONDS)
@@ -397,7 +397,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             !client.run(new CliCommand.History.List(lampPath))*.id().contains(ran.snapshot().get().id())
 
         when: '`Lamp.prompt` is called again in the next session'
-            lamp = Lamp.at(lampPath).launchedBy(host.launcher).start()
+            lamp = host.client.at(CliCommand.At.of(lampPath))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             def next = lamp.prompt(LampPrompt.fresh('Again'), { LampEvent event -> }).awaitEnd()
 

@@ -1449,11 +1449,10 @@ class Waking_The_Agent_Spec extends Specification {
             `prompt` wakes the agent, and the handle it returns waits for the `RunFinished` event
             with the agent's answer, the run's outcome and the snapshot that saved the run.
         """
-        given: 'a lamp whose schedule is on, and a `LampClient` and a `LampDirectory` for it'
+        given: 'a lamp whose schedule is on, and a `LampClient` for it'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n[autosave]\nchat_quiet_minutes = 0\n')
             anAgent { prompt -> 'Hello from the sandbox.' }
             var client = LampClient.launchedBy(host.launcher)
-            var lamps = Lamp.at(lamp).launchedBy(host.launcher)
 
         when: 'the program sends the commands that add, list, switch off and on, pause, resume and remove jobs, then starts a session and asks "Say hello"'
             var job = client.run(new CliCommand.Agent.Schedule.Add(lamp, 'Morning check', new CliCommand.Agent.Schedule.When.Repeat('0 8 * * *'), Optional.empty()))
@@ -1470,7 +1469,7 @@ class Waking_The_Agent_Spec extends Specification {
             client.run(new CliCommand.Agent.Schedule.Resume(lamp))
             client.run(new CliCommand.Agent.Schedule.Remove(lamp, ending.id()))
             client.run(new CliCommand.Agent.Schedule.Remove(lamp, atAnInstant.id()))
-            var running = lamps.onEvent { reported << it }.start()
+            var running = host.client.onEvent { reported << it }.at(CliCommand.At.of(lamp))
             assert running.awaitRunning(Duration.ofSeconds(30))
             var answer = running.prompt(LampPrompt.fresh('Say hello'), { LampEvent event -> }).awaitEnd()
             running.close()

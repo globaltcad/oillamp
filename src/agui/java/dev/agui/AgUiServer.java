@@ -2,6 +2,7 @@ package dev.agui;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -10,7 +11,7 @@ import java.util.concurrent.Executors;
 
 import com.sun.net.httpserver.HttpServer;
 
-import dev.lamp.LampDirectory;
+import dev.lamp.LampClient;
 
 /// A server through which chat clients talk to a lamp's agent over AG-UI (`docs/AGUI.md`).
 ///
@@ -36,7 +37,8 @@ public final class AgUiServer implements AutoCloseable {
 
     /// Starts serving the agent of `lamp` on `address`, and returns once the server listens.
     ///
-    /// @param lamp              the lamp, with the launcher its session's engine commands run with
+    /// @param client            the client, with the launcher its session's engine commands run with
+    /// @param lamp              the lamp's directory
     /// @param address           where to listen: the loopback address, so that only programs on
     ///                          this machine can connect, or every address
     /// @param tokenSha256s      the SHA-256 of each token a request may carry, as 64 hex digits
@@ -45,11 +47,11 @@ public final class AgUiServer implements AutoCloseable {
     /// @param hosts             the host names the server answers to besides `localhost`,
     ///                          `127.0.0.1` and `[::1]`, such as `agent.example.com`
     /// @throws IOException when the server cannot listen there, such as on a port that is taken
-    public static AgUiServer start(LampDirectory lamp, InetSocketAddress address, List<String> tokenSha256s,
+    public static AgUiServer start(LampClient client, Path lamp, InetSocketAddress address, List<String> tokenSha256s,
                                    List<String> allowedWebOrigins, List<String> hosts) throws IOException {
         Access access = new Access(Set.copyOf(hosts.stream().map(host -> host.toLowerCase(Locale.ROOT)).toList()),
                 Set.copyOf(allowedWebOrigins), Set.copyOf(tokenSha256s.stream().map(hash -> hash.toLowerCase(Locale.ROOT)).toList()));
-        LampConnection connection = new LampConnection(lamp);
+        LampConnection connection = new LampConnection(client, lamp);
         HttpServer server = HttpServer.create(address, 0);
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(requests);

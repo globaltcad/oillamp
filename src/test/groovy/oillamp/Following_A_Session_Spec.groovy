@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.LampExitStatus
 import dev.cli.LampId
@@ -30,7 +31,7 @@ too, such as an application that closed and opened again, or a person at another
 session, for its events over the session's control socket. The supervisor first sends what is
 going on now, then each event as it happens, until the session ends.
 
-In these scenarios an application holds the session, started with `Lamp.at(dir).start()`. The
+In these scenarios an application holds the session, started with `LampClient.at`. The
 agent is a stand-in that answers each prompt with "Done: " and the prompt, and that waits for the
 scenario's signal before it answers a prompt beginning with "wait".
 ''')
@@ -55,7 +56,7 @@ class Following_A_Session_Spec extends Specification {
             if (prompt.startsWith('wait')) release.await()
             'Done: ' + prompt
         } }
-        held = Lamp.at(lamp).launchedBy(host.launcher).start()
+        held = host.client.at(CliCommand.At.of(lamp))
         assert held.awaitRunning(Duration.ofSeconds(30))
     }
 

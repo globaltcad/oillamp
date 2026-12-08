@@ -394,21 +394,19 @@ An application decides this per session, exactly as it gives the model and the i
 for the same reasons: the text can be long, and it is nobody else's business.
 
 ```java
-try (Lamp lamp = Lamp.at(dir)
-        .model("azure/gpt-6.1-sol")
-        .checkerInstructions("Do not read ~/.ssh. Ask me before writing anything.")
-        .onEvent(ui::show)
-        .start()) { … }
+try (Lamp lamp = client.onEvent(ui::show).at(CliCommand.At.of(dir)
+        .withModel("azure/gpt-6.1-sol")
+        .withCheckerInstructions(new CliCommand.Secret("Do not read ~/.ssh. Ask me before writing anything.")))) { … }
 ```
 
-- `LampDirectory.checkerInstructions(String text)`. A blank text, or one longer than 64 KiB, is
+- `CliCommand.At.withCheckerInstructions`. A blank text, or one longer than 64 KiB, is
   refused in the constructor, like `instructions`.
 - The engine receives the text in its environment (`OILLAMP_CHECKER_INSTRUCTIONS`, named by
   `--checker-instructions-env`), exactly like the instructions.
-- The model that judges is the one the application gives the agent, with `LampDirectory.model` and
+- The model that judges is the one the application gives the agent, with `CliCommand.At.withModel` and
   later `CliCommand.Agent.Model`, unless the lamp's file names a `checker_model`. An application that turns
   the feature on in its own settings screen therefore needs no second model setting.
-- **The file still decides whether the door exists.** `checkerInstructions(...)` replaces the
+- **The file still decides whether the door exists.** `withCheckerInstructions(...)` replaces the
   instructions of a lamp whose `oillamp.toml` already sets `may` to something other than
   `"nothing"`, and does nothing for one that does not, but warn (`OIL-HOSTACCESS-014`). An
   application gives the instructions; it does not open a door the user never asked for. In a lamp
@@ -426,11 +424,10 @@ An application with a settings page of its own, such as Genies, writes the user'
 lamp's file instead, so the file stays what decides:
 
 ```java
-LampDirectory lamp = Lamp.at(dir);
-Lamp.HostAccess now = lamp.hostAccess();   // may, guards, read and change allowlists, instructions
-lamp.hostAccess(new Lamp.HostAccess(LampHostAccess.MAY_READ_CHANGE, LampHostAccessGuards.ALLOWLISTS_CHECKER,
-        Tuple.of(String.class, "~/Documents"), Tuple.of(String.class, "~/Downloads/oillamp"),
-        instructionsText));                // all five, only while the lamp sleeps
+// may, guards, read and change allowlists, instructions
+Lamp.HostAccess now = client.run(new CliCommand.Config.ShowEffective(dir, flags)).hostAccess();
+client.run(new CliCommand.Config.Apply(dir, new CliCommand.ConfigText.StandardInput(toml), flags));
+                                           // the `[host_access]` table, all five keys, only while the lamp sleeps
 ```
 
 - `LampHostAccess` and `LampHostAccessGuards` have a constant for each word the file takes, such as
@@ -565,7 +562,7 @@ That is deliberate: a feature that grants the host should not be one shell-histo
 ### The checker uses the agent's model
 
 A request is judged by the model the agent answers with: the one the session was started with
-(`--model`, `LampDirectory.model`), and the new one once `oillamp agent <dir> model` or `CliCommand.Agent.Model` changes it,
+(`--model`, `CliCommand.At.withModel`), and the new one once `oillamp agent <dir> model` or `CliCommand.Agent.Model` changes it,
 from the next request on. The user chose one model for the lamp; that is the one they trust, and
 an application's settings screen should not need a second, separate choice for the guard. A lamp
 that names `checker_model` keeps that model whatever the agent answers with. A lamp with host

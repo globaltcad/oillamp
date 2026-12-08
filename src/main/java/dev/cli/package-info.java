@@ -11,6 +11,6 @@
 ///
 /// It uses nothing outside itself except the JDK, `sprouts`, and the value types of `dev.lamp`
 /// that commands answer with: the records and events named in [dev.cli.CliCommand.Answered]. It never uses the engine, `dev.oillamp`, nor anything of
-/// `dev.lamp` that does something, such as `Lamp` or `LampDirectory`. `The_Shape_Of_The_Code_Spec`
+/// `dev.lamp` that does something, such as `Lamp` or `LampClient`. `The_Shape_Of_The_Code_Spec`
 /// enforces this.
 package dev.cli;

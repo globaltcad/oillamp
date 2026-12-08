@@ -24,17 +24,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import sprouts.Tuple;
+import sprouts.ValueSet;
 
-/// A lamp's session, as an application holds it after [LampDirectory#start] or
-/// [LampDirectory#join], until it closes it.
+/// A lamp's session, as an application holds it after [LampClient#at] or [LampClient#join], until
+/// it closes it.
 ///
 /// ```
-/// try (Lamp lamp = Lamp.at(Path.of("/home/me/campaigns/north")).onEvent(ui::show).start()) {
+/// LampClient client = LampClient.local().onEvent(ui::show);
+/// try (Lamp lamp = client.at(CliCommand.At.of(Path.of("/home/me/campaigns/north")))) {
 ///     if (lamp.awaitRunning(Duration.ofMinutes(15))) { … }
 /// }   // closing ends the session and waits until the sandbox is gone
 /// ```
 ///
-/// That is for a session this application started. Closing one it [joined][LampDirectory#join],
+/// That is for a session this application started. Closing one it [joined][LampClient#join],
 /// or [left running][#leaveRunning()], only stops following it, and the session goes on.
 ///
 /// The sandbox itself is run by oillamp's engine, in a separate Java process started from the
@@ -52,16 +54,17 @@ import sprouts.Tuple;
 /// inherits from the application. An application with its own settings screen gives both instead:
 ///
 /// ```
-/// Lamp.at(dir).modelService(URI.create("https://llm.example.com")).modelKey(userKey).start()
+/// client.at(CliCommand.At.of(dir).withModelService(URI.create("https://llm.example.com"))
+///                        .withModelKey(new CliCommand.Secret(userKey)))
 /// ```
 ///
 /// The key goes to the engine in its environment, which only this user can read, and never onto
 /// its command line or into the lamp.
 ///
-/// An application that lets its user choose the model also gives that, with [LampDirectory#model(String)]. The
+/// An application that lets its user choose the model also gives that, with [CliCommand.At#withModel(String)]. The
 /// agent then answers every question with it, in old conversations too. And an application that
 /// has something to tell the agent about the world it lives in, such as how the user talks to it,
-/// gives that with [LampDirectory#instructions(String)]. The engine writes both into pi's own files in the
+/// gives that with [CliCommand.At#withInstructions(CliCommand.Secret)]. The engine writes both into pi's own files in the
 /// agent's home, so the application never needs to know where pi keeps them, or what they look
 /// like.
 public final class Lamp implements AutoCloseable {
@@ -73,20 +76,6 @@ public final class Lamp implements AutoCloseable {
     /// What [#leaveRunning()] writes on the engine's standard input. Named as text for the same
     /// reason as [#ENGINE].
     static final String LEAVE_RUNNING = "leave-running";
-    /// The variable in the engine's environment that holds a key given with [LampDirectory#modelKey(String)].
-    static final String MODEL_KEY_VARIABLE = "OILLAMP_MODEL_KEY";
-    /// The variable in the engine's environment that holds instructions given with
-    /// [LampDirectory#instructions(String)].
-    static final String INSTRUCTIONS_VARIABLE = "OILLAMP_INSTRUCTIONS";
-    /// The variable in the engine's environment that holds the checker instructions given with
-    /// [LampDirectory#checkerInstructions(String)], or written with
-    /// [LampDirectory#hostAccess(HostAccess)].
-    static final String CHECKER_INSTRUCTIONS_VARIABLE = "OILLAMP_CHECKER_INSTRUCTIONS";
-    /// The longest instructions, in bytes of UTF-8. The engine checks the same.
-    static final int LONGEST_INSTRUCTIONS = 64 * 1024;
-    /// What a model's id may be: printable ASCII without spaces, as every service names its
-    /// models. The engine checks the same, for the command line.
-    static final String MODEL_ID = "[\\x21-\\x7E]{1,200}";
     /// Where pi keeps conversations, relative to the agent's home.
     static final String SESSIONS = ".pi/agent/sessions";
     /// Session files larger than this are left out. A long conversation with much tool output is
@@ -129,13 +118,6 @@ public final class Lamp implements AutoCloseable {
         this.listeners = listeners;
         this.holding = holding;
         this.errors = new InternalLampUtil.ErrorOutput(engine, "lamp-engine-errors-" + directory.getFileName());
-    }
-
-    /// Starts describing the lamp in `directory`, which oillamp creates if it does not exist.
-    public static LampDirectory at(Path directory) {
-        return new LampDirectory(directory.toAbsolutePath(), List.of(), Lamp::sameJava,
-                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
-                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /// Everything an engine said, and how it ended.
@@ -220,7 +202,7 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// The values in the `[host_access]` table of a lamp's `oillamp.toml` that a person decides
-    /// on, as [LampDirectory#hostAccess()] reads them and [LampDirectory#hostAccess(HostAccess)]
+    /// on, as [dev.cli.CliCommand.Config.ShowEffective] reads them and [dev.cli.CliCommand.Config.Apply]
     /// writes them.
     ///
     /// `may` says what the agent may do on the host at all. `guards` says what each request
@@ -258,7 +240,7 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// When oillamp saves a lamp by itself, so that it can go back there: the `[autosave]` table
-    /// of its `oillamp.toml`, as [LampDirectory#autosave()] reads it and [LampDirectory#autosave(Autosave)]
+    /// of its `oillamp.toml`, as [dev.cli.CliCommand.Config.ShowEffective] reads it and [dev.cli.CliCommand.Config.Apply]
     /// writes it. A save someone asks for, with [dev.cli.CliCommand.History.Save], happens whatever these say.
     ///
     /// @param startup   as a session starts, before the sandbox runs. Off unless switched on
@@ -276,7 +258,7 @@ public final class Lamp implements AutoCloseable {
     public record Autosave(boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes) {}
 
     /// Which web servers inside a lamp's sandbox the host's browser may open: the `[web]` table
-    /// of its `oillamp.toml`, as [LampDirectory#web()] reads it and [LampDirectory#web(Web)]
+    /// of its `oillamp.toml`, as [dev.cli.CliCommand.Config.ShowEffective] reads it and [dev.cli.CliCommand.Config.Apply]
     /// writes it.
     ///
     /// A session publishes the listed ports as it opens, unless `publish` is
@@ -452,8 +434,8 @@ public final class Lamp implements AutoCloseable {
         }
     }
 
-    /// The models the agent of a lamp given `service` and `key` with [LampDirectory#modelService(URI)] and
-    /// [LampDirectory#modelKey(String)] is offered, in the service's order. Asked on this machine, without the
+    /// The models the agent of a lamp given `service` and `key` with [dev.cli.CliCommand.At#withModelService(URI)] and
+    /// [dev.cli.CliCommand.At#withModelKey(dev.cli.CliCommand.Secret)] is offered, in the service's order. Asked on this machine, without the
     /// engine, so an application can offer them in its settings before any lamp runs.
     ///
     /// The service is asked where the engine's relay asks it: under its own path, such as
@@ -527,8 +509,8 @@ public final class Lamp implements AutoCloseable {
         InternalRunBinding binding = new InternalRunBinding(observer);
         bindings.add(binding);
         try {
-            Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(prompt.toJson()),
-                    InternalLampUtil.promptFromStdin(directory, "--no-wait"));
+            Ran ran = InternalLampUtil.runToEnd(launcher, listeners, new CliCommand.Agent.Prompt.NoWait(directory,
+                    new CliCommand.Agent.Prompt.Source.FromStandardInput(prompt)));
             for (LampEvent event : ran.events())
                 if (event instanceof LampEvent.RunAccepted(LampRun run)) {
                     binding.bind(run.id());
@@ -605,11 +587,9 @@ public final class Lamp implements AutoCloseable {
 
     private void answer(LampId.ToolCall toolCallId, String result, boolean failed, Optional<LampId.Run> run)
             throws IOException, InterruptedException, LampFailedException {
-        List<String> command = new ArrayList<>(List.of("agent", directory.toString(), "tool-result"));
-        if (failed) command.add("--failed");
-        run.ifPresent(id -> command.addAll(List.of("--run", id.value())));
-        command.addAll(List.of("--", toolCallId.value()));
-        InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(result), command.toArray(String[]::new)).orThrow();
+        ValueSet<CliCommand.Agent.ToolResult.Flag> flags = failed
+                ? ValueSet.of(CliCommand.Agent.ToolResult.Flag.FAILED) : ValueSet.of(CliCommand.Agent.ToolResult.Flag.class);
+        client().run(new CliCommand.Agent.ToolResult(directory, toolCallId, flags, run, Optional.of(result)));
     }
 
     /// The head of the conversation `id` at its message written last, with the state there. Empty
@@ -632,30 +612,6 @@ public final class Lamp implements AutoCloseable {
     /// none has it.
     public Optional<LampConversation> conversationWithKey(LampId.ConversationKey key) {
         return conversationWithKey(directory, key);
-    }
-
-    /// Has the agent follow `text` from its next run on, in place of the instructions the session
-    /// had, as [LampDirectory#instructions(String)] would have had it from the start: in new
-    /// conversations and in old ones, for questions and scheduled jobs alike. A run in progress
-    /// finishes with the instructions it started with. For instructions that depend on what the
-    /// user may change while the agent is awake, such as the language it is to answer in.
-    ///
-    /// The text goes to the engine in its environment, as at the start.
-    ///
-    /// @throws IllegalArgumentException when `text` is blank, or longer than 64 KiB
-    /// @throws LampFailedException when the session is not running
-    public void useInstructions(String text) throws IOException, InterruptedException, LampFailedException {
-        checkInstructions(text);
-        InternalLampUtil.runToEnd(launcher, listeners, Map.of(INSTRUCTIONS_VARIABLE, text),
-                "agent", directory.toString(), "instructions", "--instructions-env", INSTRUCTIONS_VARIABLE).orThrow();
-    }
-
-    /// Throws [IllegalArgumentException] for instructions the engine would refuse: blank, or
-    /// longer than [#LONGEST_INSTRUCTIONS].
-    static void checkInstructions(String text) {
-        if (text.isBlank()) throw new IllegalArgumentException("instructions cannot be blank");
-        if (text.getBytes(StandardCharsets.UTF_8).length > LONGEST_INSTRUCTIONS)
-            throw new IllegalArgumentException("instructions cannot be longer than " + LONGEST_INSTRUCTIONS / 1024 + " KiB");
     }
 
     /// Opens a shell into the sandbox, as the agent user, in a new terminal window on the user's
@@ -781,14 +737,14 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// Lets the session go on after this application is gone, until [#stop()] or
-    /// `oillamp stop <dir>` ends it. [LampDirectory#join] finds it again.
+    /// `oillamp stop <dir>` ends it. [LampClient#join] finds it again.
     ///
     /// For an application that closes while the agent should keep working: on its schedule, say.
     /// The engine is told on its standard input, which is closed after. Its events keep coming
     /// to the listeners until this application exits.
     ///
     /// A lamp that is still starting goes on starting, and runs on in the same way;
-    /// [LampDirectory#join] finds it once its session runs.
+    /// [LampClient#join] finds it once its session runs.
     ///
     /// Without this, the session ends when the application does, however it ends, so a crash
     /// never leaves a sandbox running. On a lamp this application joined, it is the same as
@@ -862,22 +818,6 @@ public final class Lamp implements AutoCloseable {
         if (event instanceof LampEvent.Failure) failureReported = true;
         InternalLampUtil.passToListeners(listeners, event);
         for (InternalRunBinding binding : bindings) binding.offer(event);
-    }
-
-    /// [LampDirectory#prompt]: through the engine, which waits for the run's end.
-    static LampEvent.RunFinished promptAndWait(
-            final LampLauncher launcher,
-            final List<Consumer<LampEvent>> listeners,
-            final Path directory,
-            final LampPrompt prompt
-    ) throws IOException, InterruptedException, LampFailedException
-    {
-        Ran ran = InternalLampUtil.runToEnd(launcher, listeners, Map.of(), Optional.of(prompt.toJson()),
-                InternalLampUtil.promptFromStdin(directory));
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.RunFinished finished) return finished;
-        ran.orThrow();
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no answer"));
     }
 
     /// Starts the engine with this process's own Java runtime and classpath, so that the

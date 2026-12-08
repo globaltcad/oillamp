@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -58,8 +60,7 @@ class When_An_Application_Or_Its_Sandbox_Dies_Spec extends Specification {
         given: 'an engine whose standard input is held by a stand-in for the program'
             directory = newLampPath('killed-application')
             var standIn = directory.parent.resolve('application.pid')
-            lamp = Lamp.at(directory).onEvent { heard << it }
-                       .launchedBy(engineWithInputHeldBy(standIn)).start()
+            lamp = LampClient.launchedBy(engineWithInputHeldBy(standIn)).onEvent { heard << it }.at(CliCommand.At.of(directory))
             lamp.awaitRunning(FIRST_START)
             var container = containerOf(directory)
             containerExists(container)
@@ -92,7 +93,7 @@ class When_An_Application_Or_Its_Sandbox_Dies_Spec extends Specification {
         """
         given: 'a running lamp'
             directory = newLampPath('killed-sandbox')
-            lamp = Lamp.at(directory).onEvent { heard << it }.start()
+            lamp = LampClient.local().onEvent { heard << it }.at(CliCommand.At.of(directory))
             lamp.awaitRunning(FIRST_START)
             var container = containerOf(directory)
 

@@ -12,7 +12,7 @@ import sprouts.Tuple;
 ///
 /// The engine never writes to the console directly. It emits these events: the command line
 /// prints them, tests inspect them, and an application receives them through the listeners it
-/// gives [LampDirectory#onEvent], after they crossed from the engine's process as one line of
+/// gives [LampClient#onEvent], after they crossed from the engine's process as one line of
 /// JSON each ([#toJson], [#fromJson]).
 ///
 /// Most events report progress. Some are the answer to a command, such as [History] for

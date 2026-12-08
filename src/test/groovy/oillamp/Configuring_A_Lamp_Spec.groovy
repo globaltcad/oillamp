@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampExitStatus
 import dev.lamp.LampEvent
@@ -906,18 +908,19 @@ class Configuring_A_Lamp_Spec extends Specification {
 
     def 'The Java API sets wallpaper and background on the first start without replacing saved preferences'() {
         reportInfo """
-            An application calls `LampDirectory.wallpaper` and `LampDirectory.background` to
-            choose the appearance of a new lamp. `LampDirectory.start` passes the choices to the
-            engine as `--apply-config-toml`, with a private launch setting that tells the engine to
+            An application chooses the appearance of a new lamp with `ConfigInput.FirstStart.display`,
+            given a wallpaper and a background colour, and sends it in `CliCommand.At` to
+            `LampClient.at`. The client passes the choices to the engine as `--apply-config-toml`,
+            with a private launch setting, in the engine's environment, that tells the engine to
             apply them only if `oillamp.toml` is absent. A later start keeps the saved preferences.
 
-            `LampDirectory.background` rejects an invalid colour before the application starts the engine.
+            `FirstStart.display` rejects an invalid colour before the application starts the engine.
         """
         given: 'a lamp path where no lamp exists yet'
             var lamp = host.lampPath()
 
         when: 'the application starts a new lamp configured with `LampWallpaper.WAVES_LIGHT`'
-            var running = Lamp.at(lamp).wallpaper(LampWallpaper.WAVES_LIGHT).launchedBy(host.launcher).start()
+            var running = host.client.at(CliCommand.At.of(lamp).withConfig(CliCommand.ConfigInput.FirstStart.display(Optional.of(LampWallpaper.WAVES_LIGHT), Optional.empty())))
             var up = running.awaitRunning(Duration.ofSeconds(30))
             var runtimeEnv = Files.readString(lamp.resolve('.oillamp/session/runtime.env'))
             running.close()
@@ -933,7 +936,7 @@ class Configuring_A_Lamp_Spec extends Specification {
 
         when: 'the application starts another new lamp with `LampWallpaper.WAVES` and a `#202833` background'
             var other = host.lampPath('other')
-            var second = Lamp.at(other).wallpaper(LampWallpaper.WAVES).background('#202833').launchedBy(host.launcher).start()
+            var second = host.client.at(CliCommand.At.of(other).withConfig(CliCommand.ConfigInput.FirstStart.display(Optional.of(LampWallpaper.WAVES), Optional.of('#202833'))))
             var secondUp = second.awaitRunning(Duration.ofSeconds(30))
             second.close()
             var originalSettings = Files.readString(other.resolve('oillamp.toml'))
@@ -946,8 +949,7 @@ class Configuring_A_Lamp_Spec extends Specification {
 
         when: 'the application restarts the second lamp with `LampWallpaper.WAVES_DARK` and a `#ffffff` background'
             var events = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
-            var restarted = Lamp.at(other).wallpaper(LampWallpaper.WAVES_DARK).background('#ffffff')
-                    .onEvent { events.add(it) }.launchedBy(host.launcher).start()
+            var restarted = host.client.onEvent { events.add(it) }.at(CliCommand.At.of(other).withConfig(CliCommand.ConfigInput.FirstStart.display(Optional.of(LampWallpaper.WAVES_DARK), Optional.of('#ffffff'))))
             var restartedUp = restarted.awaitRunning(Duration.ofSeconds(30))
             var restartedEnv = Files.readString(other.resolve('.oillamp/session/runtime.env'))
             restarted.close()
@@ -963,21 +965,21 @@ class Configuring_A_Lamp_Spec extends Specification {
             restartedEnv.contains("OILLAMP_BACKGROUND='#202833'")
             events.find { it instanceof LampEvent.Info && it.text().contains('the application\'s choices apply only') }
 
-        when: 'the application gives `LampDirectory.background` the word "navy"'
-            Lamp.at(other).background('navy')
+        when: 'the application gives `FirstStart.display` the word "navy" as the background'
+            CliCommand.ConfigInput.FirstStart.display(Optional.empty(), Optional.of('navy'))
 
         then: 'it throws an `IllegalArgumentException`'
             thrown(IllegalArgumentException)
     }
 
-    def '`LampDirectory` applies file and inline TOML overlays through `start()`'() {
+    def '`LampClient.at` applies an overlay file and inline TOML to the lamp, and joining or reading its settings applies none'() {
         reportInfo '''
-            An application can supply a TOML file to `applyConfig` before the file exists. When
-            the application calls `start()`, the engine reads the file and applies its settings
-            in place of the application's first-start appearance choices. The application can
-            later use `applyConfigToml` to change the saved wallpaper while keeping the saved
-            background colour. Joining a running session or reading its web configuration, which
-            runs `oillamp config <dir> show-effective`, does not apply the pending inline overlay.
+            An application can give `CliCommand.At` a TOML file as its `ConfigInput.File`, before the
+            file exists. When the application calls `LampClient.at`, the engine reads the file and
+            applies its settings, which `oillamp.toml` then saves. The application can later give
+            `ConfigInput.Inline` to change the saved wallpaper while keeping the saved background
+            colour. Joining a running session, or reading its settings with
+            `CliCommand.Config.ShowEffective`, applies no overlay.
         '''
         given: 'a new lamp, a relative overlay path, and an engine environment with the first-start-only setting enabled'
             host.machine { it.environmentVariable('PWD', tmp.toString())
@@ -985,29 +987,23 @@ class Configuring_A_Lamp_Spec extends Specification {
             var lamp = host.lampPath()
             var config = lamp.resolve('oillamp.toml')
             var file = Path.of('desktop settings.toml')
-            var firstStart = Lamp.at(lamp).wallpaper(LampWallpaper.WAVES_DARK)
-                    .applyConfig(Path.of('unused.toml')).applyConfig(file).background('#ffffff')
-                    .launchedBy(host.launcher)
             assert host.engines.isEmpty() && Files.notExists(lamp) && Files.notExists(tmp.resolve(file))
 
-        when: 'the application writes the overlay file and starts the lamp'
+        when: 'the application writes the overlay file and starts the lamp with it'
             Files.writeString(tmp.resolve(file), 'display = { wallpaper = "waves", background = "#202833" }')
-            var running = firstStart.start()
+            var running = host.client.at(CliCommand.At.of(lamp).withConfig(new CliCommand.ConfigInput.File(file)))
             var up = running.awaitRunning(Duration.ofSeconds(30))
             var saved = Files.readString(config)
 
-        then: '`start()` uses `--apply-config` and the engine saves `waves` and `#202833` in `oillamp.toml`'
+        then: '`at` passes `--apply-config` and the engine saves `waves` and `#202833` in `oillamp.toml`'
             up
             host.engines.first().arguments == ['at', lamp.toString(), '--embedded', '--apply-config', file.toString()]
             saved.contains('wallpaper = "waves"')
             saved.contains('background = "#202833"')
 
-        when: 'the application supplies inline TOML for the next start, joins the current session, and reads the web configuration'
-            var toml = '# Keep the saved background\ndisplay.wallpaper = "waves-light"\n'
-            var nextStart = Lamp.at(lamp).applyConfigToml('unused').background('#ffffff')
-                    .applyConfigToml(toml).wallpaper(LampWallpaper.WAVES_DARK).launchedBy(host.launcher)
-            var joined = nextStart.join().withCloseable { it.awaitRunning(Duration.ofSeconds(30)) }
-            nextStart.web()
+        when: 'the application joins the current session, and reads the settings'
+            var joined = host.client.join(lamp).withCloseable { it.awaitRunning(Duration.ofSeconds(30)) }
+            host.settingsPage(lamp).web()
 
         then: '`follow` and `config show-effective` receive no overlay and `oillamp.toml` still has the original appearance'
             joined
@@ -1015,14 +1011,15 @@ class Configuring_A_Lamp_Spec extends Specification {
             host.engines[2].arguments == ['config', lamp.toString(), 'show-effective', '--embedded']
             Files.readString(config) == saved
 
-        when: 'the application closes the first session and restarts the lamp with the inline overlay'
+        when: 'the application closes the first session and starts the lamp again with inline TOML for the wallpaper'
             running.close()
-            var restarted = nextStart.start()
+            var toml = '# Keep the saved background\ndisplay.wallpaper = "waves-light"\n'
+            var restarted = host.client.at(CliCommand.At.of(lamp).withConfig(new CliCommand.ConfigInput.Inline(toml)))
             var restartedUp = restarted.awaitRunning(Duration.ofSeconds(30))
             var updated = Files.readString(config)
             var runtime = Files.readString(lamp.resolve('.oillamp/session/runtime.env'))
 
-        then: '`start()` passes the inline TOML as one argument and the engine saves and uses `waves-light` with `#202833`'
+        then: '`at` passes the inline TOML as one argument and the engine saves and uses `waves-light` with `#202833`'
             restartedUp
             host.engines.last().arguments == ['at', lamp.toString(), '--embedded', '--apply-config-toml', toml]
             updated.contains('wallpaper = "waves-light"')
@@ -1033,27 +1030,6 @@ class Configuring_A_Lamp_Spec extends Specification {
         cleanup:
             restarted?.close()
             running?.close()
-    }
-
-    def '`LampDirectory` rejects combining an overlay file with inline TOML'() {
-        given: 'an application configuring a lamp for a future start'
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var file = Path.of('desk.toml')
-            var toml = 'display.wallpaper = "waves"'
-
-        when: 'the application calls `applyConfigToml` on a `LampDirectory` configured with `applyConfig`'
-            lamp.applyConfig(file).applyConfigToml(toml)
-
-        then: 'the method throws `IllegalArgumentException` before launching an engine'
-            thrown(IllegalArgumentException)
-            host.engines.isEmpty()
-
-        when: 'the application calls `applyConfig` on a `LampDirectory` configured with `applyConfigToml`'
-            lamp.applyConfigToml(toml).applyConfig(file)
-
-        then: 'the method also throws `IllegalArgumentException` before launching an engine'
-            thrown(IllegalArgumentException)
-            host.engines.isEmpty()
     }
 
     def 'oillamp keeps the sandbox on Eden AI\'s EU endpoint, whatever the host\'s environment says'() {
@@ -1661,7 +1637,7 @@ class Configuring_A_Lamp_Spec extends Specification {
         given: 'a lamp whose session runs'
             var lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n')
-            var running = Lamp.at(lamp).launchedBy(host.launcher).start()
+            var running = host.client.at(CliCommand.At.of(lamp))
             assert running.awaitRunning(Duration.ofSeconds(30))
 
         and: 'its file then gets host access in the old keys'
@@ -2218,20 +2194,20 @@ class Configuring_A_Lamp_Spec extends Specification {
             Let's consider an application with a settings page for the web servers a lamp publishes,
             such as the desktop app Genies, and a lamp whose `oillamp.toml` has no `[web]` table, as
             every lamp made before the table existed. The application reads the settings with
-            `LampDirectory.web()`, which runs `oillamp config <dir> show-effective`, and gets what a
+            `Config.ShowEffective`, which runs `oillamp config <dir> show-effective`, and gets what a
             session of the lamp would publish: `LampWebPublishing.LISTED`, with one listed port,
             `opencode` on 4096.
 
-            It writes the person's choice with `LampDirectory.web(Lamp.Web)`, which passes `publish`
+            It writes the person's choice with `Config.Apply`, which passes `publish`
             and `ports` as TOML to `oillamp config <dir> apply -`. A file without the table gets it,
             with `publish` and `ports`. `web(Lamp.Web)` returns the values as the file now has them,
             with the listed ports sorted by name, and reading again gives the same.
         """
         given: 'a lamp that has run once, whose `oillamp.toml` has no `[web]` table'
             var lamp = aLampThatHasRun('schema_version = 1\n')
-            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+            var settings = host.settingsPage(lamp)
 
-        expect: '`LampDirectory.web()` reads `LISTED`, with `opencode` on 4096 as the only listed port'
+        expect: '`Config.ShowEffective` reads `LISTED`, with `opencode` on 4096 as the only listed port'
             settings.web() == new Lamp.Web(LampWebPublishing.LISTED,
                     Tuple.of(Lamp.Web.ListedPort, new Lamp.Web.ListedPort('opencode', 4096)))
 
@@ -2293,7 +2269,7 @@ class Configuring_A_Lamp_Spec extends Specification {
             person's own. In its `[web]` table, `publish` and `ports` are commented-out lines that
             show their defaults, `# publish = "listed"` and `# ports   = { opencode = 4096 }`, each
             with a comment beside it, in a column, that explains the value.
-            `LampDirectory.web(Lamp.Web)` sets the two values on those lines and nothing else: it
+            `Config.Apply` sets the two values on those lines and nothing else: it
             removes the `# `, writes the new value, and pads it so that each comment stands in the
             column of the comment lines below it. Every other line of the file stays as it was.
 
@@ -2305,7 +2281,7 @@ class Configuring_A_Lamp_Spec extends Specification {
             var before = Files.readAllLines(file)
 
         when: 'an application writes `ANY` with no listed ports'
-            var written = Lamp.at(lamp).launchedBy(host.launcher)
+            var written = host.settingsPage(lamp)
                     .web(new Lamp.Web(LampWebPublishing.ANY, Tuple.of(Lamp.Web.ListedPort)))
 
         then: 'it gets back `ANY` with no ports'
@@ -2323,18 +2299,18 @@ class Configuring_A_Lamp_Spec extends Specification {
             changed.every { after[it].indexOf('#') == after[it + 1].indexOf('#') }
     }
 
-    def '`LampDirectory.web` refuses to change `[web]` while a session runs, and the file stays as it was'() {
+    def '`Config.Apply` refuses to change `[web]` while a session runs, and the file stays as it was'() {
         reportInfo """
             A session reads `oillamp.toml` only as it starts, and publishes the listed ports then.
             A change to `[web]` while it runs would not reach it, and the file would no longer say
-            what the session does. So `LampDirectory.web(Lamp.Web)` throws a `LampFailedException`
+            what the session does. So `Config.Apply` throws a `LampFailedException`
             with the status `LAMP_BUSY` while a session runs the lamp, and writes nothing. Reading
-            with `LampDirectory.web()` works all the same.
+            with `Config.ShowEffective` works all the same.
         """
         given: 'a lamp whose `oillamp.toml` has no `[web]` table, and whose session runs'
             var lamp = aLampThatHasRun('schema_version = 1\n')
             var file = Files.readString(lamp.resolve('oillamp.toml'))
-            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+            var settings = host.settingsPage(lamp)
             var session = aRunningSession(lamp)
 
         when: 'an application writes `OFF`'
@@ -2353,9 +2329,9 @@ class Configuring_A_Lamp_Spec extends Specification {
             session?.join(20_000)
     }
 
-    def '`LampDirectory.web` refuses to list #what, and leaves `oillamp.toml` as it was'() {
+    def '`Config.Apply` refuses to list #what, and leaves `oillamp.toml` as it was'() {
         reportInfo """
-            What `LampDirectory.web(Lamp.Web)` writes must be a `[web]` table that the lamp's next
+            What `Config.Apply` writes must be a `[web]` table that the lamp's next
             session accepts, so it is checked by the same rules as the file itself: a name is up to
             32 lowercase letters, digits and dashes; a port is from 1024 to 65535 and none of
             oillamp's own in the sandbox: 3128, the egress proxy; 3129, the way to the model
@@ -2379,7 +2355,7 @@ class Configuring_A_Lamp_Spec extends Specification {
             var file = Files.readString(lamp.resolve('oillamp.toml'))
 
         when: 'an application lists #what'
-            Lamp.at(lamp).launchedBy(host.launcher).web(new Lamp.Web(LampWebPublishing.LISTED,
+            host.settingsPage(lamp).web(new Lamp.Web(LampWebPublishing.LISTED,
                     Tuple.of(Lamp.Web.ListedPort, ports.collect { new Lamp.Web.ListedPort(it.key, it.value) } as Lamp.Web.ListedPort[])))
 
         then: 'it throws a `LampFailedException` with `USAGE`, whose problem says "#says"'

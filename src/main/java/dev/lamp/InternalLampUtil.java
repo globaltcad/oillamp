@@ -110,32 +110,15 @@ class InternalLampUtil {
         }
     }
 
-    /// `oillamp agent <dir> prompt` for `question`, whole: the engine reads the prompt, as [LampPrompt#toJson]
-    /// writes it, from its standard input, which [#runToEnd(LampLauncher, List, Map, Optional, String...)]
-    /// writes it to. That keeps a long state or history off the command line.
-    /// `text` as a TOML basic string, between double quotes, with anything that needs it escaped.
-    static String tomlText(String text) {
-        StringBuilder escaped = new StringBuilder("\"");
-        text.chars().forEach(c -> escaped.append(switch (c) {
-            case '\\' -> "\\\\";
-            case '"'  -> "\\\"";
-            case '\n' -> "\\n";
-            case '\t' -> "\\t";
-            case '\r' -> "\\r";
-            default   -> c < 0x20 || c == 0x7F ? String.format("\\u%04X", c) : String.valueOf((char) c);
-        }));
-        return escaped.append('"').toString();
-    }
-
-    /// `items` as a TOML list of strings on one line, such as `["~", "/srv/data"]`.
-    static String tomlList(Tuple<String> items) {
-        return "[" + String.join(", ", items.mapTo(String.class, InternalLampUtil::tomlText)) + "]";
-    }
-
-    static String[] promptFromStdin(Path directory, String... options) {
-        List<String> command = new ArrayList<>(List.of("agent", directory.toString(), "prompt", "--prompt-stdin"));
-        command.addAll(List.of(options));
-        return command.toArray(String[]::new);
+    /// Runs the engine for `command`, which ends by itself: with the arguments, the environment and
+    /// the standard input the command says.
+    static Lamp.Ran runToEnd(
+        final LampLauncher launcher,
+        final List<Consumer<LampEvent>> listeners,
+        final dev.cli.CliCommand command
+    ) throws IOException, InterruptedException {
+        return runToEnd(launcher, listeners, command.environment(), command.standardInput(),
+                command.arguments().stream().toArray(String[]::new));
     }
 
     /// Like [#runToEnd(LampLauncher , List , String...)], but also sets the environment variables in

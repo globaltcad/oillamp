@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampWebPort
@@ -78,7 +80,7 @@ class Verifying_Published_Web_Servers_Spec extends Specification {
             Files.writeString(directory.resolve('oillamp.toml'), 'schema_version = 1\n\n[web]\npublish = "any"\n')
 
         when: 'the lamp is started with `Lamp.start`'
-            lamp = Lamp.at(directory).onEvent { heard << it }.start()
+            lamp = LampClient.local().onEvent { heard << it }.at(CliCommand.At.of(directory))
 
         then: 'the session comes up, and reports `opencode` published, port 4096 in the sandbox'
             lamp.awaitRunning(FIRST_START)

@@ -94,8 +94,7 @@ public final class LampClient {
     /// @throws IOException when the engine's process could not be started at all
     @SuppressWarnings("unchecked")
     public <R> R run(CliCommand.Answered<R> command) throws IOException, InterruptedException, LampFailedException {
-        Lamp.Ran ran = InternalLampUtil.runToEnd(launcher, listeners, command.environment(), command.standardInput(),
-                command.arguments().stream().toArray(String[]::new));
+        Lamp.Ran ran = InternalLampUtil.runToEnd(launcher, listeners, command);
         Object answer = switch (command) {
             case CliCommand.Config.ShowEffective _    -> settings(ran);
             case CliCommand.Config.Apply _            -> settings(ran);
@@ -157,7 +156,7 @@ public final class LampClient {
     /// @throws IOException when the engine's process could not be started at all
     public Lamp at(CliCommand.At command) throws IOException {
         List<String> arguments = new ArrayList<>(command.arguments().stream().toList());
-        arguments.add("--embedded");
+        arguments.add(2, "--embedded");
         Path directory = command.lamp().toAbsolutePath();
         Process engine = launcher.launch(List.copyOf(arguments), command.environment());
         Lamp lamp = new Lamp(directory, launcher, engine, listeners, true);

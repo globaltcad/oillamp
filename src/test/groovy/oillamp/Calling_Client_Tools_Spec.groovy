@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.cli.CliCommand
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.lamp.Lamp
@@ -73,7 +74,7 @@ class Calling_Client_Tools_Spec extends Specification {
                 'Booked for ' + picked.text() + '.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         and: 'the tool `pick_date`, which takes a month'
@@ -161,7 +162,7 @@ class Calling_Client_Tools_Spec extends Specification {
                 (confirmation.failed() ? 'Not shipped: ' : 'Shipped: ') + confirmation.text()
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the first program submits "Ship order 1042" with the tool `confirm_order`, and the agent calls it'
@@ -175,7 +176,7 @@ class Calling_Client_Tools_Spec extends Specification {
 
         and: 'a second program joins the session, hearing the session’s events, and reads the agent’s status'
             var heard = new LinkedBlockingQueue<LampEvent>()
-            var joined = Lamp.at(host.lampPath()).launchedBy(host.launcher).onEvent { heard << it }.join()
+            var joined = host.client.onEvent { heard << it }.join(host.lampPath())
             assert joined.awaitRunning(Duration.ofSeconds(10))
             var status = joined.client().run(new CliCommand.Status(joined.directory()))
             LampEvent caughtUp = null
@@ -222,7 +223,7 @@ class Calling_Client_Tools_Spec extends Specification {
                 picked.failed() ? 'No date was picked.' : 'Booked for ' + picked.text() + '.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a window submits "Book a table in June" with `pick_date`, to be answered within two seconds, and never answers'
@@ -266,7 +267,7 @@ class Calling_Client_Tools_Spec extends Specification {
                 'Noted.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the window asks "Plan a dinner" with `pick_date`, then "Plan a lunch" in the same conversation without tools'
@@ -300,7 +301,7 @@ class Calling_Client_Tools_Spec extends Specification {
                 'Done.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a client submits "List the files" with a client tool named `bash`'
@@ -332,7 +333,7 @@ class Calling_Client_Tools_Spec extends Specification {
                 'Booked for ' + picked.text() + '.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a window submits "Book a table in June" with `pick_date`, and cancels the run while the agent waits'

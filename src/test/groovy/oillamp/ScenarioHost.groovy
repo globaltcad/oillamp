@@ -74,6 +74,12 @@ class ScenarioHost {
         }
     }
 
+    /** A client that starts the engine as {@link #launcher} does, in this JVM, against the simulation. */
+    dev.lamp.LampClient getClient() { dev.lamp.LampClient.launchedBy(launcher) }
+
+    /** What an application's settings page does with a lamp, through {@link #client}. */
+    SettingsPage settingsPage(Path lamp) { new SettingsPage(client, lamp) }
+
     final List<EngineInThisProcess> engines = new java.util.concurrent.CopyOnWriteArrayList<>()
 
     /** A path inside the sandbox's home that does not exist yet. */

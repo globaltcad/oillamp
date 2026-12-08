@@ -26,7 +26,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
 
     /** What an application that embeds oillamp sees: the words oillamp speaks in, and a lamp. */
     static final Set<String> EMBEDDING_API = [
-            'LampEvent', 'LampProblem', 'LampExitStatus', 'Lamp', 'LampDirectory', 'LampFailedException', 'LampSave',
+            'LampEvent', 'LampProblem', 'LampExitStatus', 'Lamp', 'LampFailedException', 'LampSave',
             'LampSaveKind', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSessionStatus',
             'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess', 'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt',
             'LampConversation', 'LampLauncher', 'LampBranch', 'LampSaveOnBranches', 'LampSandbox', 'LampWallpaper',
@@ -36,7 +36,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
 
     /**
      * The only types of `dev.lamp` that `dev.cli` may use: values that a command holds or answers
-     * with. None of them does anything; `Lamp`, `LampDirectory`, `LampClient` and `LampLauncher` are
+     * with. None of them does anything; `Lamp`, `LampClient` and `LampLauncher` are
      * not here, and never will be. `LampRunHandle` is the one that is not a plain record: it is what
      * `agent prompt --no-wait` answers with.
      */
@@ -289,7 +289,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
         given: 'the classes whose job is to touch the outside world'
             var allowed = ['RealMachine', 'SimulatedMachine', 'FilesystemUtil', 'LampLock', 'HostProbeUtil',
                            'StepRunnerUtil', 'LampDirSetupUtil', 'HostPhase', 'CommandExecutionUtil', 'ConsoleRenderer',
-                           'OilLamp', 'Machine', 'LampDirectory', 'InternalLampUtil',
+                           'OilLamp', 'Machine', 'InternalLampUtil',
                            // A workspace mount reads the saved source and inspects the paths
                            // under the startup lock. StepRunnerUtil writes the setting.
                            'WorkspaceMount',

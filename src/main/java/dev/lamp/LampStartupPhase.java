@@ -1,7 +1,7 @@
 package dev.lamp;
 
 /// A stage of starting a lamp, as [LampEvent.PhaseStarted] and [LampEvent.PhaseFinished] report
-/// it, once each, around all of the stage's work. `oillamp at` and [LampDirectory#start] go through
+/// it, once each, around all of the stage's work. `oillamp at` and [LampClient#at] go through
 /// all four, in this order. `oillamp update` reports [#HOST_CHECKUP] and [#IMAGE_PREPARATION], and
 /// `oillamp doctor` [#HOST_CHECKUP]. Commands that start nothing, such as `oillamp remove`, report
 /// no phase.

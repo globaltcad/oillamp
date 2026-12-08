@@ -6,15 +6,14 @@ import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.List;
 
-import dev.lamp.Lamp;
-import dev.lamp.LampDirectory;
+import dev.lamp.LampClient;
 
 /// Starts the AG-UI server (`docs/AGUI.md`) for a session whose `[agui]` turns it on.
 ///
 /// The server lives in a source set of its own, `src/agui`, and uses nothing of the engine but
 /// the public `dev.lamp` API. The engine does not compile against it either: it loads its one
 /// public class by name, [#SERVER], and calls `start` with JDK and `dev.lamp` types only. The
-/// server reaches the session as any program does, through a [LampDirectory]; its engine
+/// server reaches the session as any program does, through a [LampClient]; its engine
 /// commands run on threads of this process ([InProcessLauncher]), against this session's
 /// [Machine], rather than in Java processes of their own.
 final class AgUiServerStartUtil {
@@ -37,11 +36,11 @@ final class AgUiServerStartUtil {
             case LampTomlConfig.AgUi.Reach.Local _ -> List.of();
             case LampTomlConfig.AgUi.Reach.Open open -> open.hosts().stream().toList();
         };
-        LampDirectory directory = Lamp.at(lamp).launchedBy(new InProcessLauncher(machine));
+        LampClient client = LampClient.launchedBy(new InProcessLauncher(machine));
         try {
             Object server = Class.forName(SERVER)
-                    .getMethod("start", LampDirectory.class, InetSocketAddress.class, List.class, List.class, List.class)
-                    .invoke(null, directory, address,
+                    .getMethod("start", LampClient.class, Path.class, InetSocketAddress.class, List.class, List.class, List.class)
+                    .invoke(null, client, lamp, address,
                             serving.tokens().stream().map(LampTomlConfig.AgUi.TokenSha256::hex).toList(),
                             serving.webOrigins().stream().map(LampTomlConfig.AgUi.WebOrigin::value).toList(),
                             hosts);

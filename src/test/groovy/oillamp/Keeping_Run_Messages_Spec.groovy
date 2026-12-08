@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.lamp.Lamp
 import dev.cli.LampId
@@ -71,8 +72,8 @@ class Keeping_Run_Messages_Spec extends Specification {
             var host = new ScenarioHost(tmp)
             host.machine { it.reallyRuns('ssh-keygen').agent { String question -> 'I checked.' } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var lamp = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the window asks "Did you check?" twice in the same conversation, recording the progress of both runs'
@@ -106,7 +107,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the lamp is stopped and started again, and the window reads the transcript of the conversation'
             lamp.close()
-            lamp = directory.start()
+            lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var messages = lamp.conversation(conversationId).orElseThrow().transcript().messages()
 
@@ -139,7 +140,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 'Noted.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the client submits "Remember the blue folder" with the message id `question-1`'
@@ -190,8 +191,8 @@ class Keeping_Run_Messages_Spec extends Specification {
                 'I checked.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var lamp = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the window submits "Check room availability twice", recording the run’s progress'
@@ -225,7 +226,7 @@ class Keeping_Run_Messages_Spec extends Specification {
 
         when: 'the lamp is stopped and started again, and the window reads the transcript'
             lamp.close()
-            lamp = directory.start()
+            lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var messages = lamp.conversation(lookupEnd.conversation().orElseThrow()).orElseThrow().transcript().messages()
             var storedResults = messages.findAll { it instanceof LampMessage.ToolResult }
@@ -263,7 +264,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 'The service could not be restarted.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a window submits "Restart the web service", recording the run’s tool results'
@@ -305,7 +306,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 '42.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a window submits "Pick a number", recording the run’s progress'
@@ -347,7 +348,7 @@ class Keeping_Run_Messages_Spec extends Specification {
             var host = new ScenarioHost(tmp)
             host.machine { it.reallyRuns('ssh-keygen').agent { String question -> 'Planned: ' + question } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the person asks "Plan a trip", then "Go by train", then forks from the first answer with "Go by bus"'
@@ -400,7 +401,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 'I checked.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the client asks for the two room lookups and reads the transcript of that conversation'
@@ -458,7 +459,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 'Booked.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         and: 'the chat the page kept, as a transcript'
@@ -517,7 +518,7 @@ class Keeping_Run_Messages_Spec extends Specification {
                 'Hello.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a window asks "Say hello" and then "Say it again", recording each `MessageFromAgentEnded`'

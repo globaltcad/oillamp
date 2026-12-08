@@ -1,7 +1,8 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.Lamp
-import dev.lamp.LampDirectory
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampRunOutcome
@@ -23,7 +24,7 @@ import java.util.concurrent.TimeUnit
 @Title('Giving the agent instructions')
 @Narrative('''
 A session can give the agent instructions that hold for the whole session: with
-`LampDirectory.instructions` in a program built on oillamp's Java API, `dev.lamp`, or with
+`CliCommand.At.withInstructions` in a program built on oillamp's Java API, `dev.lamp`, or with
 `oillamp at --instructions-env` on the command line. They tell the agent about the world around
 its sandbox, such as how the user talks to it. The sandbox itself is explained to the agent by
 `~/AGENTS.md`, which every session writes.
@@ -33,9 +34,8 @@ its sandbox, such as how the user talks to it. The sandbox itself is explained t
 ```
  application                        engine (host)                     sandbox: /home/agent
  ───────────                        ─────────────                     ────────────────────
- Lamp.at(dir)
-   .instructions(text)   ──start──▶ oillamp at <dir> --embedded
-   .start()                           --instructions-env OILLAMP_INSTRUCTIONS
+ client.at(CliCommand.At.of(dir)             ──start──▶ oillamp at <dir> --embedded
+   .withInstructions(new Secret(text)))        --instructions-env OILLAMP_INSTRUCTIONS
                                     environment: OILLAMP_INSTRUCTIONS=<text>
                                       │
                                       │ read before anything else; a missing or unusable
@@ -58,7 +58,7 @@ pi's own directory. An application should not need to know that the agent is pi,
 keeps its files; it gives the text to the lamp. pi reads the file each time it starts or opens a
 conversation, so the instructions apply to old conversations as well as new ones.
 
-**While the session runs.** `Lamp.useInstructions`, or `oillamp agent <dir> instructions
+**While the session runs.** `Agent.Instructions`, sent with `LampClient.run`, or `oillamp agent <dir> instructions
 --instructions-env <name>` by hand, gives the running session new instructions, which the engine
 writes into the same file. pi holds them from the next question on.
 
@@ -70,7 +70,7 @@ earlier session wrote there.
 the user. The engine writes pi's files without following a symbolic link anywhere in the home,
 so the agent cannot make it write elsewhere on the machine.
 ''')
-@Subject([OilLamp, Lamp, LampDirectory])
+@Subject([OilLamp, Lamp, LampClient])
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 class Giving_The_Agent_Instructions_Spec extends Specification {
 
@@ -125,17 +125,17 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
         stopTheSession()
     }
 
-    def 'Instructions given to `LampDirectory.instructions` reach pi before pi starts, by way of the engine\'s environment'() {
+    def 'Instructions given to `CliCommand.At.withInstructions` reach pi before pi starts, by way of the engine\'s environment'() {
         reportInfo """
             A program built on oillamp gives the text to the lamp with
-            `LampDirectory.instructions`, and nothing else: it need not know where pi keeps its
-            instructions. The `Lamp` hands the text to the engine in a variable of the engine's
+            `CliCommand.At.withInstructions`, and nothing else: it need not know where pi keeps its
+            instructions. The `LampClient` hands the text to the engine in a variable of the engine's
             environment, and names the variable on the command line, as it does for the key. The
             engine writes the text into pi's `APPEND_SYSTEM.md` once the sandbox is up, before the
             first run starts pi, so pi has it from its very first question.
         """
         when: 'a program starts a lamp with instructions, and asks a question with `Lamp.prompt`'
-            var running = Lamp.at(lamp).instructions(INSTRUCTIONS).launchedBy(host.launcher).start()
+            var running = host.client.at(CliCommand.At.of(lamp).withInstructions(new CliCommand.Secret(INSTRUCTIONS)))
             assert running.awaitRunning(Duration.ofSeconds(30))
             var answer = running.prompt(LampPrompt.fresh('Who are you?'), { LampEvent event -> }).awaitEnd()
             running.close()
@@ -149,13 +149,13 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             instructionsWhenAsked == [INSTRUCTIONS]
     }
 
-    def '`Lamp.useInstructions` replaces a running session\'s instructions, and pi\'s instructions file holds the new text when the next question continues an earlier conversation'() {
+    def '`Agent.Instructions` replaces a running session\'s instructions, and pi\'s instructions file holds the new text when the next question continues an earlier conversation'() {
         reportInfo """
             Let's consider an application whose instructions depend on a setting the user can
             change while the agent is awake, such as the language the agent is to answer in.
             Restarting the session to pass the new text would end whatever runs on the agent's
-            desktop. `Lamp.useInstructions` gives the running session the new text instead. As at
-            the start, the `Lamp` passes the text in the engine's environment, and the engine
+            desktop. `Agent.Instructions` gives the running session the new text instead. As at
+            the start, the `LampClient` passes the text in the engine's environment, and the engine
             writes it into pi's `APPEND_SYSTEM.md`, replacing the old text.
 
             pi reads that file whenever it starts or opens a conversation, and before every
@@ -164,14 +164,14 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
             the conversation the agent answered under the old instructions.
         """
         given: 'a session started with instructions, and a conversation the agent answered under them'
-            var running = Lamp.at(lamp).instructions(INSTRUCTIONS).launchedBy(host.launcher).start()
+            var running = host.client.at(CliCommand.At.of(lamp).withInstructions(new CliCommand.Secret(INSTRUCTIONS)))
             assert running.awaitRunning(Duration.ofSeconds(30))
             var first = running.prompt(LampPrompt.fresh('Who are you?'), { LampEvent event -> }).awaitEnd()
 
-        when: 'the application gives the session new instructions with `Lamp.useInstructions`'
-            running.useInstructions(IN_GERMAN)
+        when: 'the application gives the session new instructions with `Agent.Instructions`'
+            running.client().run(new CliCommand.Agent.Instructions(lamp, new CliCommand.Secret(IN_GERMAN)))
 
-        then: 'the `Lamp` started an engine with `oillamp agent <dir> instructions`, naming a variable on its command line and putting the new text in it'
+        then: 'the client started an engine with `oillamp agent <dir> instructions`, naming a variable on its command line and putting the new text in it'
             host.engines.last().arguments == ['agent', lamp.toString(), 'instructions', '--instructions-env', 'OILLAMP_INSTRUCTIONS', '--embedded']
             host.engines.last().environment == [OILLAMP_INSTRUCTIONS: IN_GERMAN]
 
@@ -185,7 +185,7 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
 
     def '`oillamp agent <dir> instructions` needs the variable that holds the new instructions, and a running session to give them to'() {
         reportInfo """
-            `oillamp agent <lamp> instructions --instructions-env <name>` is how `Lamp.useInstructions`
+            `oillamp agent <lamp> instructions --instructions-env <name>` is how `Agent.Instructions`
             reaches the running session, and someone can run it by hand. Without
             `--instructions-env` there is no text to give, so oillamp refuses the command line with
             `OIL-USAGE-001`. For a lamp with no session running there is no agent to tell, so
@@ -210,16 +210,16 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
     }
 
     @Rollup
-    def '`Lamp.useInstructions` refuses instructions that are blank or longer than 64 KiB before it asks the session'() {
+    def '`Agent.Instructions` refuses instructions that are blank or longer than 64 KiB before it asks the session'() {
         reportInfo """
-            `Lamp.useInstructions` checks the text as `LampDirectory.instructions` does, and throws
-            `IllegalArgumentException`, so the application learns of the mistake where it gives
-            the text.
+            `Agent.Instructions` checks the text as `CliCommand.At.withInstructions` does, and throws
+            `IllegalArgumentException`, so the application learns of the mistake where it builds
+            the command.
         """
         when: 'the application gives a lamp the instructions the row describes'
-            Lamp.at(lamp).launchedBy(host.launcher).join().withCloseable { it.useInstructions(TEXTS[text]) }
+            host.client.run(new CliCommand.Agent.Instructions(lamp, new CliCommand.Secret(TEXTS[text])))
 
-        then: 'the `Lamp` throws `IllegalArgumentException`, and started no engine with `oillamp agent <dir> instructions`'
+        then: 'the command throws `IllegalArgumentException`, and no engine was started with `oillamp agent <dir> instructions`'
             thrown(IllegalArgumentException)
             !host.engines.any { it.arguments.first() == 'agent' && it.arguments[2] == 'instructions' }
 
@@ -364,15 +364,15 @@ class Giving_The_Agent_Instructions_Spec extends Specification {
     }
 
     @Rollup
-    def '`LampDirectory.instructions` refuses instructions that are blank or longer than 64 KiB'() {
+    def '`CliCommand.At.withInstructions` refuses instructions that are blank or longer than 64 KiB'() {
         reportInfo """
-            A program built on oillamp gives the instructions with `LampDirectory.instructions`,
+            A program built on oillamp gives the instructions with `CliCommand.At.withInstructions`,
             which checks at once what the engine would check, and throws
             `IllegalArgumentException`. So the program learns of the mistake where it gives the
             text, before any engine is started.
         """
         when: 'the program gives the lamp the instructions the row describes'
-            Lamp.at(lamp).instructions(TEXTS[text])
+            CliCommand.At.of(lamp).withInstructions(new CliCommand.Secret(TEXTS[text]))
 
         then: 'the lamp refuses them, and no engine was started'
             thrown(IllegalArgumentException)

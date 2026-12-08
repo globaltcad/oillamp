@@ -1,11 +1,12 @@
 package dev.agui;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
 import dev.lamp.Lamp;
-import dev.lamp.LampDirectory;
+import dev.lamp.LampClient;
 
 /// The server's connection to the lamp's session: a [Lamp] that joined it, made when the first
 /// request needs it, because the server starts while the session is still starting, and made
@@ -14,11 +15,13 @@ final class LampConnection implements AutoCloseable {
 
     private static final Duration JOINING = Duration.ofSeconds(30);
 
-    private final LampDirectory directory;
+    private final LampClient client;
+    private final Path directory;
     private Optional<Lamp> lamp = Optional.empty();
     private boolean closed;
 
-    LampConnection(LampDirectory directory) {
+    LampConnection(LampClient client, Path directory) {
+        this.client = client;
         this.directory = directory;
     }
 
@@ -28,7 +31,7 @@ final class LampConnection implements AutoCloseable {
         if (lamp.isPresent() && lamp.get().exitStatus().isEmpty()) return lamp;
         lamp.ifPresent(Lamp::close);
         lamp = Optional.empty();
-        Lamp joined = directory.join();
+        Lamp joined = client.join(directory);
         try {
             if (joined.awaitRunning(JOINING)) lamp = Optional.of(joined);
         } finally {

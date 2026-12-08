@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampPrompt
@@ -72,7 +73,7 @@ class Following_A_Run_Spec extends Specification {
             }
             'Done: ' + prompt
         } }
-        held = Lamp.at(lamp).launchedBy(host.launcher).onEvent { heard << it }.start()
+        held = host.client.onEvent { heard << it }.at(CliCommand.At.of(lamp))
         assert held.awaitRunning(Duration.ofSeconds(30))
     }
 

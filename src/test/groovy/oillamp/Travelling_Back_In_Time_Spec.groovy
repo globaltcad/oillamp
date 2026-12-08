@@ -520,7 +520,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
         reportInfo """
             An application built on oillamp's Java API may have a settings page that shows when the
             lamp saves itself, and changes it. It reads and writes the five values under
-            `[autosave]` with `LampDirectory.autosave`, which runs
+            `[autosave]` with `Config.Apply`, which runs
             `oillamp config <dir> show-effective` to read them and `oillamp config <dir> apply -` to
             write them. `oillamp.toml` also belongs to its user, so their comments and the alignment
             of the values stay as they were. On the command line, `oillamp config <dir> apply-toml`
@@ -529,7 +529,7 @@ class Travelling_Back_In_Time_Spec extends Specification {
         """
         given: 'a lamp with the `oillamp.toml` a new lamp gets'
             var lamp = aLampThatHasRun()
-            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+            var settings = host.settingsPage(lamp)
 
         expect: 'the defaults: no save as a session starts or ends, a save before and after every job\'s run, and a chat saved once quiet for ten minutes'
             settings.autosave() == new Lamp.Autosave(false, false, true, true, 10)
@@ -584,18 +584,18 @@ class Travelling_Back_In_Time_Spec extends Specification {
             Files.readString(lamp.resolve('oillamp.toml')) == before
     }
 
-    def '`LampDirectory.autosave` refuses to change the `[autosave]` settings while a session runs'() {
+    def '`Config.Apply` refuses to change the `[autosave]` settings while a session runs'() {
         reportInfo """
             A session reads `oillamp.toml` only as it starts, so a change to `[autosave]` would not
-            reach a running session. So `LampDirectory.autosave` throws a `LampFailedException` with
+            reach a running session. So `Config.Apply` throws a `LampFailedException` with
             the status `LAMP_BUSY` while a session runs, and the settings stay as they were.
         """
         given: 'a lamp with a running session'
             var lamp = aLampThatHasRun()
-            var settings = Lamp.at(lamp).launchedBy(host.launcher)
+            var settings = host.settingsPage(lamp)
             startASession(lamp)
 
-        when: '`LampDirectory.autosave` is called with new settings'
+        when: '`Config.Apply` is called with new settings'
             settings.autosave(new Lamp.Autosave(true, true, true, true, 10))
 
         then: 'it throws a `LampFailedException` with `LAMP_BUSY`, and the settings are still the defaults'

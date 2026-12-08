@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
@@ -72,7 +73,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -127,7 +128,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 allowed_web_origins = ["https://chat.example.com"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -176,7 +177,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 allowed_web_origins = ["https://chat.example.com"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -225,7 +226,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -273,7 +274,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -334,7 +335,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -377,7 +378,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
             assert client.run([threadId: 'thread-1', runId: 'run-1', messages: [[id: 'user-1', role: 'user', content: 'What is 2+2?']]]).status == 200
@@ -428,7 +429,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
             var pickDate = [name: 'pick_date', description: 'Shows the person a calendar, and returns the date they pick.',
@@ -493,7 +494,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
             var tools = [[name: 'pick_date', description: 'Shows the person a calendar.', parameters: [type: 'object', properties: [:]]],
@@ -553,7 +554,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -593,7 +594,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -647,7 +648,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -705,8 +706,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
             var ends = new LinkedBlockingQueue<LampEvent.RunFinished>()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-                    .onEvent { LampEvent event -> if (event instanceof LampEvent.RunFinished) ends << event }.start()
+            var lamp = host.client.onEvent { LampEvent event -> if (event instanceof LampEvent.RunFinished) ends << event }.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
 
@@ -776,7 +776,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a client sends a run to `/agent/`'
@@ -847,7 +847,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                 tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
             """.stripIndent())
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
             assert client.run([threadId: 'thread-1', runId: 'run-1', messages: [[id: 'user-1', role: 'user', content: 'Hi']]]).status == 200

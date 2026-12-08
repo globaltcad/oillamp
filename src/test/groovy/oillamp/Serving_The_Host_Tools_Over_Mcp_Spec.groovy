@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -366,11 +367,7 @@ class Serving_The_Host_Tools_Over_Mcp_Spec extends Specification {
     }
 
     private void start() {
-        lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                   .modelService(checker.address())
-                   .model(MODEL)
-                   .modelKey('sk-0123456789')
-                   .launchedBy(host.launcher).start()
+        lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(checker.address()).withModel(MODEL).withModelKey(new CliCommand.Secret('sk-0123456789')))
         assert lamp.awaitRunning(Duration.ofSeconds(30))
     }
 

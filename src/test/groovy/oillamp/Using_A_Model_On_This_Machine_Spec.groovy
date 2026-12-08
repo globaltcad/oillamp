@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import groovy.json.JsonSlurper
 import spock.lang.Narrative
@@ -55,7 +57,7 @@ class Using_A_Model_On_This_Machine_Spec extends Specification {
             regions, and filtering it would leave nothing.
         """
         when: 'a program starts the lamp with Ollama\'s address and the key `local`'
-            lamp = Lamp.at(directory).modelService(URI.create(OLLAMA + '/v1')).modelKey('local').start()
+            lamp = LampClient.local().at(CliCommand.At.of(directory).withModelService(URI.create(OLLAMA + '/v1')).withModelKey(new CliCommand.Secret('local')))
 
         then: 'the session is running'
             lamp.awaitRunning(FIRST_START)

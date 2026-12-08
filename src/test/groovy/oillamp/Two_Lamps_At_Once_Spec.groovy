@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -47,8 +49,8 @@ class Two_Lamps_At_Once_Spec extends Specification {
             only part of the host its sandbox contains. Closing one leaves the other running.
         """
         when: '`Lamp.start` starts both lamps at the same time'
-            first = Lamp.at(north).start()
-            second = Lamp.at(south).start()
+            first = LampClient.local().at(CliCommand.At.of(north))
+            second = LampClient.local().at(CliCommand.At.of(south))
 
         then: 'both come up'
             first.awaitRunning(FIRST_START)
@@ -92,12 +94,12 @@ class Two_Lamps_At_Once_Spec extends Specification {
             is busy, and does not disturb the session that already runs.
         """
         given: 'a running lamp'
-            first = Lamp.at(north).start()
+            first = LampClient.local().at(CliCommand.At.of(north))
             first.awaitRunning(FIRST_START)
             var refusals = new CopyOnWriteArrayList<LampEvent>()
 
         when: '`Lamp.start` opens the same directory a second time'
-            second = Lamp.at(north).onEvent { refusals << it }.start()
+            second = LampClient.local().onEvent { refusals << it }.at(CliCommand.At.of(north))
 
         then: 'the second never runs, and says the lamp is busy'
             !second.awaitRunning(LATER_START)

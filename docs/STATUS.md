@@ -37,11 +37,11 @@ implements their contracts. The spikes pass on the development machine.
 | `oillamp at <dir> --no-install` | Works. Reports missing packages instead of installing them. |
 | `oillamp at <dir> --no-viewer` | Works. |
 | `oillamp at <dir> --no-windows` | Works in the simulated scenarios. No window opens and no display is needed; the session ends as usual. Not yet tried under a real tmux. |
-| `oillamp at <dir> --model <id>` | Works in the scenarios, against a stand-in pi that keeps track of its model as pi does, and the harness's commands were checked against real pi 1.3.0 with a stand-in model service (see "Runs and the schedule"). Not yet tried in a real session. Also `LampDirectory.model`. |
+| `oillamp at <dir> --model <id>` | Works in the scenarios, against a stand-in pi that keeps track of its model as pi does, and the harness's commands were checked against real pi 1.3.0 with a stand-in model service (see "Runs and the schedule"). Not yet tried in a real session. Also `CliCommand.At.withModel`. |
 | `oillamp at <dir> --embedded` | Works in the simulated scenarios, also driven through `dev.lamp.Lamp`. No window opens; the session ends when standard input closes, unless the application wrote `leave-running` first. Not yet tried with a real application. |
 | `oillamp doctor [<dir>]` | Works. Checks the host (and the lamp's configuration if given) and changes nothing. Exits 0 or 3. |
 | `oillamp view <dir> [--view-only]` | Works. |
-| `oillamp at <dir> --instructions-env <name>` | Works in the scenarios, and once in a real sandbox with Eden AI (see "Runs and the schedule"). Also `LampDirectory.instructions`. |
+| `oillamp at <dir> --instructions-env <name>` | Works in the scenarios, and once in a real sandbox with Eden AI (see "Runs and the schedule"). Also `CliCommand.At.withInstructions`. |
 | `oillamp shell <dir> [--window]` | Works. An extra shell in the current terminal. With `--window`, in a new terminal window the session opens: in the simulated scenarios only. |
 | `oillamp stop <dir>` | Works. Also cleans up after a supervisor that was killed. |
 | `oillamp status <dir>` | Works. |
@@ -63,11 +63,11 @@ implements their contracts. The spikes pass on the development machine.
 | `oillamp agent <dir> prompt "<prompt>"` | Works in the scenarios and in a real session with pi. `--in`, `--after`, `--instead-of` and `--no-wait` work in the scenarios, against a stand-in pi that writes session files as pi does; not yet tried with the real pi. |
 | `oillamp agent <dir> cancel [<run>]` | Works in the scenarios. |
 | `oillamp agent <dir> model <id>` | Works in the scenarios, against a stand-in pi. Also `CliCommand.Agent.Model`. Not yet tried in a real session; that real pi starts the next new conversation on a default changed while it runs was checked against real pi 1.3.0 (see "Runs and the schedule"). |
-| `oillamp agent <dir> instructions --instructions-env <name>` | Works in the scenarios, against a stand-in pi. Also `Lamp.useInstructions`. Not yet tried in a real session; that real pi reads `APPEND_SYSTEM.md` again on `new_session` and `switch_session` was read from pi's source (`AgentSessionRuntime` rebuilds its resources), not tried. |
+| `oillamp agent <dir> instructions --instructions-env <name>` | Works in the scenarios, against a stand-in pi. Also `CliCommand.Agent.Instructions`. Not yet tried in a real session; that real pi reads `APPEND_SYSTEM.md` again on `new_session` and `switch_session` was read from pi's source (`AgentSessionRuntime` rebuilds its resources), not tried. |
 | `oillamp agent <dir> allow\|deny <question>` | Works in the scenarios: answers a question of a running session, a host request or a port to publish, by its id; an answer to a question that no longer waits is refused. Also `CliCommand.Agent.Allow` and `Deny`. |
 | `oillamp agent <dir> conversations [<conversation>]` | Works in the scenarios, on session files written in pi's format. |
 | `oillamp config <dir> check \| show-effective \| path` | Works. Reads the global file and the lamp's, as `at` does. |
-| `oillamp config <dir> apply <file> \| apply-toml <text>` | Works in the scenarios: merges TOML into a sleeping lamp's `oillamp.toml` as `at --apply-config` does, keeping the comments, and refuses what `oillamp.toml` would refuse; `apply -` reads standard input. The settings pages of an application use it through `LampDirectory.hostAccess`, `web`, `autosave` and `historyMaxGrowthGb`. |
+| `oillamp config <dir> apply <file> \| apply-toml <text>` | Works in the scenarios: merges TOML into a sleeping lamp's `oillamp.toml` as `at --apply-config` does, keeping the comments, and refuses what `oillamp.toml` would refuse; `apply -` reads standard input. The settings pages of an application use it through `Config.ShowEffective` and `Config.Apply` for the host access, web, autosave and `historyMaxGrowthGb`. |
 | `oillamp completion bash` | Works. |
 | `oillamp version`, `oillamp help`, `oillamp guide`, `oillamp about` | Work. |
 | `--verbose` | Works. |

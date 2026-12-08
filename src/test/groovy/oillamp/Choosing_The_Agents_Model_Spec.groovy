@@ -12,7 +12,6 @@ import dev.cli.LampId
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampConversation
-import dev.lamp.LampDirectory
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -34,7 +33,7 @@ import java.util.concurrent.TimeUnit
 @Title('Choosing the agent\'s model')
 @Narrative('''
 The model the agent answers with is chosen with `oillamp at --model` and `oillamp agent <dir> model` on the
-command line, and with `LampDirectory.model` and `Agent.Model`, sent with `LampClient.run`, in a program built on oillamp's
+command line, and with `CliCommand.At.withModel` and `Agent.Model`, sent with `LampClient.run`, in a program built on oillamp's
 Java API, `dev.lamp`. Genies is such a program: a desktop app that gives each of its agents, its
 genies, a lamp of its own.
 
@@ -43,8 +42,7 @@ genies, a lamp of its own.
 ```
  application                 engine (host)                            sandbox: /home/agent
  ───────────                 ─────────────                            ────────────────────
- Lamp.at(dir)
-   .modelService(url)  ───▶  oillamp at <dir> --embedded
+ LampClient.local().MANUAL_DIRECTORY(CliCommand.At.of(dir).withModelService(url))  ───▶  oillamp at <dir> --embedded
    .modelKey(key)              --model-service <url>
    .model(id)                  --model-key-env OILLAMP_MODEL_KEY      the key is passed only in
    .instructions(text)         --model <id>                           that variable
@@ -108,7 +106,7 @@ and writes into each answer the model that gave it. The scenarios read the conve
 `model_change`: one that pi writes itself when a conversation starts, and one more for every
 switch.
 ''')
-@Subject([OilLamp, Lamp, LampDirectory])
+@Subject([OilLamp, Lamp, LampClient])
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 class Choosing_The_Agents_Model_Spec extends Specification {
 
@@ -335,12 +333,12 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             answeredBy(finished.conversation().orElseThrow()) == [GPT]
     }
 
-    def 'A program built on oillamp gives the model with `LampDirectory.model`, and that model answers its questions'() {
+    def 'A program built on oillamp gives the model with `CliCommand.At.withModel`, and that model answers its questions'() {
         reportInfo """
             Let's consider Genies, a desktop app built on oillamp whose agents, its genies, each
             have a lamp. Genies has one model setting for all its genies, and starts a genie's lamp
-            with `Lamp.at(...).start()` each time the genie is woken. It hands the model to the
-            lamp with `LampDirectory.model`, as it hands over the model service and the key. The
+            with `LampClient.at` each time the genie is woken. It hands the model to the
+            lamp with `CliCommand.At.withModel`, as it hands over the model service and the key. The
             engine gets the model on its command line, which is fine, since a model's name is no
             secret; the key goes into the engine's environment instead.
         """
@@ -348,7 +346,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             aLampWhosePiDefaultsTo(DEEPSEEK)
 
         when: 'the program starts the lamp with GPT, asks a question with `Lamp.prompt`, and closes the lamp'
-            var running = Lamp.at(lamp).model(GPT).launchedBy(host.launcher).start()
+            var running = host.client.at(CliCommand.At.of(lamp).withModel(GPT))
             assert running.awaitRunning(Duration.ofSeconds(30))
             var answer = running.prompt(LampPrompt.fresh('Name a colour'), { LampEvent event -> }).awaitEnd()
             running.close()
@@ -665,7 +663,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
     }
 
     @Rollup
-    def '`LampDirectory.model` refuses a model name no service could have, before any engine starts'() {
+    def '`CliCommand.At.withModel` refuses a model name no service could have, before any engine starts'() {
         reportInfo """
             A program built on oillamp may take the model's name from a settings field. An empty
             field, or a name with a space or a pasted line break in it, would only make each run
@@ -673,7 +671,7 @@ class Choosing_The_Agents_Model_Spec extends Specification {
             that the program can point at the field, and no engine is started.
         """
         when: 'the program gives the lamp the model name the row describes'
-            Lamp.at(lamp).model(UNUSABLE_MODELS[model])
+            CliCommand.At.of(lamp).withModel(UNUSABLE_MODELS[model])
 
         then: 'the lamp refuses it, and no engine was started'
             thrown(IllegalArgumentException)

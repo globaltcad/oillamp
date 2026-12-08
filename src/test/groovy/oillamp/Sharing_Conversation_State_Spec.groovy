@@ -72,8 +72,8 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I have the plan.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var firstWindow = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var firstWindow = host.client.at(directory)
             assert firstWindow.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the first window submits the plan with the room not booked, and asks the agent to mark it booked'
@@ -83,7 +83,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             var conversationId = markingEnd.conversation().orElseThrow()
 
         and: 'a second window joins the session, reads the conversation head, and asks "Review the plan" from there'
-            var secondWindow = directory.join()
+            var secondWindow = host.client.join(directory.lamp())
             assert secondWindow.awaitRunning(Duration.ofSeconds(10))
             var head = secondWindow.conversationHead(conversationId).orElseThrow()
             var reviewEnd = secondWindow.prompt(LampPrompt.continueFrom(head, 'Review the plan'), { LampEvent event -> })
@@ -134,8 +134,8 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I have the order.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var assistantWindow = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var assistantWindow = host.client.at(directory)
             assert assistantWindow.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the assistant opens the order, addressed to 12 Oak Street'
@@ -150,7 +150,7 @@ class Sharing_Conversation_State_Spec extends Specification {
         when: 'the agent is kept busy with another conversation, and the customer’s window joins and reads the same head'
             var other = assistantWindow.prompt(LampPrompt.fresh('Answer another customer'), { LampEvent event -> })
             assert agentIsBusy.await(10, TimeUnit.SECONDS)
-            var customerWindow = directory.join()
+            var customerWindow = host.client.join(directory.lamp())
             assert customerWindow.awaitRunning(Duration.ofSeconds(10))
             var customerHead = customerWindow.conversationHead(base.conversationId()).orElseThrow()
 
@@ -209,7 +209,7 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'Answered: ' + question
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the person asks "Name a cat", and both windows read the conversation head'
@@ -289,8 +289,8 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I have the station.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var lamp = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the dashboard opens the North station, which has no reading yet'
@@ -320,7 +320,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             fetchForecast.countDown()
             var readingEnd = reading.completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             lamp.close()
-            lamp = directory.start()
+            lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var reopened = lamp.conversationHead(base.conversationId()).orElseThrow()
 
@@ -357,7 +357,7 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I have the recipe.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the cook opens a two-serving recipe and keeps that conversation head'
@@ -433,8 +433,8 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I have the layout.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var lamp = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the curator opens the layout with the painting on the east wall, and saves a lamp snapshot'
@@ -445,7 +445,7 @@ class Sharing_Conversation_State_Spec extends Specification {
 
         and: 'the lamp is stopped and started again, and the curator reads the head once more'
             lamp.close()
-            lamp = directory.start()
+            lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var afterRestart = lamp.conversationHead(eastHead.conversationId()).orElseThrow()
 
@@ -462,7 +462,7 @@ class Sharing_Conversation_State_Spec extends Specification {
         when: 'the curator stops the lamp, restores the snapshot, and starts the lamp again'
             lamp.close()
             LampClient.launchedBy(host.launcher).run(new CliCommand.History.Restore(host.lampPath(), snapshot.id()))
-            lamp = directory.start()
+            lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var restored = lamp.conversationHead(eastHead.conversationId()).orElseThrow()
 
@@ -523,7 +523,7 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I read the state.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the picker starts a conversation without state'
@@ -577,7 +577,7 @@ class Sharing_Conversation_State_Spec extends Specification {
                 'I have the preferences.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         and: 'a conversation whose preferences say English'

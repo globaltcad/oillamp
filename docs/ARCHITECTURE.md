@@ -1035,7 +1035,7 @@ the container, and the next start cleans up the rest.
 | `{"op":"ask","prompt":…}` | answered once the run has ended: `{"ok":true,"run":"run-3","outcome":"FINISHED","answer":…,"seconds":…,"snapshot":…,"conversation":…}`; `oillamp agent <dir> prompt` waits up to a day for it. With `"conversation"` and `"file"` it continues that conversation, and with `"move_to"` it goes after that entry first. With `"no_wait":"true"` it is answered at once with the run's id |
 | `{"op":"cancel","run":…}` | `{"ok":true,"run":…}`: the run is being stopped, or was taken off the queue; without `run`, the one in progress |
 | `{"op":"model","model":…}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. `oillamp agent <dir> model` and `CliCommand.Agent.Model` send it |
-| `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp agent <dir> instructions` and `Lamp.useInstructions` send it |
+| `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp agent <dir> instructions` and `CliCommand.Agent.Instructions` send it |
 | `{"op":"schedule-changed"}` | `{"ok":true}`, and the session looks at the schedule now rather than at its next half minute |
 | `{"op":"follow"}` | `{"ok":true}`, then every event of the session as a line of JSON, until the session ends and closes the connection. The first lines catch up: `SessionOpened`, the last `SessionStateChanged`, the run in progress from its `RunStarted` (with its text pieces joined), a `RunQueued` for each run waiting, and an `AgentStatus`, which ends the catch-up. `oillamp follow` prints them |
 
@@ -1079,7 +1079,7 @@ conversation:
   send `/oillamp-goto …` to the model as a prompt.
 
 Then `get_state` says the conversation's id (reported as `RunProgress` `ConversationOpened`) and the model pi
-is on. If the session was given a model (`--model`, `LampDirectory.model`, or later `oillamp agent <dir> model`
+is on. If the session was given a model (`--model`, `CliCommand.At.withModel`, or later `oillamp agent <dir> model`
 and `CliCommand.Agent.Model`, which take effect at the next run) and pi is on another
 one, the harness sends `set_model` with provider `edenai` and that model's id; if pi refuses, the
 run fails with pi's reason, naming the model, and the question is not asked. pi is on another model
@@ -1129,12 +1129,12 @@ lines (`OIL-SCHEDULE-005`), and the next run starts it again.
 
 | Given | File | What is written |
 |---|---|---|
-| a model (`--model`, `LampDirectory.model`) | `~/.pi/agent/settings.json` | `defaultProvider` `edenai` and `defaultModel` the model; every other key stays, among them the `packages` that load pi-edenai |
-| instructions (`--instructions-env`, `LampDirectory.instructions`) | `~/.pi/agent/APPEND_SYSTEM.md` | the text, replacing what was there |
+| a model (`--model`, `CliCommand.At.withModel`) | `~/.pi/agent/settings.json` | `defaultProvider` `edenai` and `defaultModel` the model; every other key stays, among them the `packages` that load pi-edenai |
+| instructions (`--instructions-env`, `CliCommand.At.withInstructions`) | `~/.pi/agent/APPEND_SYSTEM.md` | the text, replacing what was there |
 
 A session without a model, or without instructions, leaves that file as it is. `oillamp agent <dir> model`
 and `CliCommand.Agent.Model` write the new model into `settings.json` at once, too, and `oillamp
-instructions` and `Lamp.useInstructions` the new instructions into `APPEND_SYSTEM.md`. pi reads both files
+instructions` and `CliCommand.Agent.Instructions` the new instructions into `APPEND_SYSTEM.md`. pi reads both files
 each time it starts or opens a conversation (`new_session`, `switch_session`), also in a pi
 process that has been running for a while, so a changed default applies to the next new
 conversation. The files are written once the sandbox is up and not before, because the
@@ -1144,7 +1144,7 @@ Settings that are not a JSON object are left alone, with a warning (`OIL-LAMP-01
 refused (`OIL-LAMP-012`). What goes into the files is decided by `PiSetupUtil`.
 
 The instructions reach the engine in its environment, in the variable `--instructions-env`
-names: `LampDirectory.instructions` puts them in `OILLAMP_INSTRUCTIONS`, as it puts the key in
+names: `CliCommand.At.withInstructions` puts them in `OILLAMP_INSTRUCTIONS`, as it puts the key in
 `OILLAMP_MODEL_KEY`. `at` reads the variable before anything else, and refuses one that is not
 set, empty, or longer than 64 KiB (`OIL-USAGE-001`).
 
@@ -1410,7 +1410,7 @@ Both settings can be replaced for one session without editing the file:
 argument, because any user of the machine can read a process's arguments. `--model <id>` chooses
 the model every run of the session is answered by, as the harness under "Runs and the schedule"
 describes. An application holding
-a `Lamp` uses `Lamp.at(dir).modelService(url).modelKey(key).model(id)`: the lamp puts the key in
+a `Lamp` uses `LampClient.at(At.of(dir).withModelService(url).withModelKey(key).withModel(id))`: the lamp puts the key in
 the engine's environment as `OILLAMP_MODEL_KEY` and passes `--model-key-env OILLAMP_MODEL_KEY`, and
 the model as `--model <id>`.
 `Lamp.models(url, key)` lists the models such a lamp's agent is offered, without an engine: it
@@ -1513,7 +1513,7 @@ a name or a port wrong is said once, in `LampConfig.Web.Port` (`nameProblem`, `p
 `oillamp config <dir> show-effective` reports the two values, as `LampEvent.WebSettings` to an
 application, and `oillamp config <dir> apply` writes them, as any other setting: the merged file is
 checked before it is written, and never while a session runs (`LAMP_BUSY`).
-`LampDirectory.web()` and `web(Lamp.Web)` run it for an application.
+`Config.ShowEffective` and `Config.Apply` run it for an application.
 
 The data path, for each published port:
 
@@ -1654,7 +1654,7 @@ digits, which `runtime.env` carries as `OILLAMP_BACKGROUND` and the entrypoint c
 because it is compositor configuration too. For example, `oillamp at <dir> --apply-config-toml
 'display = { wallpaper = "waves", background = "#202833" }'` saves both settings in `oillamp.toml`
 and uses them for the session. This also updates an existing lamp's settings. An application can
-set the appearance of a new lamp with `Lamp.at(dir).wallpaper(LampWallpaper.WAVES).background("#202833").start()`.
+set the appearance of a new lamp with `LampClient.at(At.of(dir).withConfig(ConfigInput.FirstStart.display(...)))`.
 The API passes those choices as `--apply-config-toml` with a private launch setting. The engine
 checks under the startup lock and applies the choices only if `oillamp.toml` does not exist.
 
@@ -1857,7 +1857,7 @@ About 12,500 lines in three packages: the engine, `dev.oillamp`; `dev.cli`, the 
 | `LampEvent` | `dev.lamp` | The stream of things oillamp reports. An application renders these itself. |
 | `LampProblem` | `dev.lamp` | Structured errors, so a caller can inspect them rather than parse text. |
 | `LampExitStatus` | `dev.lamp` | The process exit codes, by name. |
-| `Lamp` | `dev.lamp` | An application's handle on a lamp: starts the engine as `oillamp at <dir> --embedded` in a separate process, reads its events, and ends the session on `close()`, unless it was left running (`leaveRunning()`). `Lamp.at(dir).join()` returns the same handle on a session that is already running, through `oillamp follow <dir> --embedded`; closing that one ends nothing, and `stop()` ends the session for either. |
+| `Lamp` | `dev.lamp` | An application's handle on a lamp: starts the engine as `oillamp at <dir> --embedded` in a separate process, reads its events, and ends the session on `close()`, unless it was left running (`leaveRunning()`). `LampClient.join(dir)` returns the same handle on a session that is already running, through `oillamp follow <dir> --embedded`; closing that one ends nothing, and `stop()` ends the session for either. |
 
 `LampEvent`, `LampProblem` and `LampExitStatus` are in `dev.lamp` because both the engine and an
 application embedding it use them.
@@ -1866,17 +1866,20 @@ the plain values of `dev.lamp` that commands answer with, which `The_Shape_Of_Th
 
 `LampClient` (`dev.lamp`) sends a `CliCommand`: `LampClient.local().run(command)` runs
 `command.arguments()` as a short-lived engine process and reads the answer `R` of a
-`CliCommand.Answered<R>` from the events, in one `switch`. A prompt or a tool's answer that is to come on the
-engine's standard input is refused for now. Starting a session, `at`, needs secrets handed to the engine and
-is not sent by `LampClient` yet: it gets its own design.
+`CliCommand.Answered<R>` from the events, in one `switch`. What never goes on a command line travels beside
+it, as the command says: `standardInput()` is written to the engine's standard input (the TOML of
+`config apply -`, a prompt as `LampPrompt.toJson`, a tool's answer) and `environment()` is the engine's
+environment (the model's key, the agent's instructions and the checker's). The records hold that text, the
+secrets as `CliCommand.Secret`, which prints as `***secret***`; the engine's reading of a command line gives a
+command without the text, since it holds only `-`, `--prompt-stdin` or the name of the variable.
+`Config.ShowEffective` and `Config.Apply` answer with the lamp's `LampSettings`.
 
-The per-command methods of `LampDirectory` and `Lamp` are gone (step 6a of `docs/API-REDESIGN.md`): saving,
-history, branches, reset, prune, restore, the schedule, `status`, `stop`, `cancel`, the model, `allow` and
-`deny`, `remove` and `list` are all sent with `LampClient.run`, which takes the lamp's `Path` in the command.
-A `Lamp` that is held has `client()`, a `LampClient` with its launcher and listeners, and keeps `stop()`,
-which also waits until the lamp has heard its engine end. `LampDirectory` keeps what needs the engine's
-standard input or environment (step 6b): `hostAccess`, `web`, `autosave`, `historyMaxGrowthGb`, `prompt` and
-the tool's answer, `start`, `join`, `useInstructions`, the conversations and `isRunning`.
+`LampClient.at(At)` starts a session, as `oillamp at <dir> --embedded`, and returns the `Lamp` that holds it;
+`At.of(dir)` and its `with...` methods build the command. `LampClient.join(dir)` joins one that runs, and
+`LampClient.isRunning(dir)` says whether a lamp has one. `LampDirectory` and the per-command methods of
+`Lamp` are gone (steps 6a and 6b of `docs/API-REDESIGN.md`). A `Lamp` that is held has `client()`, a
+`LampClient` with its launcher and listeners, and keeps `stop()`, which also waits until the lamp has heard
+its engine end.
 
 Everything else is package-private, and the compiler enforces it. Sub-packages of the engine would
 need public types to talk to each other, which is why the engine is one package. The tests live in
@@ -2170,7 +2173,7 @@ stays as a note.
 **One way to change settings.** Every change goes this way: `oillamp at --apply-config` and
 `--apply-config-toml` as the lamp starts, and `oillamp config <dir> apply <file>` and
 `apply-toml <text>` while it sleeps, which merge the same way and start nothing, refused while a
-session runs. An application's settings pages use `LampDirectory.hostAccess`, `web`, `autosave` and
+session runs. An application's settings pages use `Config.ShowEffective` and `Config.Apply` for the host access, web, autosave and
 `historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
 that no checker instructions show among the machine's processes, and read with
 `config <dir> show-effective`, which reports each group of settings as an event of its own to an

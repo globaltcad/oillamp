@@ -10,7 +10,7 @@ import java.util.Set;
 import sprouts.Tuple;
 
 /// A message to the agent, where in its conversations it goes, and what goes with its run.
-/// [Lamp#prompt] and [LampDirectory#prompt] take one.
+/// [Lamp#prompt] and [LampClient#run] take one.
 ///
 /// The factory methods say where it goes, its [Placement]. The `with…` methods each return a new
 /// prompt with one more thing for the run: a shared state, an id for the message, a key for a new

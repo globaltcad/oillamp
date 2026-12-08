@@ -91,7 +91,7 @@ hosts = []             # serve = "open": the host names the server answers to be
   `AwaitingClient(feed)`); `RunFeed` queues one lamp run's events for whichever AG-UI run streams
   them; `LampConnection` joins the session when the first request needs it.
 - **In one process.** The session starts the server by name (`AgUiServerStartUtil`), with a
-  `LampDirectory` whose launcher, `InProcessLauncher`, runs each engine command (`follow`,
+  `LampClient` whose launcher, `InProcessLauncher`, runs each engine command (`follow`,
   `prompt`, …) on a thread of the session's own process, against its `Machine`, behind pipes.
   Such a command prints nothing: the session's own standard output stays its own.
 - **Refusals before the stream** are HTTP errors with a line of text: `401` (no accepted token, with

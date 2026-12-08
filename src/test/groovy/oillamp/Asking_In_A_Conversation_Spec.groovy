@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
 import dev.lamp.LampMessage
@@ -7,7 +9,6 @@ import dev.cli.LampId
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampRunOutcome
-import dev.lamp.LampDirectory
 import dev.lamp.LampConversation
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
@@ -130,7 +131,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
     def '`LampPrompt.insteadOf` asks in place of an earlier question, and keeps the old one on a branch of its own'() {
         reportInfo """
             Let's consider someone who regrets a question and asks something else in its place, here
-            through the Java API: `LampDirectory.prompt` with `LampPrompt.insteadOf`, given the head
+            through the Java API: `Agent.Prompt`, sent with `LampClient.run`, with `LampPrompt.insteadOf`, given the head
             at the question to replace, which `Lamp.conversationHead` reads. Nothing is lost. The old question and
             everything after it stay on a branch of their own, and the conversation's current line
             now runs through the new question.
@@ -143,9 +144,9 @@ class Asking_In_A_Conversation_Spec extends Specification {
             assert host.oillamp.run('agent', lamp.toString(), 'prompt', '--in', conversation.value(), 'Name a fruit').succeeded()
             var fruit = question(conversation, 'Name a fruit')
 
-        when: '`LampDirectory.prompt` asks "Name an animal" instead of "Name a fruit"'
+        when: '`Agent.Prompt`, sent with `LampClient.run`, asks "Name an animal" instead of "Name a fruit"'
             var atFruit = Lamp.conversationHead(lamp, conversation, fruit.id()).orElseThrow()
-            var asked = running().prompt(LampPrompt.insteadOf(atFruit, 'Name an animal'))
+            var asked = prompt(LampPrompt.insteadOf(atFruit, 'Name an animal'))
 
         then: 'the run finished, and the conversation\'s current line runs through the new question'
             asked.outcome() == LampRunOutcome.FINISHED
@@ -171,8 +172,8 @@ class Asking_In_A_Conversation_Spec extends Specification {
             var conversation = colourAsked.events().find { it instanceof LampEvent.RunFinished }.conversation().orElseThrow()
             var asked = prompts.size()
 
-        when: '`LampDirectory.prompt` asks "Name a fruit" in the conversation named by the first 8 characters of its id'
-            var fruit = running().prompt(LampPrompt.in(new LampId.Conversation.Partial(conversation.value().take(8)), 'Name a fruit'))
+        when: '`Agent.Prompt`, sent with `LampClient.run`, asks "Name a fruit" in the conversation named by the first 8 characters of its id'
+            var fruit = prompt(LampPrompt.in(new LampId.Conversation.Partial(conversation.value().take(8)), 'Name a fruit'))
 
         then: 'the run finished in that conversation, which it names by its whole id'
             fruit.outcome() == LampRunOutcome.FINISHED
@@ -181,8 +182,8 @@ class Asking_In_A_Conversation_Spec extends Specification {
             questionsAndAnswers(Lamp.conversation(lamp, conversation).orElseThrow().line()) ==
                     ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
 
-        when: '`LampDirectory.prompt` asks in a conversation named by `ffffffff`, which no id starts with'
-            running().prompt(LampPrompt.in(new LampId.Conversation.Partial('ffffffff'), 'Name a tree'))
+        when: '`Agent.Prompt`, sent with `LampClient.run`, asks in a conversation named by `ffffffff`, which no id starts with'
+            prompt(LampPrompt.in(new LampId.Conversation.Partial('ffffffff'), 'Name a tree'))
 
         then: 'it throws a `LampFailedException` with `OIL-CONVERSATION-001`, and the agent was not woken'
             var refused = thrown(dev.lamp.LampFailedException)
@@ -293,8 +294,8 @@ class Asking_In_A_Conversation_Spec extends Specification {
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
     /** The lamp, as an application sees it. The session holding it was started from the command line. */
-    private LampDirectory running() {
-        Lamp.at(lamp).launchedBy(host.launcher)
+    private LampEvent.RunFinished prompt(LampPrompt prompt) {
+        host.client.run(new CliCommand.Agent.Prompt(lamp, new CliCommand.Agent.Prompt.Source.FromStandardInput(prompt)))
     }
 
     private LampConversation.Entry question(LampId.Conversation conversation, String text) {

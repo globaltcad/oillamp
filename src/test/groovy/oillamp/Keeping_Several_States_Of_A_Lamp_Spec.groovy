@@ -1202,7 +1202,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         """
         given: 'a lamp the application started, running'
             var directory = aLampThatHasRun()
-            var lamp = Lamp.at(directory).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(directory))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: '`History.Save` takes a snapshot, and `History.Branch` starts `before-risk` at it'

@@ -11,7 +11,7 @@ import java.util.concurrent.CompletionStage;
 /// [LampEvent.RunProgress], and last one [LampEvent.RunFinished]. It receives them in the order the
 /// session reports them, and no event of another run. It is called one event at a time, never
 /// twice at once: on the thread that reads this lamp's events, after the
-/// [onEvent][LampDirectory#onEvent] listeners, and, for the events that came before [Lamp#prompt]
+/// [onEvent][LampClient#onEvent] listeners, and, for the events that came before [Lamp#prompt]
 /// knew the run's id, on the thread that called it. A slow observer holds up this program's
 /// listeners, never the agent.
 ///
@@ -20,7 +20,7 @@ import java.util.concurrent.CompletionStage;
 /// usual. When this program closes its [Lamp] first, without ending the session, the run goes on
 /// without it: [#completion()] then completes exceptionally with an [IllegalStateException]. A run that ends before it
 /// starts, because it was cancelled while waiting or it conflicts with its conversation, has a
-/// [LampEvent.RunFinished] and no [LampEvent.RunStarted]. The lamp's [onEvent][LampDirectory#onEvent]
+/// [LampEvent.RunFinished] and no [LampEvent.RunStarted]. The lamp's [onEvent][LampClient#onEvent]
 /// listeners receive the same events as well.
 public interface LampRunHandle {
 

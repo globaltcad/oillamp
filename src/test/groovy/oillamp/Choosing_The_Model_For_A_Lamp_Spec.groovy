@@ -1,8 +1,9 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import dev.lamp.LampDirectory
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -27,7 +28,7 @@ import java.util.concurrent.TimeUnit
 @Narrative('''
 A program built on oillamp runs lamps through its Java API, `dev.lamp`. Such a program, a chat app
 for example, may have its own settings screen, on which its user types a model service and a key.
-`LampDirectory.modelService` and `LampDirectory.modelKey` hand both to the engine, which adds the
+`CliCommand.At.withModelService` and `CliCommand.At.withModelKey` hand both to the engine, which adds the
 key to the sandbox's model requests on the host, exactly as it does with a key from its
 environment. The sandbox sees neither.
 
@@ -35,7 +36,7 @@ In these scenarios the engine runs in this JVM against a simulated machine, conn
 `Lamp` by real pipes. A stand-in model service runs on this machine's loopback, and the scenarios
 send requests into the model relay's socket, as the relay inside the sandbox does.
 ''')
-@Subject([Lamp, LampDirectory])
+@Subject([Lamp, LampClient])
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
 
@@ -70,11 +71,11 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
         service?.stop(0)
     }
 
-    def 'The sandbox\'s model requests go to the service and carry the key given to `LampDirectory.modelService` and `modelKey`'() {
+    def 'The sandbox\'s model requests go to the service and carry the key given to `CliCommand.At.withModelService` and `modelKey`'() {
         reportInfo """
             Let's consider a program built on oillamp, such as a chat app, with a settings screen
             on which its user typed a model service and a key. The program starts the lamp with
-            both, through `LampDirectory.modelService` and `LampDirectory.modelKey`. The sandbox's
+            both, through `CliCommand.At.withModelService` and `CliCommand.At.withModelKey`. The sandbox's
             model requests then go to that service with that key, not to the service in the lamp's
             `oillamp.toml` with the key from the environment. `oillamp.toml` is not changed: the
             choice is the program's, for this session.
@@ -83,10 +84,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             host.machine { it.environmentVariable('EDENAI_API_KEY', 'sk-from-the-environment') }
 
         when: 'the program starts the lamp with its own service and key'
-            lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                       .modelService(standInService())
-                       .modelKey(APP_KEY)
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(standInService()).withModelKey(new CliCommand.Secret(APP_KEY)))
 
         then: 'the session is running'
             lamp.awaitRunning(Duration.ofSeconds(30))
@@ -113,8 +111,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             command line with `--model-service`.
         """
         when: 'the program starts the lamp with a service and a key'
-            lamp = Lamp.at(host.lampPath()).modelService(standInService()).modelKey(APP_KEY)
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.at(CliCommand.At.of(host.lampPath()).withModelService(standInService()).withModelKey(new CliCommand.Secret(APP_KEY)))
             var engine = host.engines.first()
 
         then: 'the command line names the service and the variable'
@@ -145,7 +142,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             """.stripIndent())
 
         when: 'the program starts the lamp without a service or a key, and the sandbox sends `GET /v3/models`'
-            lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             lamp.awaitRunning(Duration.ofSeconds(30))
             ask('GET /v3/models HTTP/1.1\r\nHost: 127.0.0.1:3129\r\n\r\n')
 
@@ -168,7 +165,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             """.stripIndent())
 
         when: 'the program starts the lamp with `modelKey` only, and the sandbox sends `GET /v3/models`'
-            lamp = Lamp.at(host.lampPath()).modelKey(APP_KEY).launchedBy(host.launcher).start()
+            lamp = host.client.at(CliCommand.At.of(host.lampPath()).withModelKey(new CliCommand.Secret(APP_KEY)))
             lamp.awaitRunning(Duration.ofSeconds(30))
             ask('GET /v3/models HTTP/1.1\r\nHost: 127.0.0.1:3129\r\n\r\n')
 
@@ -187,10 +184,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             none of the server's.
         """
         when: 'the program starts the lamp with the service `http://127.0.0.1:<port>/v1` and the key `local`'
-            lamp = Lamp.at(host.lampPath())
-                       .modelService(URI.create("http://127.0.0.1:${service.address.port}/v1"))
-                       .modelKey('local')
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.at(CliCommand.At.of(host.lampPath()).withModelService(URI.create("http://127.0.0.1:${service.address.port}/v1")).withModelKey(new CliCommand.Secret('local')))
 
         then: 'the session is running'
             lamp.awaitRunning(Duration.ofSeconds(30))
@@ -216,8 +210,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
         """
         given: 'a lamp started with the service and a key'
             URI given = URI.create("http://127.0.0.1:${service.address.port}${path}")
-            lamp = Lamp.at(host.lampPath()).modelService(given).modelKey(APP_KEY)
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.at(CliCommand.At.of(host.lampPath()).withModelService(given).withModelKey(new CliCommand.Secret(APP_KEY)))
 
         expect: 'the session is running'
             lamp.awaitRunning(Duration.ofSeconds(30))
@@ -244,10 +237,7 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             show, in the words oillamp prints on a terminal: the service `must be https://`.
         """
         when: 'the program starts a lamp with the service `http://llm.example.com`'
-            lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                       .modelService(URI.create('http://llm.example.com'))
-                       .modelKey(APP_KEY)
-                       .launchedBy(host.launcher).start()
+            lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(URI.create('http://llm.example.com')).withModelKey(new CliCommand.Secret(APP_KEY)))
 
         then: 'the session never runs, the engine exited with `USAGE`, and a `Failure` event says the service must be https://'
             !lamp.awaitRunning(Duration.ofSeconds(30))
@@ -255,14 +245,14 @@ class Choosing_The_Model_For_A_Lamp_Spec extends Specification {
             events.any { it instanceof LampEvent.Failure && it.problem().whatHappened().contains('must be https://') }
     }
 
-    def '`LampDirectory.modelKey` refuses a blank key at once, before an engine starts'() {
+    def '`CliCommand.At.withModelKey` refuses a blank key at once, before an engine starts'() {
         reportInfo """
             An empty field on a settings screen would otherwise start a whole session in which
             every model request fails. `modelKey` throws `IllegalArgumentException` where the
             program calls it, so that the program can point at the field.
         """
         when: '`modelKey` is called with a key of two spaces'
-            Lamp.at(host.lampPath()).modelKey('  ')
+            CliCommand.At.of(host.lampPath()).withModelKey(new CliCommand.Secret('  '))
 
         then: 'it throws `IllegalArgumentException`, and no engine was started'
             thrown(IllegalArgumentException)

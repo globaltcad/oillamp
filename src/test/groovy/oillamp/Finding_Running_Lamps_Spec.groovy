@@ -96,7 +96,7 @@ class Finding_Running_Lamps_Spec extends Specification {
         reportInfo """
             A machine may run several sessions at once, started in different ways. Let's consider
             the lamp "north", started from a terminal with `oillamp at`, and the lamp "south",
-            started by an application with `Lamp.at(dir).start()`. `CliCommand.List` lists both, each
+            started by an application with `LampClient.at`. `CliCommand.List` lists both, each
             with its own directory, because the `oillamp.lamp` label on each sandbox names the lamp
             it belongs to. Closing the application's `Lamp` ends its session, and the list then
             holds "north" alone.
@@ -107,7 +107,7 @@ class Finding_Running_Lamps_Spec extends Specification {
             lightFromTheCommandLine(north)
             // Each lamp has an agent id of its own, which names its container.
             host.machine { it.generatedAgentId('southabc') }
-            Lamp lamp = Lamp.at(south).launchedBy(host.launcher).start()
+            Lamp lamp = host.client.at(CliCommand.At.of(south))
             assert lamp.awaitRunning(Duration.ofSeconds(60))
 
         expect: '`CliCommand.List` lists both'

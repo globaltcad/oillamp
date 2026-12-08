@@ -1,9 +1,10 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.cli.LampId
 import dev.lamp.LampMessage
-import dev.lamp.LampDirectory
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
 import spock.lang.Narrative
@@ -30,7 +31,7 @@ does the same.
 
 The files here are written the way pi writes them, into the agent's home of a real lamp.
 ''')
-@Subject([OilLamp, Lamp, LampDirectory])
+@Subject([OilLamp, Lamp, LampClient])
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class Reading_The_Agents_Conversations_Spec extends Specification {
 
@@ -267,26 +268,25 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             missing.reported('OIL-CONVERSATION-001')
     }
 
-    def '`LampDirectory.deleteConversation` deletes a conversation for good'() {
+    def '`Lamp.deleteConversation` deletes a conversation for good'() {
         reportInfo """
             Someone tidying up deletes the conversations they no longer want. A program built on
-            oillamp does it with `LampDirectory.deleteConversation`, given the conversation's id.
+            oillamp does it with `Lamp.deleteConversation`, given the conversation's id.
             The other conversations stay. An id that matches no conversation throws
             `IOException`.
         """
         given: 'two conversations, "One" and "Two"'
             conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') { question 'q1', 'One' }
             conversation('01a0ed10-aaaa-7234-914c-b970a862c13e', '2026-09-29T10:00:00Z') { question 'q1', 'Two' }
-            var lamps = Lamp.at(lamp)
 
         when: '`deleteConversation` is given the first one\'s id'
-            lamps.deleteConversation(new LampId.Conversation.Full('01a0ec69-de1c-7234-914c-b970a862c13e'))
+            Lamp.deleteConversation(lamp, new LampId.Conversation.Full('01a0ec69-de1c-7234-914c-b970a862c13e'))
 
         then: 'only "Two" is left'
-            lamps.conversations()*.title() == ['Two']
+            Lamp.conversations(lamp)*.title() == ['Two']
 
         when: '`deleteConversation` is given an id that matches no conversation'
-            lamps.deleteConversation(new LampId.Conversation.Full('ffffffff'))
+            Lamp.deleteConversation(lamp, new LampId.Conversation.Full('ffffffff'))
 
         then: 'it throws `IOException`'
             thrown(IOException)

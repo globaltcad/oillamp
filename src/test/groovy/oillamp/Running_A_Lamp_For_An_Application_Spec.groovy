@@ -1,5 +1,7 @@
 package oillamp
 
+import dev.lamp.LampClient
+import dev.cli.CliCommand
 import dev.lamp.LampExitStatus
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -55,7 +57,7 @@ class Running_A_Lamp_For_An_Application_Spec extends Specification {
         reportInfo """
             Let's consider a program built on oillamp's Java API, such as a game that hosts an
             agent. It names a directory that does not exist yet, and asks for a lamp there with
-            `Lamp.at(dir).start()`. Oillamp does everything a first `oillamp at` does: it checks
+            `LampClient.at`. Oillamp does everything a first `oillamp at` does: it checks
             the host, creates the lamp, builds the sandbox image if this version of oillamp has none
             yet, which can take many minutes, starts the container and opens the session.
 
@@ -63,8 +65,8 @@ class Running_A_Lamp_For_An_Application_Spec extends Specification {
             that it can show its user progress rather than a screen that does not change. A single
             event tells it that the session is usable, and how to reach the sandbox.
         """
-        when: '`Lamp.at(dir).start()` is called for a directory that does not exist'
-            lamp = Lamp.at(directory).onEvent { heard << it }.start()
+        when: '`LampClient.at` is called for a directory that does not exist'
+            lamp = LampClient.local().onEvent { heard << it }.at(CliCommand.At.of(directory))
 
         then: 'the session comes up'
             lamp.awaitRunning(FIRST_START)
@@ -372,8 +374,8 @@ for line in sys.stdin:
         given: 'the events heard so far are forgotten'
             heard.clear()
 
-        when: '`Lamp.at(dir).start()` is called for the same directory'
-            lamp = Lamp.at(directory).onEvent { heard << it }.start()
+        when: '`LampClient.at` is called for the same directory'
+            lamp = LampClient.local().onEvent { heard << it }.at(CliCommand.At.of(directory))
 
         then: 'the session comes up'
             lamp.awaitRunning(LATER_START)

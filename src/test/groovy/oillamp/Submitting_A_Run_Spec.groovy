@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.lamp.LampContext
@@ -75,7 +76,7 @@ class Submitting_A_Run_Spec extends Specification {
                 'Green.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the first window submits "Name a colour" with an observer that records its events'
@@ -149,7 +150,7 @@ class Submitting_A_Run_Spec extends Specification {
                 'Oak.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'one window submits "Name a colour"'
@@ -206,7 +207,7 @@ class Submitting_A_Run_Spec extends Specification {
                 'Done.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the window submits "Count to a million" and calls `cancel()` once the agent has started'
@@ -246,7 +247,7 @@ class Submitting_A_Run_Spec extends Specification {
             var host = new ScenarioHost(tmp)
             host.machine { it.reallyRuns('ssh-keygen').agent { String question -> 'Oak.' } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         and: 'an observer that throws at the first `RunProgress` event and records every other event'
@@ -296,7 +297,7 @@ class Submitting_A_Run_Spec extends Specification {
                 'Done.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the window submits "Count to a million", and the session is stopped once the agent has started'
@@ -326,7 +327,7 @@ class Submitting_A_Run_Spec extends Specification {
     def 'The `onEvent` listeners of every program in the session also receive a run submitted with `Lamp.prompt`'() {
         reportInfo '''
             A program starts a lamp with an `onEvent` listener that keeps the program's list of runs
-            up to date. A second program joins the same session with `LampDirectory.join` and an
+            up to date. A second program joins the same session with `LampClient.join` and an
             `onEvent` listener of its own, and submits "Name a river" with an observer. Binding an
             observer to the run does not take the run's events away from anyone: both programs'
             `onEvent` listeners receive the `RunStarted` and the `RunFinished` of that run as well.
@@ -338,10 +339,10 @@ class Submitting_A_Run_Spec extends Specification {
 
         and: 'a program that started the session, and a second program that joined it, each with an `onEvent` listener'
             var startedHeard = new CopyOnWriteArrayList<LampEvent>()
-            var started = Lamp.at(host.lampPath()).launchedBy(host.launcher).onEvent { startedHeard << it }.start()
+            var started = host.client.onEvent { startedHeard << it }.at(CliCommand.At.of(host.lampPath()))
             assert started.awaitRunning(Duration.ofSeconds(30))
             var joinedHeard = new CopyOnWriteArrayList<LampEvent>()
-            var joined = Lamp.at(host.lampPath()).launchedBy(host.launcher).onEvent { joinedHeard << it }.join()
+            var joined = host.client.onEvent { joinedHeard << it }.join(host.lampPath())
             assert joined.awaitRunning(Duration.ofSeconds(10))
 
         when: 'the second program submits "Name a river" with an observer and waits for the run to end'
@@ -385,7 +386,7 @@ class Submitting_A_Run_Spec extends Specification {
                 'Yes, three are left.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the page submits "Is this in stock?" with the open page and the country as context'
@@ -434,8 +435,8 @@ class Submitting_A_Run_Spec extends Specification {
                 'Hello.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
-            var directory = Lamp.at(host.lampPath()).launchedBy(host.launcher)
-            var lamp = directory.start()
+            var directory = CliCommand.At.of(host.lampPath())
+            var lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the client starts a conversation with the key `thread-7`'
@@ -444,7 +445,7 @@ class Submitting_A_Run_Spec extends Specification {
 
         and: 'the lamp is stopped and started again, and the client looks the key up'
             lamp.close()
-            lamp = directory.start()
+            lamp = host.client.at(directory)
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var found = lamp.conversationWithKey(new LampId.ConversationKey('thread-7'))
 

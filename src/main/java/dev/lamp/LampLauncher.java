@@ -8,7 +8,7 @@ import sprouts.Association;
 /// default runs `java` from the application's own JVM, with its classpath and the engine's main
 /// class, and runs the commands with the engine's ssh command, on this machine.
 ///
-/// Given a replacement with [LampDirectory#launchedBy], for tests, or for an application that
+/// Given a replacement with [LampClient#launchedBy], for tests, or for an application that
 /// runs the engine some other way.
 @FunctionalInterface
 public interface LampLauncher {

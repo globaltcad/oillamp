@@ -30,8 +30,9 @@ import java.util.concurrent.TimeUnit
 @Title('Holding a lamp')
 @Narrative('''
 An *application* is a program built on oillamp's Java API, `dev.lamp`, such as a game that hosts
-an agent. It holds a lamp through `Lamp`: `Lamp.at(dir)` gives a `LampDirectory`, which starts the
-lamp, joins a session that is already running, or removes the lamp.
+an agent. It holds a lamp through `Lamp`: `LampClient.at` starts the lamp, and `LampClient.join` joins a
+session that is already running. `LampClient.run` removes the lamp, among everything else a
+command asks.
 
 A lamp does not run the sandbox itself. It starts oillamp's *engine*, the same `oillamp` program
 a person runs in a terminal, as a separate process, reads the events the engine writes, and ends
@@ -61,8 +62,7 @@ class Holding_A_Lamp_Spec extends Specification {
             that the application can exit knowing that nothing is left running.
         """
         given: 'the application starts a lamp, and listens to its events'
-            var lamp = Lamp.at(host.lampPath()).onEvent { received << it }
-                           .launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { received << it }.at(CliCommand.At.of(host.lampPath()))
 
         expect: '`awaitRunning` reports that the session is up'
             lamp.awaitRunning(Duration.ofSeconds(30))
@@ -82,7 +82,7 @@ class Holding_A_Lamp_Spec extends Specification {
     def 'A listener that throws does not stop the lamp or its other listeners from receiving the session\'s events'() {
         reportInfo """
             An application built on oillamp's Java API registers listeners with
-            `LampDirectory.onEvent`. A listener is the application's own code, and may have a bug.
+            `LampClient.onEvent`. A listener is the application's own code, and may have a bug.
             When a listener throws, the exception goes to the uncaught exception handler, where the
             application can log it and show it, and nothing else changes: the lamp still learns
             that the session is up, and every other listener still receives every event. If the
@@ -95,10 +95,7 @@ class Holding_A_Lamp_Spec extends Specification {
             Thread.setDefaultUncaughtExceptionHandler { thread, failed -> failures << failed }
 
         and: 'the first of its two listeners throws at every event'
-            var lamp = Lamp.at(host.lampPath())
-                           .onEvent { throw new IllegalStateException('a bug in the application') }
-                           .onEvent { received << it }
-                           .launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { throw new IllegalStateException('a bug in the application') }.onEvent { received << it }.at(CliCommand.At.of(host.lampPath()))
 
         expect: 'the session comes up anyway'
             lamp.awaitRunning(Duration.ofSeconds(30))
@@ -132,8 +129,7 @@ class Holding_A_Lamp_Spec extends Specification {
             closes, or crashes, without calling it still ends its session and its sandbox.
         """
         given: 'the application has started a lamp, and the session is up'
-            var lamp = Lamp.at(host.lampPath()).onEvent { received << it }
-                           .launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { received << it }.at(CliCommand.At.of(host.lampPath()))
             lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the application calls `leaveRunning()`, and closes the lamp'
@@ -173,7 +169,7 @@ class Holding_A_Lamp_Spec extends Specification {
             host.machine { it.imageBuildTakes(Duration.ofMinutes(5)) }
 
         and: 'an application that started its lamp, which is building the image'
-            var lamp = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { received << it }.at(CliCommand.At.of(host.lampPath()))
             eventually { received.any { it instanceof LampEvent.StepStarted && it.step().kind() == 'BuildImage' } }
 
         when: 'the application closes the lamp'
@@ -190,7 +186,7 @@ class Holding_A_Lamp_Spec extends Specification {
             !received.any { it instanceof LampEvent.SessionOpened }
 
         and: 'nothing runs for the lamp'
-            !Lamp.at(host.lampPath()).isRunning()
+            !LampClient.isRunning(host.lampPath())
             LampClient.launchedBy(host.launcher).run(new CliCommand.List()).isEmpty()
     }
 
@@ -206,7 +202,7 @@ class Holding_A_Lamp_Spec extends Specification {
             host.machine { it.imageBuildTakes(Duration.ofSeconds(2)) }
 
         and: 'an application that started its lamp, which is building the image'
-            var lamp = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { received << it }.at(CliCommand.At.of(host.lampPath()))
             eventually { received.any { it instanceof LampEvent.StepStarted && it.step().kind() == 'BuildImage' } }
 
         when: 'the application leaves the lamp running, and closes it'
@@ -214,16 +210,16 @@ class Holding_A_Lamp_Spec extends Specification {
             lamp.close()
 
         then: 'the session comes up all the same'
-            eventually { Lamp.at(host.lampPath()).isRunning() }
+            eventually { LampClient.isRunning(host.lampPath()) }
 
         when: 'it is stopped'
-            var joined = Lamp.at(host.lampPath()).launchedBy(host.launcher).join()
+            var joined = host.client.join(host.lampPath())
             joined.awaitRunning(Duration.ofSeconds(10))
             joined.stop()
 
         then: 'the session ended with success'
             joined.exitStatus() == Optional.of(LampExitStatus.SUCCESS)
-            !Lamp.at(host.lampPath()).isRunning()
+            !LampClient.isRunning(host.lampPath())
 
         cleanup:
             host.oillamp.run('stop', host.lampPath().toString())
@@ -233,22 +229,22 @@ class Holding_A_Lamp_Spec extends Specification {
         reportInfo """
             Let's consider an application built on oillamp's Java API that left its lamp running,
             and was closed. When it opens again, it finds the session with
-            `LampDirectory.isRunning()`, and joins it with `LampDirectory.join()`, which starts the
+            `LampClient.isRunning`, and joins it with `LampClient.join`, which starts the
             engine as `oillamp follow <dir> --embedded`. The application uses the `Lamp` it gets as
             one it started itself: it hears what the session reports, runs commands in the
             sandbox, and asks the agent. But the lamp does not hold the session, so closing it only
             stops following. `Lamp.stop()` ends the session, and returns once it has ended.
         """
         given: 'a lamp left running by an application that has closed'
-            var first = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var first = host.client.at(CliCommand.At.of(host.lampPath()))
             first.awaitRunning(Duration.ofSeconds(30))
             first.leaveRunning()
             first.close()
 
         when: 'the application opens again, finds the session running, and joins it'
-            var starting = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(host.launcher)
-            var running = starting.isRunning()
-            var joined = starting.join()
+            var starting = host.client.onEvent { received << it }
+            var running = LampClient.isRunning(host.lampPath())
+            var joined = starting.join(host.lampPath())
 
         then: 'the joined lamp runs, does not hold the session, gives ssh command lines, and follows with `oillamp follow --embedded`'
             running
@@ -262,25 +258,25 @@ class Holding_A_Lamp_Spec extends Specification {
 
         then: 'the session ended with success, and the lamp is no longer running'
             joined.exitStatus() == Optional.of(LampExitStatus.SUCCESS)
-            !starting.isRunning()
+            !LampClient.isRunning(host.lampPath())
             received.any { it instanceof LampEvent.Summary }
     }
 
     def 'Joining a lamp that is not running reports `OIL-SESSION-001` as an event'() {
         reportInfo """
             An application built on oillamp's Java API may try to join every lamp it knows, with
-            `LampDirectory.join()`. A lamp that is not running is nothing to crash over: the joined
+            `LampClient.join`. A lamp that is not running is nothing to crash over: the joined
             lamp never comes up, and a `Failure` event with `OIL-SESSION-001` says why.
         """
         given: 'a lamp whose session has ended'
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
 
         when: 'the application joins it'
-            var starting = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(host.launcher)
-            var joined = starting.join()
+            var starting = host.client.onEvent { received << it }
+            var joined = starting.join(host.lampPath())
 
         then: 'the joined lamp never comes up, and a `Failure` event reports `OIL-SESSION-001`'
-            !starting.isRunning()
+            !LampClient.isRunning(host.lampPath())
             !joined.awaitRunning(Duration.ofSeconds(10))
             received.any { it instanceof LampEvent.Failure && it.problem().code().value() == 'OIL-SESSION-001' }
     }
@@ -291,11 +287,11 @@ class Holding_A_Lamp_Spec extends Specification {
             `kill -9`, or by the out-of-memory killer, without shutting down. The record a session
             keeps while it runs, `.oillamp/session.json`, is still there, and so is the file of
             its control socket, with no one listening behind it. Here only those two are left
-            behind. `LampDirectory.isRunning()` does not take the record at its word: the lamp is
+            behind. `LampClient.isRunning` does not take the record at its word: the lamp is
             not running. So the application starts it, and the new session starts.
         """
         given: 'a lamp that runs, its record kept, and then its session ended'
-            var first = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var first = host.client.at(CliCommand.At.of(host.lampPath()))
             first.awaitRunning(Duration.ofSeconds(30))
             var record = host.lampPath().resolve('.oillamp/session.json')
             var recorded = Files.readString(record)
@@ -311,14 +307,14 @@ class Holding_A_Lamp_Spec extends Specification {
             assert Files.exists(controlSocket)
 
         expect: 'the lamp is not running'
-            !Lamp.at(host.lampPath()).isRunning()
+            !LampClient.isRunning(host.lampPath())
 
         when: 'the application starts it'
-            var second = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var second = host.client.at(CliCommand.At.of(host.lampPath()))
 
         then: 'the new session runs, and the lamp is running again'
             second.awaitRunning(Duration.ofSeconds(30))
-            Lamp.at(host.lampPath()).isRunning()
+            LampClient.isRunning(host.lampPath())
 
         cleanup:
             second?.close()
@@ -333,7 +329,7 @@ class Holding_A_Lamp_Spec extends Specification {
             means, and the sandbox receives exactly that.
         """
         given: 'a lamp whose session is up'
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the application asks for the command line of `echo` with two arguments, one with a space, one with a quote and a dollar sign'
@@ -360,7 +356,7 @@ class Holding_A_Lamp_Spec extends Specification {
             machine, runs the command there too.
         """
         given: 'a lamp whose session is up'
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'a command in the sandbox writes its input to a file in the agent\'s home, and prints where'
@@ -386,7 +382,7 @@ class Holding_A_Lamp_Spec extends Specification {
             `Lamp.desktop()` names it once the session is running.
         """
         given: 'a lamp whose session is up'
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             lamp.awaitRunning(Duration.ofSeconds(30))
 
         expect: '`Lamp.desktop()` names the session\'s `vnc.sock`, in the user\'s runtime directory'
@@ -405,7 +401,7 @@ class Holding_A_Lamp_Spec extends Specification {
             because oillamp refuses its directory, the home directory itself.
         """
         given: 'a lamp in the home directory, which oillamp refuses to start'
-            var lamp = Lamp.at(host.home).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.home))
             lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the application asks for its desktop'
@@ -427,7 +423,7 @@ class Holding_A_Lamp_Spec extends Specification {
             what it does as events, like everything else the engine does.
         """
         given: 'a lamp that has run once, and is closed'
-            Lamp.at(host.lampPath()).launchedBy(host.launcher).start().withCloseable {
+            host.client.at(CliCommand.At.of(host.lampPath())).withCloseable {
                 assert it.awaitRunning(Duration.ofSeconds(30))
             }
 
@@ -457,7 +453,7 @@ class Holding_A_Lamp_Spec extends Specification {
             Lamp.agentHome(host.lampPath()).isEmpty()
 
         when: 'the lamp has run once, and is closed'
-            Lamp.at(host.lampPath()).launchedBy(host.launcher).start().withCloseable {
+            host.client.at(CliCommand.At.of(host.lampPath())).withCloseable {
                 assert it.awaitRunning(Duration.ofSeconds(30))
             }
 
@@ -499,7 +495,7 @@ class Holding_A_Lamp_Spec extends Specification {
             application can show the problem that the lamp's events already reported.
         """
         given: 'a lamp in the home directory, which oillamp refuses to start'
-            var lamp = Lamp.at(host.home).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.home))
             lamp.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the application asks it for a command line'
@@ -522,7 +518,7 @@ class Holding_A_Lamp_Spec extends Specification {
             window it never asked for, and output it could not read.
         """
         given: 'an application starts a lamp'
-            var lamp = Lamp.at(host.lampPath()).launchedBy(host.launcher).start()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
 
         expect: 'the engine was started as `oillamp at <dir> --embedded`'
             host.engines.first().arguments == ['at', host.lampPath().toString(), '--embedded']
@@ -539,8 +535,7 @@ class Holding_A_Lamp_Spec extends Specification {
             itself, which oillamp refuses with `OIL-LAMP-003`.
         """
         given: 'a lamp in the home directory, which the application starts and listens to'
-            var lamp = Lamp.at(host.home).onEvent { received << it }
-                           .launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { received << it }.at(CliCommand.At.of(host.home))
 
         expect: 'it never runs, its engine ended without success, and a `Failure` event reports `OIL-LAMP-003`'
             !lamp.awaitRunning(Duration.ofSeconds(30))
@@ -573,7 +568,7 @@ class Holding_A_Lamp_Spec extends Specification {
             }
 
         when: 'the application starts a lamp with this launcher, and listens to its events'
-            var lamp = Lamp.at(host.lampPath()).onEvent { received << it }.launchedBy(noJava).start()
+            var lamp = LampClient.launchedBy(noJava).onEvent { received << it }.at(CliCommand.At.of(host.lampPath()))
 
         then: '`awaitRunning` returns false, and `exitStatus()` is `ERROR`, which stands for every exit code oillamp does not use, such as 127'
             !lamp.awaitRunning(Duration.ofSeconds(30))
@@ -605,7 +600,7 @@ class Holding_A_Lamp_Spec extends Specification {
             `OIL-LAMP-003`.
         """
         given: 'a lamp whose directory is the home directory'
-            var lamp = Lamp.at(host.home).onEvent { received << it }.launchedBy(host.launcher).start()
+            var lamp = host.client.onEvent { received << it }.at(CliCommand.At.of(host.home))
 
         expect: '`awaitRunning` returns false, because the engine refused the directory and exited'
             !lamp.awaitRunning(Duration.ofSeconds(30))

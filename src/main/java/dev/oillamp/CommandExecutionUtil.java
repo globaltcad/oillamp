@@ -592,7 +592,7 @@ final class CommandExecutionUtil {
                                                                    Optional<CliCommand.ConfigInput> input) {
         if (input.isEmpty()) return Result.ok(Optional.empty());
         if (input.get() instanceof CliCommand.ConfigInput.Inline(String text)) {
-            // Private launch protocol with LampDirectory; ordinary CLI overlays still edit existing files.
+            // Private launch protocol with LampClient.at; ordinary CLI overlays still edit existing files.
             boolean ifAbsent = context.embedded()
                     && machine.environmentVariable("OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT").filter("1"::equals).isPresent();
             return Result.ok(Optional.of(new StartupOverlay(

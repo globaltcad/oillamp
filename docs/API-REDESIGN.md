@@ -153,9 +153,9 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 | 2 | Scopes as sealed sub-interfaces, `Answered<R>`, `Done`, the nested flag records, `Tuple` answers | done, pushed |
 | 3 | `LampId.Save/Conversation` → `Full`/`Partial`, `LampId.Branch`, typed fields; Genies adapted | done, pushed |
 | 4 | Split up `CliOptions`: intent into the commands (flags as `ValueSet<…Flag>`, dry-run inlined), presentation internal (`Parsed`) | done |
-| 5 | Move `CliCommand` (and `LampId`) to the public `dev.cli`; `CliCommand.arguments()`; `LampClient` with `run(..)` | done, apart from `at(..)` |
+| 5 | Move `CliCommand` (and `LampId`) to the public `dev.cli`; `CliCommand.arguments()`; `LampClient` with `run(..)` | done |
 | 6a | Retire `LampDirectory`'s and `Lamp`'s methods that `LampClient.run` covers; move callers and specs over | done |
-| 6b | The commands that need stdin text or env secrets (`hostAccess`, `web`, `autosave`, `historyMaxGrowthGb` via `config apply -`; prompt and tool answers; `start`, `join`, `useInstructions`): needs a design for how a command carries them | pending |
+| 6b | Commands hold their stdin text and secrets (`Secret`, `standardInput()`, `environment()`, `Config.Apply` and `Config.ShowEffective` answering `LampSettings`); `LampClient.run` sends them; `LampClient.at`, `join` and `isRunning`; `LampDirectory` retired | done |
 | 7 | Genies on `LampClient` | |
 | 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | |
 | 9 | Genies' configuration tabs on the patch model (below) | |

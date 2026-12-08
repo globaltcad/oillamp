@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.lamp.LampClient
 import dev.lamp.Lamp
 import dev.lamp.LampExitStatus
 import dev.lamp.LampEvent
@@ -252,7 +253,7 @@ class The_Session_Commands_Spec extends Specification {
     def 'An application opens a shell, a viewer and a follower in windows of their own through `Lamp`'() {
         reportInfo """
             Let's consider an application that joined a running session with
-            `Lamp.at(dir).join()`, and offers its user three buttons. `Lamp.openShell()` runs
+            `LampClient.join`, and offers its user three buttons. `Lamp.openShell()` runs
             `oillamp shell <dir> --window`, `Lamp.openViewer()` runs `oillamp view <dir>`, and
             `Lamp.openFollower()` runs `oillamp follow <dir> --window`. Each returns once the
             session's supervisor has started the window, and the joined `Lamp` hears the
@@ -262,7 +263,7 @@ class The_Session_Commands_Spec extends Specification {
             var lamp = host.lampPath()
             startASession(lamp)
             var heard = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
-            var joined = Lamp.at(lamp).launchedBy(host.launcher).onEvent { heard.add(it) }.join()
+            var joined = host.client.onEvent { heard.add(it) }.join(lamp)
             assert joined.awaitRunning(Duration.ofSeconds(30))
 
         when: 'the application calls `openShell()`, `openViewer()` and `openFollower()`'

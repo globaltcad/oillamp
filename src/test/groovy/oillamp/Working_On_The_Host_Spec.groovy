@@ -612,11 +612,7 @@ class Working_On_The_Host_Spec extends Specification {
     }
 
     private void start() {
-        lamp = Lamp.at(host.lampPath()).onEvent { events << it }
-                   .modelService(checker.address())
-                   .model(MODEL)
-                   .modelKey(KEY)
-                   .launchedBy(host.launcher).start()
+        lamp = host.client.onEvent { events << it }.at(CliCommand.At.of(host.lampPath()).withModelService(checker.address()).withModel(MODEL).withModelKey(new CliCommand.Secret(KEY)))
         assert lamp.awaitRunning(Duration.ofSeconds(30))
     }
 
