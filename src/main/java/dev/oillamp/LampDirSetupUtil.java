@@ -36,7 +36,7 @@ final class LampDirSetupUtil {
         return new LampLayout(state.root(), agentId, host.runtimeDirectory());
     }
 
-    static Result<LampDirStartupSnapshot> prepare(Machine machine, Context context, LampState state, LampLayout layout,
+    static Result<LampDirStartupSnapshot> prepare(Machine machine, Context context, CliCommand.At start, LampState state, LampLayout layout,
                                                   HostFacts host, AppliedConfiguration applied, WorkspaceMount workspace) {
         Optional<LampProblem> replaced = aSocketDirectoryReplacedByALink(layout);
         if (replaced.isPresent()) return Result.err(replaced.get());
@@ -46,14 +46,14 @@ final class LampDirSetupUtil {
         LampTomlConfig tomlConfFromDisk = applied.config();
         // The checker instructions an application gave are read now, before anything changes, so
         // a missing variable stops the session instead of starting it without a gate.
-        Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, tomlConfFromDisk.hostAccess());
+        Result<LampTomlConfig.HostAccess> access = hostAccessInForce(machine, context, start, tomlConfFromDisk.hostAccess());
         if (access instanceof Result.Err<LampTomlConfig.HostAccess>(Tuple<LampProblem> problems))
             return Result.err(problems);
 
         LampTomlConfig config = tomlConfFromDisk
-                .withModel(context.cliOptions().model().applyTo(tomlConfFromDisk.model()))
+                .withModel(start.model().applyTo(tomlConfFromDisk.model()))
                 .withSchedule(
-                    context.cliOptions().enableScheduling()
+                    start.flags().contains(CliCommand.At.Flag.ENABLE_SCHEDULING)
                         ? tomlConfFromDisk.schedule().switchedOn()
                         : tomlConfFromDisk.schedule()
                 )
@@ -87,7 +87,7 @@ final class LampDirSetupUtil {
                                                         state, layout, config, session, layout.agentId(), machine.now(), context.version(),
                                                         FilesystemUtil.listRecordings(layout.recordingsDir()), Optional.empty(),
                                                         FilesystemUtil.exists(layout.sessionMeta()),
-                                                        context.cliOptions().init(), initialToml
+                                                        start.flags().contains(CliCommand.At.Flag.INIT), initialToml
                                                     )
                                                 );
 
@@ -109,7 +109,7 @@ final class LampDirSetupUtil {
             return Result.err(problems);
 
         if (applied.updatedToml().isPresent()) {
-            if (context.cliOptions().dryRun()) {
+            if (context.dryRun()) {
                 context.sink().accept(new LampEvent.Info("config", "would apply TOML to " + layout.config()));
             } else {
                 try {
@@ -123,7 +123,7 @@ final class LampDirSetupUtil {
         workspaceSource.ifPresent(source ->
             context.sink().accept(
                 new LampEvent.Info("lamp",
-                    (context.cliOptions().dryRun() ? "would mount " : "mounting ") + source + " as ~/workspace"
+                    (context.dryRun() ? "would mount " : "mounting ") + source + " as ~/workspace"
                 )
             )
         );
@@ -134,7 +134,8 @@ final class LampDirSetupUtil {
 
     record AppliedConfiguration(LampTomlConfig config, Optional<String> updatedToml) {}
 
-    static Result<LampState> checkSetup(Context context, Path root, HostFacts host) {
+    /// @param init `--init`: a directory that is not empty may become a new lamp
+    static Result<LampState> checkSetup(Path root, HostFacts host, boolean init) {
         if (UNUSABLE_FILESYSTEMS.contains(host.fileSystemTypeOfLamp()))
             return Result.err(ProblemCatalogUtil.lampBadFilesystem(root, host.fileSystemTypeOfLamp()));
         Path stateDir = LampLayout.stateDirOf(root);
@@ -147,7 +148,7 @@ final class LampDirSetupUtil {
                 && stateEntries.entries().removeIf("lock"::equals).isEmpty())
             listing = new DirListing(listing.exists(), listing.readable(), listing.entries().removeIf(".oillamp"::equals));
         LampState state = LampDirectoryUtil.classify(root, listing, FilesystemUtil.readString(stateDir.resolve("lamp.json")));
-        return LampPlanUtil.setupProblem(state, context.cliOptions().init())
+        return LampPlanUtil.setupProblem(state, init)
                 .<Result<LampState>>map(Result::err).orElseGet(() -> Result.ok(state));
     }
 
@@ -158,7 +159,7 @@ final class LampDirSetupUtil {
             Optional<ConfigSource> overlay
     ) {
         if (overlay.isEmpty()) {
-            if (!context.cliOptions().dryRun()) rewriteOldHostAccessKeys(lampConfig);
+            if (!context.dryRun()) rewriteOldHostAccessKeys(lampConfig);
             return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(home, lampConfig))
                     .map(config -> new AppliedConfiguration(config, Optional.empty()));
         }
@@ -219,13 +220,13 @@ final class LampDirSetupUtil {
     /// with, which the session must then have been given: a gate with no model to ask stays shut.
     /// A lamp whose guards have no checker needs no model.
     private static Result<LampTomlConfig.HostAccess> hostAccessInForce(
-            Machine machine, Context context,
+            Machine machine, Context context, CliCommand.At start,
             LampTomlConfig.HostAccess configured
     ) {
-        if (configured.checks() && configured.checkerModel().isBlank() && context.cliOptions().model().id().isEmpty())
+        if (configured.checks() && configured.checkerModel().isBlank() && start.model().id().isEmpty())
             return Result.err(HostAccessProblems.noModelToJudgeWith());
 
-        Optional<CliOptions.HostAccessGrant> given = context.cliOptions().hostAccess();
+        Optional<CliCommand.At.HostAccessGrant> given = start.hostAccess();
         if (given.isEmpty()) return Result.ok(configured);
         if (!configured.enabled()) {
             // Said, so that an application that gave instructions knows they guard nothing.
@@ -261,7 +262,7 @@ final class LampDirSetupUtil {
             DesktopRendererUtil.Decision gpu,
             Optional<Path> workspaceSource
     ) {
-        if (context.cliOptions().dryRun())
+        if (context.dryRun())
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
                     "(rendered per session)", "(rendered per session)", "(rendered per session)",
                     config.schedule().enabled() ? Optional.of("(the scheduling tools)") : Optional.empty(),

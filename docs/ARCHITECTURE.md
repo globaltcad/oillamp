@@ -645,7 +645,12 @@ The same, step by step:
    records of a sealed sub-interface that names the lamp, such as `CliCommand.History.Save`. A
    command the Lamp API sends too is a `CliCommand.Answered<R>`, `R` being what the API's method
    returns, or `CliCommand.Done` when it returns nothing. A flag that changes the answer, such as
-   `--yes`, picks a record of its own, such as `CliCommand.History.Reset.Yes`.
+   `--yes`, picks a record of its own, such as `CliCommand.History.Reset.Yes`. A command record
+   holds what is asked: its arguments, its options with a value as `Optional` fields, and its
+   on/off switches as a `ValueSet` of its own `Flag` enum, named as they are typed, such as
+   `CliCommand.At.Flag.NO_VIEWER`. How the terminal shows things (`--verbose`, `--debug`,
+   `--embedded`) is no command's business: `parse` returns it beside the command, in
+   `Parsed(command, presentation)`.
    Ids and times are read into their types here, such as `LampId.Run` and an `Instant` for
    `schedule add --at "in 2h"`, so that an id or a time oillamp cannot read is a usage mistake.
    A snapshot and a conversation are typed as people name them, by a beginning of the id, a
@@ -1913,7 +1918,7 @@ Expected failures are values, not exceptions.
 
 oillamp never prints directly. Everything it says is a `LampEvent` (`Ok`, `Info`, `StepPlanned`,
 `Warning`, `Failure`, `Summary`, `Answer`, …). `OilLamp.run` sends each event to `ConsoleRenderer`,
-to any listener registered with `observedBy`. `Context` carries the event sink and the options through one run.
+to any listener registered with `observedBy`. `Context` carries the event sink, the presentation and whether it is a dry run through one run.
 
 **The activity line.** While a step runs, `ConsoleRenderer` shows a spinner, the elapsed time, the
 step and the latest line of its output on the terminal's last row, redrawn every 120 ms by a daemon

@@ -66,7 +66,7 @@ final class SandboxPhase {
                                         () -> StepRunnerUtil.run(machine, context, Plan.of(session))
                                 );
         if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
-        if (context.cliOptions().dryRun())
+        if (context.dryRun())
             return Result.ok(new Running(container, image, "{}"), started.warnings());
 
         String ready = FilesystemUtil.readString(layout.readyFile()).orElse("{}");
@@ -99,7 +99,7 @@ final class SandboxPhase {
         if (!steps.isEmpty()) {
             Result<Plan> image_ = StepRunnerUtil.run(machine, context, Plan.of(steps));
             if (image_ instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
-            if (!imagePresent && !context.cliOptions().dryRun())
+            if (!imagePresent && !context.dryRun())
                 context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
         }
         if (imagePresent) {

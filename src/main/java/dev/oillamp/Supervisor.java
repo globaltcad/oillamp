@@ -77,7 +77,10 @@ final class Supervisor {
 
     private final Machine machine;
     private final LampEventSink sink;
-    private final CliOptions cliOptions;
+    /// The `oillamp at` this session was started by.
+    private final CliCommand.At start;
+    /// `--embedded`: an application started the session, and ends it.
+    private final boolean embedded;
     private final HostFacts host;
     private final LampDirStartupSnapshot lampStartupSnapshot;
     private final SandboxPhase.Running sandbox;
@@ -185,10 +188,12 @@ final class Supervisor {
     ///                     `--instructions-env`; empty to leave pi's instructions as they are
     /// @param application  the application that started an embedded session, as its standard
     ///                     input tells; empty for a session started from a terminal
+    /// @param embedded     `--embedded`: an application started the session, and ends it
     Supervisor(
             Machine machine,
             LampEventSink sink, 
-            CliOptions cliOptions,
+            CliCommand.At start,
+            boolean embedded,
             HostFacts host,
             LampDirStartupSnapshot lampStartupSnapshot, 
             SandboxPhase.Running sandbox, 
@@ -203,7 +208,8 @@ final class Supervisor {
         this.openCodeLink = openCodeLink;
         this.openShell = openShell;
         this.sink = sink.andThen(followers);
-        this.cliOptions = cliOptions;
+        this.start = start;
+        this.embedded = embedded;
         this.host = host;
         this.lampStartupSnapshot = lampStartupSnapshot;
         this.sandbox = sandbox;
@@ -217,7 +223,7 @@ final class Supervisor {
         this.state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
         // What each run does is kept only for the host-access gate, so a lamp without it keeps
         // nothing, and its event loop is not handed every piece of the agent's thinking.
-        this.runs = new AgentRunner(machine, this.sink, cliOptions, lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
+        this.runs = new AgentRunner(machine, this.sink, start.model().id(), lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
                                     lampStartupSnapshot.config().autosave(), lampStartupSnapshot.config().history(), lampStartupSnapshot.session(),
                                      instructions, lampStartupSnapshot.workspaceSource().isPresent(),
                                     lampStartupSnapshot.config().hostAccess().enabled() ? this::post : event -> { });
@@ -396,9 +402,9 @@ final class Supervisor {
             case SessionState.AwaitingTerminal ignored -> "waiting for your terminal window";
             case SessionState.Running running -> leftRunning
                     ? "running on its own; the application that started it left it running"
-                    : cliOptions.embedded()
+                    : embedded
                     ? "running, for the application that started it"
-                     : !cliOptions.openWindows()
+                     : start.flags().contains(CliCommand.At.Flag.NO_WINDOWS)
                      ? "running, with no windows opened"
                      : !openShell
                      ? "running, without a startup shell window"
@@ -737,7 +743,7 @@ final class Supervisor {
                         HostAccessChecker.forSession(lampStartupSnapshot.config(), service, key, runs::model),
                         sink, this::awaitAnswered, runs::currentRun,
                         run -> HostAccess.logOf(handledSoFar().runs(), run),
-                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, cliOptions));
+                        HostAccess.secretVariables(lampStartupSnapshot.config(), service, start));
                 Result<HostMcp.Server> door = HostMcp.Server.open(layout.hostAccessSocket(), granted, lampStartupSnapshot.config().hostAccess());
                 if (door instanceof Result.Err<HostMcp.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
                 HostMcp.Server hostAccess = ((Result.Ok<HostMcp.Server>) door).value();
@@ -1226,7 +1232,7 @@ final class Supervisor {
         // The sandbox is up, so the agent can be woken from now on. Only now, so that an
         // application hears of a job's run only after it has heard that the session is open.
         runs.begin();
-        if (cliOptions.embedded()) {
+        if (embedded) {
             sink.accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "started by      an application, which ends it when it is done",
                     agentFiles,
@@ -1236,7 +1242,7 @@ final class Supervisor {
                     "to finish early `oillamp stop " + layout.root() + "`").addAll(aguiLine("agui            "))));
             return;
         }
-        if (!cliOptions.openWindows()) {
+        if (start.flags().contains(CliCommand.At.Flag.NO_WINDOWS)) {
             // Nothing opened, so these lines are the only way the user learns how to get in.
             sink.accept(new LampEvent.Summary("your session is up", Tuple.of(String.class,
                     "windows        none opened (--no-windows); attach from any terminal:",
@@ -1321,7 +1327,7 @@ final class Supervisor {
                 URI link = ((Result.Ok<URI>) result).value();
                 printLink.accept("OpenCode sign-in link (one use, expires in five minutes): " + link);
                 sink.accept(new LampEvent.Ok("web", "OpenCode is ready — the sign-in link is in the starting terminal"));
-                if (cliOptions.openWindows() && state.isLive() && !Thread.currentThread().isInterrupted())
+                if (!start.flags().contains(CliCommand.At.Flag.NO_WINDOWS) && state.isLive() && !Thread.currentThread().isInterrupted())
                     openOpenCodeBrowser(link);
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();

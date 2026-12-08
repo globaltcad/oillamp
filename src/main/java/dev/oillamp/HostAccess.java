@@ -133,12 +133,12 @@ final class HostAccess implements AutoCloseable {
     /// environment without them. The MCP relay adds the tokens on the host so that the agent
     /// never holds them; the checker instructions are the checker's and the agent's
     /// instructions the application's; none of them is the agent's to read.
-    static Tuple<String> secretVariables(LampTomlConfig config, LampTomlConfig.Model service, CliOptions options) {
+    static Tuple<String> secretVariables(LampTomlConfig config, LampTomlConfig.Model service, CliCommand.At start) {
         Tuple<String> all = Tuple.of(String.class, service.keyEnv())
                 .addAll(config.llm().map(LampTomlConfig.Llm::apiKeyEnv).stream().toList())
                 .addAll(config.mcpServers().mapTo(String.class, McpServer::bearerTokenEnv).toList())
-                .addAll(options.hostAccess().map(CliOptions.HostAccessGrant::checkerInstructionsEnv).stream().toList())
-                .addAll(options.instructionsEnv().stream().toList());
+                .addAll(start.hostAccess().map(CliCommand.At.HostAccessGrant::checkerInstructionsEnv).stream().toList())
+                .addAll(start.instructionsEnv().stream().toList());
         Tuple<String> names = Tuple.of(String.class);
         for (String name : all) if (!name.isBlank() && !names.contains(name)) names = names.add(name);
         return names;

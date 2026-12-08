@@ -119,7 +119,7 @@ final class ConsoleRenderer {
         }
     }
 
-    /// Told once, as soon as the cliOptions are parsed. Returns this renderer, not a copy.
+    /// Told once, as soon as the command line is read. Returns this renderer, not a copy.
     public ConsoleRenderer verbose(boolean verbose) {
         this.verbose = verbose;
         return this;

@@ -17,6 +17,7 @@ import java.util.function.Function;
 import dev.lamp.*;
 
 import sprouts.Tuple;
+import sprouts.ValueSet;
 
 /// Runs what the command line asks for. [#execute] parses it into a [CliCommand] sum type and calls then
 /// routes it to a method responsible for that particular command.
@@ -47,18 +48,19 @@ final class CommandExecutionUtil {
         // Likewise: an application reading standard output must never see a line that is not JSON.
         if (arguments.contains("--embedded")) console.turnOnPrintAsJson();
 
-        Result<CliCommand> parsed = CliCommand.parse(arguments, machine.clock());
-        if (parsed instanceof Result.Err<CliCommand>(Tuple<LampProblem> problems)) {
+        Result<Parsed> parsed = CliCommand.parse(arguments, machine.clock());
+        if (parsed instanceof Result.Err<Parsed>(Tuple<LampProblem> problems)) {
             console.printBrandedBanner(version, "");
             for (LampProblem problem : problems)
                 sink.accept(new LampEvent.Failure(problem));
             return LampExitStatus.USAGE;
         }
-        CliCommand command = ((Result.Ok<CliCommand>) parsed).value();
+        Parsed understood = ((Result.Ok<Parsed>) parsed).value();
+        CliCommand command = understood.command();
 
-        // The renderer was created before the cliOptions were known, so tell it now.
-        console.verbose(command.options().verbose());
-        Context context = new Context(sink, command.options(), version);
+        // The renderer was created before the command line was read, so tell it now.
+        console.verbose(understood.presentation().contains(Presentation.VERBOSE));
+        Context context = new Context(sink, understood.presentation(), asksForADryRun(command), version);
 
         return switch (command) {
             case CliCommand.NoCommand _ -> {
@@ -117,7 +119,7 @@ final class CommandExecutionUtil {
             }
             case CliCommand.Update update -> {
                 console.printBrandedBanner(version, update.lamp().toString());
-                yield update(machine, context, update.lamp(), update.system());
+                yield update(machine, context, update.lamp(), update.flags());
             }
             // These five talk to a running session through its control socket. None of them
             // sets anything up.
@@ -140,8 +142,13 @@ final class CommandExecutionUtil {
                 console.printBrandedBanner(version, bannerOfRemoving(remove.lamps()));
                 yield remove(machine, context, remove.lamps(), true);
             }
+            case CliCommand.Remove.DryRun remove -> {
+                console.printBrandedBanner(version, bannerOfRemoving(remove.lamps()));
+                yield remove(machine, context, remove.lamps(), false);
+            }
             case CliCommand.Recordings recordings ->
-                    recordings(machine, context, recordings.lamp(), recordings.open(), recordings.prune());
+                    recordings(machine, context, recordings.lamp(), recordings.open(),
+                            recordings.flags().contains(CliCommand.Recordings.Flag.PRUNE));
             // The lamp's history. `restore`, `switch` and `reset` need the lamp
             // stopped; the others do not.
             case CliCommand.History<?> history -> switch (history) {
@@ -202,6 +209,19 @@ final class CommandExecutionUtil {
         };
     }
 
+    /// Whether `command` was given `--dry-run`, or is `remove --dry-run`.
+    private static boolean asksForADryRun(CliCommand command) {
+        return switch (command) {
+            case CliCommand.At at -> at.flags().contains(CliCommand.At.Flag.DRY_RUN);
+            case CliCommand.Update update -> update.flags().contains(CliCommand.Update.Flag.DRY_RUN);
+            case CliCommand.Remove.DryRun _ -> true;
+            case CliCommand.Recordings recordings -> recordings.flags().contains(CliCommand.Recordings.Flag.DRY_RUN);
+            case CliCommand.Doctor doctor -> doctor.flags().contains(CliCommand.Doctor.Flag.DRY_RUN);
+            case CliCommand.Config config -> config.flags().contains(CliCommand.Config.Flag.DRY_RUN);
+            default -> false;
+        };
+    }
+
     /// What the banner of `oillamp remove` names: the lamp, or how many there are.
     private static String bannerOfRemoving(Tuple<Path> lamps) {
         return lamps.size() == 1 ? lamps.first().toString() : lamps.size() + " lamps";
@@ -244,9 +264,8 @@ final class CommandExecutionUtil {
         final Context context,
         final Optional<Path> lampPath
     ) {
-        CliOptions original = context.cliOptions();
         HostCheckupOutcome outcome = performHostCompatibilityCheckup(
-                machine, new Context(context.sink(), original.withDryRun(true).withAutoInstall(false), context.version()),
+                machine, context.showingOnly(),
                 lampPath.orElse(Path.of(".")), false, Installing.NEVER
         );
 
@@ -293,11 +312,11 @@ final class CommandExecutionUtil {
         Path lampPath = start.lamp();
         Optional<Path> workspaceSource = start.workspaceSource();
         // A pairing link grants access. Print it in the starting terminal only, not to followers.
-        Optional<Consumer<String>> openCodeLink = start.spawnOpenCodeWeb()
+        Optional<Consumer<String>> openCodeLink = start.flags().contains(CliCommand.At.Flag.SPAWN_OPENCODE_WEB)
                 ? Optional.of(console::printPlain) : Optional.empty();
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
-        Result<Optional<String>> instructions = instructions(machine, context.cliOptions().instructionsEnv(), "at");
+        Result<Optional<String>> instructions = instructions(machine, start.instructionsEnv(), "at");
         if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
@@ -311,13 +330,13 @@ final class CommandExecutionUtil {
         Optional<String> agentInstructions = ((Result.Ok<Optional<String>>) instructions).value();
         // The application that started an embedded session is watched from now on: if it goes
         // away while the sandbox starts, the start ends, as for a Ctrl-C.
-        Optional<ApplicationWatch> application = context.cliOptions().embedded()
+        Optional<ApplicationWatch> application = context.embedded()
                                                         ? Optional.of(ApplicationWatch.start(machine))
                                                         : Optional.empty();
 
         // Only a session that opens windows needs the host's display.
-        boolean opensWindows = !context.cliOptions().embedded() && context.cliOptions().openWindows();
-        boolean openShell = opensWindows && start.openShell();
+        boolean opensWindows = !context.embedded() && !start.flags().contains(CliCommand.At.Flag.NO_WINDOWS);
+        boolean openShell = opensWindows && !start.flags().contains(CliCommand.At.Flag.NO_SHELL);
         HostFacts facts = HostProbeUtil.probe(machine, lampPath);
         Result<Path> location = LampLocationUtil.validate(LampDirSetupUtil.resolve(machine, lampPath), facts.user());
         if (location instanceof Result.Err<Path>(Tuple<LampProblem> problems)) {
@@ -325,7 +344,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         Path root = ((Result.Ok<Path>) location).value();
-        if (context.cliOptions().dryRun()) return startLamp(machine, context, root, facts, opensWindows, overlay,
+        if (context.dryRun()) return startLamp(machine, context, start, root, facts, opensWindows, overlay,
                 workspaceSource, agentInstructions, application, openCodeLink, openShell);
 
         // The lock also serializes preparation, including the read, merge and write of the TOML.
@@ -348,7 +367,7 @@ final class CommandExecutionUtil {
                         return exitStatusFor(problems);
                     }
                 }
-                Result<LampState> setup = LampDirSetupUtil.checkSetup(context, root, facts);
+                Result<LampState> setup = LampDirSetupUtil.checkSetup(root, facts, start.flags().contains(CliCommand.At.Flag.INIT));
                 if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems) && !Files.exists(lockFile)) {
                     context.sink().acceptProblems(problems);
                     return exitStatusFor(problems);
@@ -371,7 +390,7 @@ final class CommandExecutionUtil {
             }
             try (LampLock _ = lock.get()) {
                 FilesystemUtil.setMode(stateDir, PosixMode.PRIVATE_DIR);
-                return startLamp(machine, context, root, facts, opensWindows, overlay, workspaceSource,
+                return startLamp(machine, context, start, root, facts, opensWindows, overlay, workspaceSource,
                         agentInstructions, application, openCodeLink, openShell);
             }
         } catch (IOException e) {
@@ -388,11 +407,11 @@ final class CommandExecutionUtil {
         }
     }
 
-    private static LampExitStatus startLamp(Machine machine, Context context, Path lampPath, HostFacts facts,
+    private static LampExitStatus startLamp(Machine machine, Context context, CliCommand.At start, Path lampPath, HostFacts facts,
                                             boolean opensWindows, Optional<StartupOverlay> overlay, Optional<Path> workspaceSource,
                                             Optional<String> instructions, Optional<ApplicationWatch> application,
                                             Optional<Consumer<String>> openCodeLink, boolean openShell) {
-        Result<LampState> setup = LampDirSetupUtil.checkSetup(context, lampPath, facts);
+        Result<LampState> setup = LampDirSetupUtil.checkSetup(lampPath, facts, start.flags().contains(CliCommand.At.Flag.INIT));
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
@@ -426,9 +445,9 @@ final class CommandExecutionUtil {
             context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.openCodeWebNotPublished()));
             return LampExitStatus.ERROR;
         }
-        Installing install = !context.cliOptions().autoInstall() ? Installing.DECLINED
+        Installing install = start.flags().contains(CliCommand.At.Flag.NO_INSTALL) ? Installing.DECLINED
                 : loaded.config().host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
-        boolean openViewer = opensWindows && context.cliOptions().openViewer() && loaded.config().viewer().openOnStart();
+        boolean openViewer = opensWindows && !start.flags().contains(CliCommand.At.Flag.NO_VIEWER) && loaded.config().viewer().openOnStart();
         HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath,
                 openShell || openViewer, install, facts, openShell, openViewer);
         context.sink().acceptProblems(checkup.result().problems());
@@ -438,7 +457,7 @@ final class CommandExecutionUtil {
         HostFacts host = checkup.facts();
         Result<LampDirStartupSnapshot> lamp = StartupPhaseUtil.report(
                                                     machine, context, LampStartupPhase.LAMP_DIR_PREPARATION,
-                                                    () -> LampDirSetupUtil.prepare(machine, context, state, layout, host, loaded, workspace)
+                                                    () -> LampDirSetupUtil.prepare(machine, context, start, state, layout, host, loaded, workspace)
                                                 );
 
         if (lamp instanceof Result.Err<LampDirStartupSnapshot>(Tuple<LampProblem> problems)) {
@@ -450,7 +469,7 @@ final class CommandExecutionUtil {
 
         // A dry run also plans the image and container steps, so the full podman command is
         // shown. It takes no lock, so it cannot block a session that is really running.
-        if (context.cliOptions().dryRun()) {
+        if (context.dryRun()) {
             Result<SandboxPhase.Running> planned =
                     new SandboxPhase(machine, context).start(prepared, host);
             if (planned instanceof Result.Err<SandboxPhase.Running>(Tuple<LampProblem> problems)) {
@@ -546,7 +565,7 @@ final class CommandExecutionUtil {
             stopWatching(abandon);
             // A sandbox that started although the application went away is handed to the
             // supervisor all the same, which hears that it is gone and shuts the session down.
-            return new Supervisor(machine, context.sink(), context.cliOptions(), host, prepared, running, instructions, application,
+            return new Supervisor(machine, context.sink(), start, context.embedded(), host, prepared, running, instructions, application,
                     openCodeLink, openShell, openViewer).run();
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
@@ -572,7 +591,7 @@ final class CommandExecutionUtil {
         if (input.isEmpty()) return Result.ok(Optional.empty());
         if (input.get() instanceof CliCommand.ConfigInput.Inline(String text)) {
             // Private launch protocol with LampDirectory; ordinary CLI overlays still edit existing files.
-            boolean ifAbsent = context.cliOptions().embedded()
+            boolean ifAbsent = context.embedded()
                     && machine.environmentVariable("OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT").filter("1"::equals).isPresent();
             return Result.ok(Optional.of(new StartupOverlay(
                     ConfigSource.overlay(Path.of("<--apply-config-toml>"), text), ifAbsent)));
@@ -598,7 +617,8 @@ final class CommandExecutionUtil {
     /// revision written to `.oillamp/image/tools-revision`, which every later start passes as a
     /// build argument. A failed update therefore leaves the lamp on the image it had. The agent's
     /// home is not touched.
-    private static LampExitStatus update(Machine machine, Context context, Path lampPath, boolean system) {
+    private static LampExitStatus update(Machine machine, Context context, Path lampPath, ValueSet<CliCommand.Update.Flag> flags) {
+        boolean system = flags.contains(CliCommand.Update.Flag.SYSTEM);
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
             context.sink().acceptProblems(problems2);
@@ -612,7 +632,7 @@ final class CommandExecutionUtil {
         }
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
         context.sink().acceptProblems(loaded.warnings());
-        Installing installing = !context.cliOptions().autoInstall() ? Installing.DECLINED
+        Installing installing = flags.contains(CliCommand.Update.Flag.NO_INSTALL) ? Installing.DECLINED
                 : config.host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
         HostCheckupOutcome host = performHostCompatibilityCheckup(machine, context, layout.root(), false, installing);
         if (!host.succeeded()) {
@@ -625,7 +645,7 @@ final class CommandExecutionUtil {
         // A dry run takes no lock, as with `at`.
         Optional<LampLock> lock = Optional.empty();
         try {
-            if (!context.cliOptions().dryRun()) {
+            if (!context.dryRun()) {
                 lock = LampLock.tryAcquire(layout.lockFile());
                 if (lock.isEmpty()) {
                     context.sink().acceptProblems(Tuple.of(LampProblem.class, busyProblem(layout)));
@@ -675,7 +695,7 @@ final class CommandExecutionUtil {
                         "update failed — the lamp keeps the image it had"));
                 return LampExitStatus.ERROR;
             }
-            if (context.cliOptions().dryRun()) {
+            if (context.dryRun()) {
                 context.sink().accept(new LampEvent.Info("tools", "dry run — no image built, the lamp is unchanged"));
                 return LampExitStatus.SUCCESS;
             }
@@ -858,7 +878,7 @@ final class CommandExecutionUtil {
         for (LampPlanUtil.Removal found : removals)
             context.sink().accept(new LampEvent.Answer((several ? "── " + found.root() + "\n\n" : "")
                     + describeWhatWouldGo(found)));
-        if (!confirmed && !context.cliOptions().dryRun()) {
+        if (!confirmed && !context.dryRun()) {
             StringBuilder command = new StringBuilder("oillamp remove");
             for (LampPlanUtil.Removal found : removals) command.append(' ').append(found.root());
             context.sink().accept(new LampEvent.Answer("Nothing has been removed. To go ahead"
@@ -879,12 +899,12 @@ final class CommandExecutionUtil {
                 continue;
             }
             context.sink().acceptProblems(done.warnings());
-            if (context.cliOptions().dryRun()) continue;
+            if (context.dryRun()) continue;
             removed++;
             // The rest of the sentence names the directory, so it needs no prefix for several.
             context.sink().accept(new LampEvent.Ok("remove", "the lamp is gone" + removeTheRootIfEmpty(found.root())));
         }
-        if (several && !context.cliOptions().dryRun())
+        if (several && !context.dryRun())
             context.sink().accept(new LampEvent.Answer(removed == removals.size()
                     ? "All " + removed + " lamps were removed."
                     : removed + " of " + removals.size() + " lamps were removed; the others are "
@@ -1773,11 +1793,11 @@ final class CommandExecutionUtil {
             }
             String changed = ((Result.Ok<String>) merged).value();
             LampTomlConfig config = ((Result.Ok<LampTomlConfig>) after).value();
-            if (!changed.equals(file) && !context.cliOptions().dryRun())
+            if (!changed.equals(file) && !context.dryRun())
                 FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
             context.sink().acceptProblems(after.warnings());
             context.sink().accept(new LampEvent.Answer(describe(config)));
-            if (context.cliOptions().embedded()) reportSettings(context, config);
+            if (context.embedded()) reportSettings(context, config);
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
@@ -1826,7 +1846,7 @@ final class CommandExecutionUtil {
         Result<Control.Reply> followed = Control.follow(layout.controlSocket(), layout.root(),
                 Control.Request.of("follow"), "follow",
                 line -> LampEvent.fromJson(line).ifPresent(context.sink()::accept),
-                context.cliOptions().embedded() ? Optional.of(machine.standardInput()) : Optional.empty());
+                context.embedded() ? Optional.of(machine.standardInput()) : Optional.empty());
         if (followed instanceof Result.Err<Control.Reply>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
@@ -1903,7 +1923,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         context.sink().acceptProblems(done.warnings());
-        if (context.cliOptions().dryRun()) return LampExitStatus.SUCCESS;
+        if (context.dryRun()) return LampExitStatus.SUCCESS;
         context.sink().accept(new LampEvent.Ok("recordings", doomed.size() + " recording(s) deleted"));
         return LampExitStatus.SUCCESS;
     }
@@ -2055,9 +2075,7 @@ final class CommandExecutionUtil {
     private static LampExitStatus checkConfig(Machine machine, Context context, Path lampPath) {
         HostCheckupOutcome host = performHostCompatibilityCheckup(
                     machine,
-                    new Context(
-                        context.sink(), context.cliOptions().withDryRun(true).withAutoInstall(false), context.version()
-                    ),
+                    context.showingOnly(),
                     lampPath, false, Installing.NEVER
                 );
         context.sink().acceptProblems(host.result().warnings());
@@ -2075,7 +2093,7 @@ final class CommandExecutionUtil {
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
         context.sink().acceptProblems(loaded.warnings());
         context.sink().accept(new LampEvent.Answer(describe(config)));
-        if (context.cliOptions().embedded()) reportSettings(context, config);
+        if (context.embedded()) reportSettings(context, config);
         return LampExitStatus.SUCCESS;
     }
 
@@ -2114,7 +2132,7 @@ final class CommandExecutionUtil {
         if (!FilesystemUtil.exists(lampConfig))
             return Result.err(ProblemCatalogUtil.lampNotWritable(lampPath,
                     "there is no oillamp.toml here — run `oillamp at " + lampPath + "` to create one"));
-        if (!context.cliOptions().dryRun()) LampDirSetupUtil.upgradeLampFile(lampConfig);
+        if (!context.dryRun()) LampDirSetupUtil.upgradeLampFile(lampConfig);
         return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(LampDirSetupUtil.configurationFiles(home(machine), lampConfig));
     }
 
@@ -2314,7 +2332,7 @@ final class CommandExecutionUtil {
         // A dry run is allowed to plan things it could not currently carry out: the user asked
         // what oillamp *would* do, and "I cannot sudo right now" is not an answer to that.
         HostPlanUtil.Options options = new HostPlanUtil.Options(
-                installing, requiresDisplay, requiresTerminal, requiresViewerPackage, false, !context.cliOptions().dryRun());
+                installing, requiresDisplay, requiresTerminal, requiresViewerPackage, false, !context.dryRun());
 
         Result<Plan> planned = HostPlanUtil.plan(facts, options);
         if (planned instanceof Result.Err<Plan> failure)
@@ -2330,7 +2348,7 @@ final class CommandExecutionUtil {
         if (executed instanceof Result.Err<Plan> failure)
             return new HostCheckupOutcome(facts, failure);
         Plan done = ((Result.Ok<Plan>) executed).value();
-        if (context.cliOptions().dryRun())
+        if (context.dryRun())
             return new HostCheckupOutcome(facts, Result.ok(done, planned.warnings().addAll(executed.warnings())));
 
         // Re-probe: the machine is not the one we planned against any more.
