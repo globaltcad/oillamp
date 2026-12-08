@@ -97,42 +97,69 @@ sealed interface CliCommand {
             record Prune(boolean confirmed) implements History.Action {}
         }
     }
-    record Schedule(Path lamp, Schedule.Action action, CliOptions options) implements CliCommand {
-        /// What `oillamp agent <dir> schedule` is asked to do; `ListJobs` when nothing is asked.
-        sealed interface Action {
-            record ListJobs() implements Schedule.Action {}
-            record Add(String prompt, Optional<String> cron, Optional<String> at,
-                       Optional<String> expires) implements Schedule.Action {}
-            record Remove(String job) implements Schedule.Action {}
-            record Enable(String job) implements Schedule.Action {}
-            record Disable(String job) implements Schedule.Action {}
-            record Pause() implements Schedule.Action {}
-            record Resume() implements Schedule.Action {}
+    /// `oillamp agent <dir> <action>`: what is asked of the lamp's agent, or of the schedule that
+    /// wakes it.
+    record Agent(Path lamp, Agent.Action action, CliOptions options) implements CliCommand {
+        /// What `oillamp agent <dir>` is asked to do.
+        sealed interface Action {}
+        /// `prompt`: wake the agent with a message. `waitForAnswer` is false with `--no-wait`.
+        record Prompt(Source source, boolean waitForAnswer) implements Agent.Action {
+            /// Where the prompt comes from.
+            sealed interface Source {
+                /// The message, as the command line gives it, and where `--in`, `--after` and
+                /// `--instead-of` put it. The ids stay as they were typed, since a conversation
+                /// may be named by the start of its id, which only the lamp's files resolve.
+                record Given(String message, Placement placement) implements Source {}
+                /// `--prompt-stdin`: the whole prompt, as [dev.lamp.LampPrompt#toJson] writes
+                /// it, comes on standard input. What a program built on oillamp sends.
+                record FromStandardInput() implements Source {}
+            }
+            /// Where a message given on the command line goes.
+            sealed interface Placement {
+                /// Without `--in`: in a new conversation.
+                record Fresh() implements Placement {}
+                /// `--in <conversation>`: at the end of that conversation, named by its id or the
+                /// start of it.
+                record In(String conversation) implements Placement {}
+                /// `--in <conversation> --after <message>`: after that message of the agent's.
+                record After(String conversation, String message) implements Placement {}
+                /// `--in <conversation> --instead-of <message>`: instead of that message to the agent.
+                record InsteadOf(String conversation, String message) implements Placement {}
+            }
+        }
+        /// `cancel [<run>]`: the run named, or the one in progress.
+        record Cancel(Optional<LampId.Run> run) implements Agent.Action {}
+        /// `conversations [<conversation>]`: all of them, or the one named by its id or the start of it.
+        record Conversations(Optional<String> conversation) implements Agent.Action {}
+        /// `model <id>`: the model the running session's agent answers with from its next run
+        /// on, as the service names it.
+        record Model(String model) implements Agent.Action {}
+        /// `instructions --instructions-env <name>`: `variable` holds the new instructions.
+        record Instructions(String variable) implements Agent.Action {}
+        /// `allow <question>`: yes to a question a running session asks, named by the id the
+        /// event gave it.
+        record Allow(LampId.Question question) implements Agent.Action {}
+        /// `deny <question>`: no to such a question.
+        record Deny(LampId.Question question) implements Agent.Action {}
+        /// `tool-result <call>`: the answer to a client tool's call that the run in progress
+        /// waits for; the answer itself comes on standard input. `failed` is `--failed`; `run`,
+        /// from `--run`, limits it to the call of that run.
+        record ToolResult(LampId.ToolCall call, boolean failed, Optional<LampId.Run> run) implements Agent.Action {}
+        /// `schedule [<action>]`: the jobs that wake the agent.
+        record Schedule(Schedule.Action action) implements Agent.Action {
+            /// What `oillamp agent <dir> schedule` is asked to do; `ListJobs` when nothing is asked.
+            sealed interface Action {
+                record ListJobs() implements Schedule.Action {}
+                record Add(String prompt, Optional<String> cron, Optional<String> at,
+                           Optional<String> expires) implements Schedule.Action {}
+                record Remove(LampId.Job job) implements Schedule.Action {}
+                record Enable(LampId.Job job) implements Schedule.Action {}
+                record Disable(LampId.Job job) implements Schedule.Action {}
+                record Pause() implements Schedule.Action {}
+                record Resume() implements Schedule.Action {}
+            }
         }
     }
-    record Conversations(Path lamp, Optional<String> conversation, CliOptions options) implements CliCommand {}
-    /// `oillamp agent <dir> prompt "<message>"`. `conversation` is the one `--in` names, by its id or
-    /// the start of it; without one the message starts a new conversation. `after` names a
-    /// message of the agent's in it to continue after; `insteadOf` a message to the agent, to
-    /// send this one instead of.
-    record Prompt(Path lamp, String prompt, Optional<String> conversation, Optional<String> after,
-                  Optional<String> insteadOf, boolean waitForAnswer, CliOptions options) implements CliCommand {}
-    /// `oillamp agent <dir> prompt --prompt-stdin`: the whole question, as [dev.lamp.LampPrompt#toJson]
-    /// writes it, comes on standard input. What a program built on oillamp sends.
-    record PromptFromStdin(Path lamp, boolean waitForAnswer, CliOptions options) implements CliCommand {}
-    record Cancel(Path lamp, Optional<String> run, CliOptions options) implements CliCommand {}
-    /// `model` is the model the running session's agent answers with from its next run on, as
-    /// the service names it.
-    record Model(Path lamp, String model, CliOptions options) implements CliCommand {}
-    /// The new instructions are in the variable that [CliOptions#instructionsEnv()] names.
-    record Instructions(Path lamp, CliOptions options) implements CliCommand {}
-    /// The person's answer to a question a running session asks, named by the id the event gave
-    /// it: `oillamp agent <dir> allow <question>` when `yes`, `deny` otherwise.
-    record Answer(Path lamp, boolean yes, LampId.Question question, CliOptions options) implements CliCommand {}
-    /// `oillamp agent <dir> tool-result <call>`: the answer to a client tool's call that the run in
-    /// progress waits for; the answer itself comes on standard input. `run` limits it to the call
-    /// of that run.
-    record AnswerTool(Path lamp, String toolCallId, boolean failed, Optional<String> run, CliOptions options) implements CliCommand {}
 
 
     /// Reads the command line into a [CliCommand], or says what is wrong with it.
@@ -509,35 +536,39 @@ sealed interface CliCommand {
                 if (!action.equals("add") && (cron.isPresent() || at.isPresent() || expires.isPresent()))
                     yield Result.err(ProblemCatalogUtil.usage(
                             "--cron, --at and --expires only go with `oillamp agent <dir> schedule add`", usageOf(asWritten)));
-                String job = argument.orElse("");
-                Optional<Schedule.Action> chosen = switch (action) {
-                    case "list"    -> Optional.of(new Schedule.Action.ListJobs());
-                    case "add"     -> Optional.of(new Schedule.Action.Add(job, cron, at, expires));
-                    case "remove"  -> Optional.of(new Schedule.Action.Remove(job));
-                    case "enable"  -> Optional.of(new Schedule.Action.Enable(job));
-                    case "disable" -> Optional.of(new Schedule.Action.Disable(job));
-                    case "pause"   -> Optional.of(new Schedule.Action.Pause());
-                    case "resume"  -> Optional.of(new Schedule.Action.Resume());
-                    default        -> Optional.empty();
-                };
-                if (chosen.isEmpty())
+                if (!ValueSet.of("list", "add", "remove", "enable", "disable", "pause", "resume").contains(action))
                     yield Result.err(ProblemCatalogUtil.usage(
                             "'" + action + "' is not something `oillamp agent <dir> schedule` does", usageOf(asWritten)));
-                yield Result.ok(new Schedule(Path.of(rest.first()), chosen.get(), options));
+                Path lamp = Path.of(rest.first());
+                if (ValueSet.of("remove", "enable", "disable").contains(action))
+                    // Stripped, as the schedule finds a job by its id.
+                    yield onAgent(lamp, idOf(argument.get().strip(), LampId.Job::new, asWritten).map(job ->
+                            new Agent.Schedule(switch (action) {
+                                case "remove" -> new Agent.Schedule.Action.Remove(job);
+                                case "enable" -> new Agent.Schedule.Action.Enable(job);
+                                default       -> new Agent.Schedule.Action.Disable(job);
+                            })), options);
+                yield Result.ok(new Agent(lamp, new Agent.Schedule(switch (action) {
+                    case "add"    -> new Agent.Schedule.Action.Add(argument.get(), cron, at, expires);
+                    case "pause"  -> new Agent.Schedule.Action.Pause();
+                    case "resume" -> new Agent.Schedule.Action.Resume();
+                    default       -> new Agent.Schedule.Action.ListJobs();
+                }), options));
             }
-            case "agent conversations" -> Result.ok(new Conversations(Path.of(rest.first()),
-                    rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
+            case "agent conversations" -> Result.ok(new Agent(Path.of(rest.first()), new Agent.Conversations(
+                    rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty()), options));
             case "agent prompt" -> {
                 Optional<String> in = values.get("--in");
+                Optional<String> after = values.get("--after");
+                Optional<String> insteadOf = values.get("--instead-of");
                 if (promptFromInput) {
-                    if (rest.size() > 1 || in.isPresent() || values.get("--after").isPresent() || values.get("--instead-of").isPresent())
+                    if (rest.size() > 1 || in.isPresent() || after.isPresent() || insteadOf.isPresent())
                         yield Result.err(ProblemCatalogUtil.usage(
                                 "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
                                 usageOf(asWritten)));
-                    yield Result.ok(new PromptFromStdin(Path.of(rest.first()), wait, options));
+                    yield Result.ok(new Agent(Path.of(rest.first()), new Agent.Prompt(
+                            new Agent.Prompt.Source.FromStandardInput(), wait), options));
                 }
-                Optional<String> after = values.get("--after");
-                Optional<String> insteadOf = values.get("--instead-of");
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> prompt` needs a message for the agent, in quotes", usageOf(asWritten)));
@@ -547,8 +578,13 @@ sealed interface CliCommand {
                 if (after.isPresent() && insteadOf.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "a message goes either after the agent's or instead of a message to the agent, not both", usageOf(asWritten)));
-                yield Result.ok(new Prompt(Path.of(rest.first()), rest.get(1), in, after, insteadOf,
-                        wait, options));
+                Agent.Prompt.Placement placement =
+                        in.isEmpty()          ? new Agent.Prompt.Placement.Fresh()
+                      : after.isPresent()     ? new Agent.Prompt.Placement.After(in.get(), after.get())
+                      : insteadOf.isPresent() ? new Agent.Prompt.Placement.InsteadOf(in.get(), insteadOf.get())
+                      :                         new Agent.Prompt.Placement.In(in.get());
+                yield Result.ok(new Agent(Path.of(rest.first()), new Agent.Prompt(
+                        new Agent.Prompt.Source.Given(rest.get(1), placement), wait), options));
             }
             case "agent model" -> {
                 if (rest.size() < 2)
@@ -559,17 +595,23 @@ sealed interface CliCommand {
                 if (wrong.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> model` \"" + rest.get(1) + "\": " + wrong.get(), usageOf(asWritten)));
-                yield Result.ok(new Model(Path.of(rest.first()), rest.get(1), options));
+                yield Result.ok(new Agent(Path.of(rest.first()), new Agent.Model(rest.get(1)), options));
             }
             case "agent instructions" -> {
                 if (options.instructionsEnv().isEmpty())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> instructions` needs the variable that holds them, such as --instructions-env MY_INSTRUCTIONS",
                             usageOf(asWritten)));
-                yield Result.ok(new Instructions(Path.of(rest.first()), options));
+                yield Result.ok(new Agent(Path.of(rest.first()),
+                        new Agent.Instructions(options.instructionsEnv().get()), options));
             }
-            case "agent cancel" -> Result.ok(new Cancel(Path.of(rest.first()),
-                    rest.size() > 1 ? Optional.of(rest.get(1)) : Optional.empty(), options));
+            case "agent cancel" -> {
+                Path lamp = Path.of(rest.first());
+                if (rest.size() < 2)
+                    yield Result.ok(new Agent(lamp, new Agent.Cancel(Optional.empty()), options));
+                yield onAgent(lamp, idOf(rest.get(1), LampId.Run::new, asWritten)
+                        .map(run -> new Agent.Cancel(Optional.of(run))), options);
+            }
             case "agent allow", "agent deny" -> {
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
@@ -578,14 +620,21 @@ sealed interface CliCommand {
                 if (!rest.get(1).matches("question-[1-9][0-9]*"))
                     yield Result.err(ProblemCatalogUtil.usage("`oillamp " + asWritten + "` \"" + rest.get(1)
                             + "\": expected the id of a question, such as question-3, as the session gave it", usageOf(asWritten)));
-                yield Result.ok(new Answer(Path.of(rest.first()), command.equals("agent allow"),
-                        new LampId.Question(rest.get(1)), options));
+                LampId.Question question = new LampId.Question(rest.get(1));
+                yield Result.ok(new Agent(Path.of(rest.first()), command.equals("agent allow")
+                        ? new Agent.Allow(question) : new Agent.Deny(question), options));
             }
             case "agent tool-result" -> {
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> tool-result` needs the id of the tool call it answers", usageOf(asWritten)));
-                yield Result.ok(new AnswerTool(Path.of(rest.first()), rest.get(1), failed, values.get("--run"), options));
+                Result<LampId.ToolCall> call = idOf(rest.get(1), LampId.ToolCall::new, asWritten);
+                Result<Optional<LampId.Run>> run = values.get("--run").isEmpty() ? Result.ok(Optional.empty())
+                        : idOf(values.get("--run").get(), LampId.Run::new, asWritten).map(Optional::of);
+                Path lamp = Path.of(rest.first());
+                boolean asFailure = failed;
+                yield onAgent(lamp, Result.combine(call, run,
+                        (answered, of) -> new Agent.ToolResult(answered, asFailure, of)), options);
             }
             default -> Result.err(ProblemCatalogUtil.usage("'" + command + "' is not an oillamp command", usage()));
         };
@@ -674,6 +723,21 @@ sealed interface CliCommand {
                 // so that `branch` itself says what it was given too many of.
                 .put("history", 5)
                 .put("list", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
+
+    /// `action` on the agent of `lamp`, or what is wrong with it.
+    private static Result<CliCommand> onAgent(Path lamp, Result<? extends Agent.Action> action, CliOptions options) {
+        return action.map(chosen -> new Agent(lamp, chosen, options));
+    }
+
+    /// `id` made into a [LampId] by `make`, or a usage error of `command` with what the id's own
+    /// check says is wrong with it.
+    private static <I extends LampId> Result<I> idOf(String id, java.util.function.Function<String, I> make, String command) {
+        try {
+            return Result.ok(make.apply(id));
+        } catch (IllegalArgumentException notAnId) {
+            return Result.err(ProblemCatalogUtil.usage("`oillamp " + command + "` " + notAnId.getMessage(), usageOf(command)));
+        }
+    }
 
     /// The lines of [#usage] that describe `command`, such as `oillamp stop <dir>`, or the four
     /// of `oillamp history`. Only the lines indented by two spaces name a command; the lines

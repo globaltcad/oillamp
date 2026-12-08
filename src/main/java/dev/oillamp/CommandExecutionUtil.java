@@ -185,16 +185,24 @@ final class CommandExecutionUtil {
             };
             // `oillamp agent <dir> ...`: the schedule, and the agent it wakes. `schedule` works with or
             // without a session; `prompt` needs one, since the session is what holds the agent.
-            case CliCommand.Schedule schedule -> schedule(machine, context, schedule.lamp(), schedule.action());
-            case CliCommand.Conversations conversations ->
-                    conversations(machine, context, conversations.lamp(), conversations.conversation());
-            case CliCommand.Prompt prompt    -> prompt(machine, context, prompt);
-            case CliCommand.PromptFromStdin prompt -> promptFromStdin(machine, context, prompt);
-            case CliCommand.AnswerTool answer -> answerTool(machine, context, answer);
-            case CliCommand.Cancel cancel -> cancel(machine, context, cancel.lamp(), cancel.run());
-            case CliCommand.Model model   -> model(machine, context, model.lamp(), model.model());
-            case CliCommand.Instructions instructions -> instructions(machine, context, instructions.lamp());
-            case CliCommand.Answer answer -> answer(machine, context, answer.lamp(), answer.yes(), answer.question());
+            case CliCommand.Agent agent -> switch (agent.action()) {
+                case CliCommand.Agent.Schedule schedule -> schedule(machine, context, agent.lamp(), schedule.action());
+                case CliCommand.Agent.Conversations conversations ->
+                        conversations(machine, context, agent.lamp(), conversations.conversation());
+                case CliCommand.Agent.Prompt prompt -> switch (prompt.source()) {
+                    case CliCommand.Agent.Prompt.Source.Given given ->
+                            prompt(machine, context, agent.lamp(), given, prompt.waitForAnswer());
+                    case CliCommand.Agent.Prompt.Source.FromStandardInput _ ->
+                            promptFromStdin(machine, context, agent.lamp(), prompt.waitForAnswer());
+                };
+                case CliCommand.Agent.ToolResult result -> toolResult(machine, context, agent.lamp(), result);
+                case CliCommand.Agent.Cancel cancel -> cancel(machine, context, agent.lamp(), cancel.run());
+                case CliCommand.Agent.Model model -> model(machine, context, agent.lamp(), model.model());
+                case CliCommand.Agent.Instructions instructions ->
+                        instructions(machine, context, agent.lamp(), instructions.variable());
+                case CliCommand.Agent.Allow allow -> answer(machine, context, agent.lamp(), true, allow.question());
+                case CliCommand.Agent.Deny deny -> answer(machine, context, agent.lamp(), false, deny.question());
+            };
         };
     }
 
@@ -226,13 +234,12 @@ final class CommandExecutionUtil {
         return checkConfiguration(machine, context, lampPath.get(), false);
     }
 
-    /// What the agent is told in addition to pi's own instructions in this session: the text of
-    /// the variable `--instructions-env` names, or empty without that option.
+    /// What the agent is told in addition to pi's own instructions: the text of `variable`, the
+    /// one `--instructions-env` names, or empty without that option.
     ///
     /// @return an error when the variable is not set, is empty, or holds more than
     ///         [PiSetupUtil#LONGEST_INSTRUCTIONS]
-    private static Result<Optional<String>> instructions(Machine machine, Context context, String command) {
-        Optional<String> variable = context.cliOptions().instructionsEnv();
+    private static Result<Optional<String>> instructions(Machine machine, Optional<String> variable, String command) {
         if (variable.isEmpty()) return Result.ok(Optional.empty());
         Optional<String> text = machine.environmentVariable(variable.get());
         Optional<String> wrong = text.isEmpty() ? Optional.of("the variable is not set, or empty")
@@ -261,7 +268,7 @@ final class CommandExecutionUtil {
                 ? Optional.of(console::printPlain) : Optional.empty();
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
-        Result<Optional<String>> instructions = instructions(machine, context, "at");
+        Result<Optional<String>> instructions = instructions(machine, context.cliOptions().instructionsEnv(), "at");
         if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
@@ -1336,7 +1343,7 @@ final class CommandExecutionUtil {
     ///
     /// Works whether or not a session runs. A running session reads the schedule again when it
     /// changes, so a job added now can run straight away.
-    private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, CliCommand.Schedule.Action action) {
+    private static LampExitStatus schedule(Machine machine, Context context, Path lampPath, CliCommand.Agent.Schedule.Action action) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems2)) {
             context.sink().acceptProblems(problems2);
@@ -1353,25 +1360,25 @@ final class CommandExecutionUtil {
         ZoneId zone = machine.zone();
         Instant now = machine.now();
         Result<LampEvent> done = switch (action) {
-            case CliCommand.Schedule.Action.ListJobs _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
-            case CliCommand.Schedule.Action.Add add -> book.update(schedule -> schedule.add(new Schedule.Request(add.cron(),
+            case CliCommand.Agent.Schedule.Action.ListJobs _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
+            case CliCommand.Agent.Schedule.Action.Add add -> book.update(schedule -> schedule.add(new Schedule.Request(add.cron(),
                             add.at(), add.prompt(), add.expires()),
                             LampJobAuthor.USER, now, zone, limits), Schedule.Changed::schedule)
                     .map(added -> new LampEvent.JobAdded(added.job().describe(zone, now)));
-            case CliCommand.Schedule.Action.Remove remove -> book.update(schedule -> schedule.remove(remove.job(),
+            case CliCommand.Agent.Schedule.Action.Remove remove -> book.update(schedule -> schedule.remove(remove.job().value(),
                             LampJobAuthor.USER, layout.root()), Schedule.Changed::schedule)
                     .map(removed -> new LampEvent.JobRemoved(removed.job().describe(zone, now), "removed by you"));
-            case CliCommand.Schedule.Action.Enable enable -> book.update(schedule -> schedule.enable(enable.job(),
+            case CliCommand.Agent.Schedule.Action.Enable enable -> book.update(schedule -> schedule.enable(enable.job().value(),
                             true, now, layout.root()), Schedule.Changed::schedule)
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched on"));
-            case CliCommand.Schedule.Action.Disable disable -> book.update(schedule -> schedule.enable(disable.job(),
+            case CliCommand.Agent.Schedule.Action.Disable disable -> book.update(schedule -> schedule.enable(disable.job().value(),
                             false, now, layout.root()), Schedule.Changed::schedule)
                     .map(changed -> new LampEvent.ScheduleChanged(changed.job().id() + " is switched off"));
-            case CliCommand.Schedule.Action.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
+            case CliCommand.Agent.Schedule.Action.Pause _ -> book.update(schedule -> Result.ok(schedule.paused(true, now)),
                             Function.<Schedule>identity())
                     .map(_ -> new LampEvent.ScheduleChanged(
                             "the schedule is paused: no job runs until `oillamp agent " + layout.root() + " schedule resume`"));
-            case CliCommand.Schedule.Action.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
+            case CliCommand.Agent.Schedule.Action.Resume _ -> book.update(schedule -> Result.ok(schedule.paused(false, now)),
                             Function.<Schedule>identity())
                     .map(_ -> new LampEvent.ScheduleChanged("the schedule runs again"));
         };
@@ -1380,7 +1387,7 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         context.sink().accept(((Result.Ok<LampEvent>) done).value());
-        if (!(action instanceof CliCommand.Schedule.Action.ListJobs)) {
+        if (!(action instanceof CliCommand.Agent.Schedule.Action.ListJobs)) {
             if (!limits.enabled()) context.sink().acceptProblems(Tuple.of(LampProblem.class,
                     ProblemCatalogUtil.scheduleOff(layout.config())));
             // A running session looks at the schedule every half minute; this makes it look now.
@@ -1445,31 +1452,32 @@ final class CommandExecutionUtil {
     /// The prompt goes into a new conversation, unless `--in` names one; `--after` or
     /// `--instead-of` then name a message in it. Without waiting, the run's id is reported, and the
     /// answer comes on the session's own events.
-    private static LampExitStatus prompt(Machine machine, Context context, CliCommand.Prompt command) {
-        if (command.prompt().isBlank()) {
+    private static LampExitStatus prompt(Machine machine, Context context, Path lampPath,
+                                         CliCommand.Agent.Prompt.Source.Given given, boolean waitForAnswer) {
+        if (given.message().isBlank()) {
             Tuple<LampProblem> refused = Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
                     "`oillamp agent <dir> prompt` needs a message for the agent", CliCommand.usageOf("agent <dir> prompt")));
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
-        Result<LampLayout> found = layoutOf(machine, command.lamp());
+        Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
         LampLayout layout = ((Result.Ok<LampLayout>) found).value();
-        Result<dev.lamp.LampPrompt> prompt = promptFor(command, layout.root());
+        Result<dev.lamp.LampPrompt> prompt = promptFor(given, layout.root());
         if (prompt instanceof Result.Err<dev.lamp.LampPrompt>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
-        return send(context, layout, ((Result.Ok<dev.lamp.LampPrompt>) prompt).value(), command.waitForAnswer());
+        return send(context, layout, ((Result.Ok<dev.lamp.LampPrompt>) prompt).value(), waitForAnswer);
     }
 
     /// `oillamp agent <dir> prompt --prompt-stdin`: as `oillamp agent <dir> prompt`, for the whole prompt a program built
     /// on oillamp wrote to standard input: where it goes, and what goes with it. The session
     /// checks the rest, such as a head that is out of date, when it takes the prompt.
-    private static LampExitStatus promptFromStdin(Machine machine, Context context, CliCommand.PromptFromStdin command) {
+    private static LampExitStatus promptFromStdin(Machine machine, Context context, Path lampPath, boolean waitForAnswer) {
         dev.lamp.LampPrompt prompt;
         try {
             byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
@@ -1482,12 +1490,12 @@ final class CommandExecutionUtil {
             context.sink().acceptProblems(refused);
             return LampExitStatus.USAGE;
         }
-        Result<LampLayout> found = layoutOf(machine, command.lamp());
+        Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
         }
-        return send(context, ((Result.Ok<LampLayout>) found).value(), prompt, command.waitForAnswer());
+        return send(context, ((Result.Ok<LampLayout>) found).value(), prompt, waitForAnswer);
     }
 
     /// Gives the session `prompt`, and reports the run: at once, or once it has ended.
@@ -1529,7 +1537,8 @@ final class CommandExecutionUtil {
 
     /// `oillamp agent <dir> tool-result <call>`: the answer, on standard input, to the call of a client's
     /// tool that the run in progress waits for.
-    private static LampExitStatus answerTool(Machine machine, Context context, CliCommand.AnswerTool answer) {
+    private static LampExitStatus toolResult(Machine machine, Context context, Path lampPath,
+                                             CliCommand.Agent.ToolResult answer) {
         String result;
         try {
             byte[] read = machine.standardInput().readNBytes(LONGEST_PROMPT + 1);
@@ -1541,44 +1550,62 @@ final class CommandExecutionUtil {
                     CliCommand.usageOf("agent <dir> tool-result"))));
             return LampExitStatus.USAGE;
         }
-        Control.Request request = Control.Request.of("answer_tool").with("call", answer.toolCallId())
+        Control.Request request = Control.Request.of("answer_tool").with("call", answer.call().value())
                 .with("result", result).with("failed", String.valueOf(answer.failed()));
-        if (answer.run().isPresent()) request = request.with("run", answer.run().get());
-        return askTheSession(machine, context, answer.lamp(), "agent <dir> tool-result", request,
-                _ -> context.sink().accept(new LampEvent.Ok("run", "answered the tool call " + answer.toolCallId())));
+        if (answer.run().isPresent()) request = request.with("run", answer.run().get().value());
+        return askTheSession(machine, context, lampPath, "agent <dir> tool-result", request,
+                _ -> context.sink().accept(new LampEvent.Ok("run", "answered the tool call " + answer.call().value())));
     }
 
     /// The prompt `oillamp agent <dir> prompt` sends, with the conversation found by its id or the start of it,
     /// and the message `--after` or `--instead-of` names checked, so that a mistake is reported
     /// here, before anything is saved or started.
-    private static Result<dev.lamp.LampPrompt> promptFor(CliCommand.Prompt command, Path lamp) {
-        if (command.conversation().isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(command.prompt()));
-        Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, command.conversation().get());
-        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(command.conversation().get(), lamp));
-        Optional<String> entry = command.after().or(command::insteadOf);
-        if (entry.isEmpty()) return Result.ok(dev.lamp.LampPrompt.in(found.get().id(), command.prompt()));
+    private static Result<dev.lamp.LampPrompt> promptFor(CliCommand.Agent.Prompt.Source.Given given, Path lamp) {
+        String message = given.message();
+        Optional<String> conversation = switch (given.placement()) {
+            case CliCommand.Agent.Prompt.Placement.Fresh _ -> Optional.empty();
+            case CliCommand.Agent.Prompt.Placement.In in -> Optional.of(in.conversation());
+            case CliCommand.Agent.Prompt.Placement.After after -> Optional.of(after.conversation());
+            case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> Optional.of(insteadOf.conversation());
+        };
+        if (conversation.isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(message));
+        Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, conversation.get());
+        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(conversation.get(), lamp));
+        return switch (given.placement()) {
+            case CliCommand.Agent.Prompt.Placement.After after -> headOf(found.get(), after.message(), true, lamp)
+                    .map(head -> dev.lamp.LampPrompt.forkFrom(head, message));
+            case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> headOf(found.get(), insteadOf.message(), false, lamp)
+                    .map(head -> dev.lamp.LampPrompt.insteadOf(head, message));
+            default -> Result.ok(dev.lamp.LampPrompt.in(found.get().id(), message));
+        };
+    }
+
+    /// Where `entry`, the message `--after` (when `after`) or `--instead-of` names, stands in
+    /// `conversation`, checked to be a message of the agent's for `--after`, and one to the agent
+    /// for `--instead-of`.
+    private static Result<dev.lamp.LampConversationHead> headOf(dev.lamp.LampConversation conversation, String entry,
+                                                              boolean after, Path lamp) {
         Optional<dev.lamp.LampConversationHead> head;
         try {
-            head = dev.lamp.Lamp.conversationHead(lamp, found.get().id(), new dev.lamp.LampId.Message(entry.get()));
+            head = dev.lamp.Lamp.conversationHead(lamp, conversation.id(), new dev.lamp.LampId.Message(entry));
         } catch (IllegalArgumentException notAnId) {
             head = Optional.empty();
         }
-        if (head.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(entry.get(), lamp));
-        boolean toAgent = found.get().entry(head.get().messageId()).filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
-        if (command.after().isPresent() && toAgent)
-            return Result.err(ProblemCatalogUtil.usage("--after " + entry.get() + " names a message to the agent; to send something "
-                    + "instead of it, give --instead-of " + entry.get(), CliCommand.usageOf("agent <dir> prompt")));
-        if (command.insteadOf().isPresent() && !toAgent)
-            return Result.err(ProblemCatalogUtil.usage("--instead-of " + entry.get() + " does not name a message to the agent; to "
-                    + "continue after it, give --after " + entry.get(), CliCommand.usageOf("agent <dir> prompt")));
-        return Result.ok(command.after().isPresent() ? dev.lamp.LampPrompt.forkFrom(head.get(), command.prompt())
-                                                 : dev.lamp.LampPrompt.insteadOf(head.get(), command.prompt()));
+        if (head.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(entry, lamp));
+        boolean toAgent = conversation.entry(head.get().messageId()).filter(e -> e.message() instanceof dev.lamp.LampMessage.ToAgent).isPresent();
+        if (after && toAgent)
+            return Result.err(ProblemCatalogUtil.usage("--after " + entry + " names a message to the agent; to send something "
+                    + "instead of it, give --instead-of " + entry, CliCommand.usageOf("agent <dir> prompt")));
+        if (!after && !toAgent)
+            return Result.err(ProblemCatalogUtil.usage("--instead-of " + entry + " does not name a message to the agent; to "
+                    + "continue after it, give --after " + entry, CliCommand.usageOf("agent <dir> prompt")));
+        return Result.ok(head.get());
     }
 
     /// `oillamp agent <dir> cancel [<run>]`: stop the run in progress, or one that is waiting.
-    private static LampExitStatus cancel(Machine machine, Context context, Path lampPath, Optional<String> run) {
+    private static LampExitStatus cancel(Machine machine, Context context, Path lampPath, Optional<LampId.Run> run) {
         Control.Request request = Control.Request.of("cancel");
-        if (run.isPresent()) request = request.with("run", run.get());
+        if (run.isPresent()) request = request.with("run", run.get().value());
         return askTheSession(
                 machine, context, lampPath, "agent <dir> cancel", request,
                 reply -> context.sink().accept(
@@ -1602,8 +1629,8 @@ final class CommandExecutionUtil {
 
     /// `oillamp agent <dir> instructions --instructions-env <name>`: the running session's agent follows
     /// the instructions in that variable from its next run on, in place of the ones it had.
-    private static LampExitStatus instructions(Machine machine, Context context, Path lampPath) {
-        Result<Optional<String>> instructions = instructions(machine, context, "agent <dir> instructions");
+    private static LampExitStatus instructions(Machine machine, Context context, Path lampPath, String variable) {
+        Result<Optional<String>> instructions = instructions(machine, Optional.of(variable), "agent <dir> instructions");
         if (instructions instanceof Result.Err<Optional<String>>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return LampExitStatus.USAGE;
