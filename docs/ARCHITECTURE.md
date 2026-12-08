@@ -417,9 +417,9 @@ before branches existed has exactly `HEAD` and `refs/heads/main`, which is the b
 needs no change. `History` also reads a branch from `packed-refs`, where `git pack-refs` or `git gc`
 moves them, and deletes a branch from there too. A name is lowercase letters, digits, `-`, `_` and
 `.`, begins with a letter or a digit, is at most 64 characters, and neither holds `..` nor ends in
-`.` or `.lock` (`History.branchNameProblem`); lowercase only, so that no two branches differ by case
-alone on a file system that cannot tell them apart. Names that break the rule are refused as a
-usage error, before the lamp is looked at.
+`.` or `.lock` (`LampId.Branch`, which checks it as it is made); lowercase only, so that no two
+branches differ by case alone on a file system that cannot tell them apart. Names that break the
+rule are refused as a usage error, before the lamp is looked at.
 
 - **`branch <name> [<snapshot>]`** writes the new branch's file, naming the snapshot, which may be
   on any branch, or the current branch's newest. That is all, so it works while a session runs, and
@@ -648,6 +648,9 @@ The same, step by step:
    `--yes`, picks a record of its own, such as `CliCommand.History.Reset.Yes`.
    Ids and times are read into their types here, such as `LampId.Run` and an `Instant` for
    `schedule add --at "in 2h"`, so that an id or a time oillamp cannot read is a usage mistake.
+   A snapshot and a conversation are typed as people name them, by a beginning of the id, a
+   `LampId.Save.Partial` or `LampId.Conversation.Partial`, which the lamp's history or files
+   resolve; Lamp reports every id whole, as a `Full`, and takes either kind back.
    Every usage mistake exits with code 2.
 3. **Host phase (`CommandExecutionUtil`).**
     - `HostProbeUtil.probe` collects `HostFacts`: the distribution, your user and groups, the graphical

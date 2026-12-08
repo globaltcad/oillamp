@@ -112,7 +112,7 @@ final class AgentRunner {
                            CompletableFuture<LampEvent.RunFinished> done) {}
 
     /// A question's run that ended, and the conversation it answered in, until its chat is saved.
-    private record Answered(LampRun run, Optional<dev.lamp.LampId.Conversation> conversation) {}
+    private record Answered(LampRun run, Optional<dev.lamp.LampId.Conversation.Full> conversation) {}
 
     /// @param instructions what the agent is told in addition to pi's own instructions, for the
     ///                     whole session; empty to leave pi's instructions as they are
@@ -150,14 +150,14 @@ final class AgentRunner {
     /// A queued prompt: its run, and a future completed when the run ends.
     record Queued(LampRun run, CompletableFuture<LampEvent.RunFinished> done) {}
 
-    /// Queues `prompt` as a new run.
+    /// Queues `prompt`, its conversation named by its whole id, as a new run.
     ///
     /// @return the queued run; an error when the session is ending
-    Result<Queued> queue(LampPrompt prompt) {
+    Result<Queued> queue(PromptCheckUtil.Resolved prompt) {
         if (stopping) return Result.err(ProblemCatalogUtil.runRefused("the session is ending"));
         CompletableFuture<LampEvent.RunFinished> done = new CompletableFuture<>();
-        LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.text().strip(), prompt.conversation());
-        enqueue(new Pending(run, Optional.empty(), Optional.of(prompt), done));
+        LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.prompt().text().strip(), prompt.conversation());
+        enqueue(new Pending(run, Optional.empty(), Optional.of(prompt.prompt()), done));
         return Result.ok(new Queued(run, done));
     }
 
@@ -517,7 +517,7 @@ final class AgentRunner {
                 .put(GitObjectUtil.OUTCOME_TRAILER, outcome);
         if (pending.job().isPresent()) after = after.put(GitObjectUtil.JOB_TRAILER, pending.job().get().id());
         if (base.isPresent()) after = after.put(GitObjectUtil.BASE_TRAILER, base.get());
-        Optional<dev.lamp.LampId.Conversation> conversation = answer.conversation().map(dev.lamp.LampId.Conversation::new).or(run::conversation);
+        Optional<dev.lamp.LampId.Conversation.Full> conversation = answer.conversation().map(dev.lamp.LampId.Conversation.Full::new).or(run::conversation);
         if (conversation.isPresent()) after = after.put(GitObjectUtil.CONVERSATION_TRAILER, conversation.get().value());
         String message = run.id() + " (" + run.job().map(job -> "job " + job).orElse("asked") + ") " + outcome
                 + (said.isEmpty() ? "" : "\n\n" + said);

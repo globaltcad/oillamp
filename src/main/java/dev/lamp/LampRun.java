@@ -9,4 +9,4 @@ import java.util.Optional;
 /// @param job          the job that woke the agent; empty when someone asked
 /// @param prompt       the job's prompt, or the question, as written
 /// @param conversation the conversation the run continues; empty for a new one
-public record LampRun(LampId.Run id, Optional<LampId.Job> job, String prompt, Optional<LampId.Conversation> conversation) {}
+public record LampRun(LampId.Run id, Optional<LampId.Job> job, String prompt, Optional<LampId.Conversation.Full> conversation) {}

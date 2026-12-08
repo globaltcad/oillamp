@@ -156,6 +156,40 @@ class Asking_In_A_Conversation_Spec extends Specification {
             tree.children(fruit.parent().orElseThrow())*.message()*.text() == ['Name a fruit', 'Name an animal']
     }
 
+    def '`LampPrompt.in` takes the start of a conversation\'s id, and the run names the conversation by its whole id'() {
+        reportInfo """
+            Let's consider an application that lets its user type the start of a conversation's
+            id, as `oillamp agent <dir> conversations` shows it shortened, and asks in it through
+            the Java API: `LampPrompt.in` given a `LampId.Conversation.Partial`. The lamp names
+            the conversation by its whole id when it takes the prompt, so the run reports the whole
+            id. A start that no conversation's id has is refused there, with
+            `OIL-CONVERSATION-001`, before the agent is woken.
+        """
+        given: 'a conversation started with "Name a colour"'
+            var colourAsked = host.oillamp.run('agent', lamp.toString(), 'prompt', 'Name a colour')
+            assert colourAsked.succeeded()
+            var conversation = colourAsked.events().find { it instanceof LampEvent.RunFinished }.conversation().orElseThrow()
+            var asked = prompts.size()
+
+        when: '`LampDirectory.prompt` asks "Name a fruit" in the conversation named by the first 8 characters of its id'
+            var fruit = running().prompt(LampPrompt.in(new LampId.Conversation.Partial(conversation.value().take(8)), 'Name a fruit'))
+
+        then: 'the run finished in that conversation, which it names by its whole id'
+            fruit.outcome() == LampRunOutcome.FINISHED
+            fruit.conversation() == Optional.of(conversation)
+            fruit.run().conversation() == Optional.of(conversation)
+            questionsAndAnswers(Lamp.conversation(lamp, conversation).orElseThrow().line()) ==
+                    ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
+
+        when: '`LampDirectory.prompt` asks in a conversation named by `ffffffff`, which no id starts with'
+            running().prompt(LampPrompt.in(new LampId.Conversation.Partial('ffffffff'), 'Name a tree'))
+
+        then: 'it throws a `LampFailedException` with `OIL-CONVERSATION-001`, and the agent was not woken'
+            var refused = thrown(dev.lamp.LampFailedException)
+            refused.problem().code().value() == 'OIL-CONVERSATION-001'
+            prompts.size() == asked + 1
+    }
+
     def '`oillamp agent <dir> prompt --after` an earlier answer starts a branch there'() {
         reportInfo """
             Going back to an earlier answer and asking from there is how someone explores another
@@ -243,7 +277,7 @@ class Asking_In_A_Conversation_Spec extends Specification {
             `IllegalArgumentException` where the prompt is made, not later in the session.
         """
         when: '`LampPrompt.in` is given a key, which only a prompt that starts a conversation can give'
-            LampPrompt.in(new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e'), 'x')
+            LampPrompt.in(new LampId.Conversation.Full('01a0ec69-de1c-7234-914c-b970a862c13e'), 'x')
                     .withConversationKey(new LampId.ConversationKey('chat-1'))
 
         then:

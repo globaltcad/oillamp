@@ -1568,10 +1568,15 @@ final class Supervisor {
                 } catch (IllegalArgumentException wrong) {
                     yield Control.Reply.failed(ProblemCatalogUtil.reason(wrong));
                 }
-                Optional<LampProblem> refused = PromptCheckUtil.problem(lampStartupSnapshot.layout(), prompt)
-                        .or(() -> PromptCheckUtil.target(lampStartupSnapshot.layout(), prompt).problems().stream().findFirst());
+                // A conversation named by a beginning of its id is named whole from here on, so
+                // that the run goes where the beginning named now, whatever is added before its turn.
+                Result<PromptCheckUtil.Resolved> named = PromptCheckUtil.resolved(lampStartupSnapshot.layout(), prompt);
+                if (!(named instanceof Result.Ok<PromptCheckUtil.Resolved>(PromptCheckUtil.Resolved resolved, var _)))
+                    yield Control.Reply.refused(named.problems().first());
+                Optional<LampProblem> refused = PromptCheckUtil.problem(lampStartupSnapshot.layout(), resolved.prompt())
+                        .or(() -> PromptCheckUtil.target(lampStartupSnapshot.layout(), resolved.prompt()).problems().stream().findFirst());
                 if (refused.isPresent()) yield Control.Reply.refused(refused.get());
-                Result<AgentRunner.Queued> queued = runs.queue(prompt);
+                Result<AgentRunner.Queued> queued = runs.queue(resolved);
                 if (!(queued instanceof Result.Ok<AgentRunner.Queued>(AgentRunner.Queued taken, var _)))
                     yield Control.Reply.refused(queued.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.

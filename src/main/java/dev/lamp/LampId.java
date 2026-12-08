@@ -3,6 +3,10 @@ package dev.lamp;
 /// An id of something a lamp keeps: its own type for each kind of thing, so that one kind of id
 /// is never taken for another, and checked once, as it is made. On the wire an id is its
 /// [#value()], as text.
+///
+/// A snapshot and a conversation are also named by a beginning of their id, as people type it:
+/// [Save] and [Conversation] each have a `Full` case, which is all Lamp reports, and a `Partial`
+/// one, which Lamp takes as well.
 public sealed interface LampId {
 
     /// The id as text: 1 to 256 characters, without spaces or control characters.
@@ -20,12 +24,30 @@ public sealed interface LampId {
     }
 
     /// The id of a [LampConversation], as pi chose it, such as
-    /// `01a0ec69-de1c-7234-914c-b970a862c13e`.
-    ///
-    /// @throws IllegalArgumentException for an id a conversation cannot have
-    record Conversation(String value) implements LampId {
-        public Conversation { InternalEventJsonUtil.requireId(value, "a conversation"); }
-        @Override public String toString() { return value; }
+    /// `01a0ec69-de1c-7234-914c-b970a862c13e`: [Full], the whole id, as Lamp reports it, or
+    /// [Partial], a beginning of one, as people type it. Where Lamp takes one, either will do; a
+    /// [Partial] names the one conversation whose id starts with it.
+    sealed interface Conversation extends LampId {
+
+        /// The whole id of a conversation, as every [LampConversation], [LampRun] and event
+        /// reports it.
+        ///
+        /// @throws IllegalArgumentException for an id a conversation cannot have
+        record Full(String value) implements Conversation {
+            public Full { InternalEventJsonUtil.requireId(value, "a conversation"); }
+            @Override public String toString() { return value; }
+        }
+
+        /// A beginning of a conversation's id, as `oillamp agent <dir> conversations` shows it
+        /// shortened: at least four characters, which no other conversation's id begins with.
+        /// The whole id is such a beginning too. One that names no conversation, or more than
+        /// one, is refused where it is used, as an unknown id is.
+        ///
+        /// @throws IllegalArgumentException for text no conversation's id can begin with
+        record Partial(String value) implements Conversation {
+            public Partial { InternalEventJsonUtil.requireId(value, "a conversation"); }
+            @Override public String toString() { return value; }
+        }
     }
 
     /// The key a client gave a conversation when it started it, such as the id of the client's own
@@ -65,12 +87,40 @@ public sealed interface LampId {
     }
 
     /// The id of a [LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
-    /// history names it. The command line also takes a unique beginning of it; the API takes it
-    /// whole.
+    /// history names it: [Full], the whole id, as Lamp reports it, or [Partial], a beginning of
+    /// one, as people type it. Where Lamp takes one, either will do; a [Partial] names the one
+    /// snapshot whose id starts with it.
+    sealed interface Save extends LampId {
+
+        /// The whole id of a snapshot, as every [LampSave] and event reports it.
+        ///
+        /// @throws IllegalArgumentException for an id a snapshot cannot have
+        record Full(String value) implements Save {
+            public Full { InternalEventJsonUtil.requireId(value, "a snapshot"); }
+            @Override public String toString() { return value; }
+        }
+
+        /// A beginning of a snapshot's id, as `oillamp history <dir>` shows it shortened: at
+        /// least four hexadecimal characters, which no other snapshot's id begins with. The whole
+        /// id is such a beginning too. One that names no snapshot, or more than one, is refused
+        /// with `OIL-HISTORY-001`, as an unknown snapshot is.
+        ///
+        /// @throws IllegalArgumentException for text no snapshot's id can begin with
+        record Partial(String value) implements Save {
+            public Partial { InternalEventJsonUtil.requireId(value, "a snapshot"); }
+            @Override public String toString() { return value; }
+        }
+    }
+
+    /// The name of a branch of a lamp's history, such as `main` or `rust-rewrite`: lowercase
+    /// letters, digits, `-`, `_` and `.`, beginning with a letter or a digit, at most 64
+    /// characters long, and neither holding `..` nor ending in `.` or `.lock`, which git refuses.
+    /// Lowercase only, so that no two branches differ by case alone, which some file systems
+    /// cannot tell apart.
     ///
-    /// @throws IllegalArgumentException for an id a snapshot cannot have
-    record Save(String value) implements LampId {
-        public Save { InternalEventJsonUtil.requireId(value, "a snapshot"); }
+    /// @throws IllegalArgumentException for a name a branch cannot have
+    record Branch(String value) implements LampId {
+        public Branch { InternalEventJsonUtil.requireBranchName(value); }
         @Override public String toString() { return value; }
     }
 

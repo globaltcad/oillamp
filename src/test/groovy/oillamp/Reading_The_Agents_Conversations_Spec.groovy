@@ -83,9 +83,13 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
         and: 'the one of the job\'s run names the job, so that a program can show it apart'
             found*.job() == [Optional.of(new LampId.Job('job-1')), Optional.empty()]
 
-        and: '`Lamp.conversation` finds one by its whole id, and none by only the start of it, which only the command line takes'
-            Lamp.conversation(lamp, new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e')).map { it.title() } == Optional.of('How big is the repository?')
-            Lamp.conversation(lamp, new LampId.Conversation('01a0ec69-de1c')).isEmpty()
+        and: '`Lamp.conversation` finds one by its whole id, a `Full` one, and none by only the start of it given as whole'
+            Lamp.conversation(lamp, new LampId.Conversation.Full('01a0ec69-de1c-7234-914c-b970a862c13e')).map { it.title() } == Optional.of('How big is the repository?')
+            Lamp.conversation(lamp, new LampId.Conversation.Full('01a0ec69-de1c')).isEmpty()
+
+        and: 'it finds one by the start of its id given as a `Partial` one, as people type it, when no other id starts so'
+            Lamp.conversation(lamp, new LampId.Conversation.Partial('01a0ec69')).map { it.title() } == Optional.of('How big is the repository?')
+            Lamp.conversation(lamp, new LampId.Conversation.Partial('01a0')).isEmpty()
     }
 
     def 'A conversation that forks keeps both branches, and stands where it was written last'() {
@@ -276,13 +280,13 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var lamps = Lamp.at(lamp)
 
         when: '`deleteConversation` is given the first one\'s id'
-            lamps.deleteConversation(new LampId.Conversation('01a0ec69-de1c-7234-914c-b970a862c13e'))
+            lamps.deleteConversation(new LampId.Conversation.Full('01a0ec69-de1c-7234-914c-b970a862c13e'))
 
         then: 'only "Two" is left'
             lamps.conversations()*.title() == ['Two']
 
         when: '`deleteConversation` is given an id that matches no conversation'
-            lamps.deleteConversation(new LampId.Conversation('ffffffff'))
+            lamps.deleteConversation(new LampId.Conversation.Full('ffffffff'))
 
         then: 'it throws `IOException`'
             thrown(IOException)

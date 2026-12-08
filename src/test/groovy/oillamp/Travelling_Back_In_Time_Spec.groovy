@@ -505,8 +505,8 @@ class Travelling_Back_In_Time_Spec extends Specification {
             restored.kind() == LampSaveKind.RESTORE
             Files.readString(home(lamp).resolve('workspace/draft.txt')) == 'first draft\n'
 
-        when: '`restore` is called with `deadbeef`, an id no snapshot has'
-            lamps.restore(new LampId.Save('deadbeef'))
+        when: '`restore` is called with `deadbeef`, the start of an id no snapshot has'
+            lamps.restore(new LampId.Save.Partial('deadbeef'))
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-001` and the status `USAGE`'
             var failed = thrown(LampFailedException)

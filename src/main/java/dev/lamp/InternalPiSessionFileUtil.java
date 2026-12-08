@@ -90,7 +90,7 @@ final class InternalPiSessionFileUtil {
                     record.path("parentId").isTextual() ? Optional.of(record.path("parentId").asText()) : Optional.empty(), record));
         }
         if (!isId(id)) return Optional.empty();
-        return Optional.of(new LampConversation(new LampId.Conversation(id), name, file, started, modified, key, messages(entries)));
+        return Optional.of(new LampConversation(new LampId.Conversation.Full(id), name, file, started, modified, key, messages(entries)));
     }
 
     /// The messages among `lines`, each under the message before it, with the shared state there.

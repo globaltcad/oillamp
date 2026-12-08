@@ -60,6 +60,9 @@ final class InternalEventJsonUtil {
     /// The longest id a message or a tool call may have, in characters.
     static final int LONGEST_ID = 256;
 
+    /// The longest name a branch can be given.
+    private static final int LONGEST_BRANCH_NAME = 64;
+
     private InternalEventJsonUtil() {}
 
     // ─── checks on what clients hand to the public types, so that a value the engine would
@@ -81,6 +84,22 @@ final class InternalEventJsonUtil {
     /// @throws IllegalArgumentException when `text` is not one JSON object
     static void requireObject(String text, String what) {
         if (!requireJson(text, what).isObject()) throw new IllegalArgumentException(what + " must be a JSON object");
+    }
+
+    /// @throws IllegalArgumentException when `name` cannot be a branch's, as [LampId.Branch] says,
+    ///                                  in the words `oillamp history <dir> branch` refuses it with
+    static void requireBranchName(String name) {
+        if (name.length() > LONGEST_BRANCH_NAME)
+            throw notABranchName(name, "a branch's name is at most " + LONGEST_BRANCH_NAME + " characters long");
+        if (!name.matches("[a-z0-9][a-z0-9._-]*"))
+            throw notABranchName(name, "a branch's name is made of lowercase letters, digits, '-', '_' and '.', "
+                                     + "and begins with a letter or a digit");
+        if (name.contains("..") || name.endsWith(".") || name.endsWith(".lock"))
+            throw notABranchName(name, "a branch's name cannot hold '..', or end in '.' or '.lock', which git refuses");
+    }
+
+    private static IllegalArgumentException notABranchName(String name, String why) {
+        return new IllegalArgumentException("the branch name '" + name + "': " + why);
     }
 
     /// @throws IllegalArgumentException when `id` is blank, longer than [#LONGEST_ID], or holds
@@ -254,7 +273,11 @@ final class InternalEventJsonUtil {
         }
     }
 
+    /// The id `text` names. Where a whole id or a beginning of one will do, as for the conversation
+    /// of [LampPrompt.Placement.In], it is read as a beginning, which names a whole id too.
     private static LampId idOf(Class<?> type, String text) {
+        if (type == LampId.Conversation.class) return new LampId.Conversation.Partial(text);
+        if (type == LampId.Save.class) return new LampId.Save.Partial(text);
         try {
             return (LampId) type.getDeclaredConstructor(String.class).newInstance(text);
         } catch (InvocationTargetException invalid) {

@@ -261,7 +261,7 @@ final class ConsoleRenderer {
                     + saved.snapshot().shortId() + " — " + saved.snapshot().kind().label()
                     + (saved.files() > 0 ? ", " + saved.files() + " files" : "")
                 );
-            case LampEvent.History history -> printLine(describe(history.branch(), history.snapshots()));
+            case LampEvent.History history -> printLine(describe(history.branch().value(), history.snapshots()));
             case LampEvent.HistoryOfAllBranches all -> printLine(describe(all));
             case LampEvent.HistoryPruned pruned ->
                 printLine(

@@ -11,4 +11,4 @@ import java.util.Optional;
 /// @param current whether the lamp is on this branch now: every save goes to it
 /// @param newest  the branch's newest snapshot, which `oillamp history <dir> switch` brings the
 ///                lamp to; empty only for `main` in a lamp that has never been saved
-public record LampBranch(String name, boolean current, Optional<LampSave> newest) {}
+public record LampBranch(LampId.Branch name, boolean current, Optional<LampSave> newest) {}

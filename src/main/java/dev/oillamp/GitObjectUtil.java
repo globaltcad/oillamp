@@ -240,11 +240,11 @@ final class GitObjectUtil {
                 .orElseThrow(() -> new IllegalArgumentException("a commit names no tree"));
         Split split = split(message);
         return new Commit(id, treeId, parent,
-                new LampSave(new dev.lamp.LampId.Save(id), at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
+                new LampSave(new dev.lamp.LampId.Save.Full(id), at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
                         split.trailers().get(SESSION_TRAILER), idIn(split.trailers().get(RUN_TRAILER), dev.lamp.LampId.Run::new),
                         idIn(split.trailers().get(JOB_TRAILER), dev.lamp.LampId.Job::new),
                         split.trailers().get(OUTCOME_TRAILER).flatMap(GitObjectUtil::outcome),
-                        idIn(split.trailers().get(CONVERSATION_TRAILER), dev.lamp.LampId.Conversation::new)),
+                        idIn(split.trailers().get(CONVERSATION_TRAILER), dev.lamp.LampId.Conversation.Full::new)),
                 split.trailers());
     }
 
@@ -321,11 +321,12 @@ final class GitObjectUtil {
 
     // ─── finding a snapshot by the start of its id ─────────────────────────────────────────
 
-    /// The one snapshot whose id starts with `prefix`.
+    /// The one snapshot whose id starts with `snapshot`'s, whole or [partial][dev.lamp.LampId.Save.Partial] alike.
     ///
     /// @return the snapshot, or why there is none: too short, not hexadecimal, no match, or
     ///         several matches
-    static Result<LampSave> find(Tuple<LampSave> snapshots, String prefix, Path lamp) {
+    static Result<LampSave> find(Tuple<LampSave> snapshots, dev.lamp.LampId.Save snapshot, Path lamp) {
+        String prefix = snapshot.value();
         String wanted = prefix.strip().toLowerCase(Locale.ROOT);
         if (wanted.length() < 4 || wanted.length() > 40
                 || !wanted.chars().allMatch(c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))

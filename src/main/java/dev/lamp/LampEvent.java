@@ -131,24 +131,24 @@ public sealed interface LampEvent {
     /// answers.
     ///
     /// @param branch the branch the lamp is on, such as `main`
-    record History(String branch, Tuple<LampSave> snapshots) implements LampEvent {}
+    record History(LampId.Branch branch, Tuple<LampSave> snapshots) implements LampEvent {}
 
     /// The snapshots on every branch of a lamp, newest first, each once, with the branches it is
     /// on. What `oillamp history <dir> list --all` answers.
     ///
     /// @param current the branch the lamp is on
-    record HistoryOfAllBranches(String current, Tuple<LampSaveOnBranches> snapshots) implements LampEvent {}
+    record HistoryOfAllBranches(LampId.Branch current, Tuple<LampSaveOnBranches> snapshots) implements LampEvent {}
 
     /// Old snapshots were pruned after a save, or by `history prune --yes`. Every branch's newest
     /// state and every retained snapshot id are preserved. Boundaries are the retained snapshots
     /// at which earlier history is no longer available. Bytes count compressed object files once,
     /// including garbage reclaimed from resets and deleted branches. The limit includes the fixed
     /// allowance for the first snapshot; protected states can exceed it.
-    record HistoryPruned(Tuple<LampSaveOnBranches> removed, Tuple<LampId.Save> boundaries,
+    record HistoryPruned(Tuple<LampSaveOnBranches> removed, Tuple<LampId.Save.Full> boundaries,
                          long bytesFreed, long remainingBytes, long limitBytes) implements LampEvent {}
 
     /// What `history prune` would remove; no history was changed. See [HistoryPruned].
-    record HistoryPrunePlanned(Tuple<LampSaveOnBranches> removed, Tuple<LampId.Save> boundaries,
+    record HistoryPrunePlanned(Tuple<LampSaveOnBranches> removed, Tuple<LampId.Save.Full> boundaries,
                               long bytesFreed, long remainingBytes, long limitBytes) implements LampEvent {}
 
     /// The lamp was brought back to `target`, and `result` is the snapshot that records it.
@@ -167,20 +167,20 @@ public sealed interface LampEvent {
     ///
     /// @param snapshots how many snapshots are on that branch and on no other, and would be on
     ///                  no branch once it is deleted
-    record BranchDeletePlanned(String branch, int snapshots) implements LampEvent {}
+    record BranchDeletePlanned(LampId.Branch branch, int snapshots) implements LampEvent {}
 
     /// A branch was deleted.
     ///
     /// @param snapshots how many snapshots were on that branch and on no other. They stay in the
     ///                  history's files, but no branch leads to them
-    record BranchDeleted(String branch, int snapshots)  implements LampEvent {}
+    record BranchDeleted(LampId.Branch branch, int snapshots) implements LampEvent {}
 
     /// The lamp was switched to the branch `to`: the agent's home, `oillamp.toml` and the schedule
     /// are as its newest snapshot holds them, and every save goes to it from now on. When `from`
     /// is `to`'s name, the lamp already was on it, and nothing changed.
     ///
     /// @param from the branch the lamp was on
-    record Switched(String from, LampBranch to)         implements LampEvent {}
+    record Switched(LampId.Branch from, LampBranch to)  implements LampEvent {}
 
     /// What `oillamp history <dir> reset` without `--yes` would throw away. Nothing changed.
     ///
@@ -240,7 +240,7 @@ public sealed interface LampEvent {
     ///                     opened one
     record RunFinished(LampRun run, LampRunOutcome outcome, String answer,
                        Optional<LampSave> snapshot, Duration took,
-                       Optional<LampId.Conversation> conversation) implements LampEvent {}
+                       Optional<LampId.Conversation.Full> conversation) implements LampEvent {}
 
     /// The session queued a prompt as `run`. What `oillamp agent <dir> prompt --no-wait` and [Lamp#prompt] report.
     record RunAccepted(LampRun run)                     implements LampEvent {}

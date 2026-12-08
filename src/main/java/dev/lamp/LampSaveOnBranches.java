@@ -10,4 +10,4 @@ import sprouts.Tuple;
 /// the new one alike.
 ///
 /// @param branches the names of those branches, in alphabetical order
-public record LampSaveOnBranches(LampSave snapshot, Tuple<String> branches) {}
+public record LampSaveOnBranches(LampSave snapshot, Tuple<LampId.Branch> branches) {}

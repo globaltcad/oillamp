@@ -261,7 +261,7 @@ final class Harness implements AutoCloseable {
             Optional<JsonNode> state = answer(agent, command("get_state"));
             Optional<String> conversation = state
                     .map(s -> s.path("data").path("sessionId").asText("")).filter(id -> !id.isEmpty());
-            conversation.ifPresent(id -> progress.accept(new LampAgentProgress.ConversationOpened(new dev.lamp.LampId.Conversation(id))));
+            conversation.ifPresent(id -> progress.accept(new LampAgentProgress.ConversationOpened(new dev.lamp.LampId.Conversation.Full(id))));
             Optional<String> wanted = model;
             if (wanted.isPresent()) {
                 Optional<String> couldNot = switchModel(agent, state, wanted.get());

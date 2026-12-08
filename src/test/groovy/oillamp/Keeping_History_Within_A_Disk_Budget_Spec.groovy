@@ -81,7 +81,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         then: 'the first snapshot is deleted, its files are gone from disk, and the limit counts on top of its size'
             outcome.succeeded()
             pruned.removed()*.snapshot()*.id() == [first.id()]
-            pruned.removed().first().branches().toList() == ['main']
+            pruned.removed().first().branches()*.value() == ['main']
             pruned.bytesFreed() > 60000
             pruned.limitBytes() == baseline + (long) (0.00003 * 1024 * 1024 * 1024)
             pruned.remainingBytes() <= pruned.limitBytes()
@@ -133,7 +133,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         then: 'the snapshot both were started at is deleted, and each branch keeps its newest snapshot'
             def branches = host.oillamp.run('history', lamp.toString(), 'branches').events()
                     .find { it instanceof LampEvent.Branches }.branches()
-            branches.collect { [it.name(), it.newest().get().id()] } == [['main', main.id()], ['other', other.id()]]
+            branches.collect { [it.name().value(), it.newest().get().id()] } == [['main', main.id()], ['other', other.id()]]
             !Files.exists(commitObjectFile(lamp, fork.id().value()))
             directory.history()*.id() == [other.id()]
 

@@ -22,7 +22,7 @@ import java.util.Optional;
 /// [ToolCallEnded].
 public sealed interface LampAgentProgress {
     /// The conversation the run happens in.
-    record ConversationOpened(LampId.Conversation conversationId) implements LampAgentProgress {}
+    record ConversationOpened(LampId.Conversation.Full conversationId) implements LampAgentProgress {}
     /// A request to the model failed, and pi tries it again.
     ///
     /// @param attempt the try this is, from 1

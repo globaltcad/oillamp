@@ -1158,7 +1158,7 @@ final class CommandExecutionUtil {
     /// Works while a session runs: it writes only the new branch's file in the history, which no
     /// session reads.
     private static LampExitStatus createBranch(
-            Machine machine, Context context, Path lampPath, String name, Optional<String> snapshot
+            Machine machine, Context context, Path lampPath, LampId.Branch name, Optional<LampId.Save> snapshot
     ) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
@@ -1174,7 +1174,7 @@ final class CommandExecutionUtil {
         }
         context.sink().accept(new LampEvent.BranchCreated(((Result.Ok<LampBranch>) created).value()));
         context.sink().accept(new LampEvent.Info("history", "the lamp stays on "
-                + history.currentBranch().orElseGet(_ -> History.FIRST_BRANCH)
+                + history.currentBranch().map(LampId.Branch::value).orElseGet(_ -> History.FIRST_BRANCH)
                 + "; to work on " + name + ", run: oillamp history " + layout.root() + " switch " + name));
         return LampExitStatus.SUCCESS;
     }
@@ -1182,7 +1182,7 @@ final class CommandExecutionUtil {
     /// `oillamp history <dir> branch --delete <name> [--yes]`: delete a branch other than the
     /// current one. Without `--yes`, say how many snapshots only that branch holds, change
     /// nothing, and exit 2, as `remove` does.
-    private static LampExitStatus deleteBranch(Machine machine, Context context, Path lampPath, String name,
+    private static LampExitStatus deleteBranch(Machine machine, Context context, Path lampPath, LampId.Branch name,
                                                boolean confirmed) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems1)) {
@@ -1211,7 +1211,7 @@ final class CommandExecutionUtil {
     ///
     /// Refused while a session runs, as a restore is. What changed since the last snapshot is
     /// saved first, on the branch the lamp leaves.
-    private static LampExitStatus switchBranch(Machine machine, Context context, Path lampPath, String name) {
+    private static LampExitStatus switchBranch(Machine machine, Context context, Path lampPath, LampId.Branch name) {
         return whileStopped(machine, context, lampPath, "switch", layout -> {
             Result<History.Switching> switched = recoveryWriter(machine, context, layout).switchTo(name, machine.now());
             context.sink().acceptProblems(switched.warnings());
@@ -1249,7 +1249,7 @@ final class CommandExecutionUtil {
     /// Refused while a session runs. Without `--yes`, say what would be lost, change nothing, and
     /// exit 2, as `remove` does; when nothing would be lost there is nothing to confirm, and it
     /// exits 0.
-    private static LampExitStatus reset(Machine machine, Context context, Path lampPath, String snapshot,
+    private static LampExitStatus reset(Machine machine, Context context, Path lampPath, LampId.Save snapshot,
                                         boolean confirmed) {
         return whileStopped(machine, context, lampPath, "reset", layout -> {
             Result<History.Resetting> reset = new History(layout).reset(snapshot, confirmed);
@@ -1276,7 +1276,7 @@ final class CommandExecutionUtil {
     ///
     /// Refused while a session runs. The lamp is saved first, so every restore can be undone by
     /// restoring that save.
-    private static LampExitStatus restore(Machine machine, Context context, Path lampPath, String snapshot) {
+    private static LampExitStatus restore(Machine machine, Context context, Path lampPath, LampId.Save snapshot) {
         return whileStopped(machine, context, lampPath, "restore", layout -> {
             Result<History.Restoring> restored = recoveryWriter(machine, context, layout).restore(snapshot, machine.now());
             context.sink().acceptProblems(restored.warnings());
@@ -1451,7 +1451,7 @@ final class CommandExecutionUtil {
     /// `oillamp agent <dir> conversations [<conversation>]`: the agent's conversations, or one in full.
     ///
     /// Read from pi's files in the agent's home, so it works whether or not a session runs.
-    private static LampExitStatus conversations(Machine machine, Context context, Path lampPath, Optional<String> which) {
+    private static LampExitStatus conversations(Machine machine, Context context, Path lampPath, Optional<LampId.Conversation> which) {
         Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
@@ -1463,9 +1463,9 @@ final class CommandExecutionUtil {
                     dev.lamp.Lamp.conversations(root))));
             return LampExitStatus.SUCCESS;
         }
-        Optional<dev.lamp.LampConversation> conversation = ConversationLookupUtil.byIdOrItsStart(root, which.get());
+        Optional<dev.lamp.LampConversation> conversation = dev.lamp.Lamp.conversation(root, which.get());
         if (conversation.isEmpty()) {
-            Tuple<LampProblem> missing = Tuple.of(LampProblem.class, ProblemCatalogUtil.noSuchConversation(which.get(), root));
+            Tuple<LampProblem> missing = Tuple.of(LampProblem.class, ProblemCatalogUtil.noSuchConversation(which.get().value(), root));
             context.sink().acceptProblems(missing);
             return exitStatusFor(missing);
         }
@@ -1527,8 +1527,15 @@ final class CommandExecutionUtil {
         return send(context, ((Result.Ok<LampLayout>) found).value(), prompt, waitForAnswer);
     }
 
-    /// Gives the session `prompt`, and reports the run: at once, or once it has ended.
-    private static LampExitStatus send(Context context, LampLayout layout, dev.lamp.LampPrompt prompt, boolean waitForAnswer) {
+    /// Gives the session `given`, and reports the run: at once, or once it has ended. A
+    /// conversation named by a beginning of its id is named whole first, as the session would.
+    private static LampExitStatus send(Context context, LampLayout layout, dev.lamp.LampPrompt given, boolean waitForAnswer) {
+        Result<PromptCheckUtil.Resolved> named = PromptCheckUtil.resolved(layout, given);
+        if (!(named instanceof Result.Ok<PromptCheckUtil.Resolved>(PromptCheckUtil.Resolved resolved, var _))) {
+            context.sink().acceptProblems(named.problems());
+            return exitStatusFor(named.problems());
+        }
+        dev.lamp.LampPrompt prompt = resolved.prompt();
         Control.Request request = Control.Request.of("prompt").with("prompt_json", prompt.toJson());
         if (!waitForAnswer) {
             Result<Control.Reply> taken = Control.ask(layout.controlSocket(), layout.root(), request.with("no_wait", "true"), "agent <dir> prompt");
@@ -1538,7 +1545,7 @@ final class CommandExecutionUtil {
             }
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(
                     new dev.lamp.LampId.Run(((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run")),
-                    Optional.empty(), prompt.text(), prompt.conversation())));
+                    Optional.empty(), prompt.text(), resolved.conversation())));
             return LampExitStatus.SUCCESS;
         }
         context.sink().accept(new LampEvent.Info("run", "prompting the agent; its answer comes once it is done, which can take a while"));
@@ -1553,9 +1560,10 @@ final class CommandExecutionUtil {
         Optional<String> saved = answer.values().get("snapshot");
         if (saved.isPresent() && new History(layout).snapshots() instanceof Result.Ok<Tuple<LampSave>>(Tuple<LampSave> all, var _))
             snapshot = all.stream().filter(s -> s.id().value().equals(saved.get())).findFirst();
-        Optional<dev.lamp.LampId.Conversation> conversation = answer.values().get("conversation").map(dev.lamp.LampId.Conversation::new);
+        Optional<dev.lamp.LampId.Conversation.Full> conversation = answer.values().get("conversation").map(dev.lamp.LampId.Conversation.Full::new);
         context.sink().accept(new LampEvent.RunFinished(
-                new LampRun(new dev.lamp.LampId.Run(answer.values().get("run").orElse("run")), Optional.empty(), prompt.text(), conversation.or(prompt::conversation)),
+                new LampRun(new dev.lamp.LampId.Run(answer.values().get("run").orElse("run")), Optional.empty(), prompt.text(),
+                        conversation.or(resolved::conversation)),
                 outcome, answer.values().get("answer").orElse(""), snapshot,
                 Duration.ofSeconds(Long.parseLong(answer.values().get("seconds").orElse("0"))), conversation));
         return outcome == LampRunOutcome.FINISHED ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;
@@ -1591,15 +1599,15 @@ final class CommandExecutionUtil {
     /// here, before anything is saved or started.
     private static Result<dev.lamp.LampPrompt> promptFor(CliCommand.Agent.Prompt.Source.Given given, Path lamp) {
         String message = given.message();
-        Optional<String> conversation = switch (given.placement()) {
+        Optional<LampId.Conversation> conversation = switch (given.placement()) {
             case CliCommand.Agent.Prompt.Placement.Fresh _ -> Optional.empty();
             case CliCommand.Agent.Prompt.Placement.In in -> Optional.of(in.conversation());
             case CliCommand.Agent.Prompt.Placement.After after -> Optional.of(after.conversation());
             case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> Optional.of(insteadOf.conversation());
         };
         if (conversation.isEmpty()) return Result.ok(dev.lamp.LampPrompt.fresh(message));
-        Optional<dev.lamp.LampConversation> found = ConversationLookupUtil.byIdOrItsStart(lamp, conversation.get());
-        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(conversation.get(), lamp));
+        Optional<dev.lamp.LampConversation> found = dev.lamp.Lamp.conversation(lamp, conversation.get());
+        if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(conversation.get().value(), lamp));
         return switch (given.placement()) {
             case CliCommand.Agent.Prompt.Placement.After after -> headOf(found.get(), after.message(), true, lamp)
                     .map(head -> dev.lamp.LampPrompt.forkFrom(head, message));

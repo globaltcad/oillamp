@@ -456,11 +456,11 @@ public final class LampDirectory {
     /// Brings this lamp back to `snapshot`: the agent's home, `oillamp.toml` and the schedule
     /// become what they were when it was saved; a snapshot from before oillamp saved the schedule
     /// leaves the schedule as it is. The snapshot must be on the branch the lamp is on; to go to
-    /// another branch's snapshot, start a branch at it with [#branch(String, LampId.Save)] and switch to
+    /// another branch's snapshot, start a branch at it with [#branch(LampId.Branch, LampId.Save)] and switch to
     /// that with [#switchTo]. The lamp is saved first, so a restore can be undone by restoring
     /// that save. A lamp whose sandbox is running is refused: close it first.
     ///
-    /// @param snapshot a snapshot's [id][LampSave#id()]
+    /// @param snapshot a snapshot's [id][LampSave#id()], or a beginning of it that names it alone
     /// @return the snapshot that records the restore, or the one restored when the lamp
     ///         already was in that state
     /// @throws LampFailedException when there is no such snapshot, it is on another branch
@@ -485,24 +485,22 @@ public final class LampDirectory {
     /// Starts the branch `name` at the newest snapshot of the branch this lamp is on. The lamp stays
     /// on its branch; [#switchTo] goes to the new one. Works whether or not a session runs.
     ///
-    /// @param name lowercase letters, digits, `-`, `_` and `.`, beginning with a letter or a digit,
-    ///             at most 64 characters
-    /// @throws LampFailedException when the name cannot be a branch's, a branch has it already
-    ///                     (`OIL-HISTORY-010`), or the lamp was never saved; the problem says which
+    /// @throws LampFailedException when a branch has the name already (`OIL-HISTORY-010`), or the
+    ///                     lamp was never saved; the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampBranch branch(String name) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.branch(launcher, listeners, directory, name);
+    public LampBranch branch(LampId.Branch name) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.branch(launcher, listeners, directory, name.value());
     }
 
     /// Starts the branch `name` at `snapshot`, which may be on any branch: the way to start a new
     /// state of the lamp from another state's past. The lamp stays on its branch.
     ///
-    /// @param snapshot a snapshot's [id][LampSave#id()]
-    /// @throws LampFailedException when the name cannot be a branch's, a branch has it already, or
-    ///                     there is no such snapshot; the problem says which
+    /// @param snapshot a snapshot's [id][LampSave#id()], or a beginning of it that names it alone
+    /// @throws LampFailedException when a branch has the name already, or there is no such
+    ///                     snapshot; the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampBranch branch(String name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.branch(launcher, listeners, directory, name, snapshot.value());
+    public LampBranch branch(LampId.Branch name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.branch(launcher, listeners, directory, name.value(), snapshot.value());
     }
 
     /// Switches this lamp to the branch `name`: what changed since the newest snapshot of the
@@ -516,8 +514,8 @@ public final class LampDirectory {
     ///                     is running (`OIL-HISTORY-005`), or the switch did not finish; the
     ///                     problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampBranch switchTo(String name) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "switch", name),
+    public LampBranch switchTo(LampId.Branch name) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "switch", name.value()),
                 LampEvent.Switched.class).to();
     }
 
@@ -527,9 +525,9 @@ public final class LampDirectory {
     /// @throws LampFailedException when there is no such branch, or it is the one the lamp is on
     ///                     (`OIL-HISTORY-011`); the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampEvent.BranchDeletePlanned wouldDeleteBranch(String name)
+    public LampEvent.BranchDeletePlanned wouldDeleteBranch(LampId.Branch name)
             throws IOException, InterruptedException, LampFailedException {
-        return Lamp.planned(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "branch", "--delete", name),
+        return Lamp.planned(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "branch", "--delete", name.value()),
                 LampEvent.BranchDeletePlanned.class);
     }
 
@@ -541,8 +539,8 @@ public final class LampDirectory {
     /// @throws LampFailedException when there is no such branch, or it is the one the lamp is on;
     ///                     the problem says which
     /// @throws IOException when the engine's process could not be started at all
-    public LampEvent.BranchDeleted deleteBranch(String name) throws IOException, InterruptedException, LampFailedException {
-        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "branch", "--delete", name, "--yes"),
+    public LampEvent.BranchDeleted deleteBranch(LampId.Branch name) throws IOException, InterruptedException, LampFailedException {
+        return Lamp.answer(Lamp.runToEnd(launcher, listeners, "history", directory.toString(), "branch", "--delete", name.value(), "--yes"),
                 LampEvent.BranchDeleted.class);
     }
 

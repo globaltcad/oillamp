@@ -399,9 +399,22 @@ public final class Lamp implements AutoCloseable {
         return List.copyOf(found);
     }
 
-    /// The conversation `id` of the lamp at `directory`; empty when it has none such.
+    /// The conversation `id` of the lamp at `directory`; empty when it has none such. A
+    /// [partial][LampId.Conversation.Partial] id names the conversation whose id begins with it,
+    /// when it is at least four characters long and no other conversation's id begins with it.
     public static Optional<LampConversation> conversation(Path directory, LampId.Conversation id) {
-        return conversations(directory).stream().filter(conversation -> conversation.id().equals(id)).findFirst();
+        return switch (id) {
+            case LampId.Conversation.Full whole -> conversations(directory).stream()
+                    .filter(conversation -> conversation.id().equals(whole)).findFirst();
+            case LampId.Conversation.Partial beginning -> theOneConversationBeginningWith(directory, beginning);
+        };
+    }
+
+    private static Optional<LampConversation> theOneConversationBeginningWith(Path directory, LampId.Conversation.Partial beginning) {
+        if (beginning.value().length() < 4) return Optional.empty();
+        List<LampConversation> matching = conversations(directory).stream()
+                .filter(conversation -> conversation.id().value().startsWith(beginning.value())).toList();
+        return matching.size() == 1 ? Optional.of(matching.getFirst()) : Optional.empty();
     }
 
     /// The head of the conversation `id` of the lamp at `directory`, as [#conversationHead(LampId.Conversation)]
@@ -563,16 +576,16 @@ public final class Lamp implements AutoCloseable {
     }
 
     /// Starts a branch at the newest snapshot of the branch this lamp is on, while its sandbox
-    /// runs, as [LampDirectory#branch(String)] does: [#save] first, and the branch holds the lamp
+    /// runs, as [LampDirectory#branch(LampId.Branch)] does: [#save] first, and the branch holds the lamp
     /// as it is now. The session goes on, on the branch it was on.
-    public LampBranch branch(String name) throws IOException, InterruptedException, LampFailedException {
-        return branch(launcher, listeners, directory, name);
+    public LampBranch branch(LampId.Branch name) throws IOException, InterruptedException, LampFailedException {
+        return branch(launcher, listeners, directory, name.value());
     }
 
     /// Starts a branch at `snapshot`, which may be on any branch, as
-    /// [LampDirectory#branch(String, LampId.Save)] does. The session goes on, on the branch it was on.
-    public LampBranch branch(String name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
-        return branch(launcher, listeners, directory, name, snapshot.value());
+    /// [LampDirectory#branch(LampId.Branch, LampId.Save)] does. The session goes on, on the branch it was on.
+    public LampBranch branch(LampId.Branch name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
+        return branch(launcher, listeners, directory, name.value(), snapshot.value());
     }
 
     /// This lamp's schedule, as [LampDirectory#schedule] reads it.

@@ -102,7 +102,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         then: 'the new branch\'s newest snapshot is the first one, the lamp is not on it, and oillamp prints `oillamp history <dir> switch try-again`'
             started.succeeded()
             var created = started.events().find { it instanceof LampEvent.BranchCreated }.branch()
-            created.name() == 'try-again'
+            created.name().value() == 'try-again'
             created.newest().get().id() == first.id()
             !created.current()
             started.console().contains('oillamp history ' + lamp + ' switch try-again')
@@ -115,7 +115,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         then: '`keep` starts at the newest snapshot of `main`, and the lamp is still on `main`'
             var branches = branchesOf(lamp)
-            branches.collect { [it.name(), it.current(), it.newest().get().id()] } == [
+            branches.collect { [it.name().value(), it.current(), it.newest().get().id()] } == [
                     ['keep', false, second.id()],
                     ['main', true, second.id()],
                     ['try-again', false, first.id()]]
@@ -135,7 +135,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         expect: '`branches` lists `main` alone, marked with `*`, with no snapshot yet'
             var empty = host.oillamp.run('history', lamp.toString(), 'branches')
             empty.succeeded()
-            empty.events().find { it instanceof LampEvent.Branches }.branches()*.name() == ['main']
+            empty.events().find { it instanceof LampEvent.Branches }.branches()*.name()*.value() == ['main']
             empty.console().contains('* main')
             empty.console().contains('(no snapshot yet)')
 
@@ -172,7 +172,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             outcome.status() == LampExitStatus.USAGE
             outcome.reported('OIL-USAGE-001')
             outcome.errors().first().whatHappened().contains(why)
-            branchesOf(lamp)*.name() == ['main']
+            branchesOf(lamp)*.name()*.value() == ['main']
 
         where:
             name             | why
@@ -209,7 +209,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         then: 'it exits with `USAGE` and reports `OIL-HISTORY-010`, and `rust-rewrite` still ends at the earlier snapshot'
             again.status() == LampExitStatus.USAGE
             again.reported('OIL-HISTORY-010')
-            branchesOf(lamp).find { it.name() == 'rust-rewrite' }.newest().get().id() == earlier.id()
+            branchesOf(lamp).find { it.name().value() == 'rust-rewrite' }.newest().get().id() == earlier.id()
 
         where:
             name << ['rust-rewrite', 'main']
@@ -252,7 +252,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         and: '`oillamp history <dir>` lists the snapshots of experiment, which the lamp is on'
             var listed = host.oillamp.run('history', lamp.toString())
-            listed.events().find { it instanceof LampEvent.History }.branch() == 'experiment'
+            listed.events().find { it instanceof LampEvent.History }.branch().value() == 'experiment'
             listed.events().find { it instanceof LampEvent.History }.snapshots()*.id() == [onExperiment.id(), start.id()]
             listed.console().contains('on the branch experiment')
     }
@@ -293,7 +293,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         then: 'the home, `oillamp.toml` and the jobs are as `rust-rewrite` holds them'
             switched.succeeded()
-            switched.events().find { it instanceof LampEvent.Switched }.to().name() == 'rust-rewrite'
+            switched.events().find { it instanceof LampEvent.Switched }.to().name().value() == 'rust-rewrite'
             Files.readString(home(lamp).resolve('workspace/story.txt')) == 'chapter one, in Rust\n'
             Files.readString(config) == original
             jobsOf(lamp)*.prompt() == ['Tidy up']
@@ -383,7 +383,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             outcome.status() == LampExitStatus.USAGE
             outcome.reported('OIL-HISTORY-009')
             outcome.errors().first().whatHappened().contains("no branch called 'rust-rewrite'; it has main")
-            branchesOf(lamp).find { it.current() }.name() == 'main'
+            branchesOf(lamp).find { it.current() }.name().value() == 'main'
     }
 
     def 'Oillamp refuses `oillamp history <dir> #action` while a session runs'() {
@@ -410,7 +410,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             outcome.reported('OIL-HISTORY-005')
             outcome.errors().first().title() == 'Stop the session before you ' + action
             Files.readString(home(lamp).resolve('workspace/later.txt')) == 'later\n'
-            branchesOf(lamp).find { it.current() }.name() == 'main'
+            branchesOf(lamp).find { it.current() }.name().value() == 'main'
 
         where:
             action   | words
@@ -436,7 +436,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         then: 'the branch starts at that snapshot, and the lamp is still on `main`'
             started.succeeded()
             newestOf(lamp, 'before-risk').id() == running.id()
-            branchesOf(lamp).find { it.current() }.name() == 'main'
+            branchesOf(lamp).find { it.current() }.name().value() == 'main'
     }
 
     // ─── restore and reset stay on their branch ────────────────────────────────────────────
@@ -736,7 +736,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             asked.events().find { it instanceof LampEvent.BranchDeletePlanned }.snapshots() == 2
             asked.console().contains('would leave 2 snapshots on no branch')
             asked.console().contains('oillamp history ' + lamp + ' branch --delete rust-rewrite --yes')
-            branchesOf(lamp)*.name() == ['main', 'rust-rewrite']
+            branchesOf(lamp)*.name()*.value() == ['main', 'rust-rewrite']
 
         when: 'the same command is run with `--yes`'
             var deleted = host.oillamp.run('history', lamp.toString(), 'branch', '--delete', 'rust-rewrite', '--yes')
@@ -744,7 +744,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         then: 'the branch is gone, and its newest snapshot is still a file in the history'
             deleted.succeeded()
             deleted.events().find { it instanceof LampEvent.BranchDeleted }.snapshots() == 2
-            branchesOf(lamp)*.name() == ['main']
+            branchesOf(lamp)*.name()*.value() == ['main']
             Files.exists(objectFile(lamp, newest.id().value()))
     }
 
@@ -765,7 +765,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         then: 'it exits with `USAGE` and reports `OIL-HISTORY-011`, and both branches are still there'
             outcome.status() == LampExitStatus.USAGE
             outcome.reported('OIL-HISTORY-011')
-            branchesOf(lamp)*.name() == ['main', 'other']
+            branchesOf(lamp)*.name()*.value() == ['main', 'other']
 
         where:
             yes << [[], ['--yes']]
@@ -801,8 +801,8 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
         and: '`--all` holds every snapshot once, with the branches it is on, and the shared one last'
             var listed = all.events().find { it instanceof LampEvent.HistoryOfAllBranches }
-            listed.current() == 'rust-rewrite'
-            listed.snapshots().collect { [it.snapshot().id(), it.branches().toList()] } as Set == [
+            listed.current().value() == 'rust-rewrite'
+            listed.snapshots().collect { [it.snapshot().id(), it.branches()*.value()] } as Set == [
                     [onRust.id(), ['rust-rewrite']],
                     [onMain.id(), ['main']],
                     [shared.id(), ['main', 'rust-rewrite']]] as Set
@@ -1000,7 +1000,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             var repository = lamp.resolve('.oillamp/history')
             Files.readString(repository.resolve('HEAD')) == 'ref: refs/heads/main\n'
             Files.list(repository.resolve('refs/heads')).withCloseable { it.collect { it.fileName.toString() } } == ['main']
-            branchesOf(lamp).collect { [it.name(), it.current()] } == [['main', true]]
+            branchesOf(lamp).collect { [it.name().value(), it.current()] } == [['main', true]]
     }
 
     @IgnoreIf({ !['/usr/bin/git', '/bin/git', '/usr/local/bin/git'].any { Files.isExecutable(Path.of(it)) } })
@@ -1058,7 +1058,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             assert !Files.exists(repository.resolve('refs/heads/other'))
 
         expect: '`oillamp history <dir> branches` lists both'
-            branchesOf(lamp)*.name() == ['main', 'other']
+            branchesOf(lamp)*.name()*.value() == ['main', 'other']
 
         when: '`oillamp history <dir> switch other` is run, and a change is saved there'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'other').succeeded()
@@ -1074,7 +1074,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             assert host.oillamp.run('history', lamp.toString(), 'branch', '--delete', 'other', '--yes').succeeded()
 
         then: 'neither oillamp nor git lists `other` any more'
-            branchesOf(lamp)*.name() == ['main']
+            branchesOf(lamp)*.name()*.value() == ['main']
             git(repository, 'branch', '--list').readLines()*.trim() == ['* main']
     }
 
@@ -1098,11 +1098,11 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             Files.writeString(temporary, content(snapshot.id().value()))
 
         expect: 'only `main` and its snapshot are listed'
-            branchesOf(lamp)*.name() == ['main']
+            branchesOf(lamp)*.name()*.value() == ['main']
             var all = host.oillamp.run('history', lamp.toString(), 'list', '--all')
             all.succeeded()
             all.events().find { it instanceof LampEvent.HistoryOfAllBranches }.snapshots()
-                    .collect { [it.snapshot().id(), it.branches().toList()] } == [[snapshot.id(), ['main']]]
+                    .collect { [it.snapshot().id(), it.branches()*.value()] } == [[snapshot.id(), ['main']]]
 
         when: '`oillamp history <dir> branch other` is run, then `oillamp history <dir> switch other`'
             var created = host.oillamp.run('history', lamp.toString(), 'branch', 'other')
@@ -1111,7 +1111,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         then: 'both succeed, and the branches are `main` and `other`, with the lamp on `other`'
             created.succeeded()
             switched.succeeded()
-            branchesOf(lamp).collect { [it.name(), it.current()] } == [['main', false], ['other', true]]
+            branchesOf(lamp).collect { [it.name().value(), it.current()] } == [['main', false], ['other', true]]
 
         where:
             state              | content
@@ -1139,18 +1139,18 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             var original = lamps.save('original').orElseThrow()
 
         when: '`branch` starts `rust-rewrite`, `switchTo` moves the lamp there, and `save` saves a change'
-            var started = lamps.branch('rust-rewrite')
-            var switched = lamps.switchTo('rust-rewrite')
+            var started = lamps.branch(new LampId.Branch('rust-rewrite'))
+            var switched = lamps.switchTo(new LampId.Branch('rust-rewrite'))
             Files.writeString(home(lamp).resolve('workspace/plan.md'), 'in Rust\n')
             var rust = lamps.save('in Rust').orElseThrow()
 
         then: '`branches`, `history` and `historyOfAllBranches` show the new snapshot on `rust-rewrite` alone'
             started.newest().get().id() == original.id()
-            switched.name() == 'rust-rewrite' && switched.current()
-            lamps.branches().collect { [it.name(), it.current(), it.newest().get().id()] } ==
+            switched.name().value() == 'rust-rewrite' && switched.current()
+            lamps.branches().collect { [it.name().value(), it.current(), it.newest().get().id()] } ==
                     [['main', false, original.id()], ['rust-rewrite', true, rust.id()]]
             lamps.history()*.id() == [rust.id(), original.id()]
-            lamps.historyOfAllBranches().collect { [it.snapshot().id(), it.branches().toList()] } ==
+            lamps.historyOfAllBranches().collect { [it.snapshot().id(), it.branches()*.value()] } ==
                     [[rust.id(), ['rust-rewrite']], [original.id(), ['main', 'rust-rewrite']]]
 
         when: '`wouldReset` says what a reset to the original would lose, then `reset` does it'
@@ -1164,24 +1164,24 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             Files.readString(home(lamp).resolve('workspace/plan.md')) == 'original\n'
 
         when: '`branch` is asked to start a branch at the Rust snapshot by its id, though no branch holds it now'
-            lamps.branch('rust-again', rust.id())
+            lamps.branch(new LampId.Branch('rust-again'), rust.id())
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-001`: a snapshot no branch leads to cannot be named'
             var gone = thrown(LampFailedException)
             gone.problem().code().value() == 'OIL-HISTORY-001'
 
         when: '`switchTo` moves the lamp to `main`, then `wouldDeleteBranch` and `deleteBranch` are called for `rust-rewrite`'
-            lamps.switchTo('main')
-            var wouldGo = lamps.wouldDeleteBranch('rust-rewrite')
-            var deleted = lamps.deleteBranch('rust-rewrite')
+            lamps.switchTo(new LampId.Branch('main'))
+            var wouldGo = lamps.wouldDeleteBranch(new LampId.Branch('rust-rewrite'))
+            var deleted = lamps.deleteBranch(new LampId.Branch('rust-rewrite'))
 
         then: 'no snapshot would be left on no branch, and only `main` is left'
             wouldGo.snapshots() == 0
-            deleted.branch() == 'rust-rewrite'
-            lamps.branches()*.name() == ['main']
+            deleted.branch().value() == 'rust-rewrite'
+            lamps.branches()*.name()*.value() == ['main']
 
         when: '`deleteBranch` is called for `main`, the branch the lamp is on'
-            lamps.deleteBranch('main')
+            lamps.deleteBranch(new LampId.Branch('main'))
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-011` and the status `USAGE`'
             var refused = thrown(LampFailedException)
@@ -1206,13 +1206,13 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
         when: '`Lamp.save` takes a snapshot, and `Lamp.branch` starts `before-risk` at it'
             write(home(directory), 'workspace/plan.md', 'before the risky part\n')
             var snapshot = lamp.save('before the risky part').orElseThrow()
-            var branch = lamp.branch('before-risk')
+            var branch = lamp.branch(new LampId.Branch('before-risk'))
 
         then: 'the branch starts at that snapshot, and the lamp is still on `main`'
-            branch.name() == 'before-risk'
+            branch.name().value() == 'before-risk'
             branch.newest().get().id() == snapshot.id()
             !branch.current()
-            lamp.branches().find { it.current() }.name() == 'main'
+            lamp.branches().find { it.current() }.name().value() == 'main'
 
         cleanup:
             lamp?.close()
@@ -1258,7 +1258,7 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
     }
 
     private newestOf(Path lamp, String branch) {
-        branchesOf(lamp).find { it.name() == branch }.newest().get()
+        branchesOf(lamp).find { it.name().value() == branch }.newest().get()
     }
 
     /** The jobs on a lamp's schedule, as `oillamp agent <dir> schedule` lists them. */

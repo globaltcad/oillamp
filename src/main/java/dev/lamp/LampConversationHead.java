@@ -23,4 +23,4 @@ import java.util.Optional;
 ///                       reset or switched to another branch of its history has another, even where
 ///                       the message and the state look as they did. Stopping and starting the lamp
 ///                       does not change it
-public record LampConversationHead(LampId.Conversation conversationId, LampId.Message messageId, Optional<String> state, String revision) {}
+public record LampConversationHead(LampId.Conversation.Full conversationId, LampId.Message messageId, Optional<String> state, String revision) {}

@@ -28,7 +28,7 @@ import sprouts.Tuple;
 /// @param key      the key a client gave it when it started it ([LampPrompt#withConversationKey])
 /// @param entries  every message, in the order pi wrote them
 public record LampConversation(
-    LampId.Conversation id,
+    LampId.Conversation.Full id,
     String name,
     String file,
     Instant started,

@@ -57,6 +57,28 @@ final class PromptCheckUtil {
         };
     }
 
+    /// A prompt whose conversation, if it names one, is named by its whole id, and that id, as the
+    /// prompt's run reports it.
+    record Resolved(LampPrompt prompt, Optional<LampId.Conversation.Full> conversation) {}
+
+    /// `prompt`, with the conversation that [Placement.In] names by a
+    /// [beginning][LampId.Conversation.Partial] of its id named by the whole id, so that the run
+    /// goes in the conversation that beginning named when the prompt was taken. A beginning that
+    /// names no conversation, or more than one, is refused.
+    static Result<Resolved> resolved(LampLayout layout, LampPrompt prompt) {
+        return switch (prompt.placement()) {
+            case Placement.Fresh _, Placement.Importing _ -> Result.ok(new Resolved(prompt, Optional.empty()));
+            case Placement.In(LampId.Conversation.Full whole) -> Result.ok(new Resolved(prompt, Optional.of(whole)));
+            case Placement.In(LampId.Conversation.Partial beginning) -> Lamp.conversation(layout.root(), beginning)
+                    .map(found -> Result.ok(new Resolved(new LampPrompt(prompt.text(), new Placement.In(found.id()), prompt.state(),
+                            prompt.messageId(), prompt.context(), prompt.clientTools()), Optional.of(found.id()))))
+                    .orElseGet(() -> Result.err(ProblemCatalogUtil.noSuchConversation(beginning.value(), layout.root())));
+            case Placement.ContinueFrom from -> Result.ok(new Resolved(prompt, Optional.of(from.head().conversationId())));
+            case Placement.ForkFrom from -> Result.ok(new Resolved(prompt, Optional.of(from.head().conversationId())));
+            case Placement.InsteadOf instead -> Result.ok(new Resolved(prompt, Optional.of(instead.head().conversationId())));
+        };
+    }
+
     /// The head's message, to move to: a message of the agent's to continue after it, or, for a
     /// message sent instead of another, the message to the agent to replace, which pi goes before.
     private static Result<Optional<Harness.Target>> at(LampLayout layout, LampConversationHead head, boolean insteadOf) {

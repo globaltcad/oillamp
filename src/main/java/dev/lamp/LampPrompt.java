@@ -59,7 +59,8 @@ public record LampPrompt(
         record Importing(LampTranscript history, Optional<LampId.ConversationKey> key) implements Placement {}
 
         /// In `conversation`, wherever it stands when the run's turn comes: after the message
-        /// written last, also one that a run queued before this one adds.
+        /// written last, also one that a run queued before this one adds. The conversation may be
+        /// named by a [beginning][LampId.Conversation.Partial] of its id; the run reports it whole.
         record In(LampId.Conversation conversation) implements Placement {}
 
         /// In `head`'s conversation, after its message, which must still be where its branch

@@ -17,7 +17,7 @@ import java.util.Optional;
 /// @param conversation for a snapshot made as a run ended, the id of the conversation the run
 ///                had; empty when the agent did not get as far as opening one
 public record LampSave(
-        LampId.Save id,
+        LampId.Save.Full id,
         Instant at,
         LampSaveKind kind,
         String message,
@@ -25,7 +25,7 @@ public record LampSave(
         Optional<LampId.Run> run,
         Optional<LampId.Job> job,
         Optional<LampRunOutcome> outcome,
-        Optional<LampId.Conversation> conversation
+        Optional<LampId.Conversation.Full> conversation
 ) {
     /// The first eight characters of [#id()], which is how oillamp shows a snapshot.
     public String shortId() {

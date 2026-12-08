@@ -51,6 +51,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
 import dev.lamp.LampBranch;
+import dev.lamp.LampId;
 import dev.lamp.LampSaveKind;
 import dev.lamp.LampProblem;
 import dev.lamp.LampSave;
@@ -103,8 +104,6 @@ final class History {
     private static final String HEADS = "refs/heads/";
     /// What the last save found of each file, in the history: see [FileStats].
     private static final String FILE_STATS = "file-stats";
-    /// The longest name a branch can be given.
-    static final int LONGEST_BRANCH_NAME = 64;
     /// How long a save waits for another save or restore of the same lamp to finish.
     private static final Duration LOCK_WAIT = Duration.ofMinutes(10);
     /// Files up to this size are read into memory once. Larger ones are read twice, once to name
@@ -158,7 +157,7 @@ final class History {
     ///               and then nothing changed
     /// @param safety the save made on `from` just before, so that nothing on it is lost; empty
     ///               when the lamp had not changed since that branch's newest snapshot
-    record Switching(String from, LampBranch to, Optional<LampSave> safety, Tuple<String> skipped) {}
+    record Switching(LampId.Branch from, LampBranch to, Optional<LampSave> safety, Tuple<String> skipped) {}
 
     /// What a reset did, or would do when it was not confirmed.
     ///
@@ -263,14 +262,14 @@ final class History {
         });
     }
 
-    /// Brings the lamp back to the snapshot whose id starts with `prefix`, which must be on the
+    /// Brings the lamp back to `snapshot`, named by its id or a beginning of it, which must be on the
     /// current branch: a restore does not put another branch's state on top of this one's.
     ///
     /// Saves the lamp first, so the restore itself can be undone. Only call it while no session
     /// runs: the caller holds the lamp's lock.
-    Result<Restoring> restore(String prefix, Instant now) {
+    Result<Restoring> restore(LampId.Save snapshot, Instant now) {
         return lockedThenReport(() -> {
-            Result<Restoring> restored = restoreUnlocked(prefix, now);
+            Result<Restoring> restored = restoreUnlocked(snapshot, now);
             // The target is kept, and with it every snapshot from it to the branch's newest, the
             // save just before among them, so that the restore can still be undone.
             if (restored instanceof Result.Ok<Restoring> ok
@@ -280,12 +279,12 @@ final class History {
         });
     }
 
-    private Result<Restoring> restoreUnlocked(String prefix, Instant now) {
+    private Result<Restoring> restoreUnlocked(LampId.Save snapshot, Instant now) {
         Tuple<GitObjectUtil.Commit> commits;
         Result<LampSave> found;
         try {
             commits = commits();
-            found = onThisBranch(commits, prefix, "restore");
+            found = onThisBranch(commits, snapshot, "restore");
         } catch (IOException | RuntimeException e) {
             return Result.err(ProblemCatalogUtil.historyDamaged(repository, ProblemCatalogUtil.reason(e)));
         }
@@ -330,16 +329,16 @@ final class History {
         }
     }
 
-    /// The snapshot on the current branch, whose commits are `line`, that `prefix` names. One that
+    /// The snapshot on the current branch, whose commits are `line`, that `snapshot` names. One that
     /// only other branches hold is refused, with how to reach it: by starting a branch at it and
     /// switching to that.
     ///
     /// @param action `restore` or `reset`, for the problem
-    private Result<LampSave> onThisBranch(Tuple<GitObjectUtil.Commit> line, String prefix, String action)
+    private Result<LampSave> onThisBranch(Tuple<GitObjectUtil.Commit> line, LampId.Save snapshot, String action)
             throws IOException {
-        Result<LampSave> here = GitObjectUtil.find(snapshotsOf(line), prefix, layout.root());
+        Result<LampSave> here = GitObjectUtil.find(snapshotsOf(line), snapshot, layout.root());
         if (here.isOk()) return here;
-        Result<LampSave> anywhere = GitObjectUtil.find(snapshotsOf(allCommits()), prefix, layout.root());
+        Result<LampSave> anywhere = GitObjectUtil.find(snapshotsOf(allCommits()), snapshot, layout.root());
         if (!(anywhere instanceof Result.Ok<LampSave> ok)) return anywhere;
         Tuple<String> holders = Tuple.of(String.class);
         for (String name : branchNames())
@@ -355,24 +354,9 @@ final class History {
 
     // ─── branches ──────────────────────────────────────────────────────────────────────────
 
-    /// Why `name` cannot be a new branch's name, or empty when it can. A name is made of lowercase
-    /// letters, digits, `-`, `_` and `.`, begins with a letter or a digit, is at most 64 characters
-    /// long, and neither holds `..` nor ends in `.` or `.lock`, which git refuses. Lowercase only,
-    /// so that no two branches differ by case alone, which some file systems cannot tell apart.
-    static Optional<String> branchNameProblem(String name) {
-        if (name.length() > LONGEST_BRANCH_NAME)
-            return Optional.of("a branch's name is at most " + LONGEST_BRANCH_NAME + " characters long");
-        if (!name.matches("[a-z0-9][a-z0-9._-]*"))
-            return Optional.of("a branch's name is made of lowercase letters, digits, '-', '_' and '.', "
-                             + "and begins with a letter or a digit");
-        if (name.contains("..") || name.endsWith(".") || name.endsWith(".lock"))
-            return Optional.of("a branch's name cannot hold '..', or end in '.' or '.lock', which git refuses");
-        return Optional.empty();
-    }
-
     /// The branch the lamp is on: the one every save goes to. `main` for a lamp never saved.
-    Result<String> currentBranch() {
-        return reading(() -> Result.ok(headBranch()));
+    Result<LampId.Branch> currentBranch() {
+        return reading(() -> Result.ok(new LampId.Branch(headBranch())));
     }
 
     /// Every branch, in alphabetical order, with its newest snapshot. The current branch is among
@@ -385,7 +369,7 @@ final class History {
             Tuple<LampBranch> found = Tuple.of(LampBranch.class);
             for (String name : names) {
                 Optional<String> tip = ref(name);
-                found = found.add(new LampBranch(name, name.equals(current),
+                found = found.add(new LampBranch(new LampId.Branch(name), name.equals(current),
                         tip.isEmpty() ? Optional.empty() : Optional.of(commitAt(tip.get()).snapshot())));
             }
             return Result.ok(found);
@@ -403,26 +387,23 @@ final class History {
         return reading(() -> {
             Tuple<LampSaveOnBranches> found = Tuple.of(LampSaveOnBranches.class);
             for (OnBranches listed : everyCommit())
-                found = found.add(new LampSaveOnBranches(listed.commit().snapshot(), Tuple.of(String.class, listed.branches())));
+                found = found.add(new LampSaveOnBranches(listed.commit().snapshot(), branchesNamed(listed.branches())));
             return Result.ok(found);
         });
     }
 
-    /// Starts the branch `name` at the snapshot whose id starts with `prefix`, which may be on any
-    /// branch, or without one at the current branch's newest snapshot. The lamp stays on the branch
-    /// it is on. Only the new branch's file is written, so this works while a session runs.
-    Result<LampBranch> createBranch(String name, Optional<String> prefix) {
-        Optional<String> wrong = branchNameProblem(name);
-        if (wrong.isPresent())
-            return Result.err(ProblemCatalogUtil.usage("the branch name '" + name + "': " + wrong.get(),
-                    CliCommand.usageOf("history <dir> branch")));
+    /// Starts the branch `branch` at `snapshot`, which may be on any branch, or without one at the
+    /// current branch's newest snapshot. The lamp stays on the branch it is on. Only the new
+    /// branch's file is written, so this works while a session runs.
+    Result<LampBranch> createBranch(LampId.Branch branch, Optional<LampId.Save> snapshot) {
+        String name = branch.value();
         return locked(() -> {
             try {
                 if (branchNames().contains(name) || headBranch().equals(name))
                     return Result.err(ProblemCatalogUtil.branchExists(name, layout.root()));
                 LampSave at;
-                if (prefix.isPresent()) {
-                    Result<LampSave> found = GitObjectUtil.find(snapshotsOf(allCommits()), prefix.get(), layout.root());
+                if (snapshot.isPresent()) {
+                    Result<LampSave> found = GitObjectUtil.find(snapshotsOf(allCommits()), snapshot.get(), layout.root());
                     if (!(found instanceof Result.Ok<LampSave> ok)) return Result.err(found.problems());
                     at = ok.value();
                 } else {
@@ -432,7 +413,7 @@ final class History {
                     at = head.get().snapshot();
                 }
                 writeRef(name, at.id().value());
-                return Result.ok(new LampBranch(name, false, Optional.of(at)));
+                return Result.ok(new LampBranch(branch, false, Optional.of(at)));
             } catch (IOException | RuntimeException e) {
                 return Result.err(ProblemCatalogUtil.historyDamaged(repository, ProblemCatalogUtil.reason(e)));
             }
@@ -444,7 +425,8 @@ final class History {
     /// history's files, and those on no other branch are then on none.
     ///
     /// @return how many snapshots are on `name` and on no other branch
-    Result<Integer> deleteBranch(String name, boolean confirmed) {
+    Result<Integer> deleteBranch(LampId.Branch branch, boolean confirmed) {
+        String name = branch.value();
         return locked(() -> {
             try {
                 SortedSet<String> names = branchNames();
@@ -472,9 +454,9 @@ final class History {
     /// `name`. No snapshot is added to `name`.
     ///
     /// Only call it while no session runs: the caller holds the lamp's lock.
-    Result<Switching> switchTo(String name, Instant now) {
+    Result<Switching> switchTo(LampId.Branch branch, Instant now) {
         return lockedThenReport(() -> {
-            Result<Switching> switched = switchUnlocked(name, now);
+            Result<Switching> switched = switchUnlocked(branch, now);
             // Every branch's newest snapshot is kept anyway, so the switch needs nothing more kept.
             if (switched instanceof Result.Ok<Switching> ok && ok.value().safety().isPresent())
                 return new Done<>(switched, maintain(now, ValueSet.of(String.class)));
@@ -482,14 +464,17 @@ final class History {
         });
     }
 
-    private Result<Switching> switchUnlocked(String name, Instant now) {
+    private Result<Switching> switchUnlocked(LampId.Branch branch, Instant now) {
+        String name = branch.value();
         String from;
+        LampId.Branch leaving;
         SortedSet<String> names;
         try {
             from = headBranch();
+            leaving = new LampId.Branch(from);
             names = branchNames();
             if (name.equals(from))
-                return Result.ok(new Switching(from, new LampBranch(from, true,
+                return Result.ok(new Switching(leaving, new LampBranch(branch, true,
                         headCommit().map(GitObjectUtil.Commit::snapshot)), Optional.empty(), Tuple.of(String.class)));
         } catch (IOException | RuntimeException e) {
             return Result.err(ProblemCatalogUtil.historyDamaged(repository, ProblemCatalogUtil.reason(e)));
@@ -524,17 +509,17 @@ final class History {
             return Result.err(ProblemCatalogUtil.switchFailed(layout.root(), ProblemCatalogUtil.reason(e),
                     from, current.snapshot().shortId()));
         }
-        return Result.ok(new Switching(from, new LampBranch(name, true, Optional.of(wanted.snapshot())),
+        return Result.ok(new Switching(leaving, new LampBranch(branch, true, Optional.of(wanted.snapshot())),
                 safety.made(), safety.skipped()), warnings);
     }
 
-    /// Brings the lamp and its current branch back to the snapshot whose id starts with `prefix`,
-    /// which must be on that branch, as `git reset --hard` does: the snapshots made after it are no
+    /// Brings the lamp and its current branch back to `snapshot`, named by its id or a beginning of
+    /// it, which must be on that branch, as `git reset --hard` does: the snapshots made after it are no
     /// longer on the branch, and changes that no snapshot holds are thrown away. Nothing is saved
     /// first. With `confirmed` false nothing changes, and the result says what would be lost.
     ///
     /// Only call it while no session runs: the caller holds the lamp's lock.
-    Result<Resetting> reset(String prefix, boolean confirmed) {
+    Result<Resetting> reset(LampId.Save snapshot, boolean confirmed) {
         return locked(() -> {
             String branch;
             Tuple<GitObjectUtil.Commit> line;
@@ -542,7 +527,7 @@ final class History {
             try {
                 branch = headBranch();
                 line = commits();
-                found = onThisBranch(line, prefix, "reset");
+                found = onThisBranch(line, snapshot, "reset");
             } catch (IOException | RuntimeException e) {
                 return Result.err(ProblemCatalogUtil.historyDamaged(repository, ProblemCatalogUtil.reason(e)));
             }
@@ -1132,6 +1117,10 @@ final class History {
     ///
     /// @param depth    how many commits come before it, following each one's parent
     /// @param branches the names of those branches, in alphabetical order
+    private static Tuple<LampId.Branch> branchesNamed(List<String> names) {
+        return Tuple.of(LampId.Branch.class, names.stream().map(LampId.Branch::new).toList());
+    }
+
     private record OnBranches(GitObjectUtil.Commit commit, int depth, List<String> branches) {}
 
     /// Every commit on any branch, each once: newest first, and of two saved in the same second,
@@ -1612,7 +1601,7 @@ final class History {
             if (kept <= limit) break;
             if (protectedIds.contains(candidate.commit().id())) continue;
             retained.remove(candidate.commit().id());
-            removed = removed.add(new LampSaveOnBranches(candidate.commit().snapshot(), Tuple.of(String.class, candidate.branches())));
+            removed = removed.add(new LampSaveOnBranches(candidate.commit().snapshot(), branchesNamed(candidate.branches())));
             kept -= releaseObject(candidate.commit().id(), counts, children, sizes);
             kept -= releaseObject(candidate.commit().tree(), counts, children, sizes);
         }
@@ -1676,7 +1665,7 @@ final class History {
             if (!failures.isEmpty()) warnings = warnings.add(new LampEvent.Warning(ProblemCatalogUtil.historyPruningFailed(layout.root(),
                     "history boundaries were updated, but some unused objects could not be deleted: " + failures.getFirst())));
         }
-        return new Pruning(Optional.of(new LampEvent.HistoryPruned(removed, Tuple.of(dev.lamp.LampId.Save.class, boundaries.stream().map(dev.lamp.LampId.Save::new).toList()), freed, kept, limit))
+        return new Pruning(Optional.of(new LampEvent.HistoryPruned(removed, Tuple.of(dev.lamp.LampId.Save.Full.class, boundaries.stream().map(dev.lamp.LampId.Save.Full::new).toList()), freed, kept, limit))
                 .filter(event -> !event.removed().isEmpty() || event.bytesFreed() > 0 || event.remainingBytes() > event.limitBytes()),
                 warnings);
     }
