@@ -204,4 +204,31 @@ class Reading_A_Command_Line_Spec extends Specification {
                                                                             Optional.empty(), Optional.empty(),
                                                                             flags(CliCommand.At.Flag, [CliCommand.At.Flag.INIT, CliCommand.At.Flag.NO_VIEWER]))
     }
+
+    def 'A `Secret` compares by its text, and prints as `***secret***` wherever it is printed'() {
+        reportInfo """
+            A command that holds a model's key holds it as a `CliCommand.Secret`. Printing the
+            `Secret`, or the command that holds it, as a log line or a failed comparison in a test
+            does, never shows the text. Two `Secret`s with the same text are equal, so that commands
+            that hold them can be compared; `value()` is the one way to read the text.
+        """
+        given: 'two secrets with one text, and a third with another'
+            var key = new CliCommand.Secret('sk-live-7d3f')
+            var same = new CliCommand.Secret('sk-live-7d3f')
+            var other = new CliCommand.Secret('sk-live-0000')
+
+        expect: 'they are equal when their texts are, and `value()` gives the text'
+            key == same
+            key.hashCode() == same.hashCode()
+            key != other
+            key.value() == 'sk-live-7d3f'
+
+        and: 'the secret prints as `***secret***`'
+            key.toString() == '***secret***'
+
+        and: 'a record that holds the secret prints it the same way, without the text'
+            var printed = Optional.of(key).toString()
+            printed.contains('***secret***')
+            !printed.contains('sk-live-7d3f')
+    }
 }

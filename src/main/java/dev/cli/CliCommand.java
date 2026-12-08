@@ -200,6 +200,27 @@ public sealed interface CliCommand {
         };
     }
 
+    /// A text that is nobody's business but the engine's, such as a model's key: it travels to
+    /// the engine in its environment and never on a command line, where every user of the machine
+    /// can read it in the process list. It prints as `***secret***`, so that a log, an event or a
+    /// failed comparison in a test never shows it; [#value()] is the one way to read it.
+    ///
+    /// Two secrets are equal when their texts are.
+    ///
+    /// @param value the text itself
+    record Secret(String value) {
+
+        /// @throws NullPointerException for no text
+        public Secret {
+            java.util.Objects.requireNonNull(value, "a secret needs a text");
+        }
+
+        /// Never the text.
+        @Override public String toString() {
+            return "***secret***";
+        }
+    }
+
     /// The model settings given on the command line. Each one that is present replaces the
     /// lamp's own, for this session only. The key itself is never on the command line, which
     /// other users of the machine can read: only the name of the variable that holds it.
