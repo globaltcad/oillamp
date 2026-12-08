@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.lamp.LampMessage;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampToolCall;
 import dev.lamp.LampTranscript;
 

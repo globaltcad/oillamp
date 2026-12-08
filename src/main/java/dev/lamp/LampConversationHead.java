@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.util.Optional;
 
 /// Where a conversation stands at one of its messages, and the state that goes with it: what

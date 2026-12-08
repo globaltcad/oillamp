@@ -31,7 +31,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess', 'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt',
             'LampConversation', 'LampLauncher', 'LampBranch', 'LampSaveOnBranches', 'LampSandbox', 'LampWallpaper',
             'LampWebPort', 'LampWebPublishing', 'LampRunHandle', 'LampConversationHead', 'LampTranscript',
-            'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampId'
+            'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext'
     ] as Set
 
     /**
@@ -41,7 +41,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
      * `agent prompt --no-wait` answers with.
      */
     static final Set<String> VALUES_COMMANDS_USE = [
-            'LampId', 'LampEvent', 'LampSave', 'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampSandbox',
+            'LampEvent', 'LampSave', 'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampSandbox',
             'LampRunHandle'
     ] as Set
 
@@ -157,7 +157,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             reaching.isEmpty()
     }
 
-    def 'The commands, `dev.cli`, expose only `CliCommand`, and use nothing but the JDK, sprouts, themselves and the values listed in `VALUES_COMMANDS_USE`'() {
+    def 'The commands, `dev.cli`, expose only `CliCommand` and `LampId`, and use nothing but the JDK, sprouts, themselves and the values listed in `VALUES_COMMANDS_USE`'() {
         reportInfo """
             `dev.cli.CliCommand` is oillamp's command line as values: one record for each command
             that can be typed. The engine reads a command line into one, an application sends
@@ -166,7 +166,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
 
             It may use the Java library, `sprouts` (the collections the commands hold their fields
             in), itself, and the plain values of `dev.lamp` that a command holds or answers with,
-            such as the id of a snapshot or the event that a status command answers with. It may
+            such as the event that a status command answers with. It may
             not use the engine, `dev.oillamp`, which would make the records know how a command
             runs, nor anything in `dev.lamp` that does something, such as `Lamp` or
             `LampLauncher`, which would make the values depend on the code that sends them.
@@ -195,9 +195,9 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                                   .findAll { it.simpleName != 'package-info' }
                                   .findAll { it.modifiers.contains(JavaModifier.PUBLIC) }*.simpleName
 
-        then: 'nothing else is used, and the only public top-level type is `CliCommand`'
+        then: 'nothing else is used, and the only public top-level types are `CliCommand` and `LampId`, the ids its commands hold'
             unlisted.isEmpty()
-            exposed == ['CliCommand']
+            exposed.sort() == ['CliCommand', 'LampId']
     }
 
     def 'The AG-UI server, `dev.agui`, exposes one type, and uses nothing of the engine but the client API in `dev.lamp`'() {

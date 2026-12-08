@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.util.Optional;
 
 /// One branch of a lamp's history: a line of snapshots of its own, which the lamp can be switched

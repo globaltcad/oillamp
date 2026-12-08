@@ -9,7 +9,7 @@ import java.util.Optional;
 
 import dev.lamp.LampBranch;
 import dev.lamp.LampEvent;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampJob;
 import dev.lamp.LampRunHandle;
 import dev.lamp.LampSandbox;

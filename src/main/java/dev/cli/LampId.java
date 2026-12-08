@@ -1,4 +1,4 @@
-package dev.lamp;
+package dev.cli;
 
 /// An id of something a lamp keeps: its own type for each kind of thing, so that one kind of id
 /// is never taken for another, and checked once, as it is made. On the wire an id is its
@@ -12,29 +12,55 @@ public sealed interface LampId {
     /// The id as text: 1 to 256 characters, without spaces or control characters.
     String value();
 
-    /// The id of a [LampMessage], of any kind: the same while a run reports the message as it is
-    /// written and afterwards in [LampConversation#transcript()]. Unique within its conversation,
+    /// @throws IllegalArgumentException when `id` is empty, longer than 256 characters, or holds
+    ///                                  white space or control characters
+    private static void requireId(String id, String of) {
+        final int LONGEST_ID = 256;
+        if (id.isEmpty() || id.length() > LONGEST_ID || !id.codePoints().allMatch(c -> c > ' ' && !Character.isISOControl(c) && !Character.isWhitespace(c)))
+            throw new IllegalArgumentException("not an id " + of + " can have: \"" + id + "\"; an id is 1 to "
+                    + LONGEST_ID + " characters without spaces or control characters");
+    }
+
+    /// @throws IllegalArgumentException when `name` cannot be a branch's, as [Branch] says,
+    ///                                  in the words `oillamp history <dir> branch` refuses it with
+    private static void requireBranchName(String name) {
+        final int LONGEST_BRANCH_NAME = 64;
+        if (name.length() > LONGEST_BRANCH_NAME)
+            throw notABranchName(name, "a branch's name is at most " + LONGEST_BRANCH_NAME + " characters long");
+        if (!name.matches("[a-z0-9][a-z0-9._-]*"))
+            throw notABranchName(name, "a branch's name is made of lowercase letters, digits, '-', '_' and '.', "
+                                     + "and begins with a letter or a digit");
+        if (name.contains("..") || name.endsWith(".") || name.endsWith(".lock"))
+            throw notABranchName(name, "a branch's name cannot hold '..', or end in '.' or '.lock', which git refuses");
+    }
+
+    private static IllegalArgumentException notABranchName(String name, String why) {
+        return new IllegalArgumentException("the branch name '" + name + "': " + why);
+    }
+
+    /// The id of a [dev.lamp.LampMessage], of any kind: the same while a run reports the message as it is
+    /// written and afterwards in [dev.lamp.LampConversation#transcript()]. Unique within its conversation,
     /// on all its branches. Lamp gives each message one, unless the client gave its message to
-    /// the agent one with [LampPrompt#withMessageId].
+    /// the agent one with [dev.lamp.LampPrompt#withMessageId].
     ///
     /// @throws IllegalArgumentException for an id a message cannot have
     record Message(String value) implements LampId {
-        public Message { InternalEventJsonUtil.requireId(value, "a message"); }
+        public Message { requireId(value, "a message"); }
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [LampConversation], as pi chose it, such as
+    /// The id of a [dev.lamp.LampConversation], as pi chose it, such as
     /// `01a0ec69-de1c-7234-914c-b970a862c13e`: [Full], the whole id, as Lamp reports it, or
     /// [Partial], a beginning of one, as people type it. Where Lamp takes one, either will do; a
     /// [Partial] names the one conversation whose id starts with it.
     sealed interface Conversation extends LampId {
 
-        /// The whole id of a conversation, as every [LampConversation], [LampRun] and event
+        /// The whole id of a conversation, as every [dev.lamp.LampConversation], [dev.lamp.LampRun] and event
         /// reports it.
         ///
         /// @throws IllegalArgumentException for an id a conversation cannot have
         record Full(String value) implements Conversation {
-            public Full { InternalEventJsonUtil.requireId(value, "a conversation"); }
+            public Full { requireId(value, "a conversation"); }
             @Override public String toString() { return value; }
         }
 
@@ -45,58 +71,58 @@ public sealed interface LampId {
         ///
         /// @throws IllegalArgumentException for text no conversation's id can begin with
         record Partial(String value) implements Conversation {
-            public Partial { InternalEventJsonUtil.requireId(value, "a conversation"); }
+            public Partial { requireId(value, "a conversation"); }
             @Override public String toString() { return value; }
         }
     }
 
     /// The key a client gave a conversation when it started it, such as the id of the client's own
-    /// chat, to find it by with [Lamp#conversationWithKey]. Unique among the lamp's conversations.
+    /// chat, to find it by with [dev.lamp.Lamp#conversationWithKey]. Unique among the lamp's conversations.
     ///
     /// @throws IllegalArgumentException for a key a conversation cannot have
     record ConversationKey(String value) implements LampId {
-        public ConversationKey { InternalEventJsonUtil.requireId(value, "a conversation key"); }
+        public ConversationKey { requireId(value, "a conversation key"); }
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [LampRun], such as `run-12`, unique within its session.
+    /// The id of a [dev.lamp.LampRun], such as `run-12`, unique within its session.
     ///
     /// @throws IllegalArgumentException for an id a run cannot have
     record Run(String value) implements LampId {
-        public Run { InternalEventJsonUtil.requireId(value, "a run"); }
+        public Run { requireId(value, "a run"); }
         @Override public String toString() { return value; }
     }
 
     /// The id of a question a running session asks the person, such as `question-3`: a host
-    /// request to allow, with a [LampEvent.HostAccessAsked], or a port to publish, with a
-    /// [LampEvent.WebPortAsked]. Unique within its session, so that an answer reaches the question
+    /// request to allow, with a [dev.lamp.LampEvent.HostAccessAsked], or a port to publish, with a
+    /// [dev.lamp.LampEvent.WebPortAsked]. Unique within its session, so that an answer reaches the question
     /// it was given for, and never a later one with the same words.
     ///
     /// @throws IllegalArgumentException for an id a question cannot have
     record Question(String value) implements LampId {
-        public Question { InternalEventJsonUtil.requireId(value, "a question"); }
+        public Question { requireId(value, "a question"); }
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [LampJob], such as `job-3`, unique among the lamp's jobs.
+    /// The id of a [dev.lamp.LampJob], such as `job-3`, unique among the lamp's jobs.
     ///
     /// @throws IllegalArgumentException for an id a job cannot have
     record Job(String value) implements LampId {
-        public Job { InternalEventJsonUtil.requireId(value, "a job"); }
+        public Job { requireId(value, "a job"); }
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
+    /// The id of a [dev.lamp.LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
     /// history names it: [Full], the whole id, as Lamp reports it, or [Partial], a beginning of
     /// one, as people type it. Where Lamp takes one, either will do; a [Partial] names the one
     /// snapshot whose id starts with it.
     sealed interface Save extends LampId {
 
-        /// The whole id of a snapshot, as every [LampSave] and event reports it.
+        /// The whole id of a snapshot, as every [dev.lamp.LampSave] and event reports it.
         ///
         /// @throws IllegalArgumentException for an id a snapshot cannot have
         record Full(String value) implements Save {
-            public Full { InternalEventJsonUtil.requireId(value, "a snapshot"); }
+            public Full { requireId(value, "a snapshot"); }
             @Override public String toString() { return value; }
         }
 
@@ -107,7 +133,7 @@ public sealed interface LampId {
         ///
         /// @throws IllegalArgumentException for text no snapshot's id can begin with
         record Partial(String value) implements Save {
-            public Partial { InternalEventJsonUtil.requireId(value, "a snapshot"); }
+            public Partial { requireId(value, "a snapshot"); }
             @Override public String toString() { return value; }
         }
     }
@@ -120,17 +146,17 @@ public sealed interface LampId {
     ///
     /// @throws IllegalArgumentException for a name a branch cannot have
     record Branch(String value) implements LampId {
-        public Branch { InternalEventJsonUtil.requireBranchName(value); }
+        public Branch { requireBranchName(value); }
         @Override public String toString() { return value; }
     }
 
-    /// The id of a [LampToolCall], as the model service or the client chose it; the
-    /// [result][LampMessage.ToolResult] that answers the call names it. Unique within its
+    /// The id of a [dev.lamp.LampToolCall], as the model service or the client chose it; the
+    /// [result][dev.lamp.LampMessage.ToolResult] that answers the call names it. Unique within its
     /// conversation, on all its branches.
     ///
     /// @throws IllegalArgumentException for an id a tool call cannot have
     record ToolCall(String value) implements LampId {
-        public ToolCall { InternalEventJsonUtil.requireId(value, "a tool call"); }
+        public ToolCall { requireId(value, "a tool call"); }
         @Override public String toString() { return value; }
     }
 }

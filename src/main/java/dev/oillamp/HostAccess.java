@@ -507,7 +507,7 @@ final class HostAccess implements AutoCloseable {
 
     /// The run a request came from, for the events that tell programs about it: empty for one the
     /// agent made outside a run, which the requests here know by an empty name.
-    static Optional<dev.lamp.LampId.Run> runIdOf(String run) {
-        return run.isEmpty() ? Optional.empty() : Optional.of(new dev.lamp.LampId.Run(run));
+    static Optional<dev.cli.LampId.Run> runIdOf(String run) {
+        return run.isEmpty() ? Optional.empty() : Optional.of(new dev.cli.LampId.Run(run));
     }
 }

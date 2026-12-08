@@ -1,7 +1,7 @@
 package oillamp
 
 import dev.lamp.LampExitStatus
-import dev.lamp.LampId
+import dev.cli.LampId
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
 import dev.lamp.LampSaveKind

@@ -2,7 +2,7 @@ package oillamp
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.lamp.Lamp
-import dev.lamp.LampId
+import dev.cli.LampId
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampClientTool
 import dev.lamp.LampEvent

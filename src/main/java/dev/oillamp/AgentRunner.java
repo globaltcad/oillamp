@@ -20,7 +20,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import dev.lamp.LampEvent;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampJob;
 import dev.lamp.LampJobAuthor;
 import dev.lamp.LampRunOutcome;
@@ -112,7 +112,7 @@ final class AgentRunner {
                            CompletableFuture<LampEvent.RunFinished> done) {}
 
     /// A question's run that ended, and the conversation it answered in, until its chat is saved.
-    private record Answered(LampRun run, Optional<dev.lamp.LampId.Conversation.Full> conversation) {}
+    private record Answered(LampRun run, Optional<dev.cli.LampId.Conversation.Full> conversation) {}
 
     /// @param instructions what the agent is told in addition to pi's own instructions, for the
     ///                     whole session; empty to leave pi's instructions as they are
@@ -517,7 +517,7 @@ final class AgentRunner {
                 .put(GitObjectUtil.OUTCOME_TRAILER, outcome);
         if (pending.job().isPresent()) after = after.put(GitObjectUtil.JOB_TRAILER, pending.job().get().id());
         if (base.isPresent()) after = after.put(GitObjectUtil.BASE_TRAILER, base.get());
-        Optional<dev.lamp.LampId.Conversation.Full> conversation = answer.conversation().map(dev.lamp.LampId.Conversation.Full::new).or(run::conversation);
+        Optional<dev.cli.LampId.Conversation.Full> conversation = answer.conversation().map(dev.cli.LampId.Conversation.Full::new).or(run::conversation);
         if (conversation.isPresent()) after = after.put(GitObjectUtil.CONVERSATION_TRAILER, conversation.get().value());
         String message = run.id() + " (" + run.job().map(job -> "job " + job).orElse("asked") + ") " + outcome
                 + (said.isEmpty() ? "" : "\n\n" + said);
@@ -563,7 +563,7 @@ final class AgentRunner {
         Optional<String> state = prompt.state().or(() -> head
                 .flatMap(at -> dev.lamp.Lamp.conversationHead(layout.root(), at.conversationId(), at.messageId()))
                 .flatMap(dev.lamp.LampConversationHead::state));
-        Optional<dev.lamp.LampId.ConversationKey> key = switch (prompt.placement()) {
+        Optional<dev.cli.LampId.ConversationKey> key = switch (prompt.placement()) {
             case LampPrompt.Placement.Fresh fresh -> fresh.key();
             case LampPrompt.Placement.Importing importing -> importing.key();
             default -> Optional.empty();

@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import sprouts.Tuple;
 
 /// A snapshot, with the branches it is on. What `oillamp history <dir> list --all` lists.

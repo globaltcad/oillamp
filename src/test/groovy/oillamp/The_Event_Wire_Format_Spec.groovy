@@ -1,7 +1,7 @@
 package oillamp
 
 import dev.lamp.LampJobAuthor
-import dev.lamp.LampId
+import dev.cli.LampId
 import dev.lamp.LampEvent
 import dev.lamp.LampMessage
 import dev.lamp.LampStartupPhase

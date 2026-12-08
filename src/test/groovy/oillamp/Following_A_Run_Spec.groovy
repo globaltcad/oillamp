@@ -3,7 +3,7 @@ package oillamp
 import dev.lamp.Lamp
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
-import dev.lamp.LampId
+import dev.cli.LampId
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampRunOutcome
 import dev.lamp.LampFailedException

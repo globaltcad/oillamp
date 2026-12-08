@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.util.HashSet;
 import java.util.Set;
 

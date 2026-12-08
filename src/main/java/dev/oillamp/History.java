@@ -51,7 +51,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
 import dev.lamp.LampBranch;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampSaveKind;
 import dev.lamp.LampProblem;
 import dev.lamp.LampSave;
@@ -1665,7 +1665,7 @@ final class History {
             if (!failures.isEmpty()) warnings = warnings.add(new LampEvent.Warning(ProblemCatalogUtil.historyPruningFailed(layout.root(),
                     "history boundaries were updated, but some unused objects could not be deleted: " + failures.getFirst())));
         }
-        return new Pruning(Optional.of(new LampEvent.HistoryPruned(removed, Tuple.of(dev.lamp.LampId.Save.Full.class, boundaries.stream().map(dev.lamp.LampId.Save.Full::new).toList()), freed, kept, limit))
+        return new Pruning(Optional.of(new LampEvent.HistoryPruned(removed, Tuple.of(dev.cli.LampId.Save.Full.class, boundaries.stream().map(dev.cli.LampId.Save.Full::new).toList()), freed, kept, limit))
                 .filter(event -> !event.removed().isEmpty() || event.bytesFreed() > 0 || event.remainingBytes() > event.limitBytes()),
                 warnings);
     }
@@ -1721,7 +1721,7 @@ final class History {
             for (GitObjectUtil.Commit commit : allCommits())
                 if (!commit.snapshot().at().isBefore(now.minus(Duration.ofDays(1)))
                         && commit.trailers().get(GitObjectUtil.AUTHOR_TRAILER).filter("agent"::equals).isPresent()
-                        && commit.snapshot().kind() == LampSaveKind.RUN) commit.snapshot().run().map(dev.lamp.LampId.Run::value).ifPresent(runs::add);
+                        && commit.snapshot().kind() == LampSaveKind.RUN) commit.snapshot().run().map(dev.cli.LampId.Run::value).ifPresent(runs::add);
             return Result.ok(runs);
         });
     }

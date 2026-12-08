@@ -28,7 +28,7 @@ import dev.cli.CliCommand.Stop;
 import dev.cli.CliCommand.Update;
 import dev.cli.CliCommand.Version;
 import dev.cli.CliCommand.View;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 
 import sprouts.Association;
 import sprouts.Tuple;

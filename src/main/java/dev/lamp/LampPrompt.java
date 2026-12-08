@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashSet;

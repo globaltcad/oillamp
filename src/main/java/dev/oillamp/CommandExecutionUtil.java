@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import dev.cli.LampId;
 import dev.lamp.*;
 
 import sprouts.Tuple;
@@ -1565,7 +1566,7 @@ final class CommandExecutionUtil {
                 return exitStatusFor(problems);
             }
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(
-                    new dev.lamp.LampId.Run(((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run")),
+                    new dev.cli.LampId.Run(((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run")),
                     Optional.empty(), prompt.text(), resolved.conversation())));
             return LampExitStatus.SUCCESS;
         }
@@ -1581,9 +1582,9 @@ final class CommandExecutionUtil {
         Optional<String> saved = answer.values().get("snapshot");
         if (saved.isPresent() && new History(layout).snapshots() instanceof Result.Ok<Tuple<LampSave>>(Tuple<LampSave> all, var _))
             snapshot = all.stream().filter(s -> s.id().value().equals(saved.get())).findFirst();
-        Optional<dev.lamp.LampId.Conversation.Full> conversation = answer.values().get("conversation").map(dev.lamp.LampId.Conversation.Full::new);
+        Optional<dev.cli.LampId.Conversation.Full> conversation = answer.values().get("conversation").map(dev.cli.LampId.Conversation.Full::new);
         context.sink().accept(new LampEvent.RunFinished(
-                new LampRun(new dev.lamp.LampId.Run(answer.values().get("run").orElse("run")), Optional.empty(), prompt.text(),
+                new LampRun(new dev.cli.LampId.Run(answer.values().get("run").orElse("run")), Optional.empty(), prompt.text(),
                         conversation.or(resolved::conversation)),
                 outcome, answer.values().get("answer").orElse(""), snapshot,
                 Duration.ofSeconds(Long.parseLong(answer.values().get("seconds").orElse("0"))), conversation));
@@ -1645,7 +1646,7 @@ final class CommandExecutionUtil {
                                                               boolean after, Path lamp) {
         Optional<dev.lamp.LampConversationHead> head;
         try {
-            head = dev.lamp.Lamp.conversationHead(lamp, conversation.id(), new dev.lamp.LampId.Message(entry));
+            head = dev.lamp.Lamp.conversationHead(lamp, conversation.id(), new dev.cli.LampId.Message(entry));
         } catch (IllegalArgumentException notAnId) {
             head = Optional.empty();
         }

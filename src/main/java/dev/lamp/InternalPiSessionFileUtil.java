@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -171,7 +172,7 @@ final class InternalPiSessionFileUtil {
 
     private static boolean isId(String text) {
         try {
-            InternalEventJsonUtil.requireId(text, "a message");
+            new LampId.Message(text);
             return true;
         } catch (IllegalArgumentException notAnId) {
             return false;

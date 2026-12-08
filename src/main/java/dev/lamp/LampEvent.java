@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;

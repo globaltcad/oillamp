@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import sprouts.Tuple;
 
 import java.time.Instant;

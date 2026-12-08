@@ -118,7 +118,7 @@ record ScheduledJob(String id, When when, String prompt, LampJobAuthor author, I
 
     /// How it is shown to the user, to an application, and to the agent.
     LampJob describe(ZoneId zone, Instant now) {
-        return new LampJob(new dev.lamp.LampId.Job(id), describeWhen(zone), enabled ? next(zone) : Optional.empty(), prompt,
+        return new LampJob(new dev.cli.LampId.Job(id), describeWhen(zone), enabled ? next(zone) : Optional.empty(), prompt,
                 author, created, expires, enabled, upcoming(zone, now));
     }
 }

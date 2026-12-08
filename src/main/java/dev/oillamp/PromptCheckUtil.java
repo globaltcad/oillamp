@@ -7,7 +7,7 @@ import dev.lamp.Lamp;
 import dev.lamp.LampClientTool;
 import dev.lamp.LampConversation;
 import dev.lamp.LampConversationHead;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampMessage;
 import dev.lamp.LampProblem;
 import dev.lamp.LampPrompt;

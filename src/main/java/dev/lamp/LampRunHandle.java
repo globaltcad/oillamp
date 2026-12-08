@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.io.IOException;
 import java.util.concurrent.CompletionStage;
 

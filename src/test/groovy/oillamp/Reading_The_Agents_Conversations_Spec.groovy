@@ -1,7 +1,7 @@
 package oillamp
 
 import dev.lamp.Lamp
-import dev.lamp.LampId
+import dev.cli.LampId
 import dev.lamp.LampMessage
 import dev.lamp.LampDirectory
 import dev.oillamp.OilLamp

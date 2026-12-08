@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 import dev.lamp.LampEvent;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampPrompt;
 import dev.lamp.LampExitStatus;
 import dev.lamp.LampProblem;
@@ -1606,15 +1606,15 @@ final class Supervisor {
                 }
             }
             case "answer_tool" -> {
-                dev.lamp.LampId.ToolCall call;
+                dev.cli.LampId.ToolCall call;
                 try {
-                    call = new dev.lamp.LampId.ToolCall(request.arguments().get("call").orElse(""));
+                    call = new dev.cli.LampId.ToolCall(request.arguments().get("call").orElse(""));
                 } catch (IllegalArgumentException notAnId) {
                     yield Control.Reply.failed(String.valueOf(notAnId.getMessage()));
                 }
-                Result<dev.lamp.LampId.ToolCall> answered = runs.answerToolCall(call,
+                Result<dev.cli.LampId.ToolCall> answered = runs.answerToolCall(call,
                         request.arguments().get("result").orElse(""), request.flag("failed"), request.arguments().get("run"));
-                if (answered instanceof Result.Err<dev.lamp.LampId.ToolCall> refused) yield Control.Reply.refused(refused.problems().first());
+                if (answered instanceof Result.Err<dev.cli.LampId.ToolCall> refused) yield Control.Reply.refused(refused.problems().first());
                 yield Control.Reply.ok().with("call", call.value());
             }
             // Applies from the next run on; the run in progress keeps its model.

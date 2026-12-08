@@ -3,7 +3,7 @@ package dev.agui;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-import dev.lamp.LampId;
+import dev.cli.LampId;
 
 /// What each AG-UI thread is doing on this server. A thread that is in neither state has nothing
 /// going on: its next run starts a new lamp run.

@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.time.Instant;
 import java.util.Optional;
 

@@ -45,7 +45,7 @@ final class Followers implements LampEventSink {
     private Optional<LampEvent.SessionOpened> opened = Optional.empty();
     private Optional<LampEvent.SessionStateChanged> state = Optional.empty();
     private final List<LampEvent> running = new ArrayList<>();
-    private final Map<dev.lamp.LampId.Run, LampRun> waiting = new LinkedHashMap<>();
+    private final Map<dev.cli.LampId.Run, LampRun> waiting = new LinkedHashMap<>();
     /// The client tool's call the run in progress waits for a client to answer, if any.
     private Optional<LampAgentProgress.ClientToolWaiting> toolCallWaiting = Optional.empty();
     private final List<BlockingQueue<LampEvent>> following = new ArrayList<>();

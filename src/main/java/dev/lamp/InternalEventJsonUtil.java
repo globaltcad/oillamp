@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.lang.reflect.Constructor;
@@ -57,12 +58,6 @@ final class InternalEventJsonUtil {
     /// Refuses text after the value, so that `{"a":1} x` is not read as `{"a":1}`.
     private static final ObjectMapper STRICT = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    /// The longest id a message or a tool call may have, in characters.
-    static final int LONGEST_ID = 256;
-
-    /// The longest name a branch can be given.
-    private static final int LONGEST_BRANCH_NAME = 64;
-
     private InternalEventJsonUtil() {}
 
     // ─── checks on what clients hand to the public types, so that a value the engine would
@@ -84,30 +79,6 @@ final class InternalEventJsonUtil {
     /// @throws IllegalArgumentException when `text` is not one JSON object
     static void requireObject(String text, String what) {
         if (!requireJson(text, what).isObject()) throw new IllegalArgumentException(what + " must be a JSON object");
-    }
-
-    /// @throws IllegalArgumentException when `name` cannot be a branch's, as [LampId.Branch] says,
-    ///                                  in the words `oillamp history <dir> branch` refuses it with
-    static void requireBranchName(String name) {
-        if (name.length() > LONGEST_BRANCH_NAME)
-            throw notABranchName(name, "a branch's name is at most " + LONGEST_BRANCH_NAME + " characters long");
-        if (!name.matches("[a-z0-9][a-z0-9._-]*"))
-            throw notABranchName(name, "a branch's name is made of lowercase letters, digits, '-', '_' and '.', "
-                                     + "and begins with a letter or a digit");
-        if (name.contains("..") || name.endsWith(".") || name.endsWith(".lock"))
-            throw notABranchName(name, "a branch's name cannot hold '..', or end in '.' or '.lock', which git refuses");
-    }
-
-    private static IllegalArgumentException notABranchName(String name, String why) {
-        return new IllegalArgumentException("the branch name '" + name + "': " + why);
-    }
-
-    /// @throws IllegalArgumentException when `id` is blank, longer than [#LONGEST_ID], or holds
-    ///                                  white space or control characters
-    static void requireId(String id, String of) {
-        if (id.isEmpty() || id.length() > LONGEST_ID || !id.codePoints().allMatch(c -> c > ' ' && !Character.isISOControl(c) && !Character.isWhitespace(c)))
-            throw new IllegalArgumentException("not an id " + of + " can have: \"" + id + "\"; an id is 1 to "
-                    + LONGEST_ID + " characters without spaces or control characters");
     }
 
     // ─── events ──────────────────────────────────────────────────────────────────────────

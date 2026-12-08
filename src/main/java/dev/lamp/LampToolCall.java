@@ -1,5 +1,7 @@
 package dev.lamp;
 
+import dev.cli.LampId;
+
 /// A tool an [answer][LampMessage.FromAgent] called.
 ///
 /// @param name          the tool's name, such as `bash` or a client's `pick_date`

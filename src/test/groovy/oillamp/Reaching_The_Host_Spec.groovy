@@ -5,7 +5,7 @@ import dev.lamp.LampDirectory
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
 import dev.lamp.LampFailedException
-import dev.lamp.LampId
+import dev.cli.LampId
 import dev.lamp.LampHostAccess
 import dev.lamp.LampHostAccessGuards
 import sprouts.Tuple

@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 import dev.lamp.LampAgentProgress;
 import dev.lamp.LampEvent;
 import dev.lamp.LampFailedException;
-import dev.lamp.LampId;
+import dev.cli.LampId;
 import dev.lamp.LampRunHandle;
 import dev.lamp.LampRunOutcome;
 

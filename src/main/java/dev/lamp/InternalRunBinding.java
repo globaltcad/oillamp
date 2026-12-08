@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

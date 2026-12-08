@@ -240,11 +240,11 @@ final class GitObjectUtil {
                 .orElseThrow(() -> new IllegalArgumentException("a commit names no tree"));
         Split split = split(message);
         return new Commit(id, treeId, parent,
-                new LampSave(new dev.lamp.LampId.Save.Full(id), at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
-                        split.trailers().get(SESSION_TRAILER), idIn(split.trailers().get(RUN_TRAILER), dev.lamp.LampId.Run::new),
-                        idIn(split.trailers().get(JOB_TRAILER), dev.lamp.LampId.Job::new),
+                new LampSave(new dev.cli.LampId.Save.Full(id), at.orElse(Instant.EPOCH), kindIn(split.trailers()), writtenIn(split.text()),
+                        split.trailers().get(SESSION_TRAILER), idIn(split.trailers().get(RUN_TRAILER), dev.cli.LampId.Run::new),
+                        idIn(split.trailers().get(JOB_TRAILER), dev.cli.LampId.Job::new),
                         split.trailers().get(OUTCOME_TRAILER).flatMap(GitObjectUtil::outcome),
-                        idIn(split.trailers().get(CONVERSATION_TRAILER), dev.lamp.LampId.Conversation.Full::new)),
+                        idIn(split.trailers().get(CONVERSATION_TRAILER), dev.cli.LampId.Conversation.Full::new)),
                 split.trailers());
     }
 
@@ -253,7 +253,7 @@ final class GitObjectUtil {
     static int highestRun(Tuple<Commit> commits) {
         int highest = 0;
         for (Commit commit : commits) {
-            Optional<String> run = commit.snapshot().run().map(dev.lamp.LampId.Run::value).filter(name -> name.matches("run-[0-9]{1,9}"));
+            Optional<String> run = commit.snapshot().run().map(dev.cli.LampId.Run::value).filter(name -> name.matches("run-[0-9]{1,9}"));
             if (run.isPresent()) highest = Math.max(highest, Integer.parseInt(run.get().substring(4)));
         }
         return highest;
@@ -321,11 +321,11 @@ final class GitObjectUtil {
 
     // ─── finding a snapshot by the start of its id ─────────────────────────────────────────
 
-    /// The one snapshot whose id starts with `snapshot`'s, whole or [partial][dev.lamp.LampId.Save.Partial] alike.
+    /// The one snapshot whose id starts with `snapshot`'s, whole or [partial][dev.cli.LampId.Save.Partial] alike.
     ///
     /// @return the snapshot, or why there is none: too short, not hexadecimal, no match, or
     ///         several matches
-    static Result<LampSave> find(Tuple<LampSave> snapshots, dev.lamp.LampId.Save snapshot, Path lamp) {
+    static Result<LampSave> find(Tuple<LampSave> snapshots, dev.cli.LampId.Save snapshot, Path lamp) {
         String prefix = snapshot.value();
         String wanted = prefix.strip().toLowerCase(Locale.ROOT);
         if (wanted.length() < 4 || wanted.length() > 40
@@ -345,7 +345,7 @@ final class GitObjectUtil {
     /// A conversation id a trailer holds; empty for one no conversation could have.
     /// The id a trailer holds; empty for none, and for one that no such thing could have, as an
     /// older or damaged commit may hold.
-    private static <T extends dev.lamp.LampId> Optional<T> idIn(Optional<String> trailer, java.util.function.Function<String, T> id) {
+    private static <T extends dev.cli.LampId> Optional<T> idIn(Optional<String> trailer, java.util.function.Function<String, T> id) {
         try {
             return trailer.map(id);
         } catch (IllegalArgumentException notAnId) {

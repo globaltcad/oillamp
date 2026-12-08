@@ -1,5 +1,6 @@
 package dev.lamp;
 
+import dev.cli.LampId;
 import java.util.Optional;
 
 /// One time the agent is woken, by a job or by someone asking. Runs happen one at a time.
