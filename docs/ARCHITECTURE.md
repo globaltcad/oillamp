@@ -639,9 +639,13 @@ The same, step by step:
 
 1. **`OilLamp.main`** builds a real `Machine` and calls `OilLamp.run(argv)`. `run` catches any
    unexpected exception and reports it as `OIL-INTERNAL-001`, so you never see a raw stack trace.
-2. **`CommandExecutionUtil.execute`** has `CliCommand.parse` read the command line by hand (no
+2. **`CommandExecutionUtil.execute`** has `CliCommandParserUtil.parse` read the command line by hand (no
    library) into a `CliCommand`, a sealed interface with one record per command, and calls the
-   method for that command. The commands of a scope, such as `agent`, `history` and `config`, are
+   method for that command. `CliCommand` is public, in its own package `dev.cli`, with `LampId`;
+   reading text into it, the usage text and the errors worded with `ProblemCatalogUtil` stay in
+   the engine, in `CliCommandParserUtil`. `CliCommand.arguments()` is the way back, from a command
+   to the words `oillamp` is called with, and `Reading_A_Command_Line_Spec` keeps the two each
+   other's inverse. The commands of a scope, such as `agent`, `history` and `config`, are
    records of a sealed sub-interface that names the lamp, such as `CliCommand.History.Save`. A
    command the Lamp API sends too is a `CliCommand.Answered<R>`, `R` being what the API's method
    returns, or `CliCommand.Done` when it returns nothing. A flag that changes the answer, such as
@@ -649,7 +653,7 @@ The same, step by step:
    holds what is asked: its arguments, its options with a value as `Optional` fields, and its
    on/off switches as a `ValueSet` of its own `Flag` enum, named as they are typed, such as
    `CliCommand.At.Flag.NO_VIEWER`. How the terminal shows things (`--verbose`, `--debug`,
-   `--embedded`) is no command's business: `parse` returns it beside the command, in
+   `--embedded`) is no command's business: `CliCommandParserUtil.parse` returns it beside the command, in
    `Parsed(command, presentation)`.
    Ids and times are read into their types here, such as `LampId.Run` and an `Instant` for
    `schedule add --at "in 2h"`, so that an id or a time oillamp cannot read is a usage mistake.
@@ -1841,8 +1845,8 @@ and the relay adds it to each model request. `EDENAI_BASE_URL`, `EDENAI_API_KEY`
 
 ## How the Java code is organised
 
-About 12,500 lines in two packages: the engine, `dev.oillamp`, and `dev.lamp`, which holds what an
-application that embeds oillamp needs.
+About 12,500 lines in three packages: the engine, `dev.oillamp`; `dev.cli`, the command line as values
+(`CliCommand`, and `LampId`); and `dev.lamp`, which holds what an application that embeds oillamp needs.
 
 ### The public types
 
@@ -1857,7 +1861,14 @@ application that embeds oillamp needs.
 
 `LampEvent`, `LampProblem` and `LampExitStatus` are in `dev.lamp` because both the engine and an
 application embedding it use them.
-`dev.lamp` never imports `dev.oillamp`.
+`dev.lamp` never imports `dev.oillamp`. `dev.cli` imports nothing but the JDK, sprouts and itself, apart from
+the plain values of `dev.lamp` that commands answer with, which `The_Shape_Of_The_Code_Spec` lists.
+
+`LampClient` (`dev.lamp`) sends a `CliCommand`: `LampClient.local().run(command)` runs
+`command.arguments()` as a short-lived engine process and reads the answer `R` of a
+`CliCommand.Answered<R>` from the events, in one `switch`. A prompt or a tool's answer that is to come on the
+engine's standard input is refused for now. Starting a session, `at`, needs secrets handed to the engine and
+is not sent by `LampClient` yet: it gets its own design.
 
 Everything else is package-private, and the compiler enforces it. Sub-packages of the engine would
 need public types to talk to each other, which is why the engine is one package. The tests live in

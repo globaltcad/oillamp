@@ -1,0 +1,207 @@
+package oillamp
+
+import dev.cli.CliCommand
+import dev.cli.LampId
+import dev.oillamp.CliCommandParserUtil
+import spock.lang.Narrative
+import spock.lang.Specification
+import spock.lang.Subject
+import spock.lang.Title
+import sprouts.Tuple
+import sprouts.ValueSet
+
+import java.nio.file.Path
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+@Title('Reading a command line')
+@Narrative('''
+`CliCommand` says what oillamp is asked, and has two ways in. A person types a command line, which
+the engine reads into a `CliCommand`. An application builds the `CliCommand`, and
+`CliCommand.arguments()` writes it as the words `oillamp` is called with, which the engine reads
+again. If the two ever disagree, an application asks for one thing and the engine does another. So
+they are each other's inverse, and these scenarios keep them in step: for a command of every kind,
+and every switch, what is written reads back as the same command.
+
+One thing is lost on the way and so is left out of the comparison: an id of a snapshot or a
+conversation written whole, a `Full`, is only text on a command line, and the engine reads it back
+as the `Partial` it reads every id as.
+''')
+@Subject([CliCommand])
+class Reading_A_Command_Line_Spec extends Specification {
+
+    static final Path LAMP = Path.of('/lamps/north')
+    static final Instant NOON = Instant.parse('2026-10-01T12:00:00Z')
+    static final Clock CLOCK = Clock.fixed(NOON, ZoneOffset.UTC)
+
+    /** What the engine reads `line` as: the command, or the failure's words. */
+    static CliCommand read(List<String> line) {
+        var result = CliCommandParserUtil.parse(Tuple.of(String, line), CLOCK)
+        assert result.ok: "the engine refused ${line}: ${result.problems()*.whatHappened()}"
+        result.value().command()
+    }
+
+    static ValueSet flags(Class type, constants) { ValueSet.of(type, constants as List) }
+
+    static snapshot(String id) { new LampId.Save.Partial(id) }
+    static conversation(String id) { new LampId.Conversation.Partial(id) }
+
+    def 'Every command, written as arguments, is read back as the same command'() {
+        reportInfo """
+            For one command of every kind, `arguments()` writes the words and the engine's reading
+            of them gives an equal command. The commands carry what is hard to write: a message that
+            starts with a dash, TOML text, a lamp path, several lamps, optional values left out and
+            given, and ids typed as the start of an id.
+        """
+        when: 'the command is written as arguments and read again'
+            var arguments = command.arguments().toList()
+            var again = read(arguments)
+
+        then: 'what the engine reads is the command that was written'
+            again == command
+
+        where:
+            command << [
+                new CliCommand.NoCommand(),
+                new CliCommand.Version(),
+                new CliCommand.Help(),
+                new CliCommand.About(),
+                new CliCommand.Guide(),
+                new CliCommand.Completion(),
+                new CliCommand.Image(),
+                new CliCommand.Doctor(Optional.empty(), ValueSet.of(CliCommand.Doctor.Flag)),
+                new CliCommand.Doctor(Optional.of(LAMP), flags(CliCommand.Doctor.Flag, CliCommand.Doctor.Flag.values())),
+                new CliCommand.Config.Check(LAMP, ValueSet.of(CliCommand.Config.Flag)),
+                new CliCommand.Config.ShowEffective(LAMP, ValueSet.of(CliCommand.Config.Flag)),
+                new CliCommand.Config.ShowPath(LAMP, ValueSet.of(CliCommand.Config.Flag)),
+                new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.File(Path.of('extra.toml')), ValueSet.of(CliCommand.Config.Flag)),
+                new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput(), flags(CliCommand.Config.Flag, [CliCommand.Config.Flag.DRY_RUN])),
+                new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.Inline('-[web]\npublish = "any"\n'), ValueSet.of(CliCommand.Config.Flag)),
+                new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE,
+                        Optional.empty(), Optional.empty(), ValueSet.of(CliCommand.At.Flag)),
+                new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.File(Path.of('overlay.toml'))),
+                        Optional.of(Path.of('/data/work')),
+                        new CliCommand.ModelOverride(Optional.of(URI.create('https://api.eu.edenai.run')),
+                                Optional.of('MY_KEY'), Optional.of('azure/gpt-6.1-sol')),
+                        Optional.of('MY_INSTRUCTIONS'), Optional.of(new CliCommand.At.HostAccessGrant('MY_RULES')),
+                        flags(CliCommand.At.Flag, CliCommand.At.Flag.values())),
+                new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.Inline('[display]\nwallpaper = "waves"\n')),
+                        Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(),
+                        ValueSet.of(CliCommand.At.Flag)),
+                new CliCommand.Update(LAMP, flags(CliCommand.Update.Flag, CliCommand.Update.Flag.values())),
+                new CliCommand.View(LAMP, ValueSet.of(CliCommand.View.Flag)),
+                new CliCommand.Shell(LAMP, ValueSet.of(CliCommand.Shell.Flag)),
+                new CliCommand.Stop(LAMP),
+                new CliCommand.Status(LAMP),
+                new CliCommand.Follow(LAMP, ValueSet.of(CliCommand.Follow.Flag)),
+                new CliCommand.List(),
+                new CliCommand.Remove(Tuple.of(Path, [LAMP, Path.of("/lamps/south")])),
+                new CliCommand.Remove.Yes(Tuple.of(Path, [LAMP, Path.of("/lamps/south")])),
+                new CliCommand.Remove.DryRun(Tuple.of(Path, [LAMP])),
+                new CliCommand.Recordings(LAMP, Optional.empty(), ValueSet.of(CliCommand.Recordings.Flag)),
+                new CliCommand.Recordings(LAMP, Optional.of('20260101-120000'), flags(CliCommand.Recordings.Flag, CliCommand.Recordings.Flag.values())),
+                new CliCommand.History.List(LAMP),
+                new CliCommand.History.List.All(LAMP),
+                new CliCommand.History.Save(LAMP, ''),
+                new CliCommand.History.Save(LAMP, '-before the upgrade'),
+                new CliCommand.History.Restore(LAMP, snapshot('3fa9c1')),
+                new CliCommand.History.Branches(LAMP),
+                new CliCommand.History.Branch(LAMP, new LampId.Branch('rust-rewrite'), Optional.empty()),
+                new CliCommand.History.Branch(LAMP, new LampId.Branch('rust-rewrite'), Optional.of(snapshot('3fa9c1'))),
+                new CliCommand.History.Branch.Delete(LAMP, new LampId.Branch('rust-rewrite')),
+                new CliCommand.History.Branch.Delete.Yes(LAMP, new LampId.Branch('rust-rewrite')),
+                new CliCommand.History.Switch(LAMP, new LampId.Branch('main')),
+                new CliCommand.History.Reset(LAMP, snapshot('3fa9c1')),
+                new CliCommand.History.Reset.Yes(LAMP, snapshot('3fa9c1')),
+                new CliCommand.History.Prune(LAMP),
+                new CliCommand.History.Prune.Yes(LAMP),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('Say hello', new CliCommand.Agent.Prompt.Placement.Fresh())),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('- starts with a dash', new CliCommand.Agent.Prompt.Placement.Fresh())),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('go on', new CliCommand.Agent.Prompt.Placement.In(conversation('01a0ec69')))),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('after', new CliCommand.Agent.Prompt.Placement.After(conversation('01a0ec69'), 'msg-4'))),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('instead', new CliCommand.Agent.Prompt.Placement.InsteadOf(conversation('01a0ec69'), 'msg-2'))),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput()),
+                new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.Given('Say hello', new CliCommand.Agent.Prompt.Placement.Fresh())),
+                new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput()),
+                new CliCommand.Agent.Cancel(LAMP, Optional.empty()),
+                new CliCommand.Agent.Cancel(LAMP, Optional.of(new LampId.Run('run-3'))),
+                new CliCommand.Agent.Conversations(LAMP, Optional.empty()),
+                new CliCommand.Agent.Conversations(LAMP, Optional.of(conversation('01a0ec69'))),
+                new CliCommand.Agent.Model(LAMP, 'azure/gpt-6.1-sol'),
+                new CliCommand.Agent.Instructions(LAMP, 'MY_INSTRUCTIONS'),
+                new CliCommand.Agent.Allow(LAMP, new LampId.Question('question-3')),
+                new CliCommand.Agent.Deny(LAMP, new LampId.Question('question-3')),
+                new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty()),
+                new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'),
+                        flags(CliCommand.Agent.ToolResult.Flag, CliCommand.Agent.ToolResult.Flag.values()), Optional.of(new LampId.Run('run-3'))),
+                new CliCommand.Agent.Schedule.List(LAMP),
+                new CliCommand.Agent.Schedule.Add(LAMP, '- check the mail', new CliCommand.Agent.Schedule.When.Repeat('0 9 * * 1-5'), Optional.empty()),
+                new CliCommand.Agent.Schedule.Add(LAMP, 'once', new CliCommand.Agent.Schedule.When.Once(NOON.plusSeconds(7200)),
+                        Optional.of(NOON.plusSeconds(86400))),
+                new CliCommand.Agent.Schedule.Remove(LAMP, new LampId.Job('job-3')),
+                new CliCommand.Agent.Schedule.Enable(LAMP, new LampId.Job('job-3')),
+                new CliCommand.Agent.Schedule.Disable(LAMP, new LampId.Job('job-3')),
+                new CliCommand.Agent.Schedule.Pause(LAMP),
+                new CliCommand.Agent.Schedule.Resume(LAMP),
+            ]
+    }
+
+    def 'Each switch of each command, written alone, is read back as that switch and no other'() {
+        reportInfo """
+            A switch is written as `--` and its constant's name in lower case with dashes, and the
+            engine reads the same option back into the same constant. A constant that was misspelt,
+            or taken by the wrong command, would show here: the engine refuses an option the
+            command does not take.
+        """
+        when: 'the command with one switch is written and read again'
+            var command = build(flags(type, [flag]))
+            var again = read(command.arguments().toList())
+
+        then: 'the engine reads the same command, with that switch'
+            again == command
+
+        where:
+            [type, build, flag] << [
+                [CliCommand.Doctor.Flag,  { f -> new CliCommand.Doctor(Optional.of(LAMP), f) }],
+                [CliCommand.Config.Flag,  { f -> new CliCommand.Config.Check(LAMP, f) }],
+                [CliCommand.At.Flag,      { f -> new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), f) }],
+                [CliCommand.Update.Flag,  { f -> new CliCommand.Update(LAMP, f) }],
+                [CliCommand.View.Flag,    { f -> new CliCommand.View(LAMP, f) }],
+                [CliCommand.Shell.Flag,   { f -> new CliCommand.Shell(LAMP, f) }],
+                [CliCommand.Follow.Flag,  { f -> new CliCommand.Follow(LAMP, f) }],
+                [CliCommand.Recordings.Flag, { f -> new CliCommand.Recordings(LAMP, Optional.empty(), f) }],
+                [CliCommand.Agent.ToolResult.Flag, { f -> new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), f, Optional.empty()) }],
+            ].collectMany { type, build -> type.enumConstants.collect { [type, build, it] } }
+    }
+
+    def 'A command line as a person types it is read as the command it means, and that command writes it back in one normal form'() {
+        reportInfo """
+            People type short forms and different orders: `-m` for `--message`, `--message=x`, options
+            before the arguments, a time as `in 2h` (written `in~2h` in the table, `~` standing for the space inside one argument). The engine reads them as the command they
+            mean. Writing that command as arguments and reading them again gives the command back.
+        """
+        when: 'the typed line is read, written as arguments, and read again'
+            var command = read(typed.tokenize(' ').collect { it.replace('~', ' ') })
+            var again = read(command.arguments().toList())
+
+        then: 'the line meant the expected command, and the written form means it too'
+            command == expected
+            again == expected
+
+        where:
+            typed                                                    || expected
+            '--verbose history /lamps/north save -m draft'           || new CliCommand.History.Save(LAMP, 'draft')
+            'history /lamps/north save --message=draft'              || new CliCommand.History.Save(LAMP, 'draft')
+            'history /lamps/north list --all'                        || new CliCommand.History.List.All(LAMP)
+            'history /lamps/north'                                   || new CliCommand.History.List(LAMP)
+            'history /lamps/north reset 3fa9c1 -y'                   || new CliCommand.History.Reset.Yes(LAMP, snapshot('3fa9c1'))
+            'remove /lamps/north --yes --dry-run'                    || new CliCommand.Remove.DryRun(Tuple.of(Path, [LAMP]))
+            'agent /lamps/north schedule add --at=in~2h x'           || new CliCommand.Agent.Schedule.Add(LAMP, 'x',
+                                                                            new CliCommand.Agent.Schedule.When.Once(Instant.parse('2026-10-01T12:00:00Z').plusSeconds(7200)), Optional.empty())
+            'at /lamps/north --no-viewer --init --model=azure/x'     || new CliCommand.At(LAMP, Optional.empty(), Optional.empty(),
+                                                                            new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.of('azure/x')),
+                                                                            Optional.empty(), Optional.empty(),
+                                                                            flags(CliCommand.At.Flag, [CliCommand.At.Flag.INIT, CliCommand.At.Flag.NO_VIEWER]))
+    }
+}

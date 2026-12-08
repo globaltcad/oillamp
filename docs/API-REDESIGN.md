@@ -128,8 +128,8 @@ sends it.
 | 1 | Rename `Command` → `CliCommand`; scopes and names after the terminal; `LampId.Run/Job/Question/ToolCall`; times as `Instant` | done, pushed |
 | 2 | Scopes as sealed sub-interfaces, `Answered<R>`, `Done`, the nested flag records, `Tuple` answers | done, pushed |
 | 3 | `LampId.Save/Conversation` → `Full`/`Partial`, `LampId.Branch`, typed fields; Genies adapted | done, pushed |
-| 4 | Split up `CliOptions`: intent into the commands (flags as `ValueSet<…Flag>`, dry-run inlined), presentation internal (`Parsed`) | next |
-| 5 | Move `CliCommand` to the public `dev.cli`; `LampClient` with `run(..)` and `at(..)` | |
+| 4 | Split up `CliOptions`: intent into the commands (flags as `ValueSet<…Flag>`, dry-run inlined), presentation internal (`Parsed`) | done |
+| 5 | Move `CliCommand` (and `LampId`) to the public `dev.cli`; `CliCommand.arguments()`; `LampClient` with `run(..)` | done, apart from `at(..)` |
 | 6 | Retire `LampDirectory`'s per-command methods and the plumbing only they used; move callers and specs over | |
 | 7 | Genies on `LampClient` | |
 | 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | |

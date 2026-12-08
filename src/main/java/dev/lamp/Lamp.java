@@ -1072,7 +1072,7 @@ public final class Lamp implements AutoCloseable {
     ///
     /// @throws IOException when this Java runtime has no `java` to start the engine with, as a
     ///                     runtime cut down for a single application may not
-    private static Process sameJava(List<String> arguments, Map<String, String> environment) throws IOException {
+    static Process sameJava(List<String> arguments, Map<String, String> environment) throws IOException {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         if (!Files.isExecutable(java))
             throw new IOException("cannot start oillamp's engine: this Java runtime has no " + java);

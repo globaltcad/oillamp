@@ -6,6 +6,7 @@
 ///
 /// - [dev.lamp.LampDirectory]: a lamp's directory. Says how a session starts, starts or joins
 ///   one, and acts on the lamp at rest: its snapshots, schedule, conversations and settings
+/// - [dev.lamp.LampClient]: sends a [dev.cli.CliCommand] to the engine and returns its answer
 /// - [dev.lamp.Lamp]: a session the application started or joined, until it closes it
 /// - [dev.lamp.LampEvent]: everything the engine reports, as values, passed to the listeners
 /// - [dev.lamp.LampProblem], [dev.lamp.LampFailedException] and [dev.lamp.LampExitStatus]: what
