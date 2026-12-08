@@ -3,6 +3,7 @@ package dev.oillamp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -45,6 +46,17 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
     /// The time zone this machine's clock shows. A schedule such as "at nine every weekday" means
     /// nine on this clock.
     ZoneId zone();
+
+    /// [#now] in [#zone], as a [Clock], for what reads a time such as `in 2h` without a machine at
+    /// hand, as [CliCommand#parse] does.
+    default Clock clock() {
+        Machine machine = this;
+        return new Clock() {
+            @Override public ZoneId getZone() { return machine.zone(); }
+            @Override public Clock withZone(ZoneId zone) { return Clock.fixed(machine.now(), zone); }
+            @Override public Instant instant() { return machine.now(); }
+        };
+    }
 
     /// What this machine calls itself, as `os.name` reports it. oillamp requires Linux.
     String operatingSystemName();

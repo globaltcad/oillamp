@@ -164,7 +164,8 @@ class Waking_The_Agent_Spec extends Specification {
             `oillamp agent <dir> schedule add` refuses at once a time it cannot use, reports `OIL-SCHEDULE-001`
             with what was wrong, and adds nothing. The scenario tries three: the cron expression
             `0 25 * * *`, whose hour does not exist; `--at "2026-01-01 09:00"`, which has passed;
-            and a job given both `--cron` and `--at`.
+            and a job given both `--cron` and `--at`, which is a mistake in the command line itself,
+            and so `OIL-USAGE-001`.
         """
         given: 'a lamp whose schedule is on'
             var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
@@ -174,10 +175,14 @@ class Waking_The_Agent_Spec extends Specification {
             var passed = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', '2026-01-01 09:00', 'x')
             var both = host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--cron', '@daily', '--at', 'in 2h', 'x')
 
-        then: 'each is refused with `OIL-SCHEDULE-001`; the first says "the hour 25 is not between 0 and 23", the second "has already passed"'
-            [badHour, passed, both].every { !it.succeeded() && it.reported('OIL-SCHEDULE-001') }
+        then: 'the first two are refused with `OIL-SCHEDULE-001`; the first says "the hour 25 is not between 0 and 23", the second "has already passed"'
+            [badHour, passed].every { !it.succeeded() && it.reported('OIL-SCHEDULE-001') }
             badHour.problems().first().whatHappened().contains('the hour 25 is not between 0 and 23')
             passed.problems().first().whatHappened().contains('has already passed')
+
+        and: 'the third is refused with `OIL-USAGE-001`, which says to give one of the two'
+            !both.succeeded() && both.reported('OIL-USAGE-001')
+            both.problems().first().whatHappened().contains('give one of the two')
 
         and: '`oillamp agent <dir> schedule` lists no job'
             var listing = host.oillamp.run('agent', lamp.toString(), 'schedule')

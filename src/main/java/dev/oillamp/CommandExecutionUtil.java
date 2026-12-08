@@ -47,7 +47,7 @@ final class CommandExecutionUtil {
         // Likewise: an application reading standard output must never see a line that is not JSON.
         if (arguments.contains("--embedded")) console.turnOnPrintAsJson();
 
-        Result<CliCommand> parsed = CliCommand.parse(arguments);
+        Result<CliCommand> parsed = CliCommand.parse(arguments, machine.clock());
         if (parsed instanceof Result.Err<CliCommand>(Tuple<LampProblem> problems)) {
             console.printBrandedBanner(version, "");
             for (LampProblem problem : problems)
@@ -1361,8 +1361,8 @@ final class CommandExecutionUtil {
         Instant now = machine.now();
         Result<LampEvent> done = switch (action) {
             case CliCommand.Agent.Schedule.Action.ListJobs _ -> book.read().map(schedule -> describe(schedule, limits, zone, now));
-            case CliCommand.Agent.Schedule.Action.Add add -> book.update(schedule -> schedule.add(new Schedule.Request(add.cron(),
-                            add.at(), add.prompt(), add.expires()),
+            case CliCommand.Agent.Schedule.Action.Add add -> book.update(schedule -> schedule.add(
+                            new Schedule.Request(add.when(), add.prompt(), add.expires()),
                             LampJobAuthor.USER, now, zone, limits), Schedule.Changed::schedule)
                     .map(added -> new LampEvent.JobAdded(added.job().describe(zone, now)));
             case CliCommand.Agent.Schedule.Action.Remove remove -> book.update(schedule -> schedule.remove(remove.job().value(),

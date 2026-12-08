@@ -704,10 +704,11 @@ final class AgentRunner {
             case "list" -> book.read().map(schedule -> Control.Reply.ok().with("text", listing(schedule, now, zone)))
                     .orElseGet(problems -> Control.Reply.failed(problems.first().whatHappened()));
             case "add" -> {
-                Schedule.Request asked = new Schedule.Request(present(request, "cron"), present(request, "at"),
-                        request.arguments().get("prompt").orElse(""), present(request, "expires"));
-                Result<Schedule.Changed> added = book.update(schedule -> schedule.add(asked, LampJobAuthor.AGENT, now, zone, config),
-                        Schedule.Changed::schedule);
+                String prompt = request.arguments().get("prompt").orElse("");
+                Result<Schedule.Changed> added = Schedule.readWhen(present(request, "cron"), present(request, "at"), now, zone)
+                        .flatMap(when -> Schedule.readEnd(present(request, "expires"), now, zone)
+                        .flatMap(end -> book.update(schedule -> schedule.add(new Schedule.Request(when, prompt, end),
+                                LampJobAuthor.AGENT, now, zone, config), Schedule.Changed::schedule)));
                 if (!(added instanceof Result.Ok<Schedule.Changed>(Schedule.Changed change, var _)))
                     yield Control.Reply.failed(added.problems().first().whatHappened());
                 sink.accept(new LampEvent.JobAdded(change.job().describe(zone, now)));

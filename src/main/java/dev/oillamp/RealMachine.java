@@ -58,6 +58,8 @@ final class RealMachine implements Machine {
 
     @Override public ZoneId zone() { return ZoneId.systemDefault(); }
 
+    @Override public java.time.Clock clock() { return java.time.Clock.system(zone()); }
+
     @Override public String operatingSystemName() { return System.getProperty("os.name", "unknown"); }
 
     @Override public Optional<String> environmentVariable(String name) {

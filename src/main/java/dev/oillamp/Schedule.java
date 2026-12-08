@@ -38,11 +38,33 @@ record Schedule(boolean paused, int nextJob, Tuple<ScheduledJob> jobs) {
 
     /// A job someone asked for, as they wrote it, before the rules have judged it.
     ///
-    /// @param cron    a cron expression, for a job that repeats
-    /// @param at      a time, for a job that runs once; exactly one of the two is given
+    /// @param when    a cron expression, for a job that repeats, or a time, for one that runs once
     /// @param expires when to take it off the schedule, or empty for no end (the agent's jobs
     ///                always get one)
-    record Request(Optional<String> cron, Optional<String> at, String prompt, Optional<String> expires) {}
+    record Request(CliCommand.Agent.Schedule.When when, String prompt, Optional<Instant> expires) {}
+
+    /// When a job runs, from the `cron` expression or the time `at`, as the user or the agent
+    /// wrote them; exactly one of the two is given. A time such as `in 2h` counts from `now`.
+    static Result<CliCommand.Agent.Schedule.When> readWhen(Optional<String> cron, Optional<String> at, Instant now, ZoneId zone) {
+        if (cron.isPresent() == at.isPresent())
+            return refused("a job either repeats, with a cron expression such as \"0 9 * * 1-5\", or runs once, "
+                         + "at a time such as \"2026-10-01 09:00\"; give one of the two");
+        if (cron.isPresent()) return Result.ok(new CliCommand.Agent.Schedule.When.Repeat(cron.get()));
+        Optional<Instant> read = TimeNotationUtil.parse(at.get(), now, zone);
+        if (read.isEmpty())
+            return refused("\"" + at.get() + "\" is not a time oillamp can read; give " + TimeNotationUtil.FORMS);
+        return Result.ok(new CliCommand.Agent.Schedule.When.Once(read.get()));
+    }
+
+    /// When a job ends, from `expires` as the user or the agent wrote it, or empty for no end.
+    static Result<Optional<Instant>> readEnd(Optional<String> expires, Instant now, ZoneId zone) {
+        if (expires.isEmpty()) return Result.ok(Optional.empty());
+        Optional<Instant> read = TimeNotationUtil.parse(expires.get(), now, zone);
+        if (read.isEmpty())
+            return refused("\"" + expires.get() + "\" is not a time oillamp can read as the end of the job; "
+                         + "give " + TimeNotationUtil.FORMS);
+        return Result.ok(read);
+    }
 
     /// The schedule after a change, and the job it was about.
     record Changed(Schedule schedule, ScheduledJob job) {}
@@ -61,50 +83,40 @@ record Schedule(boolean paused, int nextJob, Tuple<ScheduledJob> jobs) {
         if (prompt.length() > ScheduledJob.MAX_PROMPT)
             return refused("the prompt is " + prompt.length() + " characters long; a job's prompt may have at most "
                          + ScheduledJob.MAX_PROMPT + ". Put the details in a file and point to it");
-        if (request.cron().isPresent() == request.at().isPresent())
-            return refused("a job either repeats, with a cron expression such as \"0 9 * * 1-5\", or runs once, "
-                         + "at a time such as \"2026-10-01 09:00\"; give one of the two");
         if (agent && byAgent().size() >= limits.maxAgentJobs())
             return refused("the agent may have " + limits.maxAgentJobs() + " jobs on this lamp's schedule at "
                          + "once, and has " + byAgent().size() + "; remove one first");
 
         Instant longest = now.plus(limits.maxAgentLife());
-        Optional<Instant> expires = Optional.empty();
-        if (request.expires().isPresent()) {
-            Optional<Instant> read = TimeNotationUtil.parse(request.expires().get(), now, zone);
-            if (read.isEmpty())
-                return refused("\"" + request.expires().get() + "\" is not a time oillamp can read as the end of the job; "
-                             + "give " + TimeNotationUtil.FORMS);
-            if (!read.get().isAfter(now)) return refused("the job would end at " + TimeNotationUtil.show(read.get(), zone)
-                                                     + ", which has already passed");
-            expires = read;
-        }
+        Optional<Instant> expires = request.expires();
+        if (expires.isPresent() && !expires.get().isAfter(now))
+            return refused("the job would end at " + TimeNotationUtil.show(expires.get(), zone) + ", which has already passed");
         // The agent's jobs always end, at the latest after the configured number of days.
         if (agent) expires = Optional.of(expires.filter(end -> end.isBefore(longest)).orElse(longest));
 
         ScheduledJob.When when;
-        if (request.at().isPresent()) {
-            Optional<Instant> at = TimeNotationUtil.parse(request.at().get(), now, zone);
-            if (at.isEmpty())
-                return refused("\"" + request.at().get() + "\" is not a time oillamp can read; give " + TimeNotationUtil.FORMS);
-            if (!at.get().isAfter(now))
-                return refused(TimeNotationUtil.show(at.get(), zone) + " has already passed; a job runs in the future");
-            if (agent && at.get().isAfter(longest))
-                return refused("the agent may schedule at most " + limits.maxAgentDays() + " days ahead, until "
-                             + TimeNotationUtil.show(longest, zone));
-            when = new ScheduledJob.When.Once(at.get());
-        } else {
-            Result<CronExpression> read = CronExpression.parse(request.cron().get());
-            if (!(read instanceof Result.Ok<CronExpression>(CronExpression cron, var _)))
-                return Result.err(read.problems());
-            if (cron.nextAfter(now, zone).isEmpty())
-                return refused("\"" + cron.text() + "\" names no time in the next few years, such as the 30th of February");
-            // The agent's jobs always have an end, which bounds how far the search goes.
-            Optional<Duration> gap = agent ? cron.shortestGap(now, expires.get(), zone) : Optional.empty();
-            if (gap.isPresent() && gap.get().compareTo(limits.minAgentInterval()) < 0)
-                return refused("\"" + cron.text() + "\" runs every " + describe(gap.get()) + " at times; the agent's "
-                             + "jobs may run at most every " + limits.minAgentIntervalMinutes() + " minutes");
-            when = new ScheduledJob.When.Repeating(cron);
+        switch (request.when()) {
+            case CliCommand.Agent.Schedule.When.Once(Instant at) -> {
+                if (!at.isAfter(now))
+                    return refused(TimeNotationUtil.show(at, zone) + " has already passed; a job runs in the future");
+                if (agent && at.isAfter(longest))
+                    return refused("the agent may schedule at most " + limits.maxAgentDays() + " days ahead, until "
+                                 + TimeNotationUtil.show(longest, zone));
+                when = new ScheduledJob.When.Once(at);
+            }
+            case CliCommand.Agent.Schedule.When.Repeat(String written) -> {
+                Result<CronExpression> read = CronExpression.parse(written);
+                if (!(read instanceof Result.Ok<CronExpression>(CronExpression cron, var _)))
+                    return Result.err(read.problems());
+                if (cron.nextAfter(now, zone).isEmpty())
+                    return refused("\"" + cron.text() + "\" names no time in the next few years, such as the 30th of February");
+                // The agent's jobs always have an end, which bounds how far the search goes.
+                Optional<Duration> gap = agent ? cron.shortestGap(now, expires.get(), zone) : Optional.empty();
+                if (gap.isPresent() && gap.get().compareTo(limits.minAgentInterval()) < 0)
+                    return refused("\"" + cron.text() + "\" runs every " + describe(gap.get()) + " at times; the agent's "
+                                 + "jobs may run at most every " + limits.minAgentIntervalMinutes() + " minutes");
+                when = new ScheduledJob.When.Repeating(cron);
+            }
         }
 
         ScheduledJob job = new ScheduledJob("job-" + nextJob, when, prompt, author, now, expires, true, Optional.empty());

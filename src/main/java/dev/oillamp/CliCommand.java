@@ -2,6 +2,8 @@ package dev.oillamp;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 
 import dev.lamp.LampHostAccess;
@@ -155,11 +157,19 @@ sealed interface CliCommand {
         record ToolResult(LampId.ToolCall call, boolean failed, Optional<LampId.Run> run) implements Agent.Action {}
         /// `schedule [<action>]`: the jobs that wake the agent.
         record Schedule(Schedule.Action action) implements Agent.Action {
+            /// When a job runs: `--cron` or `--at`, exactly one of them.
+            sealed interface When {
+                /// `--cron <expression>`: repeatedly, as cron would. The expression is read as the
+                /// job is added, where cron's own mistakes are reported.
+                record Repeat(String cron) implements When {}
+                /// `--at <time>`: once.
+                record Once(Instant at) implements When {}
+            }
             /// What `oillamp agent <dir> schedule` is asked to do; `ListJobs` when nothing is asked.
             sealed interface Action {
                 record ListJobs() implements Schedule.Action {}
-                record Add(String prompt, Optional<String> cron, Optional<String> at,
-                           Optional<String> expires) implements Schedule.Action {}
+                /// `add (--cron <expression> | --at <time>) [--expires <time>] <prompt>`.
+                record Add(String prompt, When when, Optional<Instant> expires) implements Schedule.Action {}
                 record Remove(LampId.Job job) implements Schedule.Action {}
                 record Enable(LampId.Job job) implements Schedule.Action {}
                 record Disable(LampId.Job job) implements Schedule.Action {}
@@ -170,8 +180,9 @@ sealed interface CliCommand {
     }
 
 
-    /// Reads the command line into a [CliCommand], or says what is wrong with it.
-    static Result<CliCommand> parse(Tuple<String> arguments) {
+    /// Reads the command line into a [CliCommand], or says what is wrong with it. A time such as
+    /// `in 2h` is read on `clock`.
+    static Result<CliCommand> parse(Tuple<String> arguments, Clock clock) {
         CliOptions options = CliOptions.defaults();
         // The cliOptions only one command reads.
         boolean viewOnly = false;
@@ -548,6 +559,14 @@ sealed interface CliCommand {
                     yield Result.err(ProblemCatalogUtil.usage(
                             "'" + action + "' is not something `oillamp agent <dir> schedule` does", usageOf(asWritten)));
                 Path lamp = Path.of(rest.first());
+                if (action.equals("add")) {
+                    // Read now, with the schedule's own words for a time it cannot read.
+                    String prompt = argument.get();
+                    Instant now = clock.instant();
+                    yield onAgent(lamp, asUsageError(Schedule.readWhen(cron, at, now, clock.getZone())
+                            .flatMap(when -> Schedule.readEnd(expires, now, clock.getZone())
+                            .map(end -> new Agent.Schedule(new Agent.Schedule.Action.Add(prompt, when, end)))), asWritten), options);
+                }
                 if (ValueSet.of("remove", "enable", "disable").contains(action))
                     // Stripped, as the schedule finds a job by its id.
                     yield onAgent(lamp, idOf(argument.get().strip(), LampId.Job::new, asWritten).map(job ->
@@ -557,7 +576,6 @@ sealed interface CliCommand {
                                 default       -> new Agent.Schedule.Action.Disable(job);
                             })), options);
                 yield Result.ok(new Agent(lamp, new Agent.Schedule(switch (action) {
-                    case "add"    -> new Agent.Schedule.Action.Add(argument.get(), cron, at, expires);
                     case "pause"  -> new Agent.Schedule.Action.Pause();
                     case "resume" -> new Agent.Schedule.Action.Resume();
                     default       -> new Agent.Schedule.Action.ListJobs();
@@ -735,6 +753,13 @@ sealed interface CliCommand {
     /// `action` on the agent of `lamp`, or what is wrong with it.
     private static Result<CliCommand> onAgent(Path lamp, Result<? extends Agent.Action> action, CliOptions options) {
         return action.map(chosen -> new Agent(lamp, chosen, options));
+    }
+
+    /// `read`, with each of its problems given as a usage error of `command`, in the same words.
+    private static <T> Result<T> asUsageError(Result<T> read, String command) {
+        if (!(read instanceof Result.Err<T>(Tuple<dev.lamp.LampProblem> problems))) return read;
+        return Result.err(problems.mapTo(dev.lamp.LampProblem.class,
+                problem -> ProblemCatalogUtil.usage(problem.whatHappened(), usageOf(command))));
     }
 
     /// `id` made into a [LampId] by `make`, or a usage error of `command` with what the id's own
