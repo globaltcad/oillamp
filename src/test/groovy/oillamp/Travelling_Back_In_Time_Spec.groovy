@@ -1,6 +1,8 @@
 package oillamp
 
 import dev.lamp.LampExitStatus
+import dev.cli.CliCommand
+import dev.lamp.LampClient
 import dev.cli.LampId
 import dev.lamp.Lamp
 import dev.lamp.LampEvent
@@ -45,7 +47,7 @@ cannot see it. The history is a git repository of *snapshots*, each of the agent
 - `oillamp history <dir> restore <snapshot>` brings the lamp back to one.
 - The `[autosave]` settings in `oillamp.toml` let oillamp save by itself at chosen moments, such
   as when a session starts.
-- An application built on oillamp's Java API does the same through `LampDirectory`.
+- An application built on oillamp's Java API does the same by sending commands with `LampClient`.
 
 The files are real, in a temporary directory. A snapshot is only worth something if the exact
 bytes, permissions and links come back, and a simulated disk would hide exactly the mistakes that
@@ -480,24 +482,24 @@ class Travelling_Back_In_Time_Spec extends Specification {
             given << ['0000000', 'ab', 'not-an-id']
     }
 
-    def 'An application saves, lists and restores with `LampDirectory.save`, `history` and `restore`'() {
+    def 'An application saves, lists and restores by sending `History.Save`, `History.List` and `History.Restore` with `LampClient.run`'() {
         reportInfo """
             An application built on oillamp's Java API, such as a desktop app with an agent in each
-            lamp, may offer saving, listing and restoring with buttons of its own. It calls
-            `LampDirectory.save`, `history` and `restore`, and gets the snapshots back as values
+            lamp, may offer saving, listing and restoring with buttons of its own. It sends
+            `History.Save`, `History.List` and `History.Restore` with `LampClient.run`, and gets the snapshots back as values
             rather than text to parse. A failure arrives as a `LampFailedException` that carries
             the whole problem.
         """
         given: 'a lamp with a first draft'
             var lamp = aLampThatHasRun()
-            var lamps = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             write(home(lamp), 'workspace/draft.txt', 'first draft\n')
 
-        when: '`save` saves it, the draft is ruined, then `history` lists the snapshots and `restore` brings the draft back'
-            var saved = lamps.save('first draft').orElseThrow()
+        when: '`History.Save` saves it, the draft is ruined, then `History.List` lists the snapshots and `History.Restore` brings the draft back'
+            var saved = client.run(new CliCommand.History.Save(lamp, 'first draft')).orElseThrow()
             Files.writeString(home(lamp).resolve('workspace/draft.txt'), 'ruined\n')
-            var listed = lamps.history()
-            var restored = lamps.restore(saved.id())
+            var listed = client.run(new CliCommand.History.List(lamp))
+            var restored = client.run(new CliCommand.History.Restore(lamp, saved.id()))
 
         then: 'the snapshot has its message and is listed first, and the restore made a snapshot of the kind `RESTORE`'
             saved.message() == 'first draft'
@@ -505,8 +507,8 @@ class Travelling_Back_In_Time_Spec extends Specification {
             restored.kind() == LampSaveKind.RESTORE
             Files.readString(home(lamp).resolve('workspace/draft.txt')) == 'first draft\n'
 
-        when: '`restore` is called with `deadbeef`, the start of an id no snapshot has'
-            lamps.restore(new LampId.Save.Partial('deadbeef'))
+        when: '`History.Restore` is sent with `deadbeef`, the start of an id no snapshot has'
+            client.run(new CliCommand.History.Restore(lamp, new LampId.Save.Partial('deadbeef')))
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-001` and the status `USAGE`'
             var failed = thrown(LampFailedException)

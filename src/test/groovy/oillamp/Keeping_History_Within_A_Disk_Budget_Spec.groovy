@@ -1,6 +1,8 @@
 package oillamp
 
 import dev.lamp.Lamp
+import dev.cli.CliCommand
+import dev.lamp.LampClient
 import dev.cli.LampId
 import dev.lamp.LampPrompt
 import dev.lamp.LampEvent
@@ -37,7 +39,7 @@ snapshot.
 The scenarios set limits of a small fraction of a GB, and save files of 64 KB of random bytes,
 which do not compress, so that files really are deleted from disk without writing gigabytes.
 ''')
-@Subject([OilLamp, LampDirectory])
+@Subject([OilLamp, LampClient, LampDirectory])
 class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
     @TempDir Path tmp
     ScenarioHost host
@@ -66,10 +68,10 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             def baseline = Long.parseLong(Files.readString(lamp.resolve('.oillamp/history/initial-bytes')).trim())
 
         when: '`oillamp history save` saves a second version of the file'
@@ -85,18 +87,18 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             pruned.bytesFreed() > 60000
             pruned.limitBytes() == baseline + (long) (0.00003 * 1024 * 1024 * 1024)
             pruned.remainingBytes() <= pruned.limitBytes()
-            directory.history()*.id() == [second.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [second.id()]
             Files.readString(lamp.resolve('.oillamp/history/shallow')).trim() == second.id().value()
             !Files.exists(commitObjectFile(lamp, first.id().value()))
             LampEvent.fromJson(pruned.toJson()).orElseThrow() == pruned
 
-        when: '`LampDirectory.save` saves a third version'
+        when: '`History.Save` saves a third version'
             writeFileVersion(file, 3)
-            def third = directory.save('').orElseThrow()
+            def third = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
 
         then: 'the limit still counts on top of the first snapshot, and only the newest snapshot is left'
             Long.parseLong(Files.readString(lamp.resolve('.oillamp/history/initial-bytes')).trim()) == baseline
-            directory.history()*.id() == [third.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [third.id()]
     }
 
     def 'Each branch keeps its newest snapshot when the snapshot both were started at is deleted'() {
@@ -117,25 +119,25 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def fork = directory.save('').orElseThrow()
+            def fork = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             assert host.oillamp.run('history', lamp.toString(), 'branch', 'other').succeeded()
             writeFileVersion(file, 2)
-            def main = directory.save('').orElseThrow()
+            def main = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'other').succeeded()
 
-        when: '`LampDirectory.save` saves a third version on `other`'
+        when: '`History.Save` saves a third version on `other`'
             writeFileVersion(file, 3)
-            def other = directory.save('').orElseThrow()
+            def other = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
 
         then: 'the snapshot both were started at is deleted, and each branch keeps its newest snapshot'
             def branches = host.oillamp.run('history', lamp.toString(), 'branches').events()
                     .find { it instanceof LampEvent.Branches }.branches()
             branches.collect { [it.name().value(), it.newest().get().id()] } == [['main', main.id()], ['other', other.id()]]
             !Files.exists(commitObjectFile(lamp, fork.id().value()))
-            directory.history()*.id() == [other.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [other.id()]
 
         when: '`oillamp history switch main` is run'
             assert host.oillamp.run('history', lamp.toString(), 'switch', 'main').succeeded()
@@ -166,7 +168,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             Before anything is lost, the user runs `oillamp history <dir> prune` without `--yes`. It sends
             a `HistoryPrunePlanned` event that lists the snapshots it would delete, deletes nothing, and
             exits with status 2, as every command does that waits for `--yes`. A program that embeds
-            oillamp gets the same preview from `LampDirectory.wouldPruneHistory()`. Then `LampDirectory.pruneHistory()`, which runs
+            oillamp gets the same preview by sending `History.Prune` with `LampClient.run`. Then `History.Prune.Yes`, which runs
             `prune --yes`, deletes the first snapshot and reports it in a `HistoryPruned` event, the same
             event a save sends when it deletes snapshots.
         '''
@@ -174,12 +176,12 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             writeFileVersion(file, 2)
-            def newest = directory.save('').orElseThrow()
+            def newest = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
 
         and: 'the limit in `oillamp.toml` is lowered, without a save'
             Files.writeString(lamp.resolve('oillamp.toml'), 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
@@ -190,18 +192,18 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         then: 'it lists the first snapshot as the one it would delete, and both snapshots are still there'
             preview.status() == LampExitStatus.USAGE
             preview.events().any { it instanceof LampEvent.HistoryPrunePlanned }
-            directory.history()*.id() == [newest.id(), first.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [newest.id(), first.id()]
             Files.exists(commitObjectFile(lamp, first.id().value()))
 
-        and: '`LampDirectory.wouldPruneHistory()` gives a program that embeds oillamp the same preview'
-            directory.wouldPruneHistory().orElseThrow().removed()*.snapshot()*.id() == [first.id()]
+        and: '`History.Prune`, sent with `LampClient.run`, gives a program that embeds oillamp the same preview'
+            client.run(new CliCommand.History.Prune(lamp)).orElseThrow().removed()*.snapshot()*.id() == [first.id()]
 
-        when: 'the program calls `LampDirectory.pruneHistory()`'
-            def applied = directory.pruneHistory().orElseThrow()
+        when: 'the program sends `History.Prune.Yes` with `LampClient.run`'
+            def applied = client.run(new CliCommand.History.Prune.Yes(lamp)).orElseThrow()
 
         then: 'the first snapshot is deleted, and the second keeps its id'
             applied.removed()*.snapshot()*.id() == [first.id()]
-            directory.history()*.id() == [newest.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [newest.id()]
     }
 
     def 'A program built on oillamp reads and changes `history.max_growth_gb` with `LampDirectory.historyMaxGrowthGb`, and only that line of `oillamp.toml` changes'() {
@@ -213,8 +215,8 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             `oillamp config <dir> show-effective` and `oillamp config <dir> apply -`. The file is also the
             user's, so the comment on that line stays, and every other line too.
 
-            Writing the size deletes nothing by itself: the next save does, or `LampDirectory.pruneHistory()`,
-            so the program can first show what `LampDirectory.wouldPruneHistory()` would delete. A size
+            Writing the size deletes nothing by itself: the next save does, or `History.Prune.Yes`,
+            so the program can first show what `History.Prune` would delete. A size
             outside 0 to 10000 GB is refused before the engine starts, with an `IllegalArgumentException`,
             and `oillamp config <dir> apply-toml 'history.max_growth_gb = "lots"'` is refused as a mistake
             in the settings that says a size is a number.
@@ -223,11 +225,12 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             assert host.oillamp.run('at', lamp.toString()).succeeded()
             def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             writeFileVersion(file, 2)
-            def newest = directory.save('').orElseThrow()
+            def newest = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             def before = Files.readString(lamp.resolve('oillamp.toml'))
 
         expect: 'the size a new lamp gets: 2 GB beyond the first snapshot'
@@ -251,11 +254,11 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         when: '`oillamp config <dir> apply-toml \'history.max_growth_gb = 0.00003\'` sets about 32 KB, less than one more version of the file'
             def lowered = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'history.max_growth_gb = 0.00003')
 
-        then: 'nothing is deleted yet, and `LampDirectory.wouldPruneHistory()` names the first snapshot'
+        then: 'nothing is deleted yet, and `History.Prune` names the first snapshot'
             lowered.succeeded()
             directory.historyMaxGrowthGb() == 0.00003d
-            directory.history()*.id() == [newest.id(), first.id()]
-            directory.wouldPruneHistory().orElseThrow().removed()*.snapshot()*.id() == [first.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [newest.id(), first.id()]
+            client.run(new CliCommand.History.Prune(lamp)).orElseThrow().removed()*.snapshot()*.id() == [first.id()]
 
         when: 'the program asks for -1 GB, a size no lamp can have'
             directory.historyMaxGrowthGb(-1)
@@ -318,10 +321,10 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
 
         when: '`oillamp history save` is run without a change'
             def unchanged = host.oillamp.run('history', lamp.toString(), 'save')
@@ -339,7 +342,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             result.succeeded()
             result.events().any { it instanceof LampEvent.Warning && it.problem().whatHappened().contains('pruning failed') }
             Files.exists(commitObjectFile(lamp, first.id().value()))
-            directory.history().size() == 2
+            client.run(new CliCommand.History.List(lamp)).size() == 2
     }
 
     def 'The snapshot a run started at is kept until the run ends, and the run\'s number is not given out again'() {
@@ -360,10 +363,10 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lampPath = host.lampPath()
             host.givenConfig(lampPath, 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n[autosave]\nchat_quiet_minutes = 0\n')
             assert host.oillamp.run('at', lampPath.toString()).succeeded()
-            def directory = Lamp.at(lampPath).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lampPath).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lampPath, '')).orElseThrow()
             def began = new CountDownLatch(1)
             def finish = new CountDownLatch(1)
             host.machine { it.agent { prompt -> began.countDown(); assert finish.await(30, TimeUnit.SECONDS); 'Done.' } }
@@ -372,26 +375,26 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def answer = CompletableFuture.supplyAsync { lamp.prompt(LampPrompt.fresh('Work on it'), { LampEvent event -> }).awaitEnd() }
             assert began.await(30, TimeUnit.SECONDS)
 
-        when: '`LampDirectory.save` saves two newer versions during the run'
+        when: '`History.Save` saves two newer versions during the run'
             writeFileVersion(file, 2)
-            assert directory.save('').isPresent()
+            assert client.run(new CliCommand.History.Save(lampPath, '')).isPresent()
             writeFileVersion(file, 3)
-            assert directory.save('').isPresent()
+            assert client.run(new CliCommand.History.Save(lampPath, '')).isPresent()
 
         then: 'the snapshot the run started at is still there'
-            directory.history()*.id().contains(first.id())
+            client.run(new CliCommand.History.List(lampPath))*.id().contains(first.id())
 
-        when: 'the run ends, and `LampDirectory.save` saves a fourth version'
+        when: 'the run ends, and `History.Save` saves a fourth version'
             finish.countDown()
             def ran = answer.get(30, TimeUnit.SECONDS)
             lamp.close()
             writeFileVersion(file, 4)
-            assert directory.save('').isPresent()
+            assert client.run(new CliCommand.History.Save(lampPath, '')).isPresent()
 
         then: 'the old snapshots are deleted, the run\'s own among them'
             ran.run().id().value() == 'run-1'
-            !directory.history()*.id().contains(first.id())
-            !directory.history()*.id().contains(ran.snapshot().get().id())
+            !client.run(new CliCommand.History.List(lampPath))*.id().contains(first.id())
+            !client.run(new CliCommand.History.List(lampPath))*.id().contains(ran.snapshot().get().id())
 
         when: '`Lamp.prompt` is called again in the next session'
             lamp = Lamp.at(lampPath).launchedBy(host.launcher).start()
@@ -422,12 +425,12 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def target = directory.save('').orElseThrow()
+            def target = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             writeFileVersion(file, 2)
-            assert directory.save('').isPresent()
+            assert client.run(new CliCommand.History.Save(lamp, '')).isPresent()
 
         and: 'a lower limit, and a third version of the file that is not saved'
             Files.writeString(lamp.resolve('oillamp.toml'), 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
@@ -440,11 +443,11 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             result.succeeded()
             result.events().any { it instanceof LampEvent.Restored }
             Files.readAllBytes(file) == fileVersion(1)
-            directory.history()*.id().contains(target.id())
+            client.run(new CliCommand.History.List(lamp))*.id().contains(target.id())
 
-        when: '`LampDirectory.restore` restores the save oillamp made before the restore'
+        when: '`History.Restore` restores the save oillamp made before the restore'
             def safety = result.events().find { it instanceof LampEvent.Saved }.snapshot()
-            directory.restore(safety.id())
+            client.run(new CliCommand.History.Restore(lamp, safety.id()))
 
         then: 'the third version is back'
             Files.readAllBytes(file) == fileVersion(3)
@@ -464,8 +467,8 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def valid = 'schema_version = 1\n[history]\nmax_growth_gb = 2\n'
             host.givenConfig(lamp, valid)
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
-            def saved = directory.save('').orElseThrow()
+            def client = LampClient.launchedBy(host.launcher)
+            def saved = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             Files.writeString(lamp.resolve('oillamp.toml'), broken)
 
         when: '`oillamp history restore` restores the snapshot'
@@ -490,43 +493,43 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             save deletes that snapshot, and a file in `objects/` that it had not finished writing. With the
             lamp stopped, no run is going on, so neither file has anything left to keep.
 
-            A program that embeds oillamp first calls `LampDirectory.wouldPruneHistory()` to preview what
+            A program that embeds oillamp first sends `History.Prune` to preview what
             would be deleted. The preview lists the first snapshot, although `active-base` holds its id,
-            and the preview changes nothing: both files are still there. Then `LampDirectory.pruneHistory()` deletes the
+            and the preview changes nothing: both files are still there. Then `History.Prune.Yes` deletes the
             snapshot and both files, and counts the unfinished file's bytes among those it freed.
         '''
         given: 'a stopped lamp with two snapshots, and the two files a killed run left'
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             writeFileVersion(file, 2)
-            def last = directory.save('').orElseThrow()
+            def last = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             def pin = lamp.resolve('.oillamp/history/active-base')
             def abandoned = lamp.resolve('.oillamp/history/objects/incoming-abandoned.tmp')
             Files.writeString(pin, first.id().value() + '\n')
             Files.write(abandoned, fileVersion(3))
             Files.writeString(lamp.resolve('oillamp.toml'), 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
 
-        when: 'the program calls `LampDirectory.wouldPruneHistory()`'
-            def preview = directory.wouldPruneHistory().orElseThrow()
+        when: 'the program sends `History.Prune` with `LampClient.run`'
+            def preview = client.run(new CliCommand.History.Prune(lamp)).orElseThrow()
 
         then: 'the preview lists the first snapshot, and both files are still there'
             preview.removed()*.snapshot()*.id() == [first.id()]
             Files.exists(pin)
             Files.exists(abandoned)
 
-        when: 'the program calls `LampDirectory.pruneHistory()`'
-            def applied = directory.pruneHistory().orElseThrow()
+        when: 'the program sends `History.Prune.Yes` with `LampClient.run`'
+            def applied = client.run(new CliCommand.History.Prune.Yes(lamp)).orElseThrow()
 
         then: 'both files are deleted too, and their bytes are counted as freed'
             !Files.exists(pin)
             !Files.exists(abandoned)
             applied.bytesFreed() > 120000
-            directory.history()*.id() == [last.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [last.id()]
     }
 
     def 'A program reads the history from its listener as soon as a save reports deleted snapshots'() {
@@ -543,7 +546,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             assert host.oillamp.run('at', lamp.toString()).succeeded()
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            assert Lamp.at(lamp).launchedBy(host.launcher).save('').isPresent()
+            assert LampClient.launchedBy(host.launcher).run(new CliCommand.History.Save(lamp, '')).isPresent()
             def refreshed = []
             def engine = host.oillamp.observedBy { event ->
                 if (event instanceof LampEvent.HistoryPruned)
@@ -575,8 +578,8 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
-            assert directory.save('').isPresent()
+            def client = LampClient.launchedBy(host.launcher)
+            assert client.run(new CliCommand.History.Save(lamp, '')).isPresent()
             def pack = lamp.resolve('.oillamp/history/objects/pack/unsupported.pack')
             Files.createDirectories(pack.parent)
             Files.writeString(pack, 'not read by disabled retention')
@@ -610,10 +613,10 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 2\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             Files.writeString(lamp.resolve('.oillamp/history/refs/tags/keep'), first.id().value() + '\n')
 
         when: '`oillamp history save` saves a second version of the file'
@@ -624,7 +627,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             result.succeeded()
             result.events().any { it instanceof LampEvent.Saved }
             !result.events().any { it instanceof LampEvent.Warning || it instanceof LampEvent.HistoryPruned }
-            directory.history().size() == 2
+            client.run(new CliCommand.History.List(lamp)).size() == 2
     }
 
     def 'When oillamp cannot delete some files, it still lists the snapshots it deleted, and counts only the bytes it freed'() {
@@ -643,12 +646,12 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             writeFileVersion(file, 1)
-            def first = directory.save('').orElseThrow()
+            def first = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             writeFileVersion(file, 2)
-            def last = directory.save('').orElseThrow()
+            def last = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             Files.writeString(lamp.resolve('oillamp.toml'), 'schema_version = 1\n[history]\nmax_growth_gb = 0.00003\n')
             def dirs = Files.list(lamp.resolve('.oillamp/history/objects')).withCloseable { it.filter { Files.isDirectory(it) }.toList() }
             dirs.each { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString('r-x------')) }
@@ -662,11 +665,11 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             cut.removed()*.snapshot()*.id() == [first.id()]
             cut.bytesFreed() == 0
             result.events().any { it instanceof LampEvent.Warning }
-            directory.history()*.id() == [last.id()]
+            client.run(new CliCommand.History.List(lamp))*.id() == [last.id()]
 
-        when: 'the directories are writable again, and `LampDirectory.pruneHistory()` prunes once more'
+        when: 'the directories are writable again, and `History.Prune.Yes` prunes once more'
             dirs.each { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString('rwx------')) }
-            def retried = directory.pruneHistory().orElseThrow()
+            def retried = client.run(new CliCommand.History.Prune.Yes(lamp)).orElseThrow()
 
         then: 'the files are deleted now, and the event does not list the first snapshot again'
             retried.removed().isEmpty()
@@ -700,12 +703,12 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def lamp = host.lampPath()
             host.givenConfig(lamp, 'schema_version = 1\n[history]\nmax_growth_gb = 0\n')
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             def file = Lamp.agentHome(lamp).orElseThrow().resolve('workspace/data.bin')
             def main = (1..6).collect { day ->
                 host.machine { it.clockAt(Instant.parse("2026-09-0${day}T09:00:00Z")) }
                 writeFileVersion(file, day)
-                directory.save('').orElseThrow()
+                client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             }
 
         and: 'the branch experiment, started at the snapshot of day two and saved twice on day seven'
@@ -715,7 +718,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             def experiment = ["09", "12"].collect { hour ->
                 host.machine { it.clockAt(Instant.parse("2026-09-07T${hour}:00:00Z")) }
                 writeFileVersion(file, 100 + (hour as int))
-                directory.save('').orElseThrow()
+                client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
             }
 
         when: 'the limit is lowered, and `oillamp history save` saves `experiment` a third time'
@@ -731,7 +734,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             pruned.removed()*.snapshot()*.id() == main[0..3]*.id()
 
         and: 'the three saves on experiment and the last two days of main are kept'
-            directory.historyOfAllBranches()*.snapshot()*.id() as Set == (experiment + main[4..5])*.id() as Set
+            client.run(new CliCommand.History.List.All(lamp))*.snapshot()*.id() as Set == (experiment + main[4..5])*.id() as Set
     }
 
     def 'Oillamp lists a lamp\'s history while another oillamp process is saving it'() {
@@ -740,7 +743,7 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
             While oillamp saves, it holds the lock `.oillamp/history.lock`, so that no second
             save, restore, switch or reset of this lamp runs at the same time.
 
-            Meanwhile a program that embeds oillamp calls `LampDirectory.history()` for the lamp's
+            Meanwhile a program that embeds oillamp sends `History.List` for the lamp's
             snapshots, the way it does every time it shows them to its user. A save only ever adds to the history, so
             reading the history does not have to wait for it. The program gets the snapshots at
             once, and not only once the save has finished.
@@ -755,16 +758,16 @@ class Keeping_History_Within_A_Disk_Budget_Spec extends Specification {
         given: 'a lamp with one snapshot'
             def lamp = host.lampPath()
             assert host.oillamp.run('at', lamp.toString()).succeeded()
-            def directory = Lamp.at(lamp).launchedBy(host.launcher)
-            def saved = directory.save('').orElseThrow()
+            def client = LampClient.launchedBy(host.launcher)
+            def saved = client.run(new CliCommand.History.Save(lamp, '')).orElseThrow()
 
         and: 'another process holding the history lock, as a long save does'
             def channel = FileChannel.open(lamp.resolve('.oillamp/history.lock'),
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE)
             def held = channel.lock()
 
-        when: 'the program calls `LampDirectory.history()`'
-            def listed = CompletableFuture.supplyAsync { directory.history() }.get(15, TimeUnit.SECONDS)
+        when: 'the program sends `History.List` with `LampClient.run`'
+            def listed = CompletableFuture.supplyAsync { client.run(new CliCommand.History.List(lamp)) }.get(15, TimeUnit.SECONDS)
 
         then: 'it gets them without waiting for the save'
             listed*.id() == [saved.id()]

@@ -1,6 +1,8 @@
 package oillamp
 
 import dev.lamp.Lamp
+import dev.cli.CliCommand
+import dev.lamp.LampClient
 import dev.cli.LampId
 import dev.lamp.LampEvent
 import dev.lamp.LampExitStatus
@@ -46,7 +48,7 @@ is a line of snapshots of its own, and its *newest snapshot* is the last one sav
   it was started from and on the new one alike.
 
 The commands are `oillamp history <dir> branches`, `branch`, `branch --delete`, `switch` and
-`reset`. An application built on oillamp's Java API has the same in `LampDirectory` and `Lamp`.
+`reset`. An application built on oillamp's Java API sends the same as `CliCommand.History` records with `LampClient`.
 
 The files are real, in a temporary directory, and so is the history: a git repository, which some
 scenarios read with git itself, where git is installed.
@@ -1122,66 +1124,66 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
 
     // ─── through the Java API ──────────────────────────────────────────────────────────────
 
-    def 'An application keeps several states of a lamp with the branch methods of `LampDirectory`'() {
+    def 'An application keeps several states of a lamp by sending the branch commands of `CliCommand.History` with `LampClient.run`'() {
         reportInfo """
             An application built on oillamp's Java API may offer its user several states of one lamp,
-            with buttons of its own. `LampDirectory.branch` starts a branch, `branches` lists them
-            as `LampBranch` values, `switchTo` switches, and `historyOfAllBranches` lists every
-            snapshot with the branches it is on. `wouldReset` and `wouldDeleteBranch` say what
-            `reset` and `deleteBranch` would throw away, so that the application can ask its user
+            with buttons of its own. `History.Branch` starts a branch, `History.Branches` lists them
+            as `LampBranch` values, `History.Switch` switches, and `History.List.All` lists every
+            snapshot with the branches it is on. `History.Reset` and `History.Branch.Delete` say what
+            `History.Reset.Yes` and `History.Branch.Delete.Yes` would throw away, so that the application can ask its user
             first. Each runs the same `oillamp history` command as the command line, and a refusal
             arrives as a `LampFailedException` that carries the problem.
         """
-        given: 'a lamp saved once, held as a `LampDirectory`'
+        given: 'a lamp saved once, and a `LampClient`'
             var lamp = aLampThatHasRun()
-            var lamps = Lamp.at(lamp).launchedBy(host.launcher)
+            def client = LampClient.launchedBy(host.launcher)
             write(home(lamp), 'workspace/plan.md', 'original\n')
-            var original = lamps.save('original').orElseThrow()
+            var original = client.run(new CliCommand.History.Save(lamp, 'original')).orElseThrow()
 
-        when: '`branch` starts `rust-rewrite`, `switchTo` moves the lamp there, and `save` saves a change'
-            var started = lamps.branch(new LampId.Branch('rust-rewrite'))
-            var switched = lamps.switchTo(new LampId.Branch('rust-rewrite'))
+        when: '`History.Branch` starts `rust-rewrite`, `History.Switch` moves the lamp there, and `History.Save` saves a change'
+            var started = client.run(new CliCommand.History.Branch(lamp, new LampId.Branch('rust-rewrite'), Optional.empty()))
+            var switched = client.run(new CliCommand.History.Switch(lamp, new LampId.Branch('rust-rewrite')))
             Files.writeString(home(lamp).resolve('workspace/plan.md'), 'in Rust\n')
-            var rust = lamps.save('in Rust').orElseThrow()
+            var rust = client.run(new CliCommand.History.Save(lamp, 'in Rust')).orElseThrow()
 
-        then: '`branches`, `history` and `historyOfAllBranches` show the new snapshot on `rust-rewrite` alone'
+        then: '`History.Branches`, `History.List` and `History.List.All` show the new snapshot on `rust-rewrite` alone'
             started.newest().get().id() == original.id()
             switched.name().value() == 'rust-rewrite' && switched.current()
-            lamps.branches().collect { [it.name().value(), it.current(), it.newest().get().id()] } ==
+            client.run(new CliCommand.History.Branches(lamp)).collect { [it.name().value(), it.current(), it.newest().get().id()] } ==
                     [['main', false, original.id()], ['rust-rewrite', true, rust.id()]]
-            lamps.history()*.id() == [rust.id(), original.id()]
-            lamps.historyOfAllBranches().collect { [it.snapshot().id(), it.branches()*.value()] } ==
+            client.run(new CliCommand.History.List(lamp))*.id() == [rust.id(), original.id()]
+            client.run(new CliCommand.History.List.All(lamp)).collect { [it.snapshot().id(), it.branches()*.value()] } ==
                     [[rust.id(), ['rust-rewrite']], [original.id(), ['main', 'rust-rewrite']]]
 
-        when: '`wouldReset` says what a reset to the original would lose, then `reset` does it'
+        when: '`History.Reset` says what a reset to the original would lose, then `History.Reset.Yes` does it'
             Files.writeString(home(lamp).resolve('workspace/plan.md'), 'in Rust, not saved\n')
-            var wouldLose = lamps.wouldReset(original.id())
-            var reset = lamps.reset(original.id())
+            var wouldLose = client.run(new CliCommand.History.Reset(lamp, original.id()))
+            var reset = client.run(new CliCommand.History.Reset.Yes(lamp, original.id()))
 
         then: 'both count 1 snapshot and unsaved changes, and `plan.md` is the original again'
             wouldLose.snapshots() == 1 && wouldLose.unsaved()
             reset.snapshots() == 1 && reset.unsaved()
             Files.readString(home(lamp).resolve('workspace/plan.md')) == 'original\n'
 
-        when: '`branch` is asked to start a branch at the Rust snapshot by its id, though no branch holds it now'
-            lamps.branch(new LampId.Branch('rust-again'), rust.id())
+        when: '`History.Branch` is asked to start a branch at the Rust snapshot by its id, though no branch holds it now'
+            client.run(new CliCommand.History.Branch(lamp, new LampId.Branch('rust-again'), Optional.of(rust.id())))
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-001`: a snapshot no branch leads to cannot be named'
             var gone = thrown(LampFailedException)
             gone.problem().code().value() == 'OIL-HISTORY-001'
 
-        when: '`switchTo` moves the lamp to `main`, then `wouldDeleteBranch` and `deleteBranch` are called for `rust-rewrite`'
-            lamps.switchTo(new LampId.Branch('main'))
-            var wouldGo = lamps.wouldDeleteBranch(new LampId.Branch('rust-rewrite'))
-            var deleted = lamps.deleteBranch(new LampId.Branch('rust-rewrite'))
+        when: '`History.Switch` moves the lamp to `main`, then `History.Branch.Delete` and `History.Branch.Delete.Yes` are sent for `rust-rewrite`'
+            client.run(new CliCommand.History.Switch(lamp, new LampId.Branch('main')))
+            var wouldGo = client.run(new CliCommand.History.Branch.Delete(lamp, new LampId.Branch('rust-rewrite')))
+            var deleted = client.run(new CliCommand.History.Branch.Delete.Yes(lamp, new LampId.Branch('rust-rewrite')))
 
         then: 'no snapshot would be left on no branch, and only `main` is left'
             wouldGo.snapshots() == 0
             deleted.branch().value() == 'rust-rewrite'
-            lamps.branches()*.name()*.value() == ['main']
+            client.run(new CliCommand.History.Branches(lamp))*.name()*.value() == ['main']
 
-        when: '`deleteBranch` is called for `main`, the branch the lamp is on'
-            lamps.deleteBranch(new LampId.Branch('main'))
+        when: '`History.Branch.Delete.Yes` is sent for `main`, the branch the lamp is on'
+            client.run(new CliCommand.History.Branch.Delete.Yes(lamp, new LampId.Branch('main')))
 
         then: 'it throws a `LampFailedException` with `OIL-HISTORY-011` and the status `USAGE`'
             var refused = thrown(LampFailedException)
@@ -1189,30 +1191,30 @@ class Keeping_Several_States_Of_A_Lamp_Spec extends Specification {
             refused.status() == LampExitStatus.USAGE
     }
 
-    def 'An application starts a branch while its session runs, with `Lamp.save` and `Lamp.branch`'() {
+    def 'An application starts a branch while its session runs, by sending `History.Save` and `History.Branch` with the session\'s `Lamp.client()`'() {
         reportInfo """
             Starting a branch only writes the new branch's file into the history, so an application
             built on oillamp's Java API can do it while the session runs, without stopping the agent.
             Let's consider an application that holds a running session as a `Lamp`, before the agent
-            tries something risky. `Lamp.save` takes a snapshot of the lamp as it is now, and
-            `Lamp.branch` starts a branch at it, to come back to later. The lamp stays on the branch
-            it was on.
+            tries something risky. It sends `History.Save` with `Lamp.client()`, which takes a snapshot of the
+            lamp as it is now, and `History.Branch`, which starts a branch at it, to come back to later.
+            The lamp stays on the branch it was on.
         """
         given: 'a lamp the application started, running'
             var directory = aLampThatHasRun()
             var lamp = Lamp.at(directory).launchedBy(host.launcher).start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
 
-        when: '`Lamp.save` takes a snapshot, and `Lamp.branch` starts `before-risk` at it'
+        when: '`History.Save` takes a snapshot, and `History.Branch` starts `before-risk` at it'
             write(home(directory), 'workspace/plan.md', 'before the risky part\n')
-            var snapshot = lamp.save('before the risky part').orElseThrow()
-            var branch = lamp.branch(new LampId.Branch('before-risk'))
+            var snapshot = lamp.client().run(new CliCommand.History.Save(directory, 'before the risky part')).orElseThrow()
+            var branch = lamp.client().run(new CliCommand.History.Branch(directory, new LampId.Branch('before-risk'), Optional.empty()))
 
         then: 'the branch starts at that snapshot, and the lamp is still on `main`'
             branch.name().value() == 'before-risk'
             branch.newest().get().id() == snapshot.id()
             !branch.current()
-            lamp.branches().find { it.current() }.name().value() == 'main'
+            lamp.client().run(new CliCommand.History.Branches(directory)).find { it.current() }.name().value() == 'main'
 
         cleanup:
             lamp?.close()

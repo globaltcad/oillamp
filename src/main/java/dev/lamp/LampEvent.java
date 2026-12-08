@@ -16,8 +16,8 @@ import sprouts.Tuple;
 /// JSON each ([#toJson], [#fromJson]).
 ///
 /// Most events report progress. Some are the answer to a command, such as [History] for
-/// [LampDirectory#history] or [Schedule] for [LampDirectory#schedule]; the methods that wait for
-/// such an answer return what it carries.
+/// [dev.cli.CliCommand.History.List] or [Schedule] for [dev.cli.CliCommand.Agent.Schedule.List]; [LampClient#run]
+/// returns what such an answer carries.
 public sealed interface LampEvent {
 
     /// This event as one line of JSON, the form in which an embedded oillamp reports it to the

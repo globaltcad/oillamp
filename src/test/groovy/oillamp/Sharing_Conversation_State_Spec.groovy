@@ -1,7 +1,9 @@
 package oillamp
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.cli.CliCommand
 import dev.lamp.Lamp
+import dev.lamp.LampClient
 import dev.lamp.LampAgentProgress
 import dev.lamp.LampEvent
 import dev.lamp.LampFailedException
@@ -439,7 +441,7 @@ class Sharing_Conversation_State_Spec extends Specification {
             var openingEnd = lamp.prompt(LampPrompt.fresh('Open the exhibit layout').withState('{"paintingWall":"east"}'), { LampEvent event -> })
                                  .completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
             var eastHead = lamp.conversationHead(openingEnd.conversation().orElseThrow()).orElseThrow()
-            var snapshot = lamp.save('Before moving the painting').orElseThrow()
+            var snapshot = lamp.client().run(new CliCommand.History.Save(lamp.directory(), 'Before moving the painting')).orElseThrow()
 
         and: 'the lamp is stopped and started again, and the curator reads the head once more'
             lamp.close()
@@ -459,7 +461,7 @@ class Sharing_Conversation_State_Spec extends Specification {
 
         when: 'the curator stops the lamp, restores the snapshot, and starts the lamp again'
             lamp.close()
-            directory.restore(snapshot.id())
+            LampClient.launchedBy(host.launcher).run(new CliCommand.History.Restore(host.lampPath(), snapshot.id()))
             lamp = directory.start()
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var restored = lamp.conversationHead(eastHead.conversationId()).orElseThrow()

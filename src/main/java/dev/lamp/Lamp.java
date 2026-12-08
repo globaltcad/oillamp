@@ -159,22 +159,6 @@ public final class Lamp implements AutoCloseable {
         return InternalLampUtil.runToEnd(launcher, listeners, Map.of(), command);
     }
 
-    static Optional<LampSave> save(
-        final LampLauncher launcher,
-        final List<Consumer<LampEvent>> listeners,
-        final Path directory,
-        final String message
-    ) throws IOException, InterruptedException, LampFailedException {
-        Ran ran = message.isBlank()
-                ? runToEnd(launcher, listeners, "history", directory.toString(), "save")
-                : runToEnd(launcher, listeners, "history", directory.toString(), "save", "--message", message);
-        ran.orThrow();
-        for ( LampEvent event : ran.events() )
-            if (event instanceof LampEvent.Saved saved)
-                return Optional.of(saved.snapshot());
-        return Optional.empty();
-    }
-
     /// The event of `kind` that answers a command, once the engine succeeded.
     ///
     /// @throws LampFailedException when the engine failed, or reported no such event
@@ -193,20 +177,6 @@ public final class Lamp implements AutoCloseable {
         for (LampEvent event : ran.events()) if (kind.isInstance(event)) return kind.cast(event);
         ran.orThrow();
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no " + kind.getSimpleName()));
-    }
-
-    static List<LampBranch> branches(LampLauncher launcher, List<Consumer<LampEvent>> listeners, Path directory)
-            throws IOException, InterruptedException, LampFailedException {
-        return List.copyOf(answer(runToEnd(launcher, listeners, "history", directory.toString(), "branches"),
-                LampEvent.Branches.class).branches().toList());
-    }
-
-    /// `oillamp history <dir> branch <name> [<snapshot>]`.
-    static LampBranch branch(LampLauncher launcher, List<Consumer<LampEvent>> listeners, Path directory, String... nameAndSnapshot)
-            throws IOException, InterruptedException, LampFailedException {
-        List<String> command = new ArrayList<>(List.of("history", directory.toString(), "branch"));
-        command.addAll(List.of(nameAndSnapshot));
-        return answer(runToEnd(launcher, listeners, command.toArray(String[]::new)), LampEvent.BranchCreated.class).branch();
     }
 
     /// The values the engine reported as a [LampEvent.HostAccessSettings], which is only how
@@ -320,7 +290,7 @@ public final class Lamp implements AutoCloseable {
 
     /// When oillamp saves a lamp by itself, so that it can go back there: the `[autosave]` table
     /// of its `oillamp.toml`, as [LampDirectory#autosave()] reads it and [LampDirectory#autosave(Autosave)]
-    /// writes it. A save someone asks for, with [LampDirectory#save(String)], happens whatever these say.
+    /// writes it. A save someone asks for, with [dev.cli.CliCommand.History.Save], happens whatever these say.
     ///
     /// @param startup   as a session starts, before the sandbox runs. Off unless switched on
     /// @param shutdown  as a session ends, after the sandbox has stopped. Off unless switched on
@@ -559,35 +529,10 @@ public final class Lamp implements AutoCloseable {
     /// The lamp directory.
     public Path directory() { return directory; }
 
-    /// Takes a snapshot of this lamp while its sandbox runs, as [LampDirectory#save] does. Programs in
-    /// the sandbox may be writing at that moment, so the snapshot is marked as a running save.
-    ///
-    /// Blocks until it is done. What the engine reports goes to this lamp's listeners.
-    ///
-    /// @return the snapshot, or empty when nothing changed since the last one
-    /// @throws LampFailedException      when the lamp could not be saved; the problem says why
-    /// @throws IOException when the engine's process could not be started at all
-    public Optional<LampSave> save(String message) throws IOException, InterruptedException, LampFailedException {
-        return save(launcher, listeners, directory, message);
-    }
-
-    /// Every branch of this lamp's history, as [LampDirectory#branches] lists them.
-    public List<LampBranch> branches() throws IOException, InterruptedException, LampFailedException {
-        return branches(launcher, listeners, directory);
-    }
-
-    /// Starts a branch at the newest snapshot of the branch this lamp is on, while its sandbox
-    /// runs, as [LampDirectory#branch(LampId.Branch)] does: [#save] first, and the branch holds the lamp
-    /// as it is now. The session goes on, on the branch it was on.
-    public LampBranch branch(LampId.Branch name) throws IOException, InterruptedException, LampFailedException {
-        return branch(launcher, listeners, directory, name.value());
-    }
-
-    /// Starts a branch at `snapshot`, which may be on any branch, as
-    /// [LampDirectory#branch(LampId.Branch, LampId.Save)] does. The session goes on, on the branch it was on.
-    public LampBranch branch(LampId.Branch name, LampId.Save snapshot) throws IOException, InterruptedException, LampFailedException {
-        return branch(launcher, listeners, directory, name.value(), snapshot.value());
-    }
+    /// A client that sends commands to this lamp the way this session starts the engine: with the
+    /// same [LampLauncher], and what the engine reports goes to this lamp's listeners. For what
+    /// can be done while the session runs, such as `client().run(new CliCommand.History.Save(directory(), ""))`.
+    public LampClient client() { return LampClient.launchedBy(launcher, listeners); }
 
     /// This lamp's schedule, as [LampDirectory#schedule] reads it.
     public LampEvent.Schedule schedule() throws IOException, InterruptedException, LampFailedException {

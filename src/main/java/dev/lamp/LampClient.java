@@ -48,6 +48,11 @@ public final class LampClient {
         return new LampClient(launcher, List.of());
     }
 
+    /// A client that starts the engine with `launcher` and passes what it reports to `listeners`.
+    static LampClient launchedBy(LampLauncher launcher, List<Consumer<LampEvent>> listeners) {
+        return new LampClient(launcher, List.copyOf(listeners));
+    }
+
     /// A client like this one that also passes every event the engine reports to `listener`, in
     /// order. It is called on the thread that reads the engine's output, so a listener that
     /// takes long holds up the ones after it. One that throws misses nothing else: the exception
