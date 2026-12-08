@@ -1,6 +1,5 @@
 package dev.lamp;
 
-import dev.cli.LampSettings;
 
 import dev.cli.LampAgentProgress;
 import dev.cli.LampClientTool;
@@ -178,45 +177,6 @@ public final class Lamp implements AutoCloseable {
         for (LampEvent event : ran.events()) if (kind.isInstance(event)) return kind.cast(event);
         ran.orThrow();
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no " + kind.getSimpleName()));
-    }
-
-    /// The values the engine reported as a [LampEvent.HostAccessSettings], which is only how
-    /// they travel from the engine to here.
-    static LampSettings.HostAccess hostAccessOf(Ran ran) throws LampFailedException {
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.HostAccessSettings settings)
-                return new LampSettings.HostAccess(settings.may(), settings.guards(), settings.readAllowlist(),
-                                      settings.changeAllowlist(), settings.checkerInstructions());
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no host access settings"));
-    }
-
-    /// The values the engine reported as a [LampEvent.AutosaveSettings].
-    static LampSettings.Autosave autosaveOf(Ran ran) throws LampFailedException {
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.AutosaveSettings(
-                    boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes
-            ))
-                return new LampSettings.Autosave(startup, shutdown, beforeRun, afterRun, chatQuietMinutes);
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no autosave settings"));
-    }
-
-    /// The values the engine reported as a [LampEvent.WebSettings].
-    static LampSettings.Web webOf(Ran ran) throws LampFailedException {
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.WebSettings(LampWebPublishing publish, Tuple<LampSettings.Web.ListedPort> ports))
-                return new LampSettings.Web(publish, ports);
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no web settings"));
-    }
-
-    /// The value the engine reported as a [LampEvent.HistoryGrowthLimit].
-    static double maxGrowthOf(Ran ran) throws LampFailedException {
-        ran.orThrow();
-        for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.HistoryGrowthLimit(double maxGrowthGb)) return maxGrowthGb;
-        throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no history size limit"));
     }
 
     // ─── conversations ─────────────────────────────────────────────────────────────────────

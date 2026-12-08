@@ -1,7 +1,7 @@
 package oillamp
 
 import dev.lamp.LampClient
-import dev.cli.LampSettings;
+import dev.cli.LampConfig;
 import dev.cli.CliCommand
 import dev.lamp.Lamp
 import dev.cli.LampExitStatus
@@ -2201,7 +2201,7 @@ class Configuring_A_Lamp_Spec extends Specification {
 
             It writes the person's choice with `Config.Apply`, which passes `publish`
             and `ports` as TOML to `oillamp config <dir> apply -`. A file without the table gets it,
-            with `publish` and `ports`. `web(LampSettings.Web)` returns the values as the file now has them,
+            with `publish` and `ports`. `web(LampConfig.Web)` returns the values as the file now has them,
             with the listed ports sorted by name, and reading again gives the same.
         """
         given: 'a lamp that has run once, whose `oillamp.toml` has no `[web]` table'
@@ -2209,16 +2209,16 @@ class Configuring_A_Lamp_Spec extends Specification {
             var settings = host.settingsPage(lamp)
 
         expect: '`Config.ShowEffective` reads `LISTED`, with `opencode` on 4096 as the only listed port'
-            settings.web() == new LampSettings.Web(LampWebPublishing.LISTED,
-                    Tuple.of(LampSettings.Web.ListedPort, new LampSettings.Web.ListedPort('opencode', 4096)))
+            settings.web() == new LampConfig.Web(LampWebPublishing.LISTED,
+                    Tuple.of(LampConfig.Web.ListedPort, new LampConfig.Web.ListedPort('opencode', 4096)))
 
         when: 'the application writes `ASK`, with `site` on 8080 and `opencode` on 4096, in that order'
-            var written = settings.web(new LampSettings.Web(LampWebPublishing.ASK, Tuple.of(LampSettings.Web.ListedPort,
-                    new LampSettings.Web.ListedPort('site', 8080), new LampSettings.Web.ListedPort('opencode', 4096))))
+            var written = settings.web(new LampConfig.Web(LampWebPublishing.ASK, Tuple.of(LampConfig.Web.ListedPort,
+                    new LampConfig.Web.ListedPort('site', 8080), new LampConfig.Web.ListedPort('opencode', 4096))))
 
         then: 'it gets back `ASK` with both ports sorted by name, and reading again gives the same'
-            written == new LampSettings.Web(LampWebPublishing.ASK, Tuple.of(LampSettings.Web.ListedPort,
-                    new LampSettings.Web.ListedPort('opencode', 4096), new LampSettings.Web.ListedPort('site', 8080)))
+            written == new LampConfig.Web(LampWebPublishing.ASK, Tuple.of(LampConfig.Web.ListedPort,
+                    new LampConfig.Web.ListedPort('opencode', 4096), new LampConfig.Web.ListedPort('site', 8080)))
             settings.web() == written
 
         and: 'the file has a `[web]` table that holds `publish` and `ports`, and sets nothing else'
@@ -2283,10 +2283,10 @@ class Configuring_A_Lamp_Spec extends Specification {
 
         when: 'an application writes `ANY` with no listed ports'
             var written = host.settingsPage(lamp)
-                    .web(new LampSettings.Web(LampWebPublishing.ANY, Tuple.of(LampSettings.Web.ListedPort)))
+                    .web(new LampConfig.Web(LampWebPublishing.ANY, Tuple.of(LampConfig.Web.ListedPort)))
 
         then: 'it gets back `ANY` with no ports'
-            written == new LampSettings.Web(LampWebPublishing.ANY, Tuple.of(LampSettings.Web.ListedPort))
+            written == new LampConfig.Web(LampWebPublishing.ANY, Tuple.of(LampConfig.Web.ListedPort))
 
         and: 'the file differs from before only in the two lines, each turned on and padded so that its comment stands in the column of the comment lines below it'
             var after = Files.readAllLines(file)
@@ -2315,7 +2315,7 @@ class Configuring_A_Lamp_Spec extends Specification {
             var session = aRunningSession(lamp)
 
         when: 'an application writes `OFF`'
-            settings.web(new LampSettings.Web(LampWebPublishing.OFF, Tuple.of(LampSettings.Web.ListedPort)))
+            settings.web(new LampConfig.Web(LampWebPublishing.OFF, Tuple.of(LampConfig.Web.ListedPort)))
 
         then: 'it throws a `LampFailedException` with `LAMP_BUSY`, and the file is as it was'
             var busy = thrown(LampFailedException)
@@ -2356,8 +2356,8 @@ class Configuring_A_Lamp_Spec extends Specification {
             var file = Files.readString(lamp.resolve('oillamp.toml'))
 
         when: 'an application lists #what'
-            host.settingsPage(lamp).web(new LampSettings.Web(LampWebPublishing.LISTED,
-                    Tuple.of(LampSettings.Web.ListedPort, ports.collect { new LampSettings.Web.ListedPort(it.key, it.value) } as LampSettings.Web.ListedPort[])))
+            host.settingsPage(lamp).web(new LampConfig.Web(LampWebPublishing.LISTED,
+                    Tuple.of(LampConfig.Web.ListedPort, ports.collect { new LampConfig.Web.ListedPort(it.key, it.value) } as LampConfig.Web.ListedPort[])))
 
         then: 'it throws a `LampFailedException` with `USAGE`, whose problem says "#says"'
             var refused = thrown(LampFailedException)

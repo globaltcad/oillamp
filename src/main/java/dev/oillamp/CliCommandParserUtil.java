@@ -30,6 +30,7 @@ import dev.cli.CliCommand.Stop;
 import dev.cli.CliCommand.Update;
 import dev.cli.CliCommand.Version;
 import dev.cli.CliCommand.View;
+import dev.cli.LampConfig;
 import dev.cli.LampId;
 
 import sprouts.Association;
@@ -98,7 +99,7 @@ final class CliCommandParserUtil {
                 // A command's `Flag`, read from commandOptions.
                 case "--dry-run", "--no-install", "--init", "--no-viewer", "--no-windows", "--no-shell",
                      "--spawn-opencode-web", "--enable-scheduling", "--system", "--prune",
-                     "--view-only", "--window", "--failed" -> { }
+                     "--view-only", "--window", "--failed", "--patch" -> { }
                 case "--yes"           -> confirmed = true;
                 case "--no-wait"       -> wait = false;
                 case "--all"           -> all = true;
@@ -143,6 +144,8 @@ final class CliCommandParserUtil {
             case "--checker-instructions-env" -> ProblemCatalogUtil.usage(
                     "--checker-instructions-env needs a value, for example --checker-instructions-env MY_RULES",
                     usageOf(positional.isEmpty() ? "at" : positional.first()));
+            case "--mcp-token-env" -> ProblemCatalogUtil.usage(
+                    "--mcp-token-env needs a value, for example --mcp-token-env wiki=WIKI_TOKEN", usageOf("at"));
             case "--apply-config" -> ProblemCatalogUtil.usage("--apply-config needs a file path", usageOf("at"));
             case "--apply-config-toml" -> ProblemCatalogUtil.usage("--apply-config-toml needs TOML text", usageOf("at"));
             case "--mount-workspace-to" -> ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at"));
@@ -263,8 +266,13 @@ final class CliCommandParserUtil {
                     case "show-effective" -> Result.ok(new Config.ShowEffective(lamp, flags));
                     case "path"           -> Result.ok(new Config.ShowPath(lamp, flags));
                     case "apply" -> rest.size() == 3
-                            ? Result.ok(new Config.Apply(lamp, rest.get(2).equals("-")
-                                    ? new ConfigText.StandardInput(Optional.empty()) : new ConfigText.File(Path.of(rest.get(2))), flags))
+                            ? commandOptions.contains("--patch") && !rest.get(2).equals("-")
+                                ? Result.err(ProblemCatalogUtil.usage("--patch goes with `oillamp config <dir> apply -`: "
+                                        + "the patch is read from standard input", usageOf("config")))
+                                : Result.ok(new Config.Apply(lamp, rest.get(2).equals("-")
+                                    ? commandOptions.contains("--patch") ? new ConfigText.Patch(Optional.<LampConfig.Patch>empty())
+                                                                          : new ConfigText.StandardInput(Optional.empty())
+                                    : new ConfigText.File(Path.of(rest.get(2))), flags))
                             : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply` needs a TOML file, "
                                     + "or - to read the TOML from standard input", usageOf("config")));
                     case "apply-toml" -> rest.size() == 3
@@ -292,8 +300,22 @@ final class CliCommandParserUtil {
                     Optional<Path> workspace = values.get("--mount-workspace-to").map(Path::of);
                     if (workspace.filter(path -> path.toString().isEmpty()).isPresent())
                         yield Result.err(ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at")));
+                    // The tokens an application gave for MCP servers: each server's name and the variable
+                    // that holds its token, such as `wiki=OILLAMP_MCP_TOKEN_WIKI,tickets=OILLAMP_MCP_TOKEN_TICKETS`.
+                    Association<String, At.McpToken> mcpTokens = Association.betweenSorted(String.class, At.McpToken.class);
+                    for (String pair : values.get("--mcp-token-env").map(text -> text.split(",", -1)).orElse(new String[0])) {
+                        int equals = pair.indexOf('=');
+                        String server = equals < 0 ? "" : pair.substring(0, equals);
+                        String variable = equals < 0 ? "" : pair.substring(equals + 1);
+                        if (McpServer.nameProblem(server).isPresent() || !ConfigLoadingUtil.isVariableName(variable)
+                                || mcpTokens.containsKey(server))
+                            yield Result.err(ProblemCatalogUtil.usage("--mcp-token-env \"" + values.get("--mcp-token-env").get()
+                                    + "\": expected <server>=<variable> pairs separated by commas, each server once, such as "
+                                    + "wiki=OILLAMP_MCP_TOKEN_WIKI", usageOf("at")));
+                        mcpTokens = mcpTokens.put(server, new At.McpToken(variable, Optional.empty()));
+                    }
                     yield Result.ok(new At(Path.of(rest.first()), input, workspace, modelOverride,
-                            instructionsEnv, Optional.empty(), hostAccess, flags));
+                            instructionsEnv, Optional.empty(), hostAccess, mcpTokens, flags));
                 } catch (java.nio.file.InvalidPathException invalid) {
                     yield Result.err(ProblemCatalogUtil.usage("invalid path: " + invalid.getReason(), usageOf("at")));
                 }
@@ -555,14 +577,14 @@ final class CliCommandParserUtil {
                 .put("at",         ValueSet.of("--init", "--dry-run", "--no-install", "--no-viewer", "--no-shell", "--no-windows",
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
-                                                "--checker-instructions-env", "--apply-config", "--apply-config-toml",
+                                                "--checker-instructions-env", "--mcp-token-env", "--apply-config", "--apply-config-toml",
                                                 "--mount-workspace-to", "--spawn-opencode-web"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
                 .put("recordings", ValueSet.of("--open", "--prune", "--dry-run"))
                 .put("doctor",     ValueSet.of("--dry-run", "--no-install"))
-                .put("config",     ValueSet.of("--dry-run", "--no-install", "--embedded"))
+                .put("config",     ValueSet.of("--dry-run", "--no-install", "--embedded", "--patch"))
                 .put("history",    ValueSet.of("--message", "--all", "--delete", "--yes", "--embedded"))
                 // `agent <dir>` with no action: every option of an action, so that what is missing
                 // is the action, not the option.
@@ -592,7 +614,7 @@ final class CliCommandParserUtil {
     /// The options that take a value.
     private static final ValueSet<String> VALUE_OPTIONS = ValueSet.of(
             "--open", "--model-service", "--model-key-env", "--model", "--instructions-env", "--message", "--cron", "--at", "--expires",
-            "--checker-instructions-env", "--in", "--after", "--instead-of",
+            "--checker-instructions-env", "--in", "--after", "--instead-of", "--mcp-token-env",
             "--apply-config", "--apply-config-toml", "--mount-workspace-to", "--run");
 
     /// What `oillamp history <dir>` does besides listing the snapshots.
@@ -698,7 +720,8 @@ final class CliCommandParserUtil {
               at <dir> [--init] [--dry-run] [--no-install] [--no-viewer] [--no-shell] [--no-windows]
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
-                       [--checker-instructions-env <name>] [--apply-config <file> | --apply-config-toml <text>]
+                       [--checker-instructions-env <name>] [--mcp-token-env <server>=<name>[,...]]
+                       [--apply-config <file> | --apply-config-toml <text>]
                        [--mount-workspace-to <host-dir>] [--spawn-opencode-web]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
@@ -740,6 +763,12 @@ final class CliCommandParserUtil {
                                       holds, in place of checker_instructions under [host_access].
                                       The feature must be on in the lamp's file; the model that
                                       judges is the file's checker_model, or else the agent's
+                      --mcp-token-env <server>=<name>[,<server>=<name>...]
+                                      for an application that keeps the person's tokens itself:
+                                      send what each variable holds to the MCP server of that
+                                      name as its bearer token, in place of the variable its
+                                      bearer_token_env names. The token stays on the host and
+                                      is never written to a file.
                       --apply-config <file>, --apply-config-toml <text>
                                       merge a TOML file or inline TOML into the lamp's
                                       oillamp.toml, then start with the result. Uses the usual
@@ -876,6 +905,9 @@ final class CliCommandParserUtil {
                     Merge TOML into a sleeping lamp's oillamp.toml, as at --apply-config and
                     --apply-config-toml do, without starting it; `apply -` reads the TOML from
                     standard input. Refused while a session runs; the next start reads it.
+              config <dir> apply - --patch
+                    The same for a patch: each list in the TOML, such as the MCP servers, replaces
+                    the file's list as a whole, so a server it leaves out is removed.
               guide
                     A first session, step by step.
               about

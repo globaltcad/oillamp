@@ -1,6 +1,8 @@
 package dev.oillamp;
 
-import dev.cli.LampSettings;
+import dev.cli.LampAguiServing;
+import dev.cli.LampConfig;
+import dev.cli.LampNetworkDecision;
 import dev.cli.LampBranch;
 import dev.cli.LampEvent;
 import dev.cli.LampExitStatus;
@@ -1718,25 +1720,6 @@ final class CommandExecutionUtil {
         );
     }
 
-    private static LampEvent.WebSettings webSettings(LampTomlConfig.Web web) {
-        return new LampEvent.WebSettings(
-                web.publish(),
-                web.ports().mapTo(LampSettings.Web.ListedPort.class,
-                    port -> new LampSettings.Web.ListedPort(
-                            port.name(),
-                            port.port()
-                    )
-                )
-        );
-    }
-
-    private static LampEvent.AutosaveSettings autosaveSettingsFrom(LampTomlConfig.Autosave autosave) {
-        return new LampEvent.AutosaveSettings(
-                autosave.startup(), autosave.shutdown(),
-                autosave.beforeRun(), autosave.afterRun(), autosave.chatQuietMinutes()
-        );
-    }
-
     /// `oillamp config <dir> apply <file>` or `apply-toml <text>`: merges the TOML into the lamp's
     /// `oillamp.toml`, as `oillamp at --apply-config` does, while no session runs, and prints the
     /// settings the lamp then has, as `show-effective` does.
@@ -1769,6 +1752,10 @@ final class CommandExecutionUtil {
                     toml = new String(machine.standardInput().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
                     origin = Path.of("<oillamp config apply ->");
                 }
+                case CliCommand.ConfigText.Patch _ -> {
+                    toml = new String(machine.standardInput().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    origin = Path.of("<oillamp config apply - --patch>");
+                }
                 case CliCommand.ConfigText.File(Path path) -> {
                     // As `oillamp at --apply-config` finds its file.
                     origin = machine.environmentVariable("PWD").map(Path::of).orElse(Path.of(""))
@@ -1799,7 +1786,7 @@ final class CommandExecutionUtil {
         try {
             String file = FilesystemUtil.readString(layout.config()).orElse("");
             Result<String> merged = ConfigLoadingUtil.mergeLampToml(ConfigSource.lamp(layout.config(), file),
-                    ConfigSource.overlay(origin, toml));
+                    ConfigSource.overlay(origin, toml), given instanceof CliCommand.ConfigText.Patch);
             Result<LampTomlConfig> after = merged.flatMap(text -> ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(
                     LampDirSetupUtil.configurationFiles(home(machine), layout.config())
                             .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
@@ -1814,7 +1801,10 @@ final class CommandExecutionUtil {
                 FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
             context.sink().acceptProblems(after.warnings());
             context.sink().accept(new LampEvent.Answer(describe(config)));
-            if (context.embedded()) reportSettings(context, config);
+            if (context.embedded())
+                reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), layout.config())
+                        .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
+                        .add(ConfigSource.lamp(layout.config(), changed)));
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
@@ -2110,21 +2100,82 @@ final class CommandExecutionUtil {
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
         context.sink().acceptProblems(loaded.warnings());
         context.sink().accept(new LampEvent.Answer(describe(config)));
-        if (context.embedded()) reportSettings(context, config);
+        if (context.embedded())
+            reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), lampPath.resolve("oillamp.toml")));
         return LampExitStatus.SUCCESS;
     }
 
-    /// The settings that an application's settings pages read, each as the event of its own, for
-    /// `config show-effective` and `config apply` run by an application: what the agent may do on
-    /// the host, which web servers the browser may open, when oillamp saves the lamp by itself, and
-    /// how far its history may grow.
-    private static void reportSettings(Context context, LampTomlConfig config) {
+    /// The configuration that an application's settings pages read, as the one event, for
+    /// `config show-effective` and `config apply` run by an application.
+    ///
+    /// @param files the files `config` was read from, so that the lamp's own MCP servers can be
+    ///              told apart from those of the user-wide file
+    private static void reportSettings(Context context, LampTomlConfig config, Tuple<ConfigSource> files) {
+        context.sink().accept(new LampEvent.ConfigReported(configOf(config, files)));
+    }
+
+    private static LampConfig configOf(LampTomlConfig config, Tuple<ConfigSource> files) {
         LampTomlConfig.HostAccess access = config.hostAccess();
-        context.sink().accept(new LampEvent.HostAccessSettings(access.may(), access.guards(),
-                access.readAllowlist(), access.changeAllowlist(), access.checkerInstructions()));
-        context.sink().accept(webSettings(config.web()));
-        context.sink().accept(autosaveSettingsFrom(config.autosave()));
-        context.sink().accept(new LampEvent.HistoryGrowthLimit(config.history().maxGrowthGb()));
+        NetworkPolicy network = config.network();
+        return new LampConfig(
+                new LampConfig.Model(config.model().service(), config.model().keyEnv()),
+                new LampConfig.HostAccess(access.may(), access.guards(), access.readAllowlist(),
+                        access.changeAllowlist(), access.checkerInstructions()),
+                new LampConfig.Network(decisionOf(network.defaultDecision()), network.logAllowed(), network.consoleDenied(),
+                        network.rules().mapTo(LampConfig.Network.Rule.class, rule -> new LampConfig.Network.Rule(
+                                rule.label(), decisionOf(rule.action()),
+                                rule.hosts().mapTo(String.class, HostPattern::text),
+                                rule.ports().mapTo(String.class, PortRange::toString),
+                                rule.cidrs().mapTo(String.class, Cidr::toString))),
+                        config.forwards().mapTo(LampConfig.Network.Forward.class,
+                                forward -> new LampConfig.Network.Forward(forward.name(), forward.port(), forward.target().toString())),
+                        mcpServersOf(files, ConfigSource.Kind.LAMP),
+                        mcpServersOf(files, ConfigSource.Kind.USER_GLOBAL)),
+                new LampConfig.Web(config.web().publish(),
+                        config.web().ports().mapTo(LampConfig.Web.ListedPort.class,
+                                port -> new LampConfig.Web.ListedPort(port.name(), port.port()))),
+                aguiOf(config.agui()),
+                new LampConfig.History(config.history().maxGrowthGb()),
+                new LampConfig.Autosave(config.autosave().startup(), config.autosave().shutdown(),
+                        config.autosave().beforeRun(), config.autosave().afterRun(), config.autosave().chatQuietMinutes()),
+                new LampConfig.Schedule(config.schedule().enabled(), config.schedule().maxAgentJobs(),
+                        config.schedule().minAgentIntervalMinutes(), config.schedule().maxAgentDays(),
+                        config.schedule().maxAgentRunsPerDay(), config.schedule().maxRunMinutes(),
+                        config.schedule().notesMaxKb(), config.schedule().maxDelayMinutes()));
+    }
+
+    /// The MCP servers that the file of `kind` among `files` lists itself.
+    private static Tuple<LampConfig.Network.McpServer> mcpServersOf(Tuple<ConfigSource> files, ConfigSource.Kind kind) {
+        Tuple<LampConfig.Network.McpServer> servers = Tuple.of(LampConfig.Network.McpServer.class);
+        for (ConfigSource file : files.retainIf(source -> source.kind() == kind))
+            for (McpServer server : ConfigLoadingUtil.mcpServersIn(file))
+                servers = servers.add(new LampConfig.Network.McpServer(server.name(), server.url(),
+                        server.bearerTokenEnv(), server.description()));
+        return servers;
+    }
+
+    private static LampNetworkDecision decisionOf(Decision decision) {
+        return switch (decision) {
+            case ALLOW -> LampNetworkDecision.ALLOW;
+            case DENY -> LampNetworkDecision.DENY;
+        };
+    }
+
+    private static LampConfig.Agui aguiOf(LampTomlConfig.AgUi agui) {
+        return switch (agui) {
+            case LampTomlConfig.AgUi.Off off -> new LampConfig.Agui(LampAguiServing.OFF, off.port(),
+                    off.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),
+                    off.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value), off.hosts());
+            case LampTomlConfig.AgUi.Serving serving -> new LampConfig.Agui(
+                    switch (serving.reach()) {
+                        case LampTomlConfig.AgUi.Reach.Local _ -> LampAguiServing.LOCAL;
+                        case LampTomlConfig.AgUi.Reach.Open _ -> LampAguiServing.OPEN;
+                    },
+                    serving.port(),
+                    serving.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),
+                    serving.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value),
+                    serving.reach() instanceof LampTomlConfig.AgUi.Reach.Open open ? open.hosts() : Tuple.of(String.class));
+        };
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

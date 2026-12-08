@@ -314,47 +314,12 @@ public sealed interface LampEvent {
     /// @param what     what is about to happen, in words, and where, to show the person
     record HostAccessAsked(LampId.Question question, Optional<LampId.Run> run, String tool, String what) implements LampEvent {}
 
-    /// The values a person decides on in the `[host_access]` table of a lamp's `oillamp.toml`.
-    /// Reported by `oillamp config <dir> show-effective` and `config apply` to an application, after
-    /// reading them or after writing them.
+    /// The configuration a lamp has, which `oillamp config <dir> show-effective` and `config apply`
+    /// report to an application, after reading it or after writing it: the answer to
+    /// [dev.cli.CliCommand.Config.ShowEffective] and [dev.cli.CliCommand.Config.Apply].
     ///
-    /// @param may                 the value of `may`: what the agent may do on the host
-    /// @param guards              the value of `guards`: what each request passes through first
-    /// @param readAllowlist       the value of `read_allowlist`: the folders the agent may read
-    /// @param changeAllowlist     the value of `change_allowlist`: the folders the agent may
-    ///                            read and change, and run commands in
-    /// @param checkerInstructions the value of `checker_instructions`: the text the checker
-    ///                            model judges every host request against
-    record HostAccessSettings(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist,
-                              Tuple<String> changeAllowlist, String checkerInstructions) implements LampEvent {}
-
-    /// The values under `[web]` in a lamp's `oillamp.toml`: which web servers inside the sandbox
-    /// the host's browser may open. Reported by `oillamp config <dir> show-effective` and
-    /// `config apply` to an application, after reading them or after writing them.
-    ///
-    /// @param publish the value of `publish`
-    /// @param ports   the ports `ports` lists, sorted by name
-    record WebSettings(LampWebPublishing publish, Tuple<LampSettings.Web.ListedPort> ports) implements LampEvent {}
-
-    /// The values under `[autosave]` in a lamp's `oillamp.toml`: when oillamp saves the lamp by
-    /// itself. Reported by `oillamp config <dir> show-effective` and `config apply` to an
-    /// application, after reading them or after writing them.
-    ///
-    /// @param startup   as a session starts
-    /// @param shutdown  as a session ends
-    /// @param beforeRun just before a run wakes the agent
-    /// @param afterRun  as a run ends
-    /// @param chatQuietMinutes how long a chat is quiet before it is saved; 0 saves around each
-    ///                  question as around a job's run
-    record AutosaveSettings(boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun,
-                            int chatQuietMinutes) implements LampEvent {}
-
-    /// The value of `max_growth_gb` under `[history]` in a lamp's `oillamp.toml`: how far, in GB of
-    /// 1024³ bytes, the history may grow beyond its first snapshot, on all branches together,
-    /// before a save deletes the snapshots saved longest ago. Zero never deletes a snapshot.
-    /// Reported by `oillamp config <dir> show-effective` and `config apply` to an application, after
-    /// reading it or after writing it.
-    record HistoryGrowthLimit(double maxGrowthGb)        implements LampEvent {}
+    /// @param config the lamp's own file, the user-wide one and the defaults, merged
+    record ConfigReported(LampConfig config) implements LampEvent {}
 
     /// Something went wrong but oillamp carried on.
     record Warning(LampProblem problem)                 implements LampEvent {}

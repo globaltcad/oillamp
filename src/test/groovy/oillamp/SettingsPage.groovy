@@ -1,23 +1,18 @@
 package oillamp
 
-import dev.cli.LampSettings;
 import dev.cli.CliCommand
-import dev.lamp.Lamp
+import dev.cli.LampConfig
 import dev.lamp.LampClient
-import dev.cli.LampSettings
-import sprouts.Tuple
 import sprouts.ValueSet
 
 import java.nio.file.Path
 
 /**
  * What an application's settings page does with a lamp, for the scenarios in this package: it
- * reads the settings with {@link CliCommand.Config.ShowEffective}, and writes them as TOML text
- * with {@link CliCommand.Config.Apply}, sent through a {@link LampClient}. The engine merges the
- * text into the lamp's file and answers with the settings the file then has.
- *
- * <p>Only the TOML writing is done here, since an application has to: that is what the
- * configuration patch model, later, takes over.
+ * reads the configuration with {@link CliCommand.Config.ShowEffective}, and changes it with a
+ * {@link LampConfig.Patch}, sent with {@link CliCommand.Config.Apply} through a
+ * {@link LampClient}. The engine merges the patch into the lamp's file and answers with the
+ * configuration the file then has.
  */
 class SettingsPage {
 
@@ -29,70 +24,43 @@ class SettingsPage {
         this.lamp = lamp
     }
 
-    /** The settings the lamp has, as `show-effective` reports them. */
-    LampSettings settings() {
+    /** The configuration the lamp has, as `show-effective` reports it. */
+    LampConfig config() {
         client.run(new CliCommand.Config.ShowEffective(lamp, ValueSet.of(CliCommand.Config.Flag)))
     }
 
-    /** The settings the lamp has after `toml` is merged into its file. */
-    LampSettings apply(String toml) {
-        client.run(new CliCommand.Config.Apply(lamp, new CliCommand.ConfigText.StandardInput(toml),
+    /** The configuration the lamp has after `patch` is applied to its file. */
+    LampConfig apply(LampConfig.Patch patch) {
+        client.run(new CliCommand.Config.Apply(lamp, new CliCommand.ConfigText.Patch(patch),
                 ValueSet.of(CliCommand.Config.Flag)))
     }
 
-    LampSettings.HostAccess hostAccess() { settings().hostAccess() }
+    LampConfig.HostAccess hostAccess() { config().hostAccess() }
 
-    LampSettings.HostAccess hostAccess(LampSettings.HostAccess wanted) {
-        apply('[host_access]\n'
-                + "may = ${text(wanted.may().configName())}\n"
-                + "guards = ${text(wanted.guards().configName())}\n"
-                + "read_allowlist = ${list(wanted.readAllowlist())}\n"
-                + "change_allowlist = ${list(wanted.changeAllowlist())}\n"
-                + "checker_instructions = ${text(wanted.checkerInstructions())}\n").hostAccess()
+    LampConfig.HostAccess hostAccess(LampConfig.HostAccess wanted) {
+        apply(LampConfig.Patch.none().withHostAccess(new LampConfig.HostAccessPatch(
+                Optional.of(wanted.may()), Optional.of(wanted.guards()), Optional.of(wanted.readAllowlist()),
+                Optional.of(wanted.changeAllowlist()), Optional.of(wanted.checkerInstructions())))).hostAccess()
     }
 
-    LampSettings.Web web() { settings().web() }
+    LampConfig.Web web() { config().web() }
 
-    LampSettings.Web web(LampSettings.Web wanted) {
-        apply('[web]\n'
-                + "publish = ${text(wanted.publish().configName())}\n"
-                + "ports = { ${wanted.ports().collect { port -> text(port.name()) + ' = ' + port.sandboxPort() }.join(', ')} }\n").web()
+    LampConfig.Web web(LampConfig.Web wanted) {
+        apply(LampConfig.Patch.none().withWeb(new LampConfig.WebPatch(
+                Optional.of(wanted.publish()), Optional.of(wanted.ports())))).web()
     }
 
-    LampSettings.Autosave autosave() { settings().autosave() }
+    LampConfig.Autosave autosave() { config().autosave() }
 
-    LampSettings.Autosave autosave(LampSettings.Autosave wanted) {
-        apply('[autosave]\n'
-                + "startup = ${wanted.startup()}\n"
-                + "shutdown = ${wanted.shutdown()}\n"
-                + "before_run = ${wanted.beforeRun()}\n"
-                + "after_run = ${wanted.afterRun()}\n"
-                + "chat_quiet_minutes = ${wanted.chatQuietMinutes()}\n").autosave()
+    LampConfig.Autosave autosave(LampConfig.Autosave wanted) {
+        apply(LampConfig.Patch.none().withAutosave(new LampConfig.AutosavePatch(
+                Optional.of(wanted.startup()), Optional.of(wanted.shutdown()), Optional.of(wanted.beforeRun()),
+                Optional.of(wanted.afterRun()), Optional.of(wanted.chatQuietMinutes())))).autosave()
     }
 
-    double historyMaxGrowthGb() { settings().historyMaxGrowthGb() }
+    double historyMaxGrowthGb() { config().history().maxGrowthGb() }
 
     double historyMaxGrowthGb(double gb) {
-        apply("[history]\nmax_growth_gb = ${BigDecimal.valueOf(gb).stripTrailingZeros().toPlainString()}\n").historyMaxGrowthGb()
-    }
-
-    /** `text` as a TOML basic string, between double quotes, with whatever needs it escaped. */
-    static String text(String text) {
-        var escaped = new StringBuilder('"')
-        text.chars().forEach { int c ->
-            switch (c) {
-                case (int) ('\\' as char): escaped.append('\\\\'); break
-                case (int) ('"' as char): escaped.append('\\"'); break
-                case (int) ('\n' as char): escaped.append('\\n'); break
-                case (int) ('\t' as char): escaped.append('\\t'); break
-                case (int) ('\r' as char): escaped.append('\\r'); break
-                default: escaped.append(c < 0x20 || c == 0x7F ? String.format('\\u%04X', c) : String.valueOf((char) c))
-            }
-        }
-        escaped.append('"').toString()
-    }
-
-    static String list(Tuple<String> items) {
-        '[' + items.collect { text(it) }.join(', ') + ']'
+        apply(LampConfig.Patch.none().withHistory(new LampConfig.HistoryPatch(Optional.of(gb)))).history().maxGrowthGb()
     }
 }

@@ -24,7 +24,7 @@ import dev.cli.LampSave
 import dev.cli.LampSaveKind
 import dev.cli.LampSaveOnBranches
 import dev.cli.LampSessionStatus
-import dev.cli.LampSettings
+import dev.cli.LampConfig
 import dev.cli.LampStartupPhase
 import dev.cli.LampStep
 import dev.cli.LampToolCall
@@ -72,7 +72,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
             'LampConversationHead', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
-            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampSettings'
+            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing'
     ] as Set
 
     static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API + VALUE_API

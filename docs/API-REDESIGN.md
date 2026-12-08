@@ -120,12 +120,12 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 - **Round trip:** `parse(arguments(c))` equals `c` apart from what travelled in `standardInput()`
   and `environment()`; the round-trip spec checks that, and the two methods on their own.
 - **`config apply`** has three sources, all as commands: a TOML string, a file path, and (step 8) a
-  patch model. A string and a patch travel on standard input (`apply -`), never as `apply-toml` on
-  the command line. `Config.Apply` is `Answered` (it answers the settings the file now has).
+  patch model. A string and a patch travel on standard input (`apply -`, a patch as `apply - --patch`), never as
+  `apply-toml` on the command line. `Config.Apply` is `Answered` (it answers the `LampConfig` the file now has).
 - **`at`** starts a session and so returns an object, not a value: `LampClient.at(At)` is its own
   entry point and follows the same rules for its secrets.
 
-### Configuration: a patch model (later)
+### Configuration: a patch model (step 8, done)
 
 - **Patches:** `LampConfig.Patch` represents a whole `oillamp.toml`, or part of one. Tables and
   fields are `Optional`, and empty means "leave it as it is".
@@ -168,8 +168,8 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 | 6b | Commands hold their stdin text and secrets (`Secret`, `standardInput()`, `environment()`, `Config.Apply` and `Config.ShowEffective` answering `LampSettings`); `LampClient.run` sends them; `LampClient.at`, `join` and `isRunning`; `LampDirectory` retired | done |
 | 6c | `LampEvent` and the values in it move to `dev.cli`, which depends on nothing but the JDK and sprouts; `Agent.Prompt.NoWait` answers a `LampRun`; the `Lamp.HostAccess`, `Web` and `Autosave` settings are nested in `LampSettings` | done |
 | 7 | Genies on `LampClient` | done (one `GUI:` commit at the tip of the Genies branch) |
-| 8 | The config patch model (`LampConfig`, `LampConfig.Patch`), answering `config show-effective` / `apply` | next |
-| 9 | Genies' configuration tabs on the patch model (below) | |
+| 8 | The config patch model (`LampConfig`, `LampConfig.Patch`, `ConfigText.Patch`, `At.withMcpToken`), answering `config show-effective` / `apply`; `LampSettings` retired. `LampConfig` has `[model]`, `[host_access]` (the five values a person decides), `[network]` with MCP servers, `[web]`, `[agui]`, `[history]`, `[autosave]` and `[schedule]`; the other tables stay in the file | done (full suite green, 1367 scenarios) |
+| 9 | Genies' configuration tabs on the patch model (below) | not started: needs a Genies worktree on a branch rebased onto this one, and several screenshot review rounds with the user |
 
 How to continue, in full detail, is in [API-REDESIGN-HANDOVER.md](API-REDESIGN-HANDOVER.md).
 

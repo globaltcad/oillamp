@@ -368,6 +368,15 @@ final class ConfigLoadingUtil {
         return servers;
     }
 
+    /// The MCP servers that one file lists itself, before any merging, such as the lamp's own
+    /// beside those of the user-wide file. An entry that is not valid is left out, and so is
+    /// everything of a file that is not TOML: [#loadAndParseTomlFromDiskAndDefaults] is what
+    /// reports those.
+    static Tuple<McpServer> mcpServersIn(ConfigSource source) {
+        if (!(parseToml(source) instanceof Result.Ok<JsonNode>(JsonNode parsed, Tuple<LampProblem> _))) return Tuple.of(McpServer.class);
+        return readMcpServers(ConfigSection.root(ConfigTree.of(parsed, source.origin())).table("network"));
+    }
+
     /// Two forwards sharing a name or a port would make the sandbox's port map ambiguous.
     private static String firstClashWith(Tuple<Forward> existing, Forward candidate) {
         for (Forward other : existing) {
@@ -430,7 +439,8 @@ final class ConfigLoadingUtil {
         return kept;
     }
 
-    /// `[agui]`. Off without the table, and with `serve = "off"`, whatever the other keys say.
+    /// `[agui]`. Off without the table, and with `serve = "off"`, whatever the other keys say: the
+    /// valid ones are kept, see [LampTomlConfig.AgUi.Off].
     /// Otherwise `port` and at least one token are required, and a mistake in any value is
     /// refused rather than left out: a left-out origin or token would lock out a client the user
     /// meant to let in, and a misread `hosts` would answer names they did not mean.
@@ -438,7 +448,7 @@ final class ConfigLoadingUtil {
         s.allowOnly("serve", "port", "tokens_as_sha256", "allowed_web_origins", "hosts");
         String serve = s.oneOf("serve", "off", text -> Optional.of(text).filter(Set.of("off", "local", "open")::contains),
                 "\"off\", \"local\" or \"open\"");
-        if (serve.equals("off")) return new LampTomlConfig.AgUi.Off();
+        if (serve.equals("off")) return keptWhileOff(s);
 
         boolean usable = true;
         int port = s.integer("port", 0);
@@ -490,10 +500,34 @@ final class ConfigLoadingUtil {
             }
         }
 
-        if (!usable) return new LampTomlConfig.AgUi.Off();
+        if (!usable) return LampTomlConfig.AgUi.Off.nothing();
         LampTomlConfig.AgUi.Reach reach = serve.equals("open")
                 ? new LampTomlConfig.AgUi.Reach.Open(hosts) : new LampTomlConfig.AgUi.Reach.Local();
         return new LampTomlConfig.AgUi.Serving(reach, port, tokens, origins);
+    }
+
+    /// The values of `[agui]` with `serve = "off"`, read without a word about any of them: a value
+    /// of the wrong type is read as none, and one that would not be valid is left out.
+    private static LampTomlConfig.AgUi.Off keptWhileOff(ConfigSection s) {
+        JsonNode port = s.raw("port").orElse(null);
+        Tuple<LampTomlConfig.AgUi.TokenSha256> tokens = Tuple.of(LampTomlConfig.AgUi.TokenSha256.class);
+        for (String text : texts(s.raw("tokens_as_sha256")))
+            tokens = LampTomlConfig.AgUi.TokenSha256.read(text).map(tokens::add).orElse(tokens);
+        Tuple<LampTomlConfig.AgUi.WebOrigin> origins = Tuple.of(LampTomlConfig.AgUi.WebOrigin.class);
+        for (String text : texts(s.raw("allowed_web_origins")))
+            if (LampTomlConfig.AgUi.WebOrigin.isOrigin(text)) origins = origins.add(new LampTomlConfig.AgUi.WebOrigin(text));
+        return new LampTomlConfig.AgUi.Off(
+                port != null && port.canConvertToInt() && port.isIntegralNumber() ? port.asInt() : LampTomlConfig.AgUi.DEFAULT_PORT,
+                tokens, origins,
+                texts(s.raw("hosts")).retainIf(host -> LampTomlConfig.AgUi.hostProblem(host).isEmpty()));
+    }
+
+    /// The texts in an array of `value`; nothing for any other value.
+    private static Tuple<String> texts(Optional<JsonNode> value) {
+        Tuple<String> texts = Tuple.of(String.class);
+        if (value.isPresent() && value.get().isArray())
+            for (JsonNode item : value.get()) if (item.isTextual()) texts = texts.add(item.asText());
+        return texts;
     }
 
     private static Optional<LampTomlConfig.Llm> readLlm(ConfigSection s, Tuple<Forward> forwards) {
@@ -743,6 +777,13 @@ final class ConfigLoadingUtil {
     /// Merge only the lamp's own TOML with the supplied overlay. The caller validates the result
     /// against the user-wide file separately, so inherited values never get copied into the lamp.
     static Result<String> mergeLampToml(ConfigSource base, ConfigSource overlay) {
+        return mergeLampToml(base, overlay, false);
+    }
+
+    /// [#mergeLampToml(ConfigSource, ConfigSource)], and with `listsReplaced` the overlay's
+    /// MCP servers replace the file's as a whole, as every other list does, instead of merging
+    /// by name: a patch's way, which removes a server by leaving it out.
+    static Result<String> mergeLampToml(ConfigSource base, ConfigSource overlay, boolean listsReplaced) {
         return parseToml(base).flatMap(original -> {
             Tuple<LampProblem> problems = checkSchemaVersion(base, original);
             if (!problems.isEmpty()) return Result.err(problems);
@@ -752,7 +793,7 @@ final class ConfigLoadingUtil {
                     if (!overlayProblems.isEmpty()) return Result.err(overlayProblems);
                 }
                 JsonNode merged = ConfigTree.of(HostAccessUpgradeUtil.upgraded(original), base.origin())
-                        .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin()).root();
+                        .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin(), listsReplaced).root();
                 try {
                     if (merged.equals(original)) return Result.ok(base.text());
                     String text = TomlConfigFileWriterUtil.written(base.text(), (ObjectNode) merged);

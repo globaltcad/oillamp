@@ -2,7 +2,7 @@ package oillamp
 
 import dev.cli.LampJob
 import dev.cli.LampSave
-import dev.cli.LampSettings
+import dev.cli.LampConfig
 
 import dev.cli.CliCommand
 import dev.cli.LampId
@@ -138,7 +138,7 @@ class Sending_Commands_With_A_Lamp_Client_Spec extends Specification {
             the engine's standard input and calls the engine with `config <lamp> apply -`, so the
             text is not among the arguments that every user of the machine can read. The engine
             merges the text into the lamp's `oillamp.toml`, and `run` answers with the
-            `LampSettings` the lamp has afterwards.
+            `LampConfig` the lamp has afterwards.
         """
         given: 'a lamp that has run once, and a client'
             var lamp = host.lampPath()

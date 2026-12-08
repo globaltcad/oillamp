@@ -457,7 +457,7 @@ client.run(new CliCommand.Config.Apply(dir, new CliCommand.ConfigText.StandardIn
 | `HostAccessDecided(String run, String tool, Verdict verdict, Duration took)` | The checker answered: allowed or refused, its risk tier, and its reason. |
 | `HostAccessRefused(String run, String tool, String why)` | A request that was refused other than by the checker's own decision: by the deterministic checks, an unusable verdict, the person, or a failure on the host. |
 | `HostAccessAsked(String run, String tool, String what)` | The user is being asked, and needs to look. |
-| `HostAccessSettings(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist, Tuple<String> changeAllowlist, String checkerInstructions)` | What `oillamp config <dir> show-effective` or `config apply` read or wrote, for an application. |
+| `ConfigReported(LampConfig config)` | What `oillamp config <dir> show-effective` or `config apply` read or wrote, for an application: the `[host_access]` table is `config.hostAccess()`. |
 
 `run` is empty for a request made outside a run, such as from a shell in the sandbox.
 

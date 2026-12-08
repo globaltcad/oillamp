@@ -479,47 +479,11 @@ final class ConsoleRenderer {
                     + colour(YELLOW, "◉ ") + "the agent listens on port " + asked.sandboxPort() + ": "
                     + asked.what() + "? `oillamp agent <dir> allow|deny " + asked.question() + "`"
                 );
-            case LampEvent.HostAccessSettings settings ->
-                printLine(
-                    area("host access")
-                    + "may " + settings.may().configName() + ", guards " + settings.guards().configName()
-                    + ", read " + folders(settings.readAllowlist())
-                    + ", read and change " + folders(settings.changeAllowlist())
-                    + (settings.guards().checks() ? ", the checker judging against:\n"
-                       + settings.checkerInstructions().lines().map(line -> "  | " + line)
-                               .reduce((a, b) -> a + "\n" + b).orElse("  (nothing)")
-                       : ", no checker")
-                );
-            case LampEvent.WebSettings settings ->
-                printLine(
-                    area("web")
-                    + "publish " + settings.publish().configName() + ", " + (settings.ports().isEmpty() ? "no ports listed"
-                       : "listed " + String.join(", ", settings.ports().mapTo(String.class,
-                                                                              port -> port.name() + " " + port.sandboxPort())))
-                );
-            case LampEvent.AutosaveSettings settings ->
-                printLine(
-                    area("autosave")
-                    + "startup " + onOff(settings.startup()) + ", shutdown " + onOff(settings.shutdown())
-                    + ", before a job's run " + onOff(settings.beforeRun()) + ", after a job's run " + onOff(settings.afterRun())
-                    + (settings.chatQuietMinutes() == 0 ? ", and around each question too"
-                       : ", a chat once quiet for " + settings.chatQuietMinutes() + " minutes")
-                );
-            case LampEvent.HistoryGrowthLimit limit ->
-                printLine(
-                    area("history")
-                    + (limit.maxGrowthGb() == 0 ? "max_growth_gb 0: no snapshot is ever deleted"
-                       : "may grow " + java.math.BigDecimal.valueOf(limit.maxGrowthGb()).stripTrailingZeros().toPlainString()
-                         + " GB beyond its first snapshot before old snapshots are deleted")
-                );
+            // Only an application is told, and it shows the configuration itself.
+            case LampEvent.ConfigReported _ -> { }
             case LampEvent.Warning warning -> printProblem(warning.problem());
             case LampEvent.Failure failure -> printProblem(failure.problem());
         }
-    }
-
-    /// An allowlist as the console prints it.
-    private static String folders(Tuple<String> allowlist) {
-        return allowlist.isEmpty() ? "no folder" : String.join(":", allowlist);
     }
 
     /// The conversations `oillamp agent <dir> conversations` lists, the most recent first.
@@ -571,8 +535,6 @@ final class ConsoleRenderer {
     private static String describe(LampRun run) {
         return run.job().map(job -> "job " + job).orElse("asked");
     }
-
-    private static String onOff(boolean on) { return on ? "on" : "off"; }
 
     /// One line of text someone wrote, such as a job's prompt, which the agent may have written:
     /// without control characters, and at most `most` characters long.

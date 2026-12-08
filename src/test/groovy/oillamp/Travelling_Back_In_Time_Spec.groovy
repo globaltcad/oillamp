@@ -1,6 +1,6 @@
 package oillamp
 
-import dev.cli.LampSettings;
+import dev.cli.LampConfig;
 import dev.cli.LampExitStatus
 import dev.cli.CliCommand
 import dev.lamp.LampClient
@@ -533,13 +533,13 @@ class Travelling_Back_In_Time_Spec extends Specification {
             var settings = host.settingsPage(lamp)
 
         expect: 'the defaults: no save as a session starts or ends, a save before and after every job\'s run, and a chat saved once quiet for ten minutes'
-            settings.autosave() == new LampSettings.Autosave(false, false, true, true, 10)
+            settings.autosave() == new LampConfig.Autosave(false, false, true, true, 10)
 
         when: 'the application switches every one of them the other way'
-            var written = settings.autosave(new LampSettings.Autosave(true, true, false, false, 30))
+            var written = settings.autosave(new LampConfig.Autosave(true, true, false, false, 30))
 
         then: '`oillamp.toml` holds the new values, with the comments it had'
-            written == new LampSettings.Autosave(true, true, false, false, 30)
+            written == new LampConfig.Autosave(true, true, false, false, 30)
             settings.autosave() == written
             var file = Files.readString(lamp.resolve('oillamp.toml'))
             file.contains('startup    = true    # as a session starts, before the sandbox runs\n')
@@ -556,14 +556,14 @@ class Travelling_Back_In_Time_Spec extends Specification {
 
         then: 'only `after_run` changed'
             one.succeeded()
-            settings.autosave() == new LampSettings.Autosave(true, true, false, true, 30)
+            settings.autosave() == new LampConfig.Autosave(true, true, false, true, 30)
 
         when: '`oillamp config <dir> apply-toml \'autosave.chat_quiet_minutes = 0\'` is run, so that oillamp saves around each question of a chat'
             var each = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'autosave.chat_quiet_minutes = 0')
 
         then: '`chat_quiet_minutes` is 0'
             each.succeeded()
-            settings.autosave() == new LampSettings.Autosave(true, true, false, true, 0)
+            settings.autosave() == new LampConfig.Autosave(true, true, false, true, 0)
 
         when: '`autosave.chat_quiet_minutes = 1441` is given, more than a day'
             var before = Files.readString(lamp.resolve('oillamp.toml'))
@@ -597,12 +597,12 @@ class Travelling_Back_In_Time_Spec extends Specification {
             startASession(lamp)
 
         when: '`Config.Apply` is called with new settings'
-            settings.autosave(new LampSettings.Autosave(true, true, true, true, 10))
+            settings.autosave(new LampConfig.Autosave(true, true, true, true, 10))
 
         then: 'it throws a `LampFailedException` with `LAMP_BUSY`, and the settings are still the defaults'
             var busy = thrown(LampFailedException)
             busy.status() == LampExitStatus.LAMP_BUSY
-            settings.autosave() == new LampSettings.Autosave(false, false, true, true, 10)
+            settings.autosave() == new LampConfig.Autosave(false, false, true, true, 10)
     }
 
     @IgnoreIf({ !['/usr/bin/git', '/bin/git', '/usr/local/bin/git'].any { Files.isExecutable(Path.of(it)) } })

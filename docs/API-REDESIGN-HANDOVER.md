@@ -9,7 +9,7 @@ Ask the user about anything they do not settle; do not invent new public API sha
 - **`main`** has steps 1 to 6c. The public API is now:
   - `dev.cli`: every value. That is `CliCommand` and all its records, `LampId`, `LampEvent`, and the
     values events and answers hold (`LampSave`, `LampBranch`, `LampJob`, `LampRun`, `LampPrompt`,
-    `LampSettings`, …). `dev.cli` uses nothing but `java.*`, `sprouts.*` and itself;
+    `LampConfig`, …). `dev.cli` uses nothing but `java.*`, `sprouts.*` and itself;
     `The_Shape_Of_The_Code_Spec` enforces that.
   - `dev.lamp`: only behaviour, in five public types. `LampClient` (`local()`, `launchedBy(..)`,
     `onEvent(..)`, `run(..)`, `at(..)`, `join(..)`, `isRunning(..)`), `Lamp` (a running session),
@@ -23,44 +23,37 @@ Ask the user about anything they do not settle; do not invent new public API sha
 - **Parked branches** (see "Parked work" in API-REDESIGN.md): `lamp-config-api` and `genies-config-tabs`. They
   are built on the old API. Do not merge them; take ideas and UI code from them.
 
-## Step 8: the config patch model
+## Step 8: the config patch model (done on branch `cli-command`, 2026-12-08)
 
-**Goal:** an application reads and changes every part of a lamp's `oillamp.toml` through values,
-with no per-table methods. Today `Config.ShowEffective` and `Config.Apply` answer `LampSettings`,
-which covers only host access, web publishing, autosave and the history budget.
+- **`dev.cli.LampConfig`** is the effective configuration, answered by `Config.ShowEffective` and
+  `Config.Apply` (as one `LampEvent.ConfigReported`). It has `model`, `hostAccess`, `network`
+  (default, logging, rules, forwards, the lamp's own `mcp` and the read-only `userWideMcp`), `web`,
+  `agui`, `history`, `autosave` and `schedule`. The tables not listed (`display`, `viewer`,
+  `recording`, `limits`, `llm`, `git`, `image`, ...) are not in it yet and stay in the file; adding
+  one means a record in `LampConfig`, a `...Patch` record, a line in `Patch.toToml()` and a line in
+  `CommandExecutionUtil.configOf`. `LampConfig.HostAccess` has only the five values a person
+  decides, not `checker_model` or `max_read_bytes`.
+- **`LampConfig.Patch`** has the same tables as `...Patch` records with `Optional` values
+  (`LampConfig.AutosavePatch`, ...), `Patch.none()` and a `withX(..)` for each table, and writes
+  itself as TOML with `toToml()`. `CliCommand.ConfigText.Patch` sends it: `config <dir> apply -
+  --patch`, TOML on standard input. The engine merges it like any TOML, except that the MCP servers
+  of the patch replace the file's (`ConfigTree.mergedWith(.., listsReplaced)`); every other list
+  replaced already.
+- **`LampSettings` is gone**, with the events `HostAccessSettings`, `WebSettings`,
+  `AutosaveSettings` and `HistoryGrowthLimit`.
+- **MCP token:** `CliCommand.At.withMcpToken(server, Secret)`, in `mcpTokens` (`McpToken` holds the
+  variable and, for an application, the secret); the engine reads `--mcp-token-env`, and warns
+  with `OIL-NET-015` for a server the lamp lacks.
+- **`[agui]`** keeps its valid values while `serve = "off"` (`LampTomlConfig.AgUi.Off`).
+- **Specs:** `Changing_A_Lamps_Configuration_With_A_Patch_Spec` (new), `SettingsPage` (the scenarios'
+  settings page, now on patches), the round-trip scenarios of `Reading_A_Command_Line_Spec`.
 
-1. **`LampConfig`, in `dev.cli`:** a record that mirrors the whole TOML file, table by table, as
-   the engine's `LampTomlConfig` reads it: `[model]`, `[host_access]`, `[network]` (default, rules,
-   forwards, logging), `[web]`, `[mcp]` (servers), `[agui]`, `[history]`, `[autosave]`,
-   `[schedule]`, and so on. Nothing in it is optional; it is the effective configuration, defaults
-   filled in.
-   - Read `LampTomlConfig` and the lamp-file writer in the engine first. Do not duplicate
-     defaults: the engine fills them in and reports the whole record in an event.
-2. **`LampConfig.Patch`:** the same shape, with every table and field `Optional`. An empty one
-   means "leave it". A list that is present (rules, MCP servers, forwards) replaces the whole list,
-   so removing an entry needs no extra option.
-3. **Commands:**
-   - `Config.ShowEffective` answers `LampConfig`.
-   - `Config.Apply` gains a third source beside the TOML string and the file: a
-     `ConfigText.Patch(LampConfig.Patch)`. It travels as TOML on standard input (`apply -`), written
-     by the patch itself, in `dev.cli`, without engine code. It answers `LampConfig`.
-   - The engine writes the lamp file keeping the user's comments, as it already does for
-     `config apply`.
-4. **Retire `LampSettings`** and everything that only it used, since `LampConfig` replaces it.
-5. **Bring back what the parked `lamp-config-api` branch did,** on this model:
-   - MCP servers, own and user-wide. The user-wide ones are read-only and come from the user's own
-     configuration, so `LampConfig` keeps them apart from the lamp's own.
-   - An MCP server's token handed to the engine through its environment, as a `Secret` in
-     `CliCommand.At`. It must never be written to `oillamp.toml`.
-   - `[agui]` keeps its values when `serve = "off"`.
-6. **Specs:**
-   - scenarios that read, patch and read back each table;
-   - a scenario that removes an MCP server by patching its list;
-   - the round-trip spec extended to the patch source.
+## Step 9: Genies' configuration tabs (not started)
 
-   Follow the `clear-scenarios` skill.
-
-## Step 9: Genies' configuration tabs
+Start by making a Genies worktree (`git worktree add ~/.../oillamp-genies-config -b genies-config-patch`) from the
+Genies branch `1-add-gui-support-for-better-usability`, rebased onto `cli-command` (or `main` once the user has
+merged step 8). Its API calls move from `LampSettings` and the old `Lamp`/`LampDirectory` methods to `LampConfig`
+and `Config.Apply` with `ConfigText.Patch`.
 
 The requirements are in API-REDESIGN.md, under "Requirements for Genies' configuration tabs". Build them on
 `LampConfig` and `LampConfig.Patch`: each tab edits a draft `Patch` and saves it with `Config.Apply`.

@@ -43,10 +43,18 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
 
     /// Merges `later` on top of this tree.
     public ConfigTree mergedWith(JsonNode later, Path origin) {
-        JsonNode merged = merge(root, later, "");
+        return mergedWith(later, origin, false);
+    }
+
+    /// Merges `later` on top of this tree, and, with `listsReplaced`, replaces the arrays that
+    /// are merged by name as a whole too, as a patch does: a server the later tree leaves out is
+    /// removed.
+    public ConfigTree mergedWith(JsonNode later, Path origin, boolean listsReplaced) {
+        JsonNode merged = merge(root, later, "", listsReplaced);
         Association<String, Path> recorded = recordOrigins(origins, "", later, origin);
-        for (String keyPath : BY_NAME_ARRAYS)
-            recorded = originsByName(recorded, keyPath, at(root, keyPath), at(later, keyPath), origin);
+        if (!listsReplaced)
+            for (String keyPath : BY_NAME_ARRAYS)
+                recorded = originsByName(recorded, keyPath, at(root, keyPath), at(later, keyPath), origin);
         return new ConfigTree(merged, recorded);
     }
 
@@ -123,8 +131,8 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         }
     }
 
-    private static JsonNode merge(JsonNode base, JsonNode later, String keyPath) {
-        if (BY_NAME_ARRAYS.contains(keyPath)) return mergedByName(base, later);
+    private static JsonNode merge(JsonNode base, JsonNode later, String keyPath, boolean listsReplaced) {
+        if (BY_NAME_ARRAYS.contains(keyPath) && !listsReplaced) return mergedByName(base, later);
         if (!(base instanceof ObjectNode baseObject) || !(later instanceof ObjectNode laterObject)
                 || WHOLE_TABLES.contains(keyPath))
             return later;                                  // scalars, arrays and whole tables replace
@@ -132,7 +140,7 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         for (Map.Entry<String, JsonNode> field : laterObject.properties()) {
             JsonNode existing = result.get(field.getKey());
             String child = keyPath.isEmpty() ? field.getKey() : keyPath + "." + field.getKey();
-            result.set(field.getKey(), existing == null ? field.getValue() : merge(existing, field.getValue(), child));
+            result.set(field.getKey(), existing == null ? field.getValue() : merge(existing, field.getValue(), child, listsReplaced));
         }
         return result;
     }

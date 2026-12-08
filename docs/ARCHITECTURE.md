@@ -341,7 +341,7 @@ delivered after releasing the history lock so listeners can refresh history sync
 ids, bytes reclaimed, bytes remaining and the target. Over-budget protected states are reported
 with that event too. `history prune` previews without writing; `--yes` applies it while stopped.
 `max_growth_gb` under `[history]` is a setting like any other: `config show-effective` reports it,
-as `HistoryGrowthLimit` to an application, and `config apply` writes it, refused while a session runs.
+in the `LampConfig` it answers an application with, and `config apply` writes it, refused while a session runs.
 Run change summaries whose starting snapshot is gone explicitly report that changes are unavailable.
 
 A lamp keeps snapshots of itself in `.oillamp/history/`, a git repository. A snapshot is one
@@ -1510,8 +1510,8 @@ to your browser. `ConfigLoadingUtil.readWeb` refuses each of these with `OIL-CON
 a name or a port wrong is said once, in `LampConfig.Web.Port` (`nameProblem`, `portProblem`,
 `forwardProblem`, `clash`).
 
-`oillamp config <dir> show-effective` reports the two values, as `LampEvent.WebSettings` to an
-application, and `oillamp config <dir> apply` writes them, as any other setting: the merged file is
+`oillamp config <dir> show-effective` reports the two values, in the `LampConfig` it answers an
+application with, and `oillamp config <dir> apply` writes them, as any other setting: the merged file is
 checked before it is written, and never while a session runs (`LAMP_BUSY`).
 `Config.ShowEffective` and `Config.Apply` run it for an application.
 
@@ -1594,12 +1594,15 @@ ports and before `session.json`, by name (`AgUiServerStartUtil`, `dev.agui.AgUiS
 it cannot listen on fails the start with `OIL-AGUI-001`; it closes it first of the ways in as it
 ends. The server is a client of the session through `dev.lamp`, whose engine commands
 `InProcessLauncher` runs on threads of the session's process. `serve` is `off` (the default, and without the
-table), `local` or `open`. With `off`, the other keys are not read. Otherwise
+table), `local` or `open`. With `off`, the other keys are not checked, and the valid ones are kept
+(`LampTomlConfig.AgUi.Off`) for an application to show and for turning the server on again
+without a new token. Otherwise
 `ConfigLoadingUtil.readAgUi` requires a `port` (1024–65535) and at least one hash in
 `tokens_as_sha256`, and refuses a malformed hash, web origin or host name, and `hosts` with
 `local`, each with `OIL-CONFIG-004`: a value left out would lock out a client the user meant to
 let in. `LampTomlConfig.AgUi` is `Off` or `Serving`, whose `Reach` is `Local` or `Open(hosts)`.
-`show-effective` prints the reach, the port, how many tokens and the web origins, never a hash.
+`show-effective` prints the reach, the port, how many tokens and the web origins, never a hash;
+the `LampConfig` an application gets holds the hashes.
 
 ### The network log
 
@@ -1873,10 +1876,13 @@ it, as the command says: `standardInput()` is written to the engine's standard i
 environment (the model's key, the agent's instructions and the checker's). The records hold that text, the
 secrets as `CliCommand.Secret`, which prints as `***secret***`; the engine's reading of a command line gives a
 command without the text, since it holds only `-`, `--prompt-stdin` or the name of the variable.
-`Config.ShowEffective` and `Config.Apply` answer with the lamp's `LampSettings`.
+`Config.ShowEffective` and `Config.Apply` answer with the lamp's `LampConfig`, and a `ConfigText.Patch` changes it
+(`LampConfig.Patch`, whose lists replace the file's).
 
 `LampClient.at(At)` starts a session, as `oillamp at <dir> --embedded`, and returns the `Lamp` that holds it;
-`At.of(dir)` and its `with...` methods build the command. `LampClient.join(dir)` joins one that runs, and
+`At.of(dir)` and its `with...` methods build the command, `withMcpToken(server, token)` giving the token for an
+MCP server in the engine's environment, `OILLAMP_MCP_TOKEN_<SERVER>`, where it wins over the server's
+`bearer_token_env` and is written nowhere. `LampClient.join(dir)` joins one that runs, and
 `LampClient.isRunning(dir)` says whether a lamp has one. `LampDirectory` and the per-command methods of
 `Lamp` are gone (steps 6a and 6b of `docs/API-REDESIGN.md`). A `Lamp` that is held has `client()`, a
 `LampClient` with its launcher and listeners, and keeps `stop()`, which also waits until the lamp has heard
@@ -2174,11 +2180,14 @@ stays as a note.
 **One way to change settings.** Every change goes this way: `oillamp at --apply-config` and
 `--apply-config-toml` as the lamp starts, and `oillamp config <dir> apply <file>` and
 `apply-toml <text>` while it sleeps, which merge the same way and start nothing, refused while a
-session runs. An application's settings pages use `Config.ShowEffective` and `Config.Apply` for the host access, web, autosave and
-`historyMaxGrowthGb`, which pass their keys as TOML on standard input to `config <dir> apply -`, so
-that no checker instructions show among the machine's processes, and read with
-`config <dir> show-effective`, which reports each group of settings as an event of its own to an
-application.
+session runs. An application's settings pages use `Config.ShowEffective`, which answers with the
+whole `LampConfig` as one `LampEvent.ConfigReported`, and `Config.Apply` with a
+`ConfigText.Patch(LampConfig.Patch)`, which passes the patch as TOML on standard input to
+`config <dir> apply - --patch`, so that no checker instructions show among the machine's processes.
+A patch merges like any TOML, except that each list in it replaces the file's list as a whole,
+the MCP servers too, which other TOML merges by name: that is how a server is removed.
+`LampConfig` keeps the lamp's own MCP servers apart from the user-wide file's, which it only
+shows.
 
 "Used" says whether the code acts on the setting today. Settings marked "no" are accepted and
 checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
@@ -2351,6 +2360,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-NET-012` | Warning: a web server in the sandbox could not be published; the session carries on without its link. |
 | `OIL-NET-013` | Warning: nothing in the sandbox took a connection to a published web server; start the server. |
 | `OIL-NET-014` | Warning: the session published as many ports the agent opened as it will (16); further ones are neither published nor asked about. |
+| `OIL-NET-015` | Warning: an application gave a token for an MCP server the lamp does not list; it is not used. |
 | `OIL-SESSION-001` | No session is running for this lamp. |
 | `OIL-SESSION-002` | The session's control socket does not answer. |
 | `OIL-SESSION-003` | The running session refused the request (for example, it is shutting down). |

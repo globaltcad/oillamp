@@ -1,6 +1,7 @@
 package oillamp
 
 import dev.cli.CliCommand
+import dev.cli.LampConfig
 import dev.cli.LampId
 import dev.cli.LampPrompt
 import dev.oillamp.CliCommandParserUtil
@@ -8,6 +9,7 @@ import spock.lang.Narrative
 import spock.lang.Specification
 import spock.lang.Subject
 import spock.lang.Title
+import sprouts.Association
 import sprouts.Tuple
 import sprouts.ValueSet
 
@@ -82,18 +84,20 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Config.ShowPath(LAMP, ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.File(Path.of('extra.toml')), ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput(Optional.empty()), flags(CliCommand.Config.Flag, [CliCommand.Config.Flag.DRY_RUN])),
+                new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.Patch(Optional.empty()), ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.Inline('-[web]\npublish = "any"\n'), ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE,
-                        Optional.empty(), Optional.empty(), Optional.empty(), ValueSet.of(CliCommand.At.Flag)),
+                        Optional.empty(), Optional.empty(), Optional.empty(), NO_TOKENS, ValueSet.of(CliCommand.At.Flag)),
                 new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.File(Path.of('overlay.toml'))),
                         Optional.of(Path.of('/data/work')),
                         new CliCommand.ModelOverride(Optional.of(URI.create('https://api.eu.edenai.run')),
                                 Optional.of('MY_KEY'), Optional.of('azure/gpt-6.1-sol')),
                         Optional.of('MY_INSTRUCTIONS'), Optional.empty(), Optional.of(new CliCommand.At.HostAccessGrant('MY_RULES')),
+                        TOKEN_VARIABLES,
                         flags(CliCommand.At.Flag, CliCommand.At.Flag.values())),
                 new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.Inline('[display]\nwallpaper = "waves"\n')),
                         Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), Optional.empty(),
-                        ValueSet.of(CliCommand.At.Flag)),
+                        NO_TOKENS, ValueSet.of(CliCommand.At.Flag)),
                 new CliCommand.Update(LAMP, flags(CliCommand.Update.Flag, CliCommand.Update.Flag.values())),
                 new CliCommand.View(LAMP, ValueSet.of(CliCommand.View.Flag)),
                 new CliCommand.Shell(LAMP, ValueSet.of(CliCommand.Shell.Flag)),
@@ -170,7 +174,7 @@ class Reading_A_Command_Line_Spec extends Specification {
             [type, build, flag] << [
                 [CliCommand.Doctor.Flag,  { f -> new CliCommand.Doctor(Optional.of(LAMP), f) }],
                 [CliCommand.Config.Flag,  { f -> new CliCommand.Config.Check(LAMP, f) }],
-                [CliCommand.At.Flag,      { f -> new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), Optional.empty(), f) }],
+                [CliCommand.At.Flag,      { f -> new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), Optional.empty(), NO_TOKENS, f) }],
                 [CliCommand.Update.Flag,  { f -> new CliCommand.Update(LAMP, f) }],
                 [CliCommand.View.Flag,    { f -> new CliCommand.View(LAMP, f) }],
                 [CliCommand.Shell.Flag,   { f -> new CliCommand.Shell(LAMP, f) }],
@@ -206,7 +210,7 @@ class Reading_A_Command_Line_Spec extends Specification {
                                                                             new CliCommand.Agent.Schedule.When.Once(Instant.parse('2026-10-01T12:00:00Z').plusSeconds(7200)), Optional.empty())
             'at /lamps/north --no-viewer --init --model=azure/x'     || new CliCommand.At(LAMP, Optional.empty(), Optional.empty(),
                                                                             new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.of('azure/x')),
-                                                                            Optional.empty(), Optional.empty(), Optional.empty(),
+                                                                            Optional.empty(), Optional.empty(), Optional.empty(), NO_TOKENS,
                                                                             flags(CliCommand.At.Flag, [CliCommand.At.Flag.INIT, CliCommand.At.Flag.NO_VIEWER]))
     }
 
@@ -266,11 +270,17 @@ class Reading_A_Command_Line_Spec extends Specification {
             ]
     }
 
+    static final Association<String, CliCommand.At.McpToken> NO_TOKENS =
+            Association.betweenSorted(String, CliCommand.At.McpToken)
+    static final Association<String, CliCommand.At.McpToken> TOKEN_VARIABLES =
+            NO_TOKENS.put('tickets', new CliCommand.At.McpToken('TICKETS_TOKEN', Optional.empty()))
+
     static CliCommand.At keyedStart() {
         new CliCommand.At(LAMP, Optional.empty(), Optional.empty(),
                 new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new CliCommand.Secret('sk-live-7d3f'))),
                 Optional.empty(), Optional.of(new CliCommand.Secret('Answer in Latin.')),
                 Optional.of(new CliCommand.At.HostAccessGrant(new CliCommand.Secret('Never touch ~/.ssh'))),
+                NO_TOKENS.put('wiki', new CliCommand.At.McpToken('OILLAMP_MCP_TOKEN_WIKI', Optional.of(new CliCommand.Secret('wiki-token-9')))),
                 ValueSet.of(CliCommand.At.Flag))
     }
 
@@ -279,6 +289,7 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.ModelOverride(Optional.empty(), Optional.of('OILLAMP_MODEL_KEY'), Optional.empty()),
                 Optional.of('OILLAMP_INSTRUCTIONS'), Optional.empty(),
                 Optional.of(new CliCommand.At.HostAccessGrant('OILLAMP_CHECKER_INSTRUCTIONS')),
+                NO_TOKENS.put('wiki', new CliCommand.At.McpToken('OILLAMP_MCP_TOKEN_WIKI', Optional.empty())),
                 ValueSet.of(CliCommand.At.Flag))
     }
 
@@ -300,6 +311,10 @@ class Reading_A_Command_Line_Spec extends Specification {
                  Optional.of('[web]\npublish = "any"\n'), [:], ['publish']],
                 [new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.File(Path.of('extra.toml')), ValueSet.of(CliCommand.Config.Flag)),
                  Optional.empty(), [:], []],
+                [new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.Patch(LampConfig.Patch.none().withHostAccess(
+                        new LampConfig.HostAccessPatch(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                                Optional.of('Never touch the vault.')))), ValueSet.of(CliCommand.Config.Flag)),
+                 Optional.of('[host_access]\nchecker_instructions = "Never touch the vault."\n'), [:], ['vault']],
                 [new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(LampPrompt.fresh('Say hello'))),
                  Optional.of(LampPrompt.fresh('Say hello').toJson()), [:], ['Say hello']],
                 [new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('Say hello', new CliCommand.Agent.Prompt.Placement.Fresh())),
@@ -309,8 +324,9 @@ class Reading_A_Command_Line_Spec extends Specification {
                 [new CliCommand.Agent.Instructions(LAMP, new CliCommand.Secret('Answer in Latin.')),
                  Optional.empty(), ['OILLAMP_INSTRUCTIONS': 'Answer in Latin.'], ['Latin']],
                 [keyedStart(), Optional.empty(),
-                 ['OILLAMP_MODEL_KEY': 'sk-live-7d3f', 'OILLAMP_INSTRUCTIONS': 'Answer in Latin.', 'OILLAMP_CHECKER_INSTRUCTIONS': 'Never touch ~/.ssh'],
-                 ['sk-live', 'Latin', '.ssh']],
+                 ['OILLAMP_MODEL_KEY': 'sk-live-7d3f', 'OILLAMP_INSTRUCTIONS': 'Answer in Latin.', 'OILLAMP_CHECKER_INSTRUCTIONS': 'Never touch ~/.ssh',
+                  'OILLAMP_MCP_TOKEN_WIKI': 'wiki-token-9'],
+                 ['sk-live', 'Latin', '.ssh', 'wiki-token']],
                 [namedStart(), Optional.empty(), [:], []],
             ]
     }

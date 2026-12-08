@@ -3,7 +3,6 @@ package dev.lamp;
 import dev.cli.LampEvent;
 import dev.cli.LampRun;
 import dev.cli.LampSave;
-import dev.cli.LampSettings;
 
 import java.io.IOException;
 import java.net.UnixDomainSocketAddress;
@@ -97,8 +96,8 @@ public final class LampClient {
     public <R> R run(CliCommand.Answered<R> command) throws IOException, InterruptedException, LampFailedException {
         Lamp.Ran ran = InternalLampUtil.runToEnd(launcher, listeners, command);
         Object answer = switch (command) {
-            case CliCommand.Config.ShowEffective _    -> settings(ran);
-            case CliCommand.Config.Apply _            -> settings(ran);
+            case CliCommand.Config.ShowEffective _    -> Lamp.answer(ran, LampEvent.ConfigReported.class).config();
+            case CliCommand.Config.Apply _            -> Lamp.answer(ran, LampEvent.ConfigReported.class).config();
             case CliCommand.Stop _                    -> done(ran);
             case CliCommand.Status _                  -> Lamp.answer(ran, LampEvent.AgentStatus.class);
             case CliCommand.List _                    -> Lamp.answer(ran, LampEvent.Sandboxes.class).sandboxes();
@@ -133,10 +132,6 @@ public final class LampClient {
             case Agent.Schedule.Resume _              -> done(ran);
         };
         return (R) answer;
-    }
-
-    private static LampSettings settings(Lamp.Ran ran) throws LampFailedException {
-        return new LampSettings(Lamp.hostAccessOf(ran), Lamp.webOf(ran), Lamp.autosaveOf(ran), Lamp.maxGrowthOf(ran));
     }
 
     /// Starts a session as `oillamp at` would, with `command`'s arguments and its environment,

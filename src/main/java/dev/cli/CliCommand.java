@@ -57,6 +57,7 @@ public sealed interface CliCommand {
             case Config.Apply config -> switch (config.toml()) {
                 case ConfigText.File file       -> configLine(config, "apply", file.path().toString());
                 case ConfigText.StandardInput _ -> configLine(config, "apply", "-");
+                case ConfigText.Patch _         -> configLine(config, "apply", "-", "--patch");
                 // After `--`, so that TOML that starts with a dash is not taken for an option.
                 case ConfigText.Inline inline   -> configLine(config, "apply-toml").addAll("--", inline.text());
             };
@@ -70,6 +71,7 @@ public sealed interface CliCommand {
                     .addAll(option("--instructions-env", at.instructions().isPresent()
                             ? Optional.of(At.INSTRUCTIONS_VARIABLE) : at.instructionsEnv()))
                     .addAll(option("--checker-instructions-env", at.hostAccess().map(grant -> grant.checkerInstructionsEnv())))
+                    .addAll(option("--mcp-token-env", mcpTokenPairs(at)))
                     .addAll(switch (at.configInput().orElse(null)) {
                         case null                      -> line();
                         case ConfigInput.File file     -> line("--apply-config", file.path().toString());
@@ -153,6 +155,7 @@ public sealed interface CliCommand {
         return switch (this) {
             case Config.Apply apply -> switch (apply.toml()) {
                 case ConfigText.StandardInput input -> input.toml();
+                case ConfigText.Patch patch         -> patch.patch().map(LampConfig.Patch::toToml);
                 case ConfigText.File _              -> Optional.empty();
                 case ConfigText.Inline _            -> Optional.empty();
             };
@@ -186,6 +189,8 @@ public sealed interface CliCommand {
                 at.instructions().ifPresent(text -> variables.put(At.INSTRUCTIONS_VARIABLE, text.value()));
                 at.hostAccess().flatMap(grant -> grant.instructions())
                         .ifPresent(text -> variables.put(At.HostAccessGrant.VARIABLE, text.value()));
+                for (var server : at.mcpTokens())
+                    server.second().token().ifPresent(token -> variables.put(server.second().variable(), token.value()));
                 // Whether the overlay also changes a lamp that has its file: explicit TOML does, which
                 // overrides what the engine's own environment may say.
                 switch (at.configInput().orElse(null)) {
@@ -204,6 +209,13 @@ public sealed interface CliCommand {
                  Agent.Model _, Agent.Allow _, Agent.Deny _, Agent.ToolResult _, Agent.Schedule<?> _ -> {}
         }
         return Association.betweenLinked(String.class, String.class).putAll(variables);
+    }
+
+    /// `server=variable` for each MCP token of `at`, separated by commas, or nothing without one.
+    private static Optional<String> mcpTokenPairs(At at) {
+        java.util.List<String> pairs = new java.util.ArrayList<>();
+        for (var server : at.mcpTokens()) pairs.add(server.first() + "=" + server.second().variable());
+        return pairs.isEmpty() ? Optional.empty() : Optional.of(String.join(",", pairs));
     }
 
     private static Optional<String> promptInput(Agent.Prompt.Source source) {
@@ -401,15 +413,15 @@ public sealed interface CliCommand {
         /// `check`: validate the lamp's settings.
         public record Check(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
         /// `show-effective`: print the settings the lamp has, every file and default merged. An
-        /// application is answered with them as [LampSettings].
-        public record ShowEffective(Path lamp, ValueSet<Config.Flag> flags) implements Config, Answered<LampSettings> {}
+        /// application is answered with them as [LampConfig].
+        public record ShowEffective(Path lamp, ValueSet<Config.Flag> flags) implements Config, Answered<LampConfig> {}
         /// `path`: print where the lamp's `oillamp.toml` is.
         public record ShowPath(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
         /// `apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
         /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it,
         /// without starting the lamp. An application is answered with the settings the lamp has
         /// afterwards, as `show-effective` would answer.
-        public record Apply(Path lamp, ConfigText toml, ValueSet<Config.Flag> flags) implements Config, Answered<LampSettings> {}
+        public record Apply(Path lamp, ConfigText toml, ValueSet<Config.Flag> flags) implements Config, Answered<LampConfig> {}
     }
 
     /// Where the TOML that `oillamp config <dir> apply` merges comes from.
@@ -430,6 +442,18 @@ public sealed interface CliCommand {
         /// The text itself, as `apply-toml <text>` gives it. Only a person types this: an
         /// application passes its TOML as [StandardInput], which no process list shows.
         public record Inline(String text) implements ConfigText {}
+        /// A [LampConfig.Patch], as `apply - --patch` asks for it: standard input holds the TOML
+        /// the patch writes, and each list in it replaces the file's list as a whole, where other
+        /// TOML merges the MCP servers of the two by name.
+        ///
+        /// @param patch the change; a command read from a command line holds none, as the person
+        ///              who typed it pipes the TOML in
+        public record Patch(Optional<LampConfig.Patch> patch) implements ConfigText {
+            /// The change an application makes.
+            public Patch(LampConfig.Patch patch) {
+                this(Optional.of(patch));
+            }
+        }
     }
     /// `oillamp at <dir>`: set up the lamp if it needs it, and run a session.
     ///
@@ -444,9 +468,12 @@ public sealed interface CliCommand {
     ///                        names, so `instructionsEnv` is empty. A command read from a command
     ///                        line holds none
     /// @param hostAccess      `--checker-instructions-env`
+    /// @param mcpTokens       `--mcp-token-env`: for each MCP server, by its name, where the token
+    ///                        comes from that oillamp sends it, in place of the variable the
+    ///                        server's `bearer_token_env` names, for this session
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource, ModelOverride model,
               Optional<String> instructionsEnv, Optional<Secret> instructions, Optional<At.HostAccessGrant> hostAccess,
-              ValueSet<At.Flag> flags)
+              Association<String, At.McpToken> mcpTokens, ValueSet<At.Flag> flags)
             implements CliCommand {
 
         /// The variable that holds `instructions`, in the environment of the engine.
@@ -468,14 +495,15 @@ public sealed interface CliCommand {
         /// A session of the lamp in `lamp` with nothing but what the lamp's own settings say.
         public static At of(Path lamp) {
             return new At(lamp, Optional.empty(), Optional.empty(), ModelOverride.NONE, Optional.empty(),
-                          Optional.empty(), Optional.empty(), ValueSet.of(At.Flag.class));
+                          Optional.empty(), Optional.empty(), Association.betweenSorted(String.class, McpToken.class),
+                          ValueSet.of(At.Flag.class));
         }
 
         /// This command with the model service's address `service`, in place of the lamp's `model.service`.
         public At withModelService(URI service) {
             return new At(lamp, configInput, workspaceSource,
                     new ModelOverride(Optional.of(service), model.keyEnv(), model.id(), model.key()),
-                    instructionsEnv, instructions, hostAccess, flags);
+                    instructionsEnv, instructions, hostAccess, mcpTokens, flags);
         }
 
         /// This command with `key` for the model requests, in place of the one in the variable the
@@ -483,37 +511,52 @@ public sealed interface CliCommand {
         public At withModelKey(Secret key) {
             return new At(lamp, configInput, workspaceSource,
                     new ModelOverride(model.service(), Optional.empty(), model.id(), Optional.of(key)),
-                    instructionsEnv, instructions, hostAccess, flags);
+                    instructionsEnv, instructions, hostAccess, mcpTokens, flags);
         }
 
         /// This command with the model `id`, as the service names it, such as `azure/gpt-6.1-sol`.
         public At withModel(String id) {
             return new At(lamp, configInput, workspaceSource,
                     new ModelOverride(model.service(), model.keyEnv(), Optional.of(id), model.key()),
-                    instructionsEnv, instructions, hostAccess, flags);
+                    instructionsEnv, instructions, hostAccess, mcpTokens, flags);
         }
 
         /// This command with `text` told to the agent in addition to pi's own instructions, for the
         /// whole session.
         public At withInstructions(Secret text) {
-            return new At(lamp, configInput, workspaceSource, model, Optional.empty(), Optional.of(text), hostAccess, flags);
+            return new At(lamp, configInput, workspaceSource, model, Optional.empty(), Optional.of(text), hostAccess, mcpTokens, flags);
         }
 
         /// This command with `text` as what the checker judges the agent's requests to the host
         /// against, in place of `checker_instructions` under `[host_access]` in the lamp's file.
         public At withCheckerInstructions(Secret text) {
             return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions,
-                    Optional.of(new HostAccessGrant(text)), flags);
+                    Optional.of(new HostAccessGrant(text)), mcpTokens, flags);
         }
 
         /// This command with TOML that is merged into the lamp's file before the session starts.
         public At withConfig(ConfigInput input) {
-            return new At(lamp, Optional.of(input), workspaceSource, model, instructionsEnv, instructions, hostAccess, flags);
+            return new At(lamp, Optional.of(input), workspaceSource, model, instructionsEnv, instructions, hostAccess, mcpTokens, flags);
+        }
+
+        /// This command with `token` for the MCP server `server`, sent to it as `Authorization:
+        /// Bearer <token>`, in place of the token in the variable the server's `bearer_token_env`
+        /// names. Like the model key, it goes to the engine in its environment, oillamp's MCP relay
+        /// adds it on the host, and it never enters the sandbox or a file. A token for a server
+        /// the lamp does not list is not used, and the session says so with the problem
+        /// `OIL-NET-015`. Each server keeps the last token given for it.
+        ///
+        /// @param server the server's `name`, as `[[network.mcp]]` lists it, such as `my-wiki`
+        /// @throws IllegalArgumentException when `server` is not a name an MCP server can have, or
+        ///         `token` is blank
+        public At withMcpToken(String server, Secret token) {
+            return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions, hostAccess,
+                    mcpTokens.put(server, new McpToken(McpToken.variableOf(server), Optional.of(token))), flags);
         }
 
         /// This command with `flag` switched on.
         public At with(At.Flag flag) {
-            return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions, hostAccess, flags.add(flag));
+            return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions, hostAccess, mcpTokens, flags.add(flag));
         }
 
         public enum Flag {
@@ -536,6 +579,39 @@ public sealed interface CliCommand {
             ENABLE_SCHEDULING,
             /// `--spawn-opencode-web`: start OpenCode's web interface and print a sign-in link.
             SPAWN_OPENCODE_WEB
+        }
+
+        /// Where an MCP server's token comes from: the variable of the engine's environment that
+        /// holds it.
+        ///
+        /// @param variable the variable that holds the token
+        /// @param token    the token, for an application that has it: it travels in `variable`,
+        ///                 which the command line names. A command read from a command line
+        ///                 holds none
+        public record McpToken(String variable, Optional<Secret> token) {
+            /// The start of the variables that hold tokens an application gives; the server's
+            /// name follows, in capitals, with `_` for `-`.
+            public static final String VARIABLE_PREFIX = "OILLAMP_MCP_TOKEN_";
+
+            /// Checks that the token is not blank.
+            public McpToken {
+                if (!variable.matches("[A-Za-z_][A-Za-z0-9_]*"))
+                    throw new IllegalArgumentException("not the name of an environment variable: " + variable);
+                token.ifPresent(secret -> {
+                    if (secret.value().isBlank()) throw new IllegalArgumentException("a token for an MCP server cannot be blank");
+                });
+            }
+
+            /// The variable that holds the token for `server`, such as `OILLAMP_MCP_TOKEN_MY_WIKI`
+            /// for `my-wiki`.
+            ///
+            /// @throws IllegalArgumentException when `server` is not up to 32 lowercase letters,
+            ///         digits and dashes, which no server's name is
+            public static String variableOf(String server) {
+                if (!server.matches("[a-z0-9][a-z0-9-]{0,31}"))
+                    throw new IllegalArgumentException("not the name of an MCP server: \"" + server + "\"");
+                return VARIABLE_PREFIX + server.toUpperCase(Locale.ROOT).replace('-', '_');
+            }
         }
 
         /// What an application asked for through the `Lamp` API, in front of the lamp's file: the

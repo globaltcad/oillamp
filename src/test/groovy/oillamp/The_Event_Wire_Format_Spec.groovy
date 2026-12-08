@@ -1,6 +1,8 @@
 package oillamp
 
-import dev.cli.LampSettings;
+import dev.cli.LampConfig;
+import dev.cli.LampNetworkDecision;
+import dev.cli.LampAguiServing;
 import dev.cli.LampJobAuthor
 import dev.cli.LampId
 import dev.cli.LampEvent
@@ -108,6 +110,28 @@ class The_Event_Wire_Format_Spec extends Specification {
     static final LampRun RUN = new LampRun(new LampId.Run('run-12'), Optional.of(new LampId.Job('job-3')), 'Check the build', Optional.empty())
 
     /** One of every kind of event, with every optional part both present and absent somewhere. */
+    static final LampConfig CONFIG = new LampConfig(
+            new LampConfig.Model(URI.create('http://127.0.0.1:11434/v1'), 'MY_MODEL_KEY'),
+            new LampConfig.HostAccess(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
+                    Tuple.of(String, '~', '/srv/data'), Tuple.of(String, '~/Documents'),
+                    '{"may_read": ["~/Documents"]}\nAnd nothing private.'),
+            new LampConfig.Network(LampNetworkDecision.ALLOW, true, false,
+                    Tuple.of(LampConfig.Network.Rule, new LampConfig.Network.Rule('nexus', LampNetworkDecision.ALLOW,
+                            Tuple.of(String, 'nexus.corp.example.com', '*.example.com'), Tuple.of(String, '443', '8000-8100'),
+                            Tuple.of(String, '10.0.0.0/8'))),
+                    Tuple.of(LampConfig.Network.Forward, new LampConfig.Network.Forward('llm', 8000, 'llm.corp.example.com:8000')),
+                    Tuple.of(LampConfig.Network.McpServer, new LampConfig.Network.McpServer('wiki',
+                            URI.create('https://wiki.corp.example.com/mcp'), 'WIKI_TOKEN', 'The wiki.')),
+                    Tuple.of(LampConfig.Network.McpServer, new LampConfig.Network.McpServer('tickets',
+                            URI.create('https://tickets.corp.example.com/mcp'), '', ''))),
+            new LampConfig.Web(LampWebPublishing.ASK, Tuple.of(LampConfig.Web.ListedPort,
+                    new LampConfig.Web.ListedPort('opencode', 4096), new LampConfig.Web.ListedPort('site', 8080))),
+            new LampConfig.Agui(LampAguiServing.OPEN, 7700, Tuple.of(String, 'a' * 64),
+                    Tuple.of(String, 'https://chat.example.com'), Tuple.of(String, 'agent.example.com')),
+            new LampConfig.History(2),
+            new LampConfig.Autosave(false, true, true, false, 10),
+            new LampConfig.Schedule(true, 10, 15, 14, 48, 30, 8, 30))
+
     static final List<LampEvent> EXAMPLES = [
             new LampEvent.PhaseStarted(LampStartupPhase.SANDBOX_LAUNCH),
             new LampEvent.PhaseFinished(LampStartupPhase.IMAGE_PREPARATION, Duration.ofSeconds(3)),
@@ -208,15 +232,14 @@ class The_Event_Wire_Format_Spec extends Specification {
                     Duration.ofSeconds(2)),
             new LampEvent.HostAccessRefused(Optional.of(new LampId.Run('run-12')), 'host_read_file', 'that path is outside the lamp\'s allowlists'),
             new LampEvent.HostAccessAsked(new LampId.Question('question-3'), Optional.of(new LampId.Run('run-12')), 'host_run', 'run `inkscape report.svg`, in ~/Documents'),
-            new LampEvent.HostAccessSettings(LampHostAccess.MAY_READ_CHANGE_RUN, LampHostAccessGuards.ALLOWLISTS_CHECKER_USER,
-                    Tuple.of(String, '~', '/srv/data'), Tuple.of(String, '~/Documents'),
-                    '{"may_read": ["~/Documents"]}\nAnd nothing private.'),
-            new LampEvent.WebSettings(LampWebPublishing.ASK, Tuple.of(LampSettings.Web.ListedPort,
-                    new LampSettings.Web.ListedPort('opencode', 4096), new LampSettings.Web.ListedPort('site', 8080))),
-            new LampEvent.WebSettings(LampWebPublishing.OFF, Tuple.of(LampSettings.Web.ListedPort)),
-            new LampEvent.AutosaveSettings(false, true, true, false, 10),
-            new LampEvent.HistoryGrowthLimit(0.00003),
-            new LampEvent.HistoryGrowthLimit(2),
+            new LampEvent.ConfigReported(CONFIG),
+            new LampEvent.ConfigReported(new LampConfig(CONFIG.model(), CONFIG.hostAccess(),
+                    new LampConfig.Network(LampNetworkDecision.DENY, false, false, Tuple.of(LampConfig.Network.Rule),
+                            Tuple.of(LampConfig.Network.Forward), Tuple.of(LampConfig.Network.McpServer),
+                            Tuple.of(LampConfig.Network.McpServer)),
+                    new LampConfig.Web(LampWebPublishing.OFF, Tuple.of(LampConfig.Web.ListedPort)),
+                    new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(String), Tuple.of(String)),
+                    new LampConfig.History(0.00003), CONFIG.autosave(), CONFIG.schedule())),
             new LampEvent.Warning(PROBLEM.withFix(LampProblem.Fix.of('another'))),
             new LampEvent.Failure(new LampProblem(new LampProblem.Code('OIL-LOCK-001'), LampProblem.Severity.ERROR,
                     'busy', '', '', Tuple.of(LampProblem.Evidence), Tuple.of(LampProblem.Fix), Optional.empty())),
