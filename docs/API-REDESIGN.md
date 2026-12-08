@@ -167,9 +167,9 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 | 6a | Retire `LampDirectory`'s and `Lamp`'s methods that `LampClient.run` covers; move callers and specs over | done |
 | 6b | Commands hold their stdin text and secrets (`Secret`, `standardInput()`, `environment()`, `Config.Apply` and `Config.ShowEffective` answering `LampSettings`); `LampClient.run` sends them; `LampClient.at`, `join` and `isRunning`; `LampDirectory` retired | done |
 | 6c | `LampEvent` and the values in it move to `dev.cli`, which depends on nothing but the JDK and sprouts; `Agent.Prompt.NoWait` answers a `LampRun`; the `Lamp.HostAccess`, `Web` and `Autosave` settings are nested in `LampSettings` | done |
-| 7 | Genies on `LampClient` | done (one `GUI:` commit at the tip of the Genies branch) |
+| 7 | Genies on `LampClient` and `LampConfig.Patch`: rebased onto step 8 and adapted | done (one `GUI:` commit at the tip of the Genies branch) |
 | 8 | The config patch model (`LampConfig`, `LampConfig.Patch`, `ConfigText.Patch`, `At.withMcpToken`), answering `config show-effective` / `apply`; `LampSettings` retired. `LampConfig` has `[model]`, `[host_access]` (the five values a person decides), `[network]` with MCP servers, `[web]`, `[agui]`, `[history]`, `[autosave]` and `[schedule]`; the other tables stay in the file | done (full suite green, 1367 scenarios) |
-| 9 | Genies' configuration tabs on the patch model (below) | not started: needs a Genies worktree on a branch rebased onto this one, and several screenshot review rounds with the user |
+| 9 | Genies' configuration tabs on the patch model (below) | not started: build on the Genies branch as it is (already rebased and adapted), with several screenshot review rounds with the user |
 
 How to continue, in full detail, is in [API-REDESIGN-HANDOVER.md](API-REDESIGN-HANDOVER.md).
 

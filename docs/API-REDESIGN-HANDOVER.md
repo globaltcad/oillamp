@@ -16,10 +16,14 @@ Ask the user about anything they do not settle; do not invent new public API sha
     `LampLauncher`, `LampRunHandle` and `LampFailedException`.
   - The engine (`dev.oillamp`) parses a command line into a `CliCommand` in
     `CliCommandParserUtil`. `Parsed` and `Presentation` (verbose, debug, embedded) stay internal.
-- **The Genies branch, `1-add-gui-support-for-better-usability`,** is rebased onto `main`. One
-  commit at its tip adapts Genies (`src/gui`, the `gui.*` specs) to the API above. Its older commits
-  do not compile on their own; the user accepted that. Backups of every earlier state are on
-  branches `backup/genies-before-*`.
+- **The Genies branch, `1-add-gui-support-for-better-usability`, is already rebased onto `main`
+  with steps 1 to 8, and already adapted. Do not rebase it, and do not redo its compilation fixes.**
+  - One `GUI:` commit at its tip moves Genies (`src/gui`, the `gui.*` specs) to `LampClient`,
+    `dev.cli` and `LampConfig.Patch`. Genies' `LampSettingsPage` reads with `Config.ShowEffective`
+    and writes with `Config.Apply` and `ConfigText.Patch`.
+  - It compiles, its 343 specs pass, and Genies starts and shows its genies as before.
+  - Its older commits do not compile on their own; the user accepted that.
+  - Backups of every earlier state are on branches `backup/genies-before-*`.
 - **Parked branches** (see "Parked work" in API-REDESIGN.md): `lamp-config-api` and `genies-config-tabs`. They
   are built on the old API. Do not merge them; take ideas and UI code from them.
 
@@ -50,10 +54,11 @@ Ask the user about anything they do not settle; do not invent new public API sha
 
 ## Step 9: Genies' configuration tabs (not started)
 
-Start by making a Genies worktree (`git worktree add ~/.../oillamp-genies-config -b genies-config-patch`) from the
-Genies branch `1-add-gui-support-for-better-usability`, rebased onto `cli-command` (or `main` once the user has
-merged step 8). Its API calls move from `LampSettings` and the old `Lamp`/`LampDirectory` methods to `LampConfig`
-and `Config.Apply` with `ConfigText.Patch`.
+Work on top of the Genies branch `1-add-gui-support-for-better-usability` as it is: it is already
+rebased onto `main` and adapted to the API (see "Where things are"), so no rebase or compilation fix is
+needed first. Make your own worktree and branch from it, for example
+`git worktree add <path> -b genies-config-patch 1-add-gui-support-for-better-usability`. The user
+reviews it there.
 
 The requirements are in API-REDESIGN.md, under "Requirements for Genies' configuration tabs". Build them on
 `LampConfig` and `LampConfig.Patch`: each tab edits a draft `Patch` and saves it with `Config.Apply`.
