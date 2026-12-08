@@ -103,14 +103,14 @@ final class CommandExecutionUtil {
                 yield doctor(machine, context, doctor.lamp());
             }
             case CliCommand.Config config -> switch (config.action()) {
-                case CHECK          -> checkConfig(machine, context, config.lamp());
-                case SHOW_EFFECTIVE -> showEffectiveConfig(machine, context, config.lamp());
-                case PATH -> {
+                case CliCommand.Config.Action.Check _ -> checkConfig(machine, context, config.lamp());
+                case CliCommand.Config.Action.ShowEffective _ -> showEffectiveConfig(machine, context, config.lamp());
+                case CliCommand.Config.Action.ShowPath _ -> {
                     sink.accept(new LampEvent.Answer(config.lamp().resolve("oillamp.toml").toString()));
                     yield LampExitStatus.SUCCESS;
                 }
+                case CliCommand.Config.Action.Apply apply -> applyConfig(machine, context, config.lamp(), apply.toml());
             };
-            case CliCommand.ApplyConfig apply -> applyConfig(machine, context, apply);
             case CliCommand.At at -> {
                 console.printBrandedBanner(version, at.lamp().toString());
                 yield at(machine, context, at, console);
@@ -1670,8 +1670,8 @@ final class CommandExecutionUtil {
     /// The merged settings, the user-wide file's included, are checked before anything is written,
     /// and a file that already says what the TOML says is left as it is. Refused while a session
     /// runs, which read the file as it started and would not see the change.
-    private static LampExitStatus applyConfig(Machine machine, Context context, CliCommand.ApplyConfig asked) {
-        Result<LampLayout> found = layoutOf(machine, asked.lamp());
+    private static LampExitStatus applyConfig(Machine machine, Context context, Path lampPath, CliCommand.ConfigText given) {
+        Result<LampLayout> found = layoutOf(machine, lampPath);
         if (found instanceof Result.Err<LampLayout>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
             return exitStatusFor(problems);
@@ -1686,7 +1686,7 @@ final class CommandExecutionUtil {
         String toml;
         Path origin;
         try {
-            switch (asked.toml()) {
+            switch (given) {
                 case CliCommand.ConfigText.Inline(String text) -> {
                     toml = text;
                     origin = Path.of("<oillamp config apply-toml>");
@@ -1704,7 +1704,7 @@ final class CommandExecutionUtil {
             }
         } catch (IOException e) {
             Tuple<LampProblem> unread = Tuple.of(LampProblem.class,
-                    ProblemCatalogUtil.configUnparseable(asked.toml() instanceof CliCommand.ConfigText.File(Path path)
+                    ProblemCatalogUtil.configUnparseable(given instanceof CliCommand.ConfigText.File(Path path)
                             ? path : Path.of("<standard input>"), ProblemCatalogUtil.reason(e)));
             context.sink().acceptProblems(unread);
             return exitStatusFor(unread);

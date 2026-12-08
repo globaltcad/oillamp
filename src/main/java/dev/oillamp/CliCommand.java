@@ -36,12 +36,20 @@ sealed interface CliCommand {
     record Image(CliOptions options) implements CliCommand {}
     record Doctor(Optional<Path> lamp, CliOptions options) implements CliCommand {}
     record Config(Path lamp, Config.Action action, CliOptions options) implements CliCommand {
-        enum Action { CHECK, SHOW_EFFECTIVE, PATH }
+        /// What `oillamp config <dir>` is asked to do; `Check` when nothing is asked.
+        sealed interface Action {
+            /// `check`: validate the lamp's settings.
+            record Check() implements Config.Action {}
+            /// `show-effective`: print the settings the lamp has, every file and default merged.
+            record ShowEffective() implements Config.Action {}
+            /// `path`: print where the lamp's `oillamp.toml` is.
+            record ShowPath() implements Config.Action {}
+            /// `apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
+            /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it,
+            /// without starting the lamp.
+            record Apply(ConfigText toml) implements Config.Action {}
+        }
     }
-    /// `oillamp config <dir> apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
-    /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it, without
-    /// starting the lamp.
-    record ApplyConfig(Path lamp, ConfigText toml, CliOptions options) implements CliCommand {}
 
     /// Where the TOML that `oillamp config <dir> apply` merges comes from.
     sealed interface ConfigText {
@@ -386,18 +394,18 @@ sealed interface CliCommand {
                 if (rest.size() > 2 && !action.equals("apply") && !action.equals("apply-toml"))
                     yield Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> " + action + "` takes nothing "
                             + "after it, but was given '" + rest.get(2) + "'", usageOf("config")));
+                Path lamp = Path.of(rest.first());
                 yield switch (action) {
-                    case "check"          -> Result.ok(new Config(Path.of(rest.first()), Config.Action.CHECK, options));
-                    case "show-effective" ->
-                            Result.ok(new Config(Path.of(rest.first()), Config.Action.SHOW_EFFECTIVE, options));
-                    case "path"           -> Result.ok(new Config(Path.of(rest.first()), Config.Action.PATH, options));
+                    case "check"          -> Result.ok(new Config(lamp, new Config.Action.Check(), options));
+                    case "show-effective" -> Result.ok(new Config(lamp, new Config.Action.ShowEffective(), options));
+                    case "path"           -> Result.ok(new Config(lamp, new Config.Action.ShowPath(), options));
                     case "apply" -> rest.size() == 3
-                            ? Result.ok(new ApplyConfig(Path.of(rest.first()), rest.get(2).equals("-")
-                                    ? new ConfigText.StandardInput() : new ConfigText.File(Path.of(rest.get(2))), options))
+                            ? Result.ok(new Config(lamp, new Config.Action.Apply(rest.get(2).equals("-")
+                                    ? new ConfigText.StandardInput() : new ConfigText.File(Path.of(rest.get(2)))), options))
                             : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply` needs a TOML file, "
                                     + "or - to read the TOML from standard input", usageOf("config")));
                     case "apply-toml" -> rest.size() == 3
-                            ? Result.ok(new ApplyConfig(Path.of(rest.first()), new ConfigText.Inline(rest.get(2)), options))
+                            ? Result.ok(new Config(lamp, new Config.Action.Apply(new ConfigText.Inline(rest.get(2))), options))
                             : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply-toml` needs the TOML "
                                     + "text", usageOf("config")));
                     default -> Result.err(ProblemCatalogUtil.usage("'" + action + "' is not a config action",
