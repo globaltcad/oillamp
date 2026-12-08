@@ -63,7 +63,7 @@ class ScenarioHost {
      */
     dev.lamp.LampLauncher getLauncher() {
         return new dev.lamp.LampLauncher() {
-            Process launch(List<String> arguments, Map<String, String> environment) {
+            Process launch(List<String> arguments, sprouts.Association<String, String> environment) {
                 var engine = new EngineInThisProcess(simulation, arguments, environment)
                 engines << engine
                 engine

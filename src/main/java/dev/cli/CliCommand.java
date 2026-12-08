@@ -3,19 +3,25 @@ package dev.cli;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import dev.lamp.LampBranch;
 import dev.lamp.LampEvent;
 import dev.cli.LampId;
 import dev.lamp.LampJob;
+import dev.lamp.LampPrompt;
 import dev.lamp.LampRunHandle;
 import dev.lamp.LampSandbox;
 import dev.lamp.LampSave;
 import dev.lamp.LampSaveOnBranches;
+import dev.lamp.LampSettings;
 
+import sprouts.Association;
 import sprouts.Tuple;
 import sprouts.ValueSet;
 
@@ -27,7 +33,9 @@ import sprouts.ValueSet;
 /// as `--verbose`, is no command's business and is not here.
 ///
 /// [#arguments()] writes a command as `oillamp` is called with it. The engine reads a command
-/// line back into a command, and what the two do is each other's inverse.
+/// line back into a command, and what the two do is each other's inverse, apart from the text
+/// that never goes on a command line: [#standardInput()] and [#environment()] say how that
+/// travels.
 ///
 /// A command that an application may send is an [Answered] one; `dev.lamp.LampClient#run` sends
 /// it and returns what it answers. The others only make sense in a terminal.
@@ -66,9 +74,11 @@ public sealed interface CliCommand {
                 line("at", at.lamp().toString())
                     .addAll(switches(at.flags()))
                     .addAll(option("--model-service", at.model().service().map(URI::toString)))
-                    .addAll(option("--model-key-env", at.model().keyEnv()))
+                    .addAll(option("--model-key-env", at.model().key().isPresent()
+                            ? Optional.of(ModelOverride.KEY_VARIABLE) : at.model().keyEnv()))
                     .addAll(option("--model", at.model().id()))
-                    .addAll(option("--instructions-env", at.instructionsEnv()))
+                    .addAll(option("--instructions-env", at.instructions().isPresent()
+                            ? Optional.of(At.INSTRUCTIONS_VARIABLE) : at.instructionsEnv()))
                     .addAll(option("--checker-instructions-env", at.hostAccess().map(grant -> grant.checkerInstructionsEnv())))
                     .addAll(switch (at.configInput().orElse(null)) {
                         case null                      -> line();
@@ -139,6 +149,80 @@ public sealed interface CliCommand {
             case Agent.Schedule.Pause pause     -> scheduleLine(pause, "pause");
             case Agent.Schedule.Resume resume   -> scheduleLine(resume, "resume");
         };
+    }
+
+    /// The text the engine reads from its standard input, such as the TOML of `config apply -`, if
+    /// the command has any. The engine is given it, and its standard input is closed. A command
+    /// that has none leaves the engine's standard input empty.
+    ///
+    /// The command line says that there is such text, with `-` or `--prompt-stdin`, and the
+    /// command holds the text itself. A command that was read from a command line holds none,
+    /// since the person who typed it has the text where they pipe it from.
+    default Optional<String> standardInput() {
+        return switch (this) {
+            case Config.Apply apply -> switch (apply.toml()) {
+                case ConfigText.StandardInput input -> input.toml();
+                case ConfigText.File _              -> Optional.empty();
+                case ConfigText.Inline _            -> Optional.empty();
+            };
+            case Agent.Prompt prompt        -> promptInput(prompt.source());
+            case Agent.Prompt.NoWait prompt -> promptInput(prompt.source());
+            case Agent.ToolResult result    -> result.answer();
+            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
+                 Config.Check _, Config.ShowEffective _, Config.ShowPath _, At _, Update _, View _, Shell _, Stop _,
+                 Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
+                 History.List _, History.List.All _, History.Save _, History.Restore _, History.Branches _,
+                 History.Branch _, History.Branch.Delete _, History.Branch.Delete.Yes _, History.Switch _,
+                 History.Reset _, History.Reset.Yes _, History.Prune _, History.Prune.Yes _,
+                 Agent.Cancel _, Agent.Conversations _, Agent.Model _, Agent.Instructions _, Agent.Allow _,
+                 Agent.Deny _, Agent.Schedule.List _, Agent.Schedule.Add _, Agent.Schedule.Remove _,
+                 Agent.Schedule.Enable _, Agent.Schedule.Disable _, Agent.Schedule.Pause _,
+                 Agent.Schedule.Resume _ -> Optional.empty();
+        };
+    }
+
+    /// The variables the engine is started with, in addition to those it inherits, such as the
+    /// one that holds the model's key of [At]. The names are the command's own choice, such as
+    /// `OILLAMP_MODEL_KEY`, and the command line names them, as `--model-key-env` does.
+    ///
+    /// These are the texts themselves, as the engine reads them: pass them on to the engine's
+    /// process and nowhere else, since they are what a [Secret] keeps out of sight.
+    default Association<String, String> environment() {
+        Map<String, String> variables = new LinkedHashMap<>();
+        switch (this) {
+            case At at -> {
+                at.model().key().ifPresent(key -> variables.put(ModelOverride.KEY_VARIABLE, key.value()));
+                at.instructions().ifPresent(text -> variables.put(At.INSTRUCTIONS_VARIABLE, text.value()));
+                at.hostAccess().flatMap(grant -> grant.instructions())
+                        .ifPresent(text -> variables.put(At.HostAccessGrant.VARIABLE, text.value()));
+                // Whether the overlay also changes a lamp that has its file: explicit TOML does, which
+                // overrides what the engine's own environment may say.
+                if (at.configInput().orElse(null) instanceof ConfigInput.Inline) variables.put(At.IF_ABSENT_VARIABLE, "0");
+            }
+            case Agent.Instructions instructions ->
+                instructions.text().ifPresent(text -> variables.put(instructions.variable(), text.value()));
+            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
+                 Config _, Update _, View _, Shell _, Stop _,
+                 Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
+                 History _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
+                 Agent.Model _, Agent.Allow _, Agent.Deny _, Agent.ToolResult _, Agent.Schedule<?> _ -> {}
+        }
+        return Association.betweenLinked(String.class, String.class).putAll(variables);
+    }
+
+    private static Optional<String> promptInput(Agent.Prompt.Source source) {
+        return switch (source) {
+            case Agent.Prompt.Source.FromStandardInput input -> input.prompt().map(LampPrompt::toJson);
+            case Agent.Prompt.Source.Given _                 -> Optional.empty();
+        };
+    }
+
+    /// Instructions are told to an agent in whole, and the engine refuses these: none, or more
+    /// than 64 KiB, far more than any useful instructions.
+    private static void checkInstructions(Secret text) {
+        if (text.value().isBlank()) throw new IllegalArgumentException("instructions cannot be blank");
+        if (text.value().getBytes(StandardCharsets.UTF_8).length > 64 * 1024)
+            throw new IllegalArgumentException("instructions cannot be longer than 64 KiB");
     }
 
     private static Tuple<String> line(String... words) {
@@ -226,22 +310,39 @@ public sealed interface CliCommand {
     /// other users of the machine can read: only the name of the variable that holds it.
     ///
     /// @param service the model service's address
-    /// @param keyEnv  the name of the environment variable that holds the key
+    /// @param keyEnv  the name of the environment variable that holds the key, which the engine
+    ///                reads as it starts. What a command line says
+    /// @param key     the key itself, for an application that has it: [#environment()] puts it in
+    ///                the variable [#KEY_VARIABLE], which the command line then names, so
+    ///                `keyEnv` is empty. A command read from a command line holds none
     /// @param id the model the agent answers with in every run of this session, as the service
     ///           names it, such as `azure/gpt-6.1-sol`. It applies to new conversations and to old
     ///           ones alike. Without one, pi decides as it always does: its default for a new
     ///           conversation, and the model a conversation was last on for an old one
-    record ModelOverride(Optional<URI> service, Optional<String> keyEnv, Optional<String> id) {
+    record ModelOverride(Optional<URI> service, Optional<String> keyEnv, Optional<String> id, Optional<Secret> key) {
+
+        /// The variable that holds a `key`, in the environment of the engine.
+        public static final String KEY_VARIABLE = "OILLAMP_MODEL_KEY";
 
         /// No setting given: the lamp's own settings apply.
         public static final ModelOverride NONE = new ModelOverride(Optional.empty(), Optional.empty(), Optional.empty());
 
-        /// Checks the `id`.
+        /// A setting that names the variable that holds the key, or none: what a command line says.
+        public ModelOverride(Optional<URI> service, Optional<String> keyEnv, Optional<String> id) {
+            this(service, keyEnv, id, Optional.empty());
+        }
+
+        /// Checks the `id` and the `key`.
         ///
-        /// @throws IllegalArgumentException for an `id` that no service names a model by
+        /// @throws IllegalArgumentException for an `id` that no service names a model by, a blank
+        ///         `key`, or both a `key` and the name of the variable that holds one
         public ModelOverride {
             Optional<String> wrong = id.flatMap(ModelOverride::idProblem);
             if (wrong.isPresent()) throw new IllegalArgumentException("model \"" + id.get() + "\": " + wrong.get());
+            if (key.isPresent() && key.get().value().isBlank())
+                throw new IllegalArgumentException("a model key cannot be blank");
+            if (key.isPresent() && keyEnv.isPresent())
+                throw new IllegalArgumentException("give the model key or the name of the variable that holds it, not both");
         }
 
         /// Why `id` cannot be a model's id, or empty if it can. Services name their models with
@@ -301,24 +402,35 @@ public sealed interface CliCommand {
         }
         /// `check`: validate the lamp's settings.
         public record Check(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
-        /// `show-effective`: print the settings the lamp has, every file and default merged.
-        public record ShowEffective(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
+        /// `show-effective`: print the settings the lamp has, every file and default merged. An
+        /// application is answered with them as [LampSettings].
+        public record ShowEffective(Path lamp, ValueSet<Config.Flag> flags) implements Config, Answered<LampSettings> {}
         /// `path`: print where the lamp's `oillamp.toml` is.
         public record ShowPath(Path lamp, ValueSet<Config.Flag> flags) implements Config {}
         /// `apply <file>` or `apply-toml <text>`: TOML merged into a sleeping lamp's
         /// `oillamp.toml`, as `oillamp at --apply-config` and `--apply-config-toml` merge it,
-        /// without starting the lamp.
-        public record Apply(Path lamp, ConfigText toml, ValueSet<Config.Flag> flags) implements Config {}
+        /// without starting the lamp. An application is answered with the settings the lamp has
+        /// afterwards, as `show-effective` would answer.
+        public record Apply(Path lamp, ConfigText toml, ValueSet<Config.Flag> flags) implements Config, Answered<LampSettings> {}
     }
 
     /// Where the TOML that `oillamp config <dir> apply` merges comes from.
     sealed interface ConfigText {
         /// A file, as `apply <file>` names it.
         public record File(Path path) implements ConfigText {}
-        /// Standard input, as `apply -` asks for it: how an application passes the TOML, so that
+        /// Standard input, as `apply -` asks for it: how an application passes TOML, so that
         /// what it holds, such as the checker's instructions, never shows among the machine's processes.
-        public record StandardInput() implements ConfigText {}
-        /// The text itself, as `apply-toml <text>` gives it.
+        ///
+        /// @param toml the TOML the command writes to the engine's standard input. A command read
+        ///             from a command line holds none: the person who typed it pipes it in
+        public record StandardInput(Optional<String> toml) implements ConfigText {
+            /// The TOML an application passes.
+            public StandardInput(String toml) {
+                this(Optional.of(toml));
+            }
+        }
+        /// The text itself, as `apply-toml <text>` gives it. Only a person types this: an
+        /// application passes its TOML as [StandardInput], which no process list shows.
         public record Inline(String text) implements ConfigText {}
     }
     /// `oillamp at <dir>`: set up the lamp if it needs it, and run a session.
@@ -329,10 +441,32 @@ public sealed interface CliCommand {
     ///                        [ModelOverride#NONE] without them
     /// @param instructionsEnv `--instructions-env`: the environment variable that holds what the
     ///                        agent is told in addition to pi's own instructions, for this session
+    /// @param instructions    what the agent is told, for an application that has it: it travels in
+    ///                        the variable [#INSTRUCTIONS_VARIABLE], which the command line then
+    ///                        names, so `instructionsEnv` is empty. A command read from a command
+    ///                        line holds none
     /// @param hostAccess      `--checker-instructions-env`
     record At(Path lamp, Optional<ConfigInput> configInput, Optional<Path> workspaceSource, ModelOverride model,
-              Optional<String> instructionsEnv, Optional<At.HostAccessGrant> hostAccess, ValueSet<At.Flag> flags)
+              Optional<String> instructionsEnv, Optional<Secret> instructions, Optional<At.HostAccessGrant> hostAccess,
+              ValueSet<At.Flag> flags)
             implements CliCommand {
+
+        /// The variable that holds `instructions`, in the environment of the engine.
+        public static final String INSTRUCTIONS_VARIABLE = "OILLAMP_INSTRUCTIONS";
+        /// The variable of the engine's environment that says whether an overlay given as TOML
+        /// text may change a lamp that has its file: `0` when it may, `1` when it may not.
+        static final String IF_ABSENT_VARIABLE = "OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT";
+
+        /// Checks the `instructions`.
+        ///
+        /// @throws IllegalArgumentException for instructions that are blank or longer than 64 KiB,
+        ///         or both `instructions` and the name of the variable that holds them
+        public At {
+            instructions.ifPresent(CliCommand::checkInstructions);
+            if (instructions.isPresent() && instructionsEnv.isPresent())
+                throw new IllegalArgumentException("give the instructions or the name of the variable that holds them, not both");
+        }
+
         public enum Flag {
             /// `--init`: accept a non-empty directory as a new lamp.
             INIT,
@@ -359,7 +493,36 @@ public sealed interface CliCommand {
         /// name of the variable that holds the checker instructions. The text itself reaches the
         /// engine in its environment, never on its command line, because it is long and it is
         /// nobody else's business.
-        public record HostAccessGrant(String checkerInstructionsEnv) {}
+        ///
+        /// @param checkerInstructionsEnv the variable that holds the instructions
+        /// @param instructions           the instructions, for an application that has them: they
+        ///                               travel in the variable [#VARIABLE], which the command line
+        ///                               then names. A command read from a command line holds none
+        public record HostAccessGrant(String checkerInstructionsEnv, Optional<Secret> instructions) {
+
+            /// The variable that holds `instructions`, in the environment of the engine.
+            public static final String VARIABLE = "OILLAMP_CHECKER_INSTRUCTIONS";
+
+            /// Checks the `instructions`.
+            ///
+            /// @throws IllegalArgumentException for instructions that are blank or longer than 64
+            ///         KiB, or that do not travel in [#VARIABLE]
+            public HostAccessGrant {
+                instructions.ifPresent(CliCommand::checkInstructions);
+                if (instructions.isPresent() && !checkerInstructionsEnv.equals(VARIABLE))
+                    throw new IllegalArgumentException("the checker instructions travel in " + VARIABLE);
+            }
+
+            /// Instructions that the variable `checkerInstructionsEnv` holds, as a command line says.
+            public HostAccessGrant(String checkerInstructionsEnv) {
+                this(checkerInstructionsEnv, Optional.empty());
+            }
+
+            /// Instructions that an application has, and the engine is given in [#VARIABLE].
+            public HostAccessGrant(Secret instructions) {
+                this(VARIABLE, Optional.of(instructions));
+            }
+        }
     }
 
     sealed interface ConfigInput {
@@ -474,7 +637,15 @@ public sealed interface CliCommand {
                 public record Given(String message, Placement placement) implements Source {}
                 /// `--prompt-stdin`: the whole prompt, as [dev.lamp.LampPrompt#toJson] writes
                 /// it, comes on standard input. What a program built on oillamp sends.
-                public record FromStandardInput() implements Source {}
+                ///
+                /// @param prompt the prompt the command writes to the engine's standard input. A
+                ///               command read from a command line holds none
+                public record FromStandardInput(Optional<LampPrompt> prompt) implements Source {
+                    /// The prompt an application sends.
+                    public FromStandardInput(LampPrompt prompt) {
+                        this(Optional.of(prompt));
+                    }
+                }
             }
             /// Where a message given on the command line goes.
             public sealed interface Placement {
@@ -497,7 +668,37 @@ public sealed interface CliCommand {
         /// on, as the service names it.
         public record Model(Path lamp, String model) implements Agent, Answered<Done> {}
         /// `instructions --instructions-env <name>`: `variable` holds the new instructions.
-        public record Instructions(Path lamp, String variable) implements Agent, Answered<Done> {}
+        ///
+        /// @param variable the environment variable that holds the instructions, as a command
+        ///                 line names it
+        /// @param text     the instructions, for an application that has them: they travel in
+        ///                 [#VARIABLE], which the command line then names. A command read from a
+        ///                 command line holds none
+        public record Instructions(Path lamp, String variable, Optional<Secret> text) implements Agent, Answered<Done> {
+
+            /// The variable that holds `text`, in the environment of the engine.
+            public static final String VARIABLE = "OILLAMP_INSTRUCTIONS";
+
+            /// Checks the `text`.
+            ///
+            /// @throws IllegalArgumentException for instructions that are blank or longer than 64
+            ///         KiB, or that do not travel in [#VARIABLE]
+            public Instructions {
+                text.ifPresent(CliCommand::checkInstructions);
+                if (text.isPresent() && !variable.equals(VARIABLE))
+                    throw new IllegalArgumentException("the instructions travel in " + VARIABLE);
+            }
+
+            /// Instructions that the variable `variable` holds, as a command line says.
+            public Instructions(Path lamp, String variable) {
+                this(lamp, variable, Optional.empty());
+            }
+
+            /// Instructions that an application has, and the engine is given in [#VARIABLE].
+            public Instructions(Path lamp, Secret text) {
+                this(lamp, VARIABLE, Optional.of(text));
+            }
+        }
         /// `allow <question>`: yes to a question a running session asks, named by the id the
         /// event gave it.
         public record Allow(Path lamp, LampId.Question question) implements Agent, Answered<Done> {}
@@ -506,7 +707,11 @@ public sealed interface CliCommand {
         /// `tool-result <call>`: the answer to a client tool's call that the run in progress
         /// waits for; the answer itself comes on standard input. `run`, from `--run`, limits it to
         /// the call of that run.
-        public record ToolResult(Path lamp, LampId.ToolCall call, ValueSet<ToolResult.Flag> flags, Optional<LampId.Run> run)
+        ///
+        /// @param answer the tool's answer, which the command writes to the engine's standard
+        ///               input. A command read from a command line holds none
+        public record ToolResult(Path lamp, LampId.ToolCall call, ValueSet<ToolResult.Flag> flags, Optional<LampId.Run> run,
+                                 Optional<String> answer)
                 implements Agent, Answered<Done> {
             public enum Flag {
                 /// `--failed`: the answer is the tool's error.

@@ -2,6 +2,7 @@ package dev.lamp;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import sprouts.Association;
 import sprouts.Tuple;
 
 import java.io.BufferedReader;
@@ -144,18 +145,18 @@ class InternalLampUtil {
     static Lamp.Ran runToEnd(
         final LampLauncher launcher,
         final List<Consumer<LampEvent>> listeners,
-        final Map<String, String> environment,
+        final Association<String, String> environment,
         final String... command
     ) throws IOException, InterruptedException {
         return runToEnd(launcher, listeners, environment, Optional.empty(), command);
     }
 
-    /// Like [#runToEnd(LampLauncher, List, Map, String...)], and writes `input` to the engine's
+    /// Like [#runToEnd(LampLauncher, List, Association, String...)], and writes `input` to the engine's
     /// standard input first, then closes it.
     static Lamp.Ran runToEnd(
         final LampLauncher launcher,
         final List<Consumer<LampEvent>> listeners,
-        final Map<String, String> environment,
+        final Association<String, String> environment,
         final Optional<String> input,
         final String... command
     ) throws IOException, InterruptedException {

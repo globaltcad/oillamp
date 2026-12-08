@@ -89,6 +89,8 @@ public final class LampClient {
                     + "which cannot be sent yet");
         Lamp.Ran ran = Lamp.runToEnd(launcher, listeners, command.arguments().stream().toArray(String[]::new));
         Object answer = switch (command) {
+            case CliCommand.Config.ShowEffective _    -> settings(ran);
+            case CliCommand.Config.Apply _            -> settings(ran);
             case CliCommand.Stop _                    -> done(ran);
             case CliCommand.Status _                  -> Lamp.answer(ran, LampEvent.AgentStatus.class);
             case CliCommand.List _                    -> Lamp.answer(ran, LampEvent.Sandboxes.class).sandboxes();
@@ -123,6 +125,10 @@ public final class LampClient {
             case Agent.Schedule.Resume _              -> done(ran);
         };
         return (R) answer;
+    }
+
+    private static LampSettings settings(Lamp.Ran ran) throws LampFailedException {
+        return new LampSettings(Lamp.hostAccessOf(ran), Lamp.webOf(ran), Lamp.autosaveOf(ran), Lamp.maxGrowthOf(ran));
     }
 
     private static CliCommand.Done done(Lamp.Ran ran) throws LampFailedException {

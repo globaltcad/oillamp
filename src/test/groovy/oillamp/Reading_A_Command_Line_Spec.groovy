@@ -2,6 +2,7 @@ package oillamp
 
 import dev.cli.CliCommand
 import dev.cli.LampId
+import dev.lamp.LampPrompt
 import dev.oillamp.CliCommandParserUtil
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -24,9 +25,13 @@ again. If the two ever disagree, an application asks for one thing and the engin
 they are each other's inverse, and these scenarios keep them in step: for a command of every kind,
 and every switch, what is written reads back as the same command.
 
-One thing is lost on the way and so is left out of the comparison: an id of a snapshot or a
+Two things are lost on the way and so are left out of the comparison. An id of a snapshot or a
 conversation written whole, a `Full`, is only text on a command line, and the engine reads it back
-as the `Partial` it reads every id as.
+as the `Partial` it reads every id as. And text that never goes on a command line, such as the
+TOML of `config apply -`, a prompt, a tool's answer or a model's key, travels beside it, in
+`standardInput()` and `environment()`: the command line only says that it does, with `-`,
+`--prompt-stdin` or the name of an environment variable, and what the engine reads back holds the
+name but not the text.
 ''')
 @Subject([CliCommand])
 class Reading_A_Command_Line_Spec extends Specification {
@@ -76,18 +81,18 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Config.ShowEffective(LAMP, ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.Config.ShowPath(LAMP, ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.File(Path.of('extra.toml')), ValueSet.of(CliCommand.Config.Flag)),
-                new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput(), flags(CliCommand.Config.Flag, [CliCommand.Config.Flag.DRY_RUN])),
+                new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput(Optional.empty()), flags(CliCommand.Config.Flag, [CliCommand.Config.Flag.DRY_RUN])),
                 new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.Inline('-[web]\npublish = "any"\n'), ValueSet.of(CliCommand.Config.Flag)),
                 new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE,
-                        Optional.empty(), Optional.empty(), ValueSet.of(CliCommand.At.Flag)),
+                        Optional.empty(), Optional.empty(), Optional.empty(), ValueSet.of(CliCommand.At.Flag)),
                 new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.File(Path.of('overlay.toml'))),
                         Optional.of(Path.of('/data/work')),
                         new CliCommand.ModelOverride(Optional.of(URI.create('https://api.eu.edenai.run')),
                                 Optional.of('MY_KEY'), Optional.of('azure/gpt-6.1-sol')),
-                        Optional.of('MY_INSTRUCTIONS'), Optional.of(new CliCommand.At.HostAccessGrant('MY_RULES')),
+                        Optional.of('MY_INSTRUCTIONS'), Optional.empty(), Optional.of(new CliCommand.At.HostAccessGrant('MY_RULES')),
                         flags(CliCommand.At.Flag, CliCommand.At.Flag.values())),
                 new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.Inline('[display]\nwallpaper = "waves"\n')),
-                        Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(),
+                        Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), Optional.empty(),
                         ValueSet.of(CliCommand.At.Flag)),
                 new CliCommand.Update(LAMP, flags(CliCommand.Update.Flag, CliCommand.Update.Flag.values())),
                 new CliCommand.View(LAMP, ValueSet.of(CliCommand.View.Flag)),
@@ -121,9 +126,9 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('go on', new CliCommand.Agent.Prompt.Placement.In(conversation('01a0ec69')))),
                 new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('after', new CliCommand.Agent.Prompt.Placement.After(conversation('01a0ec69'), 'msg-4'))),
                 new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('instead', new CliCommand.Agent.Prompt.Placement.InsteadOf(conversation('01a0ec69'), 'msg-2'))),
-                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput()),
+                new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(Optional.empty())),
                 new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.Given('Say hello', new CliCommand.Agent.Prompt.Placement.Fresh())),
-                new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput()),
+                new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(Optional.empty())),
                 new CliCommand.Agent.Cancel(LAMP, Optional.empty()),
                 new CliCommand.Agent.Cancel(LAMP, Optional.of(new LampId.Run('run-3'))),
                 new CliCommand.Agent.Conversations(LAMP, Optional.empty()),
@@ -132,9 +137,9 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Agent.Instructions(LAMP, 'MY_INSTRUCTIONS'),
                 new CliCommand.Agent.Allow(LAMP, new LampId.Question('question-3')),
                 new CliCommand.Agent.Deny(LAMP, new LampId.Question('question-3')),
-                new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty()),
+                new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty(), Optional.empty()),
                 new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'),
-                        flags(CliCommand.Agent.ToolResult.Flag, CliCommand.Agent.ToolResult.Flag.values()), Optional.of(new LampId.Run('run-3'))),
+                        flags(CliCommand.Agent.ToolResult.Flag, CliCommand.Agent.ToolResult.Flag.values()), Optional.of(new LampId.Run('run-3')), Optional.empty()),
                 new CliCommand.Agent.Schedule.List(LAMP),
                 new CliCommand.Agent.Schedule.Add(LAMP, '- check the mail', new CliCommand.Agent.Schedule.When.Repeat('0 9 * * 1-5'), Optional.empty()),
                 new CliCommand.Agent.Schedule.Add(LAMP, 'once', new CliCommand.Agent.Schedule.When.Once(NOON.plusSeconds(7200)),
@@ -165,13 +170,13 @@ class Reading_A_Command_Line_Spec extends Specification {
             [type, build, flag] << [
                 [CliCommand.Doctor.Flag,  { f -> new CliCommand.Doctor(Optional.of(LAMP), f) }],
                 [CliCommand.Config.Flag,  { f -> new CliCommand.Config.Check(LAMP, f) }],
-                [CliCommand.At.Flag,      { f -> new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), f) }],
+                [CliCommand.At.Flag,      { f -> new CliCommand.At(LAMP, Optional.empty(), Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), Optional.empty(), f) }],
                 [CliCommand.Update.Flag,  { f -> new CliCommand.Update(LAMP, f) }],
                 [CliCommand.View.Flag,    { f -> new CliCommand.View(LAMP, f) }],
                 [CliCommand.Shell.Flag,   { f -> new CliCommand.Shell(LAMP, f) }],
                 [CliCommand.Follow.Flag,  { f -> new CliCommand.Follow(LAMP, f) }],
                 [CliCommand.Recordings.Flag, { f -> new CliCommand.Recordings(LAMP, Optional.empty(), f) }],
-                [CliCommand.Agent.ToolResult.Flag, { f -> new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), f, Optional.empty()) }],
+                [CliCommand.Agent.ToolResult.Flag, { f -> new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), f, Optional.empty(), Optional.empty()) }],
             ].collectMany { type, build -> type.enumConstants.collect { [type, build, it] } }
     }
 
@@ -201,7 +206,7 @@ class Reading_A_Command_Line_Spec extends Specification {
                                                                             new CliCommand.Agent.Schedule.When.Once(Instant.parse('2026-10-01T12:00:00Z').plusSeconds(7200)), Optional.empty())
             'at /lamps/north --no-viewer --init --model=azure/x'     || new CliCommand.At(LAMP, Optional.empty(), Optional.empty(),
                                                                             new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.of('azure/x')),
-                                                                            Optional.empty(), Optional.empty(),
+                                                                            Optional.empty(), Optional.empty(), Optional.empty(),
                                                                             flags(CliCommand.At.Flag, [CliCommand.At.Flag.INIT, CliCommand.At.Flag.NO_VIEWER]))
     }
 
@@ -230,5 +235,107 @@ class Reading_A_Command_Line_Spec extends Specification {
             var printed = Optional.of(key).toString()
             printed.contains('***secret***')
             !printed.contains('sk-live-7d3f')
+    }
+
+    def 'A command that holds text which never goes on a command line is read back as the command line says it: with `-`, `--prompt-stdin` or the variable\'s name, and without the text'() {
+        reportInfo """
+            The command written as arguments names where the text travels, and the engine reads the
+            arguments into a command that holds that name and not the text, since the text is not
+            on the command line. So the command read back equals the one written, with every
+            `Secret` and every text that travels on standard input taken out.
+        """
+        when: 'the command is written as arguments and read again'
+            var again = read(command.arguments().toList())
+
+        then: 'the engine reads the command as it is written on the line, without the text'
+            again == expected
+
+        where:
+            [command, expected] << [
+                [new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput('[web]\npublish = "any"\n'), ValueSet.of(CliCommand.Config.Flag)),
+                 new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput(Optional.empty()), ValueSet.of(CliCommand.Config.Flag))],
+                [new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(LampPrompt.fresh('Say hello'))),
+                 new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(Optional.empty()))],
+                [new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(LampPrompt.fresh('Say hello'))),
+                 new CliCommand.Agent.Prompt.NoWait(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(Optional.empty()))],
+                [new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty(), Optional.of('42')),
+                 new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty(), Optional.empty())],
+                [new CliCommand.Agent.Instructions(LAMP, new CliCommand.Secret('Answer in Latin.')),
+                 new CliCommand.Agent.Instructions(LAMP, 'OILLAMP_INSTRUCTIONS')],
+                [keyedStart(), namedStart()],
+            ]
+    }
+
+    static CliCommand.At keyedStart() {
+        new CliCommand.At(LAMP, Optional.empty(), Optional.empty(),
+                new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new CliCommand.Secret('sk-live-7d3f'))),
+                Optional.empty(), Optional.of(new CliCommand.Secret('Answer in Latin.')),
+                Optional.of(new CliCommand.At.HostAccessGrant(new CliCommand.Secret('Never touch ~/.ssh'))),
+                ValueSet.of(CliCommand.At.Flag))
+    }
+
+    static CliCommand.At namedStart() {
+        new CliCommand.At(LAMP, Optional.empty(), Optional.empty(),
+                new CliCommand.ModelOverride(Optional.empty(), Optional.of('OILLAMP_MODEL_KEY'), Optional.empty()),
+                Optional.of('OILLAMP_INSTRUCTIONS'), Optional.empty(),
+                Optional.of(new CliCommand.At.HostAccessGrant('OILLAMP_CHECKER_INSTRUCTIONS')),
+                ValueSet.of(CliCommand.At.Flag))
+    }
+
+    def 'What a command holds that never goes on a command line is in `standardInput()` and `environment()`, and nowhere in `arguments()`'() {
+        reportInfo """
+            `standardInput()` is the text the engine reads from its standard input, `environment()` the
+            variables it is started with. A command that holds no such text has neither. A command that
+            does has it in exactly one of the two, and the text is not among its `arguments()`, which
+            any user of the machine can read in the process list.
+        """
+        expect: 'the text is where the command says, and not in the arguments'
+            command.standardInput() == input
+            command.environment().collectEntries { [(it.first()): it.second()] } == variables
+            command.arguments().toList().every { argument -> secrets.every { !argument.contains(it) } }
+
+        where:
+            [command, input, variables, secrets] << [
+                [new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.StandardInput('[web]\npublish = "any"\n'), ValueSet.of(CliCommand.Config.Flag)),
+                 Optional.of('[web]\npublish = "any"\n'), [:], ['publish']],
+                [new CliCommand.Config.Apply(LAMP, new CliCommand.ConfigText.File(Path.of('extra.toml')), ValueSet.of(CliCommand.Config.Flag)),
+                 Optional.empty(), [:], []],
+                [new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.FromStandardInput(LampPrompt.fresh('Say hello'))),
+                 Optional.of(LampPrompt.fresh('Say hello').toJson()), [:], ['Say hello']],
+                [new CliCommand.Agent.Prompt(LAMP, new CliCommand.Agent.Prompt.Source.Given('Say hello', new CliCommand.Agent.Prompt.Placement.Fresh())),
+                 Optional.empty(), [:], []],
+                [new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty(), Optional.of('forty-two')),
+                 Optional.of('forty-two'), [:], ['forty-two']],
+                [new CliCommand.Agent.Instructions(LAMP, new CliCommand.Secret('Answer in Latin.')),
+                 Optional.empty(), ['OILLAMP_INSTRUCTIONS': 'Answer in Latin.'], ['Latin']],
+                [keyedStart(), Optional.empty(),
+                 ['OILLAMP_MODEL_KEY': 'sk-live-7d3f', 'OILLAMP_INSTRUCTIONS': 'Answer in Latin.', 'OILLAMP_CHECKER_INSTRUCTIONS': 'Never touch ~/.ssh'],
+                 ['sk-live', 'Latin', '.ssh']],
+                [namedStart(), Optional.empty(), [:], []],
+            ]
+    }
+
+    def 'A command that names a variable and also holds the text for it is refused, as is a secret that cannot be used'() {
+        reportInfo """
+            A `ModelOverride` with a `key` names no variable of its own, since the command chooses the
+            one the key travels in. Instructions that are blank, or that no agent could use because
+            they are longer than 64 KiB, are refused when the command is built and not when the
+            engine reads them.
+        """
+        when: 'the command is built'
+            build()
+
+        then: 'it is refused, and the message says why'
+            var refused = thrown(IllegalArgumentException)
+            refused.message.contains(reason)
+
+        where:
+            [build, reason] << [
+                [{ new CliCommand.ModelOverride(Optional.empty(), Optional.of('MY_KEY'), Optional.empty(), Optional.of(new CliCommand.Secret('sk-live-7d3f'))) }, 'not both'],
+                [{ new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new CliCommand.Secret(' '))) }, 'cannot be blank'],
+                [{ new CliCommand.Agent.Instructions(LAMP, new CliCommand.Secret('')) }, 'cannot be blank'],
+                [{ new CliCommand.Agent.Instructions(LAMP, new CliCommand.Secret('x' * (64 * 1024 + 1))) }, '64 KiB'],
+                [{ new CliCommand.At.HostAccessGrant(new CliCommand.Secret(' ')) }, 'cannot be blank'],
+            ]
     }
 }

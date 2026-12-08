@@ -262,7 +262,7 @@ final class CliCommandParserUtil {
                     case "path"           -> Result.ok(new Config.ShowPath(lamp, flags));
                     case "apply" -> rest.size() == 3
                             ? Result.ok(new Config.Apply(lamp, rest.get(2).equals("-")
-                                    ? new ConfigText.StandardInput() : new ConfigText.File(Path.of(rest.get(2))), flags))
+                                    ? new ConfigText.StandardInput(Optional.empty()) : new ConfigText.File(Path.of(rest.get(2))), flags))
                             : Result.err(ProblemCatalogUtil.usage("`oillamp config <dir> apply` needs a TOML file, "
                                     + "or - to read the TOML from standard input", usageOf("config")));
                     case "apply-toml" -> rest.size() == 3
@@ -291,7 +291,7 @@ final class CliCommandParserUtil {
                     if (workspace.filter(path -> path.toString().isEmpty()).isPresent())
                         yield Result.err(ProblemCatalogUtil.usage("--mount-workspace-to needs a host directory", usageOf("at")));
                     yield Result.ok(new At(Path.of(rest.first()), input, workspace, modelOverride,
-                            instructionsEnv, hostAccess, flags));
+                            instructionsEnv, Optional.empty(), hostAccess, flags));
                 } catch (java.nio.file.InvalidPathException invalid) {
                     yield Result.err(ProblemCatalogUtil.usage("invalid path: " + invalid.getReason(), usageOf("at")));
                 }
@@ -456,7 +456,7 @@ final class CliCommandParserUtil {
                         yield Result.err(ProblemCatalogUtil.usage(
                                 "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
                                 usageOf(asWritten)));
-                    yield Result.ok(prompted(Path.of(rest.first()), new CliCommand.Agent.Prompt.Source.FromStandardInput(), wait));
+                    yield Result.ok(prompted(Path.of(rest.first()), new CliCommand.Agent.Prompt.Source.FromStandardInput(Optional.empty()), wait));
                 }
                 if (rest.size() < 2)
                     yield Result.err(ProblemCatalogUtil.usage(
@@ -528,7 +528,7 @@ final class CliCommandParserUtil {
                 Path lamp = Path.of(rest.first());
                 ValueSet<CliCommand.Agent.ToolResult.Flag> flags = switchesOf(CliCommand.Agent.ToolResult.Flag.class, commandOptions);
                 yield Result.combine(call, run,
-                        (answered, of) -> new CliCommand.Agent.ToolResult(lamp, answered, flags, of));
+                        (answered, of) -> new CliCommand.Agent.ToolResult(lamp, answered, flags, of, Optional.empty()));
             }
             default -> Result.err(ProblemCatalogUtil.usage("'" + command + "' is not an oillamp command", usage()));
         };

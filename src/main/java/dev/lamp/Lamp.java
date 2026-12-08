@@ -157,7 +157,7 @@ public final class Lamp implements AutoCloseable {
         final List<Consumer<LampEvent>> listeners,
         final String... command
     ) throws IOException, InterruptedException {
-        return InternalLampUtil.runToEnd(launcher, listeners, Map.of(), command);
+        return InternalLampUtil.runToEnd(launcher, listeners, sprouts.Association.betweenLinked(String.class, String.class), command);
     }
 
     /// The event of `kind` that answers a command, once the engine succeeded.
@@ -891,7 +891,7 @@ public final class Lamp implements AutoCloseable {
     ///
     /// @throws IOException when this Java runtime has no `java` to start the engine with, as a
     ///                     runtime cut down for a single application may not
-    static Process sameJava(List<String> arguments, Map<String, String> environment) throws IOException {
+    static Process sameJava(List<String> arguments, sprouts.Association<String, String> environment) throws IOException {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         if (!Files.isExecutable(java))
             throw new IOException("cannot start oillamp's engine: this Java runtime has no " + java);
@@ -906,7 +906,8 @@ public final class Lamp implements AutoCloseable {
         );
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command);
-        builder.environment().putAll(environment);
+        for (sprouts.Pair<String, String> variable : environment)
+            builder.environment().put(variable.first(), variable.second());
         return builder.start();
     }
 }

@@ -31,7 +31,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess', 'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt',
             'LampConversation', 'LampLauncher', 'LampBranch', 'LampSaveOnBranches', 'LampSandbox', 'LampWallpaper',
             'LampWebPort', 'LampWebPublishing', 'LampRunHandle', 'LampConversationHead', 'LampTranscript',
-            'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampClient'
+            'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampClient', 'LampSettings'
     ] as Set
 
     /**
@@ -42,7 +42,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
      */
     static final Set<String> VALUES_COMMANDS_USE = [
             'LampEvent', 'LampSave', 'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampSandbox',
-            'LampRunHandle'
+            'LampRunHandle', 'LampPrompt', 'LampSettings'
     ] as Set
 
     static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API

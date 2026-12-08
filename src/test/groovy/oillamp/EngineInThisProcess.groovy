@@ -37,8 +37,10 @@ class EngineInThisProcess extends Process {
     /** What the lamp added to the engine's environment, such as a model key. */
     final Map<String, String> environment
 
-    EngineInThisProcess(Machine.SimulationBuilder simulation, List<String> arguments, Map<String, String> environment) {
+    EngineInThisProcess(Machine.SimulationBuilder simulation, List<String> arguments, sprouts.Association<String, String> variables) {
         this.arguments = List.copyOf(arguments)
+        Map<String, String> environment = [:]
+        variables.each { environment[it.first()] = it.second() }
         this.environment = Map.copyOf(environment)
         OutputStream engineWrites = Channels.newOutputStream(fromEngine.sink())
         // One builder serves every engine of a scenario, and an application may start two at

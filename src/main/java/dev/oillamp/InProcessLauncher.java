@@ -8,7 +8,10 @@ import java.nio.channels.Channels;
 import java.nio.channels.Pipe;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import sprouts.Association;
+import sprouts.Pair;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import dev.lamp.LampExitStatus;
@@ -29,7 +32,10 @@ import dev.lamp.LampLauncher;
 record InProcessLauncher(Machine machine) implements LampLauncher {
 
     @Override
-    public Process launch(List<String> arguments, Map<String, String> environment) throws IOException {
+    public Process launch(List<String> arguments, Association<String, String> variables) throws IOException {
+        Map<String, String> environment = new LinkedHashMap<>();
+        for (Pair<String, String> variable : variables)
+            environment.put(variable.first(), variable.second());
         return new CommandOnAThread(machine, arguments, environment);
     }
 
