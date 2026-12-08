@@ -1,9 +1,14 @@
 package dev.lamp;
 
 import java.io.IOException;
+import java.net.UnixDomainSocketAddress;
+import java.nio.channels.SocketChannel;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import sprouts.Association;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -13,12 +18,17 @@ import dev.cli.CliCommand;
 import dev.cli.CliCommand.Agent;
 import dev.cli.CliCommand.History;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import sprouts.ValueSet;
+
 /// Sends commands to oillamp's engine and returns what they answer: the application's way to do
 /// everything the command line does, without a command line.
 ///
 /// ```
 /// LampClient client = LampClient.local().onEvent(ui::show);
 /// Optional<LampSave> saved = client.run(new CliCommand.History.Save(lamp, "before the upgrade"));
+/// try (Lamp session = client.at(CliCommand.At.of(lamp))) { … }
 /// ```
 ///
 /// It is immutable: [#onEvent] returns a new client and leaves this one as it was. Each [#run]
@@ -26,6 +36,8 @@ import dev.cli.CliCommand.History;
 /// reports to the listeners, waits for the process to end and reads the command's answer from
 /// what it reported.
 public final class LampClient {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final LampLauncher launcher;
     private final List<Consumer<LampEvent>> listeners;
@@ -125,6 +137,96 @@ public final class LampClient {
 
     private static LampSettings settings(Lamp.Ran ran) throws LampFailedException {
         return new LampSettings(Lamp.hostAccessOf(ran), Lamp.webOf(ran), Lamp.autosaveOf(ran), Lamp.maxGrowthOf(ran));
+    }
+
+    /// Starts a session as `oillamp at` would, with `command`'s arguments and its environment,
+    /// and returns at once with the [Lamp] that holds it. The sandbox is running when
+    /// [Lamp#awaitRunning] says so; building its image the first time takes several minutes.
+    /// Every event the engine reports, from the moment it starts, goes to the listeners, in
+    /// order.
+    ///
+    /// Closing the [Lamp] ends the session, unless it was [left running][Lamp#leaveRunning()].
+    /// Nothing is written to the lamp before the engine starts, and the settings `command` holds,
+    /// such as [CliCommand.At#model()], apply to this session only.
+    ///
+    /// ```
+    /// Lamp lamp = client.at(CliCommand.At.of(directory).withModel("azure/gpt-6.1-sol")
+    ///                                    .withModelKey(new CliCommand.Secret(key)));
+    /// ```
+    ///
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp at(CliCommand.At command) throws IOException {
+        List<String> arguments = new ArrayList<>(command.arguments().stream().toList());
+        arguments.add("--embedded");
+        Path directory = command.lamp().toAbsolutePath();
+        Process engine = launcher.launch(List.copyOf(arguments), command.environment());
+        Lamp lamp = new Lamp(directory, launcher, engine, listeners, true);
+        Thread.ofVirtual().name("lamp-events-" + directory.getFileName()).start(lamp::readEvents);
+        return lamp;
+    }
+
+    /// Joins the session already running the lamp in `directory`, whoever started it: this
+    /// application before it was closed and [left it running][Lamp#leaveRunning()], another
+    /// application, or a person at a terminal. Returns at once.
+    ///
+    /// The lamp returned is used as one this application started. Its listeners first hear
+    /// what the session is doing now: [LampEvent.SessionOpened], after which
+    /// [Lamp#awaitRunning] is true; the session's state; the run in progress, from its
+    /// [LampEvent.RunStarted], with what the agent wrote so far; a [LampEvent.RunQueued]
+    /// for each run waiting; and last a [LampEvent.AgentStatus], which marks the end of the
+    /// catching up. Then they hear every event as it happens. The model settings are
+    /// those the session was started with.
+    ///
+    /// Closing it only stops following; the session goes on. [Lamp#stop()] ends it.
+    ///
+    /// Where no session runs, [Lamp#awaitRunning] is false, and a [LampEvent.Failure]
+    /// with problem `OIL-SESSION-001` says so.
+    ///
+    /// @throws IOException when the engine's process could not be started at all
+    public Lamp join(Path directory) throws IOException {
+        Path lampDirectory = directory.toAbsolutePath();
+        List<String> arguments = new ArrayList<>(
+                new CliCommand.Follow(lampDirectory, ValueSet.of(CliCommand.Follow.Flag.class)).arguments().stream().toList());
+        arguments.add("--embedded");
+        Process follower = launcher.launch(List.copyOf(arguments), Association.betweenLinked(String.class, String.class));
+        Lamp lamp = new Lamp(lampDirectory, launcher, follower, listeners, false);
+        Thread.ofVirtual().name("lamp-events-" + lampDirectory.getFileName()).start(lamp::readEvents);
+        return lamp;
+    }
+
+    /// Whether a session is running the lamp in `directory`, so that [#join] finds it: it keeps a
+    /// record while it runs, and its engine answers on the control socket that record names. The
+    /// application must reach that socket where the engine made it, as an application does that
+    /// starts the engine on this computer, as its own user.
+    ///
+    /// A session whose engine was killed, or whose computer lost power, leaves its record
+    /// behind, with no one answering. That lamp is not running: [#at] starts it, and clears
+    /// away what the old session left. A record that names no socket, or cannot be read, is
+    /// taken at its word.
+    public static boolean isRunning(Path directory) {
+        Path record = directory.resolve(".oillamp").resolve("session.json");
+        if (!Files.exists(record)) return false;
+        Optional<Path> socket;
+        try {
+            socket = Optional.ofNullable(JSON.readTree(record.toFile()))
+                             .map(session -> session.path("controlSocket"))
+                             .filter(JsonNode::isTextual)
+                             .map(name -> Path.of(name.asText()));
+        } catch (IOException | RuntimeException unreadable) {
+            return true;
+        }
+        return socket.map(LampClient::answers).orElse(true);
+    }
+
+    /// Whether a server listens on the Unix socket `socket`. A file left where a server listened
+    /// once refuses the connection. The session's engine is handed an empty connection, and lets
+    /// it go.
+    private static boolean answers(Path socket) {
+        try (SocketChannel channel = SocketChannel.open(UnixDomainSocketAddress.of(socket))) {
+            return channel.isConnected();
+        } catch (IOException | RuntimeException refused) {
+            return false;
+        }
     }
 
     private static CliCommand.Done done(Lamp.Ran ran) throws LampFailedException {

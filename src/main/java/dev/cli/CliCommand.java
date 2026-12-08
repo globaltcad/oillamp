@@ -20,6 +20,7 @@ import dev.lamp.LampSandbox;
 import dev.lamp.LampSave;
 import dev.lamp.LampSaveOnBranches;
 import dev.lamp.LampSettings;
+import dev.lamp.LampWallpaper;
 
 import sprouts.Association;
 import sprouts.Tuple;
@@ -84,6 +85,7 @@ public sealed interface CliCommand {
                         case null                      -> line();
                         case ConfigInput.File file     -> line("--apply-config", file.path().toString());
                         case ConfigInput.Inline inline -> line("--apply-config-toml", inline.text());
+                        case ConfigInput.FirstStart first -> line("--apply-config-toml", first.text());
                     })
                     .addAll(option("--mount-workspace-to", at.workspaceSource().map(Path::toString)));
             case Update update -> line("update", update.lamp().toString()).addAll(switches(update.flags()));
@@ -197,14 +199,19 @@ public sealed interface CliCommand {
                         .ifPresent(text -> variables.put(At.HostAccessGrant.VARIABLE, text.value()));
                 // Whether the overlay also changes a lamp that has its file: explicit TOML does, which
                 // overrides what the engine's own environment may say.
-                if (at.configInput().orElse(null) instanceof ConfigInput.Inline) variables.put(At.IF_ABSENT_VARIABLE, "0");
+                switch (at.configInput().orElse(null)) {
+                    case ConfigInput.Inline _     -> variables.put(At.IF_ABSENT_VARIABLE, "0");
+                    case ConfigInput.FirstStart _ -> variables.put(At.IF_ABSENT_VARIABLE, "1");
+                    case ConfigInput.File _       -> {}
+                    case null                     -> {}
+                }
             }
             case Agent.Instructions instructions ->
                 instructions.text().ifPresent(text -> variables.put(instructions.variable(), text.value()));
             case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
                  Config _, Update _, View _, Shell _, Stop _,
                  Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
-                 History _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
+                 History<?> _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
                  Agent.Model _, Agent.Allow _, Agent.Deny _, Agent.ToolResult _, Agent.Schedule<?> _ -> {}
         }
         return Association.betweenLinked(String.class, String.class).putAll(variables);
@@ -341,6 +348,8 @@ public sealed interface CliCommand {
             if (wrong.isPresent()) throw new IllegalArgumentException("model \"" + id.get() + "\": " + wrong.get());
             if (key.isPresent() && key.get().value().isBlank())
                 throw new IllegalArgumentException("a model key cannot be blank");
+            // A key pasted from a page or a file often has a line break after it.
+            key = key.map(given -> new Secret(given.value().strip()));
             if (key.isPresent() && keyEnv.isPresent())
                 throw new IllegalArgumentException("give the model key or the name of the variable that holds it, not both");
         }
@@ -467,6 +476,57 @@ public sealed interface CliCommand {
                 throw new IllegalArgumentException("give the instructions or the name of the variable that holds them, not both");
         }
 
+        /// A session of the lamp in `lamp` with nothing but what the lamp's own settings say.
+        public static At of(Path lamp) {
+            return new At(lamp, Optional.empty(), Optional.empty(), ModelOverride.NONE, Optional.empty(),
+                          Optional.empty(), Optional.empty(), ValueSet.of(At.Flag.class));
+        }
+
+        /// This command with the model service's address `service`, in place of the lamp's `model.service`.
+        public At withModelService(URI service) {
+            return new At(lamp, configInput, workspaceSource,
+                    new ModelOverride(Optional.of(service), model.keyEnv(), model.id(), model.key()),
+                    instructionsEnv, instructions, hostAccess, flags);
+        }
+
+        /// This command with `key` for the model requests, in place of the one in the variable the
+        /// lamp's `model.key_env` names. The sandbox never sees it.
+        public At withModelKey(Secret key) {
+            return new At(lamp, configInput, workspaceSource,
+                    new ModelOverride(model.service(), Optional.empty(), model.id(), Optional.of(key)),
+                    instructionsEnv, instructions, hostAccess, flags);
+        }
+
+        /// This command with the model `id`, as the service names it, such as `azure/gpt-6.1-sol`.
+        public At withModel(String id) {
+            return new At(lamp, configInput, workspaceSource,
+                    new ModelOverride(model.service(), model.keyEnv(), Optional.of(id), model.key()),
+                    instructionsEnv, instructions, hostAccess, flags);
+        }
+
+        /// This command with `text` told to the agent in addition to pi's own instructions, for the
+        /// whole session.
+        public At withInstructions(Secret text) {
+            return new At(lamp, configInput, workspaceSource, model, Optional.empty(), Optional.of(text), hostAccess, flags);
+        }
+
+        /// This command with `text` as what the checker judges the agent's requests to the host
+        /// against, in place of `checker_instructions` under `[host_access]` in the lamp's file.
+        public At withCheckerInstructions(Secret text) {
+            return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions,
+                    Optional.of(new HostAccessGrant(text)), flags);
+        }
+
+        /// This command with TOML that is merged into the lamp's file before the session starts.
+        public At withConfig(ConfigInput input) {
+            return new At(lamp, Optional.of(input), workspaceSource, model, instructionsEnv, instructions, hostAccess, flags);
+        }
+
+        /// This command with `flag` switched on.
+        public At with(At.Flag flag) {
+            return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions, hostAccess, flags.add(flag));
+        }
+
         public enum Flag {
             /// `--init`: accept a non-empty directory as a new lamp.
             INIT,
@@ -525,9 +585,36 @@ public sealed interface CliCommand {
         }
     }
 
+    /// TOML that `oillamp at` merges into the lamp's `oillamp.toml` before it starts, as
+    /// `--apply-config` or `--apply-config-toml` gives it.
     sealed interface ConfigInput {
+        /// `--apply-config <file>`.
         public record File(Path path) implements ConfigInput {}
+        /// `--apply-config-toml <text>`: the merged settings are saved in the lamp's file, even if
+        /// it exists already.
         public record Inline(String text) implements ConfigInput {}
+        /// TOML for a lamp that is new, written as `--apply-config-toml <text>` that [#environment()]
+        /// asks the engine to apply only if the lamp has no `oillamp.toml` yet, so that an
+        /// application's first choice never quietly undoes what the user edited later.
+        ///
+        /// Read from a command line, it is an [Inline]: only the environment tells the two apart.
+        public record FirstStart(String text) implements ConfigInput {
+
+            /// The `[display]` table of a new lamp that `wallpaper` and `background` describe.
+            ///
+            /// @param wallpaper the picture behind the sandbox desktop's windows, if not the default
+            /// @param background the colour it is drawn on, such as `#15121c`, if not the wallpaper's own
+            /// @throws IllegalArgumentException when `background` is not `#` and six hexadecimal digits
+            public static FirstStart display(Optional<LampWallpaper> wallpaper, Optional<String> background) {
+                background.ifPresent(colour -> {
+                    if (!LampWallpaper.isColour(colour))
+                        throw new IllegalArgumentException("not a colour such as \"#15121c\": " + colour);
+                });
+                return new FirstStart("[display]\n"
+                        + wallpaper.map(chosen -> "wallpaper = \"" + chosen.configName() + "\"\n").orElse("")
+                        + background.map(colour -> "background = \"" + colour + "\"\n").orElse(""));
+            }
+        }
     }
     /// `oillamp update <dir>`: build the lamp's image again.
     record Update(Path lamp, ValueSet<Update.Flag> flags) implements CliCommand {

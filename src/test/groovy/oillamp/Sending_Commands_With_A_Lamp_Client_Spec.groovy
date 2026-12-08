@@ -228,6 +228,43 @@ class Sending_Commands_With_A_Lamp_Client_Spec extends Specification {
             !failed.toString().contains('Latin')
     }
 
+    def 'An application starts a session with `LampClient.at`, whose model key and instructions travel in the engine\'s environment and not among its arguments'() {
+        reportInfo """
+            `CliCommand.At` is the one command that starts a session, and so it answers with a `Lamp`
+            that the application holds, not with a value: `LampClient.at` starts the engine with
+            `at <lamp> --embedded`, and the options the command holds. The model's key and the
+            instructions for the agent are `Secret`s. They reach the engine in the variables
+            `OILLAMP_MODEL_KEY` and `OILLAMP_INSTRUCTIONS`, which the arguments only name.
+            While the session runs, `LampClient.isRunning` says so, and `join` follows it.
+        """
+        given: 'a lamp that does not exist yet, and a client'
+            var lamp = host.lampPath()
+            var client = LampClient.launchedBy(host.launcher)
+
+        when: 'the application starts a session with a key, a model and instructions, and waits for it'
+            var session = client.at(CliCommand.At.of(lamp)
+                    .withModel('azure/gpt-6.1-sol')
+                    .withModelKey(new CliCommand.Secret('sk-typed-into-the-app'))
+                    .withInstructions(new CliCommand.Secret('Answer only in Latin.')))
+            var running = session.awaitRunning(java.time.Duration.ofSeconds(30))
+
+        then: 'the session is running, and the client says that the lamp is'
+            running
+            LampClient.isRunning(lamp)
+
+        and: 'the engine got the key and the instructions in its environment'
+            host.engines.first().environment == ['OILLAMP_MODEL_KEY': 'sk-typed-into-the-app', 'OILLAMP_INSTRUCTIONS': 'Answer only in Latin.']
+
+        and: 'its arguments start the lamp embedded, and name the variables and the model without the secrets'
+            var arguments = host.engines.first().arguments
+            arguments.take(2) == ['at', lamp.toString()]
+            arguments.containsAll(['--embedded', '--model', 'azure/gpt-6.1-sol', '--model-key-env', 'OILLAMP_MODEL_KEY', '--instructions-env', 'OILLAMP_INSTRUCTIONS'])
+            arguments.every { !it.contains('sk-typed') && !it.contains('Latin') }
+
+        cleanup:
+            session?.close()
+    }
+
     private Thread aSessionOn(Path lamp) {
         host.machine { it.windowsStayOpenFor(java.time.Duration.ofSeconds(110)) }
         var reported = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()

@@ -42,7 +42,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
      */
     static final Set<String> VALUES_COMMANDS_USE = [
             'LampEvent', 'LampSave', 'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampSandbox',
-            'LampRunHandle', 'LampPrompt', 'LampSettings'
+            'LampRunHandle', 'LampPrompt', 'LampSettings', 'LampWallpaper'
     ] as Set
 
     static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API
@@ -319,8 +319,9 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                            // An application's handle on a lamp: starts the engine's process
                            // and reads its output. It decides nothing about the sandbox.
                            // LampLauncher is how it starts that process, and the commands
-                           // it runs in the sandbox, and can be replaced.
-                           'Lamp', 'LampLauncher',
+                           // it runs in the sandbox, and can be replaced. LampClient
+                           // starts and joins a session, and finds out whether one runs.
+                           'Lamp', 'LampLauncher', 'LampClient',
                            // Runs the engine commands of a program inside the session, such as
                            // the AG-UI server, on threads of the session's process, behind
                            // pipes, each against a RedirectedMachine: the session's Machine with
