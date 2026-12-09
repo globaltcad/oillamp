@@ -3,6 +3,7 @@ package gui
 import dev.gui.genie.Shelf
 import dev.gui.model.Genie
 import dev.gui.model.GeniesState
+import dev.gui.model.Lang
 import dev.gui.model.Settings
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -76,6 +77,30 @@ class Choosing_A_Genies_Own_Model_Spec extends Specification {
             taken.settingsFor(jafar.id()) == shared
     }
 
+    def 'Let\'s consider a genie switched to its own model: it starts as a copy of the shared one, and keeps what the user changes'() {
+        given:
+            var window = state(jafar, iago)
+
+        when:
+            var given = window.givingAnOwnModel(jafar.id())
+
+        then: 'a copy, in the advanced way, as the shared settings do not use Ollama'
+            given.find(jafar.id()).get().ownModel() == Optional.of(shared)
+            given.advanced()
+            given.settingsFor(iago.id()) == shared
+
+        when: 'the user changes it, and switches to its own model again, as the window may ask twice'
+            var changed = given.withOwnModel(jafar.id(), Optional.of(shared.withModel('mistral/mine')))
+                               .givingAnOwnModel(jafar.id())
+
+        then:
+            changed.settingsFor(jafar.id()).model() == 'mistral/mine'
+
+        and: 'with the shared settings on Ollama, it opens in the simple way'
+            var ollama = own.withLocal(new Settings.OnThisMachine(Settings.OLLAMA, 'genies/qwen3:8b'))
+            !window.withSettings(ollama).givingAnOwnModel(jafar.id()).advanced()
+    }
+
     def 'Let\'s consider a lamp from elsewhere: it has no model of its own'() {
         given:
             var found = Genie.elsewhere(UUID.randomUUID(), tmp.resolve('lamp'))
@@ -84,6 +109,7 @@ class Choosing_A_Genies_Own_Model_Spec extends Specification {
         expect:
             found.withOwnModel(Optional.of(own)).ownModel().isEmpty()
             window.withOwnModel(found.id(), Optional.of(own)).settingsFor(found.id()) == shared
+            window.givingAnOwnModel(found.id()) == window
     }
 
     def 'Let\'s consider a genie there is not: giving it a model changes nothing'() {
@@ -219,5 +245,20 @@ class Choosing_A_Genies_Own_Model_Spec extends Specification {
         then:
             new Shelf(tmp).genies()[0].ownModel().isEmpty()
             !Files.readString(tmp.resolve('genies.json')).contains('qwen2.5')
+    }
+
+    def 'The model page names the genie, and says which model the app default is, in every language'() {
+        expect: 'each language words the page, with the genie\'s name in it'
+            Lang.values().every {
+                var page = it.MODEL_PART()
+                page.WHICH_MODEL_ANSWERS_WITH('Jafar').contains('Jafar') &&
+                page.ONLY_ANSWERS_WITH_THIS_MODEL('Jafar').contains('Jafar') &&
+                page.THE_APP_DEFAULT_IS('Jafar', 'gpt-6', page.AT_EDEN_AI()).with { text -> text.contains('Jafar') && text.contains('gpt-6') && text.contains(page.AT_EDEN_AI()) } &&
+                !page.APP_DEFAULT().isBlank() && page.APP_DEFAULT() != page.OWN_MODEL()
+            }
+
+        and: 'in English, as the user reads it'
+            Lang.ENGLISH.MODEL_PART().THE_APP_DEFAULT_IS('Jafar', 'mistral/shared', Lang.ENGLISH.MODEL_PART().ON_THE_SERVER_AT('https://llm.example.com/v1')) ==
+                'Jafar answers with mistral/shared on the server at https://llm.example.com/v1, as the settings every genie shares say. Change it there.'
     }
 }

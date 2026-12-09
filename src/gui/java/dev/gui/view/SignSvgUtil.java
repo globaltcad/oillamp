@@ -33,6 +33,8 @@ final class SignSvgUtil {
     static final String MCP = "<path d='M6 1.8v3.4M10 1.8v3.4'/><path d='M4.2 5.2h7.6v2.6a3.8 3.8 0 0 1-7.6 0z'/><path d='M8 11.6v2.6'/>";
     /// Two speech bubbles: other chat apps that talk to the genie over AG-UI.
     static final String AGUI = "<path d='M2 2.8h8.2v5.6H5.6L3 10.4V8.4H2z'/><path d='M12.2 5.4H14v5.6h-1v2l-2.6-2H6.8V9.6'/>";
+    /// A chip: the model a genie thinks with.
+    static final String MODEL = "<rect x='4' y='4' width='8' height='8' rx='1.5'/><path d='M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2'/>";
     /// A terminal's prompt: what is reached at a terminal, with `oillamp`'s own commands.
     static final String TERMINAL = "<rect x='1.5' y='2.5' width='13' height='11' rx='1.5'/><path d='M4.5 6l2.5 2-2.5 2M8.5 10.5h3'/>";
     static final String DESKTOP = "<rect x='1.5' y='2.5' width='13' height='8.5' rx='1.5'/><path d='M8 11v3M5.5 14h5'/>";

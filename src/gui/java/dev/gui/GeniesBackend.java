@@ -326,7 +326,9 @@ public final class GeniesBackend implements Genies {
             Notice why = problem.<Notice>map(Notice.Said::new).orElse(new Notice.NoModelKey());
             state.update(From.VIEW, it -> {
                 GeniesState noted = it.update(id, genie -> genie.withTranscript(genie.transcript().problem(why)));
-                return own ? noted : noted.withPage(GeniesState.Page.SETTINGS);
+                // The problem is in the genie's own model, which its model page sets, or in the shared settings.
+                return own ? noted.select(id).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.MODEL)
+                           : noted.withPage(GeniesState.Page.SETTINGS);
             });
             return;
         }

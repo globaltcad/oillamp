@@ -390,6 +390,14 @@ public record GeniesState(
             : this;
     }
 
+    /// The genie `id` goes by a model of its own, which starts as a copy of the shared settings,
+    /// and the model page shows the way that fits them: the advanced one, unless they use Ollama.
+    public GeniesState givingAnOwnModel(UUID id) {
+        return find(id).filter(genie -> !genie.fromElsewhere() && genie.ownModel().isEmpty()).isPresent()
+            ? withOwnModel(id, Optional.of(settings)).withAdvanced(!settings.usesOllama())
+            : this;
+    }
+
     /// Why the genie `id` cannot reach its model with the settings it uses, or nothing.
     public Optional<String> settingsProblem(UUID id) {
         return settingsFor(id).problem(environmentKey, lang.SETTINGS_PAGE());
