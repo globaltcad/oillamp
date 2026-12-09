@@ -487,6 +487,20 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
             return this;
         }
 
+        /// The repositories offer this package at this version, which is what
+        /// `oillamp` learns before it installs anything. Every package is offered unless a
+        /// scenario says it is not.
+        public SimulationBuilder offering(String pkg, String version) {
+            builder.offering(pkg, version);
+            return this;
+        }
+
+        /// The repositories do not have this package, as Ubuntu 22.04 has no `passt`.
+        public SimulationBuilder notOffering(String pkg) {
+            builder.notOffering(pkg);
+            return this;
+        }
+
         /// A sandbox socket whose file exists but which refuses connections.
         ///
         /// This happened for real: wayvnc could not bind because the previous session's socket

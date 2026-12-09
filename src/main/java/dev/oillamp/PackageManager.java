@@ -1,13 +1,14 @@
 package dev.oillamp;
 
+import sprouts.Association;
 import sprouts.Tuple;
 import sprouts.ValueSet;
 
 /// The package managers oillamp installs host packages with, as the command lines it runs.
 ///
-/// Each has two commands: one that installs packages without asking, run as root, and one that
-/// asks which packages are installed, which needs no root rights. [#installedIn] reads the
-/// second one's output.
+/// Each has three commands: one that installs packages without asking, run as root, one that
+/// asks which packages are installed, and one that asks which packages the repositories offer,
+/// neither of which needs root rights. [#installedIn] and [#offeredIn] read their output.
 enum PackageManager {
     APT, DNF, ZYPPER, PACMAN;
 
@@ -73,5 +74,62 @@ enum PackageManager {
             if (isInstalled) installed = installed.add(trimmed.split(" ", 2)[0]);
         }
         return installed;
+    }
+
+    /// The command line that asks which of `packages` the repositories offer, and at which
+    /// version, from the package lists the machine already has.
+    public Tuple<String> offered(Tuple<String> packages) {
+        Tuple<String> command = switch (this) {
+            case APT    -> Tuple.of(String.class, "apt-cache", "policy");
+            case DNF    -> Tuple.of(String.class, "dnf", "-q", "repoquery", "--latest-limit", "1",
+                                    "--qf", "%{name} %{version}\n");
+            case ZYPPER -> Tuple.of(String.class, "zypper", "-q", "info");
+            case PACMAN -> Tuple.of(String.class, "pacman", "-Si");
+        };
+        return command.addAll(packages);
+    }
+
+    /// The packages the repositories offer, with their versions, named in the standard output of
+    /// [#offered]. A package that is not offered is left out, so the result is empty both when
+    /// nothing is offered and when the output is not understood, and a caller treats both as
+    /// "not known".
+    ///
+    /// - apt-cache prints a block `<name>:` with a line `  Candidate: <version>`, which says
+    ///   `(none)` for a package that is known but cannot be installed.
+    /// - dnf prints `<name> <version>` for each offered package.
+    /// - zypper and pacman print blocks with lines `Name : <name>` and `Version : <version>`.
+    public Association<String, String> offeredIn(String output) {
+        Association<String, String> offered = Association.between(String.class, String.class);
+        String block = "";
+        String name = "";
+        for (String line : output.split("\n", -1)) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            switch (this) {
+                case APT -> {
+                    if (!line.startsWith(" ") && trimmed.endsWith(":")) block = trimmed.substring(0, trimmed.length() - 1);
+                    else if (trimmed.startsWith("Candidate:") && !block.isEmpty()) {
+                        String version = trimmed.substring("Candidate:".length()).trim();
+                        if (!version.isEmpty() && !version.equals("(none)")) offered = offered.put(block, version);
+                    }
+                }
+                case DNF -> {
+                    String[] parts = trimmed.split("\\s+");
+                    if (parts.length == 2) offered = offered.put(parts[0], parts[1]);
+                }
+                case ZYPPER, PACMAN -> {
+                    int colon = trimmed.indexOf(':');
+                    if (colon < 0) continue;
+                    String key = trimmed.substring(0, colon).trim();
+                    String value = trimmed.substring(colon + 1).trim();
+                    if (key.equals("Name")) name = value;
+                    else if (key.equals("Version") && !name.isEmpty() && !value.isEmpty()) {
+                        offered = offered.put(name, value);
+                        name = "";
+                    }
+                }
+            }
+        }
+        return offered;
     }
 }

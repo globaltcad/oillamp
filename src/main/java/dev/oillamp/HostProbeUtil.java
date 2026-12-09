@@ -32,13 +32,15 @@ final class HostProbeUtil {
         UserInfo user = probeUser(machine);
         Optional<PodmanFacts> podman = probePodman(machine);
         GraphicalSession session = probeSession(machine);
+        ValueSet<String> installed = probeInstalledPackages(machine, os.family());
 
         return new HostFacts(
                 os,
                 user,
                 runtimeDirectory(machine, user.uid()),
                 session,
-                probeInstalledPackages(machine, os.family()),
+                installed,
+                probeOfferedPackages(machine, os.family(), installed),
                 probeSubIds(machine, user),
                 podman,
                 probeUserNamespaces(machine, podman),
@@ -123,6 +125,23 @@ final class HostProbeUtil {
                 Association.between(String.class, String.class),
                 Optional.empty(), QUICK, argv.first(), false));
         return manager.installedIn(outcome.output());
+    }
+
+    /// Asks the package manager which of the missing packages the repositories offer. It asks only
+    /// when something is missing, and reports nothing where the answer names none of them, so a
+    /// failed or surprising answer changes no plan.
+    private static Optional<Association<String, String>> probeOfferedPackages(
+            Machine machine, DistroFamily family, ValueSet<String> installed) {
+        if (family.packageManager().isEmpty()) return Optional.empty();
+        PackageManager manager = family.packageManager().get();
+        Tuple<String> missing = HostRequirements.forFamily(family).missingFrom(installed);
+        if (missing.isEmpty()) return Optional.empty();
+        Tuple<String> argv = manager.offered(missing);
+        Machine.Outcome outcome = machine.run(new Machine.Command(argv,
+                Association.between(String.class, String.class),
+                Optional.empty(), QUICK, argv.first(), false));
+        Association<String, String> offered = manager.offeredIn(outcome.output());
+        return offered.isEmpty() ? Optional.empty() : Optional.of(offered);
     }
 
     private static SubIdFacts probeSubIds(Machine machine, UserInfo user) {

@@ -61,7 +61,7 @@ final class HostPlanUtil {
         // ── packages ───────────────────────────────────────────────────────────────────────
         // Without a package manager, the problem above already lists every package.
         Tuple<String> missing = manager.isEmpty() ? Tuple.of(String.class)
-                : requirements.missingFrom(facts.installedPackages());
+                : withoutUnofferedNetworkHelper(requirements.missingFrom(facts.installedPackages()), facts);
         // If podman is not installed at all, "podman not found" tells the user nothing they were
         // not just told. Report the missing package and leave it at that.
         boolean podmanIsAbsent = missing.contains("podman");
@@ -111,6 +111,23 @@ final class HostPlanUtil {
         if (!errors.isEmpty())
             return Result.err(problems);
         return Result.ok(Plan.of(steps), problems);
+    }
+
+    /// `slirp4netns` and `passt` are alternatives, each giving rootless podman a network while the
+    /// image is built. A missing one that the repositories do not offer is left out as long as the
+    /// other is installed or offered, so that the install does not fail on a package that does not
+    /// exist there. Where the offer is not known, nothing is left out.
+    private static Tuple<String> withoutUnofferedNetworkHelper(Tuple<String> missing, HostFacts facts) {
+        if (facts.offeredPackages().isEmpty()) return missing;
+        Association<String, String> offered = facts.offeredPackages().get();
+        Tuple<String> kept = Tuple.of(String.class);
+        for (String pkg : missing) {
+            String other = pkg.equals("passt") ? "slirp4netns" : pkg.equals("slirp4netns") ? "passt" : "";
+            boolean otherWorks = facts.installedPackages().contains(other) || offered.get(other).isPresent();
+            boolean leftOut = !other.isEmpty() && offered.get(pkg).isEmpty() && otherWorks;
+            if (!leftOut) kept = kept.add(pkg);
+        }
+        return kept;
     }
 
     private static Tuple<LampProblem> podmanProblems(HostFacts facts) {

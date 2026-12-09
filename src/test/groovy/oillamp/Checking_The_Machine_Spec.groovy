@@ -622,4 +622,33 @@ class Checking_The_Machine_Spec extends Specification {
             outcome.console().contains('auto_install = true')
             !outcome.console().contains('without --no-install')
     }
+
+    def 'On a distribution whose repositories do not offer `passt`, `oillamp at` plans to install `slirp4netns` and not `passt`'() {
+        reportInfo """
+            Let's consider an openSUSE Leap 15.6 machine on which podman, `slirp4netns` and `passt`
+            are all missing. Its repositories offer podman 4.9.5 and `slirp4netns`, but no `passt`.
+            The two are alternatives: each gives rootless podman a network while the image is
+            built, and podman 4 uses `slirp4netns`. An earlier oillamp asked `zypper` to install
+            all three, and the installation failed on the package that does not exist there.
+
+            So oillamp asks the repositories first, and plans to install podman and `slirp4netns`
+            only. The scenario reads the plan of `oillamp at --dry-run`.
+        """
+        given: 'an openSUSE Leap 15.6 machine without podman, `slirp4netns` and `passt`, whose repositories have no `passt`'
+            host.machine {
+                it.opensuse('15.6').withPackages('crun', 'catatonit', 'socat', 'openssh-clients', 'tigervnc', 'shadow')
+                  .withoutPodman().withoutPackages('slirp4netns', 'passt')
+                  .offering('podman', '4.9.5').notOffering('passt')
+            }
+
+        when: '`oillamp at <dir> --dry-run` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--dry-run')
+
+        then: 'the install step contains podman and `slirp4netns`'
+            var install = outcome.stepDetails().find { it.startsWith('sudo zypper --non-interactive install') }
+            install.readLines().first().split(' ').toList().containsAll(['podman', 'slirp4netns'])
+
+        and: 'it does not contain `passt`'
+            !install.readLines().first().split(' ').toList().contains('passt')
+    }
 }

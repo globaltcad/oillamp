@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,6 +53,10 @@ final class SimulatedMachine implements Machine {
     private final Map<String, String> environment;
     private final Tuple<String> localAddresses;
     private final Map<String, Outcome> scriptedCommands;
+    // What the repositories offer: explicit versions, and the packages they do not have at all.
+    private final Map<String, String> offeredVersions;
+    private final Set<String> notOffered;
+    private final String defaultPodmanOffer;
     private final Map<String, Path> executables;
     private final Map<String, List<Path>> systemDirectories;
     private final Instant clock;
@@ -107,6 +112,9 @@ final class SimulatedMachine implements Machine {
         this.environment = Map.copyOf(builder.environment);
         this.localAddresses = Tuple.of(String.class, builder.localAddresses);
         this.scriptedCommands = new LinkedHashMap<>(builder.scriptedCommands);
+        this.offeredVersions = Map.copyOf(builder.offeredVersions);
+        this.notOffered = Set.copyOf(builder.notOffered);
+        this.defaultPodmanOffer = builder.podmanVersion.orElse("5.4.2");
         this.executables = Map.copyOf(builder.executables);
         this.systemDirectories = Map.copyOf(builder.systemDirectories);
         this.clock = builder.clock;
@@ -181,6 +189,8 @@ final class SimulatedMachine implements Machine {
         // fail is not evidence of anything.
         for (Map.Entry<String, Outcome> scripted : scriptedCommands.entrySet())
             if (commandLine.startsWith(scripted.getKey())) return scripted.getValue();
+        Optional<Outcome> offer = simulatedOffer(command);
+        if (offer.isPresent()) return offer.get();
         if (commandLine.startsWith("podman run ")) return startSimulatedSandbox(command);
         if (commandLine.startsWith("podman build ") && imageBuildTakes.isPresent()) return buildSlowly(imageBuildTakes.get());
         if (commandLine.startsWith("podman stop ") || commandLine.startsWith("podman rm ")) {
@@ -200,6 +210,36 @@ final class SimulatedMachine implements Machine {
         if (!executables.containsKey(command.executable()))
             return new Outcome.NotFound(command.executable());
         return new Outcome.Finished(0, "", "", Duration.ofMillis(1));
+    }
+
+    /// Imitates the package manager's answer to which packages the repositories offer, in its own
+    /// format, so that oillamp's real parser reads it. Unless a scenario says otherwise, every
+    /// package is offered, podman at the version of the simulated podman.
+    private Optional<Outcome> simulatedOffer(Command command) {
+        for (PackageManager manager : PackageManager.values()) {
+            Tuple<String> prefix = manager.offered(Tuple.of(String.class));
+            if (command.argv().size() < prefix.size()) continue;
+            boolean matches = true;
+            for (int i = 0; i < prefix.size(); i++)
+                if (!command.argv().get(i).equals(prefix.get(i))) matches = false;
+            if (!matches) continue;
+            StringBuilder out = new StringBuilder();
+            for (int at = prefix.size(); at < command.argv().size(); at++) {
+                String pkg = command.argv().get(at);
+                Optional<String> version = notOffered.contains(pkg) ? Optional.empty()
+                        : Optional.of(offeredVersions.getOrDefault(pkg,
+                                pkg.equals("podman") ? defaultPodmanOffer : "1.0-1"));
+                switch (manager) {
+                    case APT -> out.append(pkg).append(":\n  Installed: (none)\n  Candidate: ")
+                            .append(version.orElse("(none)")).append("\n  Version table:\n");
+                    case DNF -> version.ifPresent(v -> out.append(pkg).append(' ').append(v).append("\n\n"));
+                    case ZYPPER, PACMAN -> version.ifPresent(v -> out.append("Name           : ").append(pkg)
+                            .append("\nVersion        : ").append(v).append("\n\n"));
+                }
+            }
+            return Optional.of(new Outcome.Finished(0, out.toString(), "", Duration.ofMillis(5)));
+        }
+        return Optional.empty();
     }
 
     /// Imitates what the container's entrypoint does on `podman run`: binds the VNC and SSH
@@ -1405,6 +1445,8 @@ final class SimulatedMachine implements Machine {
         private final Map<String, String> environment = new TreeMap<>();
         private final List<String> localAddresses = new ArrayList<>();
         private final Map<String, Outcome> scriptedCommands = new LinkedHashMap<>();
+        private final Map<String, String> offeredVersions = new TreeMap<>();
+        private final Set<String> notOffered = new TreeSet<>();
         private final Map<String, Path> executables = new TreeMap<>();
         private final Map<String, List<Path>> systemDirectories = new TreeMap<>();
         private final List<String> installedPackages = new ArrayList<>();
@@ -1495,6 +1537,8 @@ final class SimulatedMachine implements Machine {
             this.rootless = rootless;
             installPackages(Tuple.of(String.class, "podman"));
         }
+        public void offering(String pkg, String version) { notOffered.remove(pkg); offeredVersions.put(pkg, version); }
+        public void notOffering(String pkg) { offeredVersions.remove(pkg); notOffered.add(pkg); }
         public void noPodman() {
             this.podmanVersion = Optional.empty();
             removePackages(Tuple.of(String.class, "podman"));

@@ -3,6 +3,7 @@ package dev.oillamp;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import sprouts.Association;
 import sprouts.Tuple;
 import sprouts.ValueSet;
 
@@ -19,6 +20,9 @@ record HostFacts(
     GraphicalSession session,
     // Only the packages oillamp requires, not everything on the system.
     ValueSet<String> installedPackages,
+    // The missing ones among them that the repositories offer, with their versions. Empty where
+    // oillamp could not tell, which it treats as "all of them are offered".
+    Optional<Association<String, String>> offeredPackages,
     SubIdFacts subIds,
     Optional<PodmanFacts> podman,
     UserNameSpaceFacts userns,
