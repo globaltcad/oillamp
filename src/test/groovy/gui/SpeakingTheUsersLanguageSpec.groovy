@@ -341,12 +341,12 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def found = local.modelsFound(Settings.Place.THIS_MACHINE, 'http://127.0.0.1:11434/v1', Tuple.of(String, 'a', 'b'))
 
         expect: 'the note says so in each language'
-            found.lookUp().note(Lang.ENGLISH) == 'The model server offers 2 models.'
-            found.lookUp().note(Lang.GERMAN) == 'Der Modellserver bietet 2 Modelle an.'
-            found.lookUp().note(Lang.CHINESE) == '模型服务器提供 2 个模型。'
+            found.lookUps().of(found.settings()).note(Lang.ENGLISH) == 'The model server offers 2 models.'
+            found.lookUps().of(found.settings()).note(Lang.GERMAN) == 'Der Modellserver bietet 2 Modelle an.'
+            found.lookUps().of(found.settings()).note(Lang.CHINESE) == '模型服务器提供 2 个模型。'
 
         and: 'while it asks, it says so'
-            local.askingForModels().lookUp().note(Lang.SPANISH) == 'Consultando los modelos…'
+            local.askingForModels(local.settings()).with { it.lookUps().of(it.settings()) }.note(Lang.SPANISH) == 'Consultando los modelos…'
     }
 
     def 'What a genie is doing is said in the language Genies speaks, and what its lamp reports as oillamp put it'() {

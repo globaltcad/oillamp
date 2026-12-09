@@ -398,9 +398,9 @@ class KeepingManyGeniesSpec extends Specification {
             var found = local.modelsFound(Settings.Place.THIS_MACHINE, address, Tuple.of(String, 'qwen2.5:7b', 'llama3.2:3b'))
 
         then:
-            found.lookUp().models().toList() == ['llama3.2:3b', 'qwen2.5:7b']
+            found.lookUps().of(found.settings()).models().toList() == ['llama3.2:3b', 'qwen2.5:7b']
             found.settings().local().model() == 'llama3.2:3b'
-            found.lookUp().note(Lang.ENGLISH) == 'The model server offers 2 models.'
+            found.lookUps().of(found.settings()).note(Lang.ENGLISH) == 'The model server offers 2 models.'
 
         and: 'a model already chosen stays chosen'
             local.withSettings(local.settings().withModel('mine'))
@@ -408,12 +408,12 @@ class KeepingManyGeniesSpec extends Specification {
 
         and: 'Eden AI\'s list says it is the EU\'s'
             state.modelsFound(Settings.Place.EDEN_AI, 'https://api.eu.edenai.run', Tuple.of(String, 'a', 'b'))
-                 .lookUp().note(Lang.ENGLISH) == 'Eden AI offers 2 models in the EU.'
+                 .with { it.lookUps().of(it.settings()) }.note(Lang.ENGLISH) == 'Eden AI offers 2 models in the EU.'
 
         and: 'an empty server, or none, says what to do'
-            local.modelsFound(Settings.Place.THIS_MACHINE, address, Tuple.of(String)).lookUp().note(Lang.ENGLISH).contains('ollama pull')
+            local.modelsFound(Settings.Place.THIS_MACHINE, address, Tuple.of(String)).with { it.lookUps().of(it.settings()) }.note(Lang.ENGLISH).contains('ollama pull')
             local.modelsNotFound(Settings.Place.THIS_MACHINE, address, 'Nothing answers at http://127.0.0.1:11434/v1.')
-                 .lookUp().note(Lang.ENGLISH).startsWith('Nothing answers')
+                 .with { it.lookUps().of(it.settings()) }.note(Lang.ENGLISH).startsWith('Nothing answers')
     }
 
     def 'Models found for another place, or another address, are not offered'() {
@@ -430,7 +430,8 @@ class KeepingManyGeniesSpec extends Specification {
             var late = local.modelsFound(Settings.Place.EDEN_AI, 'https://api.eu.edenai.run', Tuple.of(String, 'mistral/x'))
 
         then:
-            !late.lookUp().isFor(late.settings())
+            late.lookUps().of(late.settings()).models().isEmpty()
+            late.lookUps().found().isEmpty()
             late.settings().local().model() == ''
 
         when: 'the address changes after the answer'
@@ -438,8 +439,8 @@ class KeepingManyGeniesSpec extends Specification {
             var moved = answered.withSettings(answered.settings().withLocal(answered.settings().local().withAddress('http://127.0.0.1:1234/v1')))
 
         then:
-            answered.lookUp().isFor(answered.settings())
-            !moved.lookUp().isFor(moved.settings())
+            answered.lookUps().of(answered.settings()).models().toList() == ['qwen2.5:7b']
+            moved.lookUps().of(moved.settings()).models().isEmpty()
     }
 
     def 'Settings never show a key when printed'() {

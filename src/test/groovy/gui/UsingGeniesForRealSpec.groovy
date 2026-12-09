@@ -119,12 +119,12 @@ class UsingGeniesForRealSpec extends Specification {
             onTheWindowsThread {
                 state.update { it.withSettings(it.settings().withPlace(Settings.Place.THIS_MACHINE)
                         .withLocal(new Settings.OnThisMachine('http://127.0.0.1:11434/v1', ''))) }
-                app.lookUpModels()
+                app.lookUpModels(state.get().settings())
             }
 
         then:
             RealLamps.eventually(Duration.ofSeconds(20)) { !state.get().settings().local().model().isBlank() }
-            state.get().lookUp().models().contains(oillamp.Using_A_Model_On_This_Machine_Spec.MODEL)
+            state.get().lookUps().of(state.get().settings()).models().contains(oillamp.Using_A_Model_On_This_Machine_Spec.MODEL)
             state.get().settingsProblem().isEmpty()
 
         when: 'a genie is made, the settings are set to the spike\'s model, and it is asked something'
