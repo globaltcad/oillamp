@@ -41,16 +41,22 @@ import dev.cli.LampWallpaper;
 public final class LampLighterImpl implements LampLighter {
 
     private final Optional<LampLauncher> launcher;
+    private final McpTokens tokens;
 
-    /// Starts each lamp's engine in a process of its own, from this application's classpath.
-    public LampLighterImpl() { this(Optional.empty()); }
+    public LampLighterImpl() { this(McpTokens.NONE); }
 
-    /// Starts each lamp's engine with `launcher`, as the scenarios do, to run it in their own JVM.
-    public LampLighterImpl(LampLauncher launcher) { this(Optional.of(launcher)); }
+    public LampLighterImpl(LampLauncher launcher) { this(launcher, McpTokens.NONE); }
 
-    private LampLighterImpl(Optional<LampLauncher> launcher) {
+    public LampLighterImpl(McpTokens tokens) { this(Optional.empty(), tokens); }
+
+    public LampLighterImpl(LampLauncher launcher, McpTokens tokens) { this(Optional.of(launcher), tokens); }
+
+    private LampLighterImpl(Optional<LampLauncher> launcher, McpTokens tokens) {
         this.launcher = launcher;
+        this.tokens = tokens;
     }
+
+    @Override public McpTokens mcpTokens() { return tokens; }
 
     /// The first start of any lamp builds the sandbox image, which takes several minutes, and
     /// longer on a slow network.
@@ -112,6 +118,19 @@ public final class LampLighterImpl implements LampLighter {
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
         AtomicReference<String> problem = new AtomicReference<>("");
+        CliCommand.At start = unlit;
+        var kept = tokens.of(unlit.lamp());
+        if (!kept.isEmpty()) {
+            try {
+                // Never pass a credential for a replaced endpoint or an inherited server.
+                for (var server : new LampSettingsPage(client(), unlit.lamp()).config().network().mcp()) {
+                    var token = McpTokens.forServer(kept, server.name(), server.url());
+                    if (token.isPresent()) start = start.withMcpToken(server.name(), token.get());
+                }
+            } catch (LampFailedException failed) {
+                throw new IOException(failed.problem().whatHappened(), failed);
+            }
+        }
         Lamp lamp = client()
                 .onEvent(event -> {
                     if (event instanceof LampEvent.Failure failure)
@@ -119,7 +138,7 @@ public final class LampLighterImpl implements LampLighter {
                     describe(event).ifPresent(progress);
                     events.accept(event);
                 })
-                .at(unlit
+                .at(start
                         .withModelService(URI.create(settings.service().strip()))
                         .withModelKey(new CliCommand.Secret(key)));
         starting.accept(new Starting() {

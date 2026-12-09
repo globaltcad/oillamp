@@ -47,6 +47,10 @@ public interface LampLighter {
         public Genie.Broke why() { return why; }
     }
 
+    /// Where the tokens the user pasted for the MCP servers of the lamps it lights are kept, which
+    /// it hands to each lamp as it lights it. None, unless it says otherwise.
+    default McpTokens mcpTokens() { return McpTokens.NONE; }
+
     /// Starts the lamp in `directory` and returns once its sandbox runs.
     ///
     /// @param name     the genie's name, which it is told in its instructions

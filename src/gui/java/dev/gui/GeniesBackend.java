@@ -295,7 +295,7 @@ public final class GeniesBackend implements Genies {
     /// empty lamp where the user's own was. The genie says that it is gone instead.
     @Override public void wake(UUID id) {
         lookForTheLampOf(id);
-        if (state.get().find(id).map(Genie::lampGone).orElse(false)) return;
+        if (state.get().find(id).map(it -> it.lampGone() || it.hostAccess().busy()).orElse(false)) return;
         GeniesState now = state.get();
         Optional<String> problem = now.settingsProblem();
         Optional<String> key = now.settings().keyFrom(now.environmentKey());
@@ -324,6 +324,7 @@ public final class GeniesBackend implements Genies {
         LampWallpaper wallpaper = now.palette().isDark()
                                     ? LampWallpaper.WAVES_DARK
                                     : LampWallpaper.WAVES_LIGHT;
+        if (asleep(id)) state.update(From.VIEW, it -> it.update(id, Genie::waking));
         now.find(id).ifPresent( genie ->
                     runner(id)
                     .wake(
@@ -695,11 +696,44 @@ public final class GeniesBackend implements Genies {
 
     // ─── the host access ───────────────────────────────────────────────────────────────────
 
-    /// Not while the genie is awake or waking: its lamp read the file as it woke. Nor rules
-    /// with a mistake, which oillamp would refuse; the page says what it is.
+    /// A save sends only the active tab's edits. The lamp reads the config when it wakes.
+    private boolean canSaveAccess(UUID id, HostAccess access) {
+        return access.lamp() && !access.busy() && asleep(id);
+    }
+
+    /// Saves only the Host tab.
     @Override public void saveHostAccess(UUID id) {
         HostAccess access = state.get().find(id).orElseThrow().hostAccess();
-        if (asleep(id) && access.draft().mistake().isEmpty()) runner(id).hostAccess().save(access.saved(), access.draft());
+        if (canSaveAccess(id, access) && access.draft().hostAccessMistake().isEmpty())
+            saveAccess(id, access, access.saved().withHostAccessOf(access.draft()));
+    }
+
+    /// As [#saveHostAccess], for the tables of the Web part alone: `[web]` and `[network]`.
+    @Override public void saveWeb(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (canSaveAccess(id, access) && access.draft().webMistake().isEmpty())
+            saveAccess(id, access, access.saved().withWebOf(access.draft()));
+    }
+
+    /// As [#saveHostAccess], for the MCP part alone: the lamp's own MCP servers, and the tokens
+    /// the user pasted for them, which Genies keeps itself.
+    @Override public void saveMcp(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (canSaveAccess(id, access) && access.draft().mcpMistake().isEmpty())
+            saveAccess(id, access, access.saved().withMcpServers(access.draft().mcpServers()));
+    }
+
+    /// As [#saveHostAccess], for the AG-UI part alone: `[agui]`.
+    @Override public void saveAgui(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (canSaveAccess(id, access) && access.draft().aguiMistake().isEmpty())
+            saveAccess(id, access, access.saved().withAgui(access.draft().agui()));
+    }
+
+    private void saveAccess(UUID id, HostAccess access, HostAccess.Rules wanted) {
+        if (access.saved().equals(wanted)) return;
+        state.update(From.VIEW, it -> it.update(id, genie -> genie.withHostAccess(genie.hostAccess().withBusy(true).noProblem())));
+        runner(id).hostAccess().save(access.saved(), wanted);
     }
 
     @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }
@@ -1026,6 +1060,7 @@ public final class GeniesBackend implements Genies {
             for (Map.Entry<UUID, GenieRunner> each : runners.entrySet()) {
                 GenieRunner runner = each.getValue();
                 try {
+                    runner.hostAccess().awaitPending(SECONDS_TO_LET_GO_OF_A_LAMP);
                     if (leaveRunning || fromElsewhere.getOrDefault(each.getKey(), false))
                         runner.leaveRunningAndWait(SECONDS_TO_LET_GO_OF_A_LAMP);
                     else runner.sleepAndWait(SECONDS_TO_LET_GO_OF_A_LAMP);

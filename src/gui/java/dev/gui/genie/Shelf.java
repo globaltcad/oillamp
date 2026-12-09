@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -235,6 +237,61 @@ public final class Shelf {
                 .put("address", settings.local().address().strip())
                 .put("model", settings.local().model().strip());
         write("settings.json", file);
+    }
+
+    /// The MCP tokens the user pasted, in `mcp-tokens.json`, a file only this user can read,
+    /// as the settings with their keys are.
+    public McpTokens mcpTokens() {
+        return new McpTokens() {
+            @Override public Map<String, Credential> of(Path lamp) throws IOException {
+                Map<String, Credential> tokens = new LinkedHashMap<>();
+                for (var entry : readMcpTokens().path(lamp.toAbsolutePath().normalize().toString()).properties()) {
+                    var value = entry.getValue();
+                    try {
+                        var endpoint = java.net.URI.create(value.path("url").asText());
+                        tokens.put(entry.getKey(), new Credential(endpoint, new dev.cli.CliCommand.Secret(value.path("token").asText())));
+                    } catch (IllegalArgumentException invalid) {
+                        throw new IOException("Invalid entry in " + MCP_TOKENS);
+                    }
+                }
+                return Map.copyOf(tokens);
+            }
+            @Override public void keep(Path lamp, Map<String, Credential> tokens) throws IOException {
+                synchronized (Shelf.this) {
+                    ObjectNode all = readMcpTokens();
+                    String key = lamp.toAbsolutePath().normalize().toString();
+                    if (tokens.isEmpty()) all.remove(key);
+                    else {
+                        ObjectNode those = all.putObject(key);
+                        tokens.forEach((name, credential) -> those.putObject(name)
+                            .put("url", credential.endpoint().toString()).put("token", credential.secret().value()));
+                    }
+                    write(MCP_TOKENS, all);
+                }
+            }
+        };
+    }
+
+    private static final String MCP_TOKENS = "mcp-tokens.json";
+
+    private ObjectNode readMcpTokens() throws IOException {
+        try {
+            JsonNode file = JSON.readTree(Files.readString(root.resolve(MCP_TOKENS), StandardCharsets.UTF_8));
+            if (file instanceof ObjectNode all) {
+                for (JsonNode lamp : all) {
+                    if (!lamp.isObject()) throw new IOException();
+                    for (JsonNode entry : lamp)
+                        if (!entry.path("url").isTextual() || !entry.path("token").isTextual()) throw new IOException();
+                }
+                return all;
+            }
+            throw new IOException();
+        } catch (NoSuchFileException missing) {
+            return JSON.createObjectNode();
+        } catch (IOException unreadable) {
+            // Parser messages may quote a portion of the secret file.
+            throw new IOException("Could not read " + MCP_TOKENS);
+        }
     }
 
     private JsonNode read(String name) {
