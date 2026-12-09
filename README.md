@@ -308,7 +308,7 @@ oillamp update <dir> --system    # the whole image again, with Debian's updates
 oillamp at <dir> --dry-run       # print every step it would take, and do nothing
 oillamp at <dir> --mount-workspace-to <host-dir>  # share a host directory as ~/workspace on every start
 oillamp at <dir> --spawn-opencode-web  # start OpenCode 2 and open it in your default browser
-oillamp at <dir> --apply-config-toml 'display.wallpaper = "waves-dark"'  # save the wallpaper and start
+oillamp at <dir> --apply-config-toml 'display.wallpaper = "waves-light"'  # save the light waves and start
 oillamp at <dir> --apply-config-toml 'display = { wallpaper = "waves", background = "#1b2a44" }'
 oillamp at <dir> --model <id>    # answer every run with this model, old conversations too
 oillamp at <dir> --instructions-env <name>  # tell the agent what this variable holds
@@ -485,10 +485,9 @@ update them later, use `oillamp at <dir> --apply-config-toml <text>`. A few sett
 width  = 1920
 height = 1080
 gpu    = "auto"              # use your graphics card if possible, fall back if not
-wallpaper = "lamp"           # or "waves": inside the lamp, its name carved in, in light and
-                             # shadow only; "waves-light" / "waves-dark": the same, light or dark
-background = ""              # the colour the wallpaper is drawn on, such as "#1b2a44";
-                             # "waves" takes it on. "": the wallpaper's own
+wallpaper = "waves-dark"     # dark oil waves; also "waves-light", "waves" or "lamp" (the old banner)
+background = ""              # the wallpaper's own colour (#15121c for waves-dark), or a custom
+                             # colour such as "#1b2a44"
 
 [recording]
 enabled = false              # true records the whole desktop session to a video file

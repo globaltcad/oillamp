@@ -24,7 +24,7 @@ final class ConfigDefaultsUtil {
 
     public static LampTomlConfig lampConfig() {
         return new LampTomlConfig(
-            new LampTomlConfig.Display(1920, 1080, 1.0, GpuMode.AUTO, WindowLayout.FLOATING, LampWallpaper.LAMP, ""),
+            new LampTomlConfig.Display(1920, 1080, 1.0, GpuMode.AUTO, WindowLayout.FLOATING, LampWallpaper.WAVES_DARK, ""),
             new LampTomlConfig.Viewer(true, ClipboardMode.TO_AGENT, false, 30),
             new LampTomlConfig.Terminal.Auto(),
             new LampTomlConfig.Recording(false, "libx264", 30, 10, 14, 20),

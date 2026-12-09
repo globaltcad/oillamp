@@ -7,11 +7,12 @@ import java.util.regex.Pattern;
 /// The picture behind the sandbox desktop's windows: `display.wallpaper` in a lamp's
 /// `oillamp.toml`, drawn on the desktop's background colour, `display.background`.
 ///
-/// [#LAMP], the default, is the lamp itself on a panel. [#WAVES] is the inside of the lamp
+/// [#LAMP] is the lamp itself on a panel. [#WAVES] is the inside of the lamp
 /// instead, three rows of waves under its carved name. It has no colour of its own, only light and
 /// shadow fading out towards the edges of the screen, so it takes on the background colour: dark on
 /// a dark one, light on a light one. [#WAVES_LIGHT] and [#WAVES_DARK] are the same picture on a
 /// light and on a dark colour of their own, the paper and the night of the Genies application.
+/// [#WAVES_DARK] is the engine's default.
 public enum LampWallpaper {
     LAMP("#161a22"), WAVES("#161a22"), WAVES_LIGHT("#f4efe6"), WAVES_DARK("#15121c");
 

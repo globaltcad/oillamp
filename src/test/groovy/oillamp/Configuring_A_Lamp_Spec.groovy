@@ -786,20 +786,20 @@ class Configuring_A_Lamp_Spec extends Specification {
         given: 'a lamp path where no lamp exists yet'
             var lamp = host.lampPath()
 
-        when: 'the user starts the new lamp with `display.wallpaper = "waves-dark"` in the overlay'
-            var made = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "waves-dark"')
+        when: 'the user starts the new lamp with the old `lamp` wallpaper in the overlay'
+            var made = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "lamp"')
 
-        then: 'oillamp saves `waves-dark` in `oillamp.toml` and passes it to the sandbox in `runtime.env`'
+        then: 'oillamp saves `lamp` in `oillamp.toml` and passes it to the sandbox in `runtime.env`'
             made.status() == LampExitStatus.SUCCESS
-            Files.readString(lamp.resolve('oillamp.toml')).contains('wallpaper = "waves-dark"')
-            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='waves-dark'")
+            Files.readString(lamp.resolve('oillamp.toml')).contains('wallpaper = "lamp"')
+            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='lamp'")
 
         when: 'the user restarts the lamp without an overlay'
             var restarted = host.oillamp.run('at', lamp.toString())
 
-        then: 'the restarted session still receives `waves-dark` in `runtime.env`'
+        then: 'the restarted session still receives the explicitly chosen `lamp` wallpaper'
             restarted.succeeded()
-            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='waves-dark'")
+            Files.readString(lamp.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='lamp'")
 
         when: 'the user starts the existing lamp with `display.wallpaper = "waves-light"` in a new overlay'
             var updated = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "waves-light"')
@@ -812,14 +812,19 @@ class Configuring_A_Lamp_Spec extends Specification {
 
         when: 'the user creates a second lamp without an overlay'
             var plain = host.lampPath('plain')
-            host.oillamp.run('at', plain.toString())
+            var started = host.oillamp.run('at', plain.toString())
 
-        then: 'the second lamp receives the default wallpaper, `lamp`, and its generated configuration lists the alternatives'
+        then: 'the generated configuration shows the dark waves as a default, not an explicit setting'
+            started.succeeded()
             var defaults = Files.readString(plain.resolve('oillamp.toml'))
-            defaults.contains('wallpaper = "lamp"')
-            defaults.contains('"waves"')
+            defaults.contains('# wallpaper = "waves-dark"')
+            defaults.contains('"lamp": the lamp on a panel')
             defaults.contains('"waves-light", "waves-dark"')
-            Files.readString(plain.resolve('.oillamp/session/runtime.env')).contains("OILLAMP_WALLPAPER='lamp'")
+
+        and: 'the sandbox receives the waves and their dark background colour'
+            var runtime = Files.readString(plain.resolve('.oillamp/session/runtime.env'))
+            runtime.contains("OILLAMP_WALLPAPER='waves-dark'")
+            runtime.contains("OILLAMP_BACKGROUND='#15121c'")
 
         when: 'the user tries to update the existing lamp with `display.wallpaper = "beach"`'
             var wrong = host.oillamp.run('at', lamp.toString(), '--apply-config-toml', 'display.wallpaper = "beach"')

@@ -22,7 +22,7 @@ set -a; . /oillamp/session/runtime.env; set +a
 : "${OILLAMP_DISPLAY_HEIGHT:?runtime.env is missing OILLAMP_DISPLAY_HEIGHT}"
 : "${OILLAMP_DISPLAY_SCALE:=1}"
 : "${OILLAMP_WINDOWS:=floating}"
-: "${OILLAMP_WALLPAPER:=lamp}"
+: "${OILLAMP_WALLPAPER:=waves-dark}"
 : "${OILLAMP_RENDERER:=pixman}"
 : "${OILLAMP_SESSION:?runtime.env is missing OILLAMP_SESSION}"
 : "${OILLAMP_PROXY_PORT:=3128}"

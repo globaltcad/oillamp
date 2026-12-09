@@ -40,7 +40,7 @@ final class GeneratedFileTextUtil {
             gpu    = "auto"           # "auto" | "on" | "off"
             windows = "floating"      # "floating": move by the title bar, resize by the edges
                                       # "tiling": windows share the screen and never overlap
-            wallpaper = "lamp"        # "lamp": the lamp on a panel
+            wallpaper = "waves-dark"  # "lamp": the lamp on a panel
                                       # "waves": inside the lamp, its name carved into the wall
                                       # above three rows of waves, in light and shadow only, so
                                       # it takes on the background colour

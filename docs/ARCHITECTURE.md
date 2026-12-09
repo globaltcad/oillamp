@@ -1644,14 +1644,14 @@ screen instead. The entrypoint turns the choice into `/run/lamp/windows.conf`, a
 those two words, because that file is compositor configuration. Dialogs float either way.
 
 The wallpaper (`display.wallpaper`) is chosen the same way, into `/run/lamp/wallpaper.conf`, from
-four words, and drawn on the background colour (`display.background`). `"lamp"`, the default, is
+four words, and drawn on the background colour (`display.background`). `"lamp"` is
 the lamp on a panel, drawn `center`, because it is transparent around the panel. `"waves"` is the
 inside of the lamp: its name carved into the wall above three rows of waves. It has no colour of
 its own: every part of it is black or warm white, partly transparent, and all of it fades out
 towards the edges, so it is dark on a dark colour and light on a light one, and ends in the colour
-itself. It is drawn with `fit`, so a screen of any shape shows all of it, with the colour around
-it. `"waves-light"` and `"waves-dark"` are the same picture on a colour of their own, the night of
-Genies' light and dark palettes. An empty `display.background`, the default, leaves each wallpaper
+itself. `"waves-light"` and `"waves-dark"` are the same picture on the light and dark colours of
+Genies' palettes. The engine defaults to `"waves-dark"` on `#15121c`. An empty
+`display.background`, the default, leaves each wallpaper
 on its own colour (`LampWallpaper.background()`); anything else must be `#` and six hexadecimal
 digits, which `runtime.env` carries as `OILLAMP_BACKGROUND` and the entrypoint checks again,
 because it is compositor configuration too. For example, `oillamp at <dir> --apply-config-toml
@@ -2198,7 +2198,7 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `display.scale` | 1.0 | output scale (0.5–4.0) | yes |
 | `display.gpu` | `"auto"` | `auto`, `on`, `off` | yes |
 | `display.windows` | `"floating"` | `floating` or `tiling` | yes |
-| `display.wallpaper` | `"lamp"` | `lamp`, `waves`, `waves-light` or `waves-dark` | yes |
+| `display.wallpaper` | `"waves-dark"` | `lamp`, `waves`, `waves-light` or `waves-dark` | yes |
 | `display.background` | `""` | the colour the wallpaper is drawn on, `#rrggbb`; empty for the wallpaper's own | yes |
 | `viewer.open_on_start` | true | open the viewer when the session starts | yes |
 | `viewer.clipboard` | `"to-agent"` | `to-agent`, `both`, `none` | yes |
