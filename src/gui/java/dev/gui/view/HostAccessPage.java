@@ -319,6 +319,8 @@ final class HostAccessPage {
     private final McpPart mcp;
     /// The AG-UI part, which alone holds a token just made, until it forgets it.
     private final AguiPart agui;
+    /// The model part: the genie's own model, or the app default.
+    private final OwnModelPart ownModel;
     /// Where the user is. Navigation closes inline editors and masks any revealed token.
     private final Val<UUID> selectedGenie;
     private final Val<GeniesState.Page> selectedPage;
@@ -355,10 +357,14 @@ final class HostAccessPage {
             it.openedThisSession().mapTo(PortRow.class, port -> new PortRow("", port.sandboxPort(), port.program(), Optional.of(port.link()), true))
         );
         portInOneLine = state.viewAs(Boolean.class, it -> it.area().width() >= PORT_IN_ONE_LINE_FROM);
-        tab = state.viewAs(GeniesState.AccessTab.class, GeniesState::accessTab);
+        // A lamp from elsewhere has no model part, and shows the first part where the user's last one was it.
+        tab = state.viewAs(GeniesState.AccessTab.class, it ->
+            it.accessTab() == GeniesState.AccessTab.MODEL && it.genie().fromElsewhere() ? GeniesState.AccessTab.HOST : it.accessTab()
+        );
         network = new NetworkPart(this);
         mcp = new McpPart(this);
         agui = new AguiPart(this);
+        ownModel = new OwnModelPart(this);
         selectedGenie = state.viewAs(UUID.class, GeniesState::selected);
         selectedPage = state.viewAs(GeniesState.Page.class, GeniesState::page);
         Viewable.cast(selectedGenie).onChange(From.ALL, _ -> {
@@ -405,6 +411,7 @@ final class HostAccessPage {
         page = web(page, shows(GeniesState.AccessTab.WEB));
         page = mcp(page, shows(GeniesState.AccessTab.MCP));
         page = agui(page, shows(GeniesState.AccessTab.AGUI));
+        page = model(page, shows(GeniesState.AccessTab.MODEL));
         return
             scrollPane(conf -> conf.fitWidth(true)).group(Skin.PAGE).withEmptyBorder(0)
             .isVisibleIf(visible)
@@ -519,6 +526,18 @@ final class HostAccessPage {
             .add(WHOLE, saving(Part.of(GeniesState.AccessTab.AGUI)).isVisibleIf(shown));
     }
 
+    /// The model the genie answers with, the part [GeniesState.AccessTab#MODEL], added to `page`
+    /// under its top, and shown while `shown` holds: whether it goes by the app default or has a
+    /// model of its own, and, for its own, the card that sets it. Genies keeps it itself, so
+    /// there is no row of saving, and it can be changed while the genie is awake.
+    private UIForPanel<JPanel> model(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        UIForPanel<JPanel> above =
+            page
+            .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", ownModel.whatItIs()))
+            .add(WHOLE, ownModel.choice().isVisibleIf(shown));
+        return ownModel.card(above, shown);
+    }
+
     private static boolean asleep(Genie genie) {
         return genie.phase() == Genie.Phase.ASLEEP || genie.phase() == Genie.Phase.BROKEN;
     }
@@ -563,7 +582,7 @@ final class HostAccessPage {
             // find out by typing that nothing they type is kept.
             .add("growx, wmin 0",
                 panel("fill, ins 10 14 10 14, gap 10", "[][grow]")
-                .isVisibleIf(lockedBecause.viewAs(Boolean.class, it -> !it.isEmpty()))
+                .isVisibleIf(Viewable.of(Boolean.class, lockedBecause, shows(GeniesState.AccessTab.MODEL), (why, onModel) -> !why.isEmpty() && !onModel))
                 .withStyle(palette, (p, it) -> it
                     .backgroundColor(p.YOURS())
                     .borderRadius(12)
@@ -597,7 +616,10 @@ final class HostAccessPage {
         Val<Boolean> changed = hostAccess.viewAs(Boolean.class, part.changed()::test);
         Val<String> name = pageWords.viewAsString(part.name());
         Val<String> text = Viewable.of(String.class, labelled, name, (show, word) -> show ? word : "");
+        // The model part is not for a lamp from elsewhere, whose own configuration names its model.
+        Val<Boolean> offered = part.tab() == GeniesState.AccessTab.MODEL ? genie.viewAs(Boolean.class, it -> !it.fromElsewhere()) : Val.of(true);
         return ViewPartsUtil.pageSwitchButton(theme, text, part.sign(), shows(part.tab()), changed, true)
+            .isVisibleIf(offered)
             .peek(it -> it.getAccessibleContext().setAccessibleName(name.get()))
             .onView(Viewable.cast(name), it -> it.getComponent().getAccessibleContext().setAccessibleName(name.get()))
             .withTooltip(Viewable.of(String.class, changed, pageWords, (dirty, page) ->
@@ -626,7 +648,9 @@ final class HostAccessPage {
             new Part(GeniesState.AccessTab.HOST, SignSvgUtil.HOST_ACCESS, Lang.HostAccessPage::HOST, Lang.HostAccessPage::HOST_ACCESS, Lang.HostAccessPage::HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER, HostAccess::hostAccessChanged, HostAccess.Rules::hostAccessMistake, HostAccess::withoutHostAccessChanges, Genies::saveHostAccess),
             new Part(GeniesState.AccessTab.WEB, SignSvgUtil.WEB, Lang.HostAccessPage::WEB, Lang.HostAccessPage::WEB_ACCESS, Lang.HostAccessPage::WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN, HostAccess::webChanged, HostAccess.Rules::webMistake, HostAccess::withoutWebChanges, Genies::saveWeb),
             new Part(GeniesState.AccessTab.MCP, SignSvgUtil.MCP, Lang.HostAccessPage::MCP, Lang.HostAccessPage::MCP_SERVERS, Lang.HostAccessPage::MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE, HostAccess::mcpChanged, HostAccess.Rules::mcpMistake, HostAccess::withoutMcpChanges, Genies::saveMcp),
-            new Part(GeniesState.AccessTab.AGUI, SignSvgUtil.AGUI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE, HostAccess::aguiChanged, HostAccess.Rules::aguiMistake, HostAccess::withoutAguiChanges, Genies::saveAgui)
+            new Part(GeniesState.AccessTab.AGUI, SignSvgUtil.AGUI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE, HostAccess::aguiChanged, HostAccess.Rules::aguiMistake, HostAccess::withoutAguiChanges, Genies::saveAgui),
+            // Genies keeps it itself: nothing to save, so it never has changes, a mistake, or anything to undo.
+            new Part(GeniesState.AccessTab.MODEL, SignSvgUtil.MODEL, Lang.HostAccessPage::MODEL, Lang.HostAccessPage::MODEL, Lang.HostAccessPage::MODEL_WHICH_MODEL_THE_GENIE_ANSWERS_WITH, _ -> false, _ -> Optional.empty(), UnaryOperator.identity(), (_, _) -> { })
         );
 
         static Part of(GeniesState.AccessTab tab) {
