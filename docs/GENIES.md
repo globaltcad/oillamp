@@ -557,7 +557,23 @@ Every change that throws something away is asked about the same way: the lamp's 
 for the history the lamp counted them in, so a reading with other moments or branches drops the
 banner, and the user clicks the button again to see what the change would throw away now.
 
-## Host access
+## Access settings
+
+Open **Access** on a genie to find four tabs, with **Host** selected by default. A dot marks a
+tab with unsaved edits. **Save** and **Undo changes** affect only that tab. The lamp reads its
+settings when it wakes; put the genie to sleep before saving. The tabs sit at the top right.
+As the page gets narrower, they show only icons, then the title moves below them. The layout
+allows for the longest title in your language and for a scrollbar so that switching tabs
+keeps the same arrangement.
+
+| Tab | What it changes |
+|---|---|
+| Host | What the genie may do on this computer (`[host_access]`). |
+| Web | The fallback network decision, first-match rules, forwards and logging (`[network]`), plus browser publishing (`[web]`). Forwards bypass those rules. |
+| MCP | The lamp's own MCP servers (`[[network.mcp]]`). User-wide servers are shown separately, read-only. A pasted token is kept in Genies' private shelf, bound to the server name and URL; an environment variable can be used instead. |
+| AG-UI | Whether other chat clients can reach the genie, and on which port, with allowed web origins and host names (`[agui]`). Copy or scan the new token before saving: only its SHA-256 hash is written. Open mode needs HTTPS in front of oillamp. |
+
+### Host access
 
 Experimental, like the feature in oillamp ([HOST-ACCESS.md](HOST-ACCESS.md)). Never turn it on on
 a computer with sensitive data.
@@ -566,7 +582,7 @@ A genie may be let reach this computer: read a document, write a file, run a com
 no permission system of its own: the page only writes down the five settings a person decides on
 in the `[host_access]` table of the genie's lamp, and oillamp enforces them.
 
-**The page**, "Access" in the switch between a genie's pages, reads top to bottom in the order of
+**The Host tab** reads top to bottom in the order of
 the file, under its title and the note that the feature is experimental:
 
 | On the page | In the lamp's file |
@@ -592,7 +608,7 @@ Commands with the allowlists alone as their guard, `read_change_run` with `allow
 nothing judging them. The page allows it, as oillamp does, and shows a red warning under the
 guards while it is chosen (`HostAccess.Rules.runsCommandsUnchecked`).
 
-Save writes the five settings with `LampDirectory.hostAccess(Lamp.HostAccess)`, the allowlists as
+Save writes changed settings with `Config.Apply` and a `LampConfig.Patch`, the allowlists as
 lists of folders, and the page then shows what the file has. What oillamp would refuse, the page
 says beside Save instead of sending it (`HostAccess.Rules.mistake`): a line that is not `~`,
 `~/…` or an absolute folder, a folder with a colon, or no instructions while a checker is among

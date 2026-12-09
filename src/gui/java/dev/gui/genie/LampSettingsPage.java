@@ -32,20 +32,8 @@ final class LampSettingsPage {
         return client.run(new CliCommand.Config.ShowEffective(lamp, NO_FLAGS));
     }
 
-    private LampConfig apply(LampConfig.Patch patch) throws IOException, InterruptedException, LampFailedException {
+    LampConfig apply(LampConfig.Patch patch) throws IOException, InterruptedException, LampFailedException {
         return client.run(new CliCommand.Config.Apply(lamp, new CliCommand.ConfigText.Patch(Optional.of(patch)), NO_FLAGS));
-    }
-
-    LampConfig.HostAccess hostAccess(LampConfig.HostAccess wanted)
-            throws IOException, InterruptedException, LampFailedException {
-        return apply(LampConfig.Patch.none().withHostAccess(new LampConfig.HostAccessPatch(
-                Optional.of(wanted.may()), Optional.of(wanted.guards()), Optional.of(wanted.readAllowlist()),
-                Optional.of(wanted.changeAllowlist()), Optional.of(wanted.checkerInstructions())))).hostAccess();
-    }
-
-    LampConfig.Web web(LampConfig.Web wanted) throws IOException, InterruptedException, LampFailedException {
-        return apply(LampConfig.Patch.none().withWeb(new LampConfig.WebPatch(
-                Optional.of(wanted.publish()), Optional.of(wanted.ports())))).web();
     }
 
     LampConfig.Autosave autosave(LampConfig.Autosave wanted)

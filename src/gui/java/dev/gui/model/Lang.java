@@ -3230,6 +3230,70 @@ public enum Lang {
             };
         }
 
+        public String WEB_ACCESS() {
+            return switch (lang) {
+                case ENGLISH -> "Web access";
+                case GERMAN -> "Webzugriff";
+                case SPANISH -> "Acceso web";
+                case JAPANESE -> "Web へのアクセス";
+                case CHINESE -> "网络访问";
+            };
+        }
+
+        /// The button of the part of the page that shows the host access.
+        public String HOST() {
+            return switch (lang) {
+                case ENGLISH -> "Host";
+                case GERMAN -> "Rechner";
+                case SPANISH -> "Equipo";
+                case JAPANESE -> "ホスト";
+                case CHINESE -> "主机";
+            };
+        }
+
+        /// The button of the part of the page that shows the web servers.
+        public String WEB() {
+            return switch (lang) {
+                case ENGLISH -> "Web";
+                case GERMAN -> "Web";
+                case SPANISH -> "Web";
+                case JAPANESE -> "Web";
+                case CHINESE -> "网络";
+            };
+        }
+
+        public String HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER() {
+            return switch (lang) {
+                case ENGLISH -> "Host access: what the genie may do on this computer";
+                case GERMAN -> "Rechnerzugriff: was der Dschinn auf diesem Rechner darf";
+                case SPANISH -> "Acceso al equipo: lo que el genio puede hacer en este equipo";
+                case JAPANESE -> "ホストへのアクセス：ジーニーがこのコンピューターでしてよいこと";
+                case CHINESE -> "主机访问：精灵在这台电脑上可以做什么";
+            };
+        }
+
+        public String WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN() {
+            return switch (lang) {
+                case ENGLISH -> "Web access: where its sandbox may connect to, and which of its web servers your browser may open";
+                case GERMAN -> "Webzugriff: wohin sich seine Sandbox verbinden darf, und welche ihrer Webserver dein Browser öffnen darf";
+                case SPANISH -> "Acceso web: adónde puede conectarse su sandbox, y qué servidores web de él puede abrir tu navegador";
+                case JAPANESE -> "Web へのアクセス：サンドボックスの接続先と、ブラウザーで開ける Web サーバー";
+                case CHINESE -> "网络访问：它的沙盒可以连接到哪里，以及你的浏览器可以打开其中哪些网页服务器";
+            };
+        }
+
+        /// What a part's button says to a pointer that rests on it, `what`, while the part has
+        /// changes the user did not save yet.
+        public String NOT_SAVED_YET(String what) {
+            return switch (lang) {
+                case ENGLISH -> what + " (changes not saved yet)";
+                case GERMAN -> what + " (Änderungen noch nicht gespeichert)";
+                case SPANISH -> what + " (cambios aún sin guardar)";
+                case JAPANESE -> what + "（未保存の変更があります）";
+                case CHINESE -> what + "（有尚未保存的更改）";
+            };
+        }
+
         public String READING_THE_HOST_ACCESS() {
             return switch (lang) {
                 case ENGLISH -> "Reading the host access…";
@@ -3799,6 +3863,1058 @@ public enum Lang {
                 case SPANISH -> "«" + name + "» no sirve como nombre de puerto. Usa hasta 32 letras minúsculas, dígitos y guiones.";
                 case JAPANESE -> "「" + name + "」はポート名に使えません。小文字の英字・数字・ハイフンを 32 文字までで書いてください。";
                 case CHINESE -> "“" + name + "”不能作为端口名称。请使用最多 32 个小写字母、数字和连字符。";
+            };
+        }
+
+        public String RULE_HAS_NO_NAME_GIVE_IT_ONE(int number) {
+            return switch (lang) {
+                case ENGLISH -> "Rule " + number + " has no name. Give it one: the network log quotes it.";
+                case GERMAN -> "Regel " + number + " hat keinen Namen. Gib ihr einen: Das Netzwerkprotokoll nennt ihn.";
+                case SPANISH -> "La regla " + number + " no tiene nombre. Ponle uno: el registro de red lo cita.";
+                case JAPANESE -> "ルール " + number + " に名前がありません。名前を付けてください。ネットワークの記録に使われます。";
+                case CHINESE -> "规则 " + number + " 没有名字。请给它起一个：网络日志会引用它。";
+            };
+        }
+
+        public String IS_NOT_A_HOST_WRITE_A_NAME_A_STAR_DOT_AND_A_NAME_OR_A_STAR(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a host. Write a name such as pypi.org, *. and a name, or *.";
+                case GERMAN -> "„" + line + "“ ist kein Host. Schreib einen Namen wie pypi.org, *. und einen Namen, oder *.";
+                case SPANISH -> "«" + line + "» no es un host. Escribe un nombre como pypi.org, *. y un nombre, o *.";
+                case JAPANESE -> "「" + line + "」はホスト名ではありません。pypi.org のような名前、*. と名前、または * を書いてください。";
+                case CHINESE -> "“" + line + "”不是主机。请写一个名字，如 pypi.org，或 *. 加名字，或 *。";
+            };
+        }
+
+        public String IS_NOT_A_PORT_WRITE_A_NUMBER_OR_A_RANGE(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a port. Write a number from 1 to 65535, or a range such as 8000-8100.";
+                case GERMAN -> "„" + line + "“ ist kein Port. Schreib eine Zahl von 1 bis 65535 oder einen Bereich wie 8000-8100.";
+                case SPANISH -> "«" + line + "» no es un puerto. Escribe un número del 1 al 65535, o un rango como 8000-8100.";
+                case JAPANESE -> "「" + line + "」はポートではありません。1〜65535 の数か、8000-8100 のような範囲を書いてください。";
+                case CHINESE -> "“" + line + "”不是端口。请写 1 到 65535 之间的数字，或像 8000-8100 这样的范围。";
+            };
+        }
+
+        public String IS_NOT_A_NETWORK_WRITE_AN_ADDRESS_WITH_ITS_PREFIX(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a network. Write an address with its prefix length, such as 10.0.0.0/8.";
+                case GERMAN -> "„" + line + "“ ist kein Netz. Schreib eine Adresse mit Präfixlänge, etwa 10.0.0.0/8.";
+                case SPANISH -> "«" + line + "» no es una red. Escribe una dirección con su prefijo, como 10.0.0.0/8.";
+                case JAPANESE -> "「" + line + "」はネットワークではありません。10.0.0.0/8 のように、プレフィックス長付きのアドレスを書いてください。";
+                case CHINESE -> "“" + line + "”不是网络。请写带前缀长度的地址，如 10.0.0.0/8。";
+            };
+        }
+
+        public String EDIT_ENTRY() {
+            return switch (lang) {
+                case ENGLISH -> "Edit";
+                case GERMAN -> "Bearbeiten";
+                case SPANISH -> "Editar";
+                case JAPANESE -> "編集";
+                case CHINESE -> "编辑";
+            };
+        }
+
+        public String TOKEN_FROM_VARIABLE() {
+            return switch (lang) {
+                case ENGLISH -> "Token from variable";
+                case GERMAN -> "Token aus Variable";
+                case SPANISH -> "Token de variable";
+                case JAPANESE -> "変数からトークン";
+                case CHINESE -> "令牌来自变量";
+            };
+        }
+
+        public String INTERNET_ACCESS() {
+            return switch (lang) {
+                case ENGLISH -> "INTERNET ACCESS WHEN NO RULE MATCHES";
+                case GERMAN -> "INTERNETZUGANG OHNE PASSENDE REGEL";
+                case SPANISH -> "ACCESO A INTERNET SIN REGLA APLICABLE";
+                case JAPANESE -> "ルールに当てはまらない接続";
+                case CHINESE -> "无匹配规则时的互联网访问";
+            };
+        }
+
+        /// What no rule decides: it may go out.
+        public String ALLOWED() {
+            return switch (lang) {
+                case ENGLISH -> "Allowed";
+                case GERMAN -> "Erlaubt";
+                case SPANISH -> "Permitido";
+                case JAPANESE -> "許可";
+                case CHINESE -> "允许";
+            };
+        }
+
+        /// What no rule decides: it may not go out.
+        public String SHUT_OFF() {
+            return switch (lang) {
+                case ENGLISH -> "Denied";
+                case GERMAN -> "Verweigert";
+                case SPANISH -> "Denegado";
+                case JAPANESE -> "拒否";
+                case CHINESE -> "拒绝";
+            };
+        }
+
+        public String ITS_SANDBOX_MAY_REACH_ANY_SITE_THAT_NO_RULE_BELOW_REFUSES(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "The sandbox of " + genie + " may reach any site on the internet that no rule below refuses.";
+                case GERMAN -> "Die Sandbox von " + genie + " erreicht jede Seite im Internet, die keine Regel unten verweigert.";
+                case SPANISH -> "El sandbox de " + genie + " puede llegar a cualquier sitio de internet que ninguna regla de abajo rechace.";
+                case JAPANESE -> "" + genie + " のサンドボックスは、下のルールが拒否しないインターネット上のどのサイトにも接続できます。";
+                case CHINESE -> "" + genie + " 的沙盒可以访问互联网上任何未被下面规则拒绝的网站。";
+            };
+        }
+
+        public String ITS_SANDBOX_REACHES_ONLY_WHAT_A_RULE_BELOW_ALLOWS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "The sandbox of " + genie + " reaches nothing on the internet but what a rule below allows. Its model, its MCP servers and the forwards still work: they do not go through the rules.";
+                case GERMAN -> "Die Sandbox von " + genie + " erreicht im Internet nur, was eine Regel unten erlaubt. Sein Modell, seine MCP-Server und die Weiterleitungen gehen weiter: Für sie gelten die Regeln nicht.";
+                case SPANISH -> "El sandbox de " + genie + " no llega a nada de internet salvo lo que permita una regla de abajo. Su modelo, sus servidores MCP y los reenvíos siguen funcionando: no pasan por las reglas.";
+                case JAPANESE -> "" + genie + " のサンドボックスは、下のルールが許可したもの以外、インターネットに接続できません。モデル、MCP サーバー、転送はそのまま使えます。これらはルールを通らないからです。";
+                case CHINESE -> "" + genie + " 的沙盒只能访问下面规则允许的内容。它的模型、MCP 服务器和转发仍然可用：它们不经过这些规则。";
+            };
+        }
+
+        public String RULES_CHECKED_FROM_THE_TOP() {
+            return switch (lang) {
+                case ENGLISH -> "RULES, CHECKED FROM THE TOP";
+                case GERMAN -> "REGELN, VON OBEN GEPRÜFT";
+                case SPANISH -> "REGLAS, DE ARRIBA ABAJO";
+                case JAPANESE -> "ルール（上から順に確認）";
+                case CHINESE -> "规则（从上往下检查）";
+            };
+        }
+
+        public String THE_FIRST_RULE_THAT_MATCHES_DECIDES_PUT_EXCEPTIONS_THAT_ALLOW_ABOVE() {
+            return switch (lang) {
+                case ENGLISH -> "The first rule that matches a connection decides. Put the exceptions that allow above the rules that refuse. Click a rule to change it.";
+                case GERMAN -> "Die erste Regel, die auf eine Verbindung passt, entscheidet. Setz Ausnahmen, die erlauben, über die Regeln, die verweigern. Klick eine Regel an, um sie zu ändern.";
+                case SPANISH -> "Decide la primera regla que coincide con una conexión. Pon las excepciones que permiten por encima de las reglas que rechazan. Haz clic en una regla para cambiarla.";
+                case JAPANESE -> "接続に最初に当てはまったルールが決めます。許可する例外は、拒否するルールより上に置いてください。ルールをクリックすると変更できます。";
+                case CHINESE -> "第一条匹配连接的规则说了算。把允许的例外放在拒绝的规则上面。点击一条规则即可修改。";
+            };
+        }
+
+        public String NO_RULES_THE_CHOICE_ABOVE_DECIDES_EVERY_CONNECTION() {
+            return switch (lang) {
+                case ENGLISH -> "No rules: the choice above decides every connection.";
+                case GERMAN -> "Keine Regeln: Die Wahl oben entscheidet über jede Verbindung.";
+                case SPANISH -> "Sin reglas: la elección de arriba decide cada conexión.";
+                case JAPANESE -> "ルールはありません。すべての接続を上の選択が決めます。";
+                case CHINESE -> "没有规则：每个连接都由上面的选择决定。";
+            };
+        }
+
+        public String NEW_RULE() {
+            return switch (lang) {
+                case ENGLISH -> "New rule";
+                case GERMAN -> "Neue Regel";
+                case SPANISH -> "Nueva regla";
+                case JAPANESE -> "新しいルール";
+                case CHINESE -> "新规则";
+            };
+        }
+
+        /// A rule's action.
+        public String ALLOW() {
+            return switch (lang) {
+                case ENGLISH -> "Allow";
+                case GERMAN -> "Erlauben";
+                case SPANISH -> "Permitir";
+                case JAPANESE -> "許可";
+                case CHINESE -> "允许";
+            };
+        }
+
+        /// A rule's action.
+        public String REFUSE() {
+            return switch (lang) {
+                case ENGLISH -> "Refuse";
+                case GERMAN -> "Verweigern";
+                case SPANISH -> "Rechazar";
+                case JAPANESE -> "拒否";
+                case CHINESE -> "拒绝";
+            };
+        }
+
+        /// What a rule without hosts, networks and ports matches.
+        public String EVERY_CONNECTION() {
+            return switch (lang) {
+                case ENGLISH -> "every connection";
+                case GERMAN -> "jede Verbindung";
+                case SPANISH -> "cada conexión";
+                case JAPANESE -> "すべての接続";
+                case CHINESE -> "所有连接";
+            };
+        }
+
+        public String NO_NAME_YET() {
+            return switch (lang) {
+                case ENGLISH -> "no name yet";
+                case GERMAN -> "noch ohne Namen";
+                case SPANISH -> "aún sin nombre";
+                case JAPANESE -> "名前なし";
+                case CHINESE -> "尚未命名";
+            };
+        }
+
+        public String RULE_NUMBERED(int number) {
+            return switch (lang) {
+                case ENGLISH -> "RULE " + number;
+                case GERMAN -> "REGEL " + number;
+                case SPANISH -> "REGLA " + number;
+                case JAPANESE -> "ルール " + number;
+                case CHINESE -> "规则 " + number;
+            };
+        }
+
+        public String CHECK_IT_EARLIER() {
+            return switch (lang) {
+                case ENGLISH -> "Check it earlier";
+                case GERMAN -> "Früher prüfen";
+                case SPANISH -> "Comprobarla antes";
+                case JAPANESE -> "先に確認する";
+                case CHINESE -> "提前检查";
+            };
+        }
+
+        public String CHECK_IT_LATER() {
+            return switch (lang) {
+                case ENGLISH -> "Check it later";
+                case GERMAN -> "Später prüfen";
+                case SPANISH -> "Comprobarla después";
+                case JAPANESE -> "後で確認する";
+                case CHINESE -> "推后检查";
+            };
+        }
+
+        public String REMOVE_THE_RULE() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the rule";
+                case GERMAN -> "Regel entfernen";
+                case SPANISH -> "Quitar la regla";
+                case JAPANESE -> "ルールを削除";
+                case CHINESE -> "删除规则";
+            };
+        }
+
+        public String HOSTS() {
+            return switch (lang) {
+                case ENGLISH -> "Hosts";
+                case GERMAN -> "Hosts";
+                case SPANISH -> "Hosts";
+                case JAPANESE -> "ホスト";
+                case CHINESE -> "主机";
+            };
+        }
+
+        public String NETWORKS() {
+            return switch (lang) {
+                case ENGLISH -> "Networks";
+                case GERMAN -> "Netze";
+                case SPANISH -> "Redes";
+                case JAPANESE -> "ネットワーク";
+                case CHINESE -> "网络";
+            };
+        }
+
+        public String PORTS() {
+            return switch (lang) {
+                case ENGLISH -> "Ports";
+                case GERMAN -> "Ports";
+                case SPANISH -> "Puertos";
+                case JAPANESE -> "ポート";
+                case CHINESE -> "端口";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_PYPI_ORG_OR_STAR_PYTHONHOSTED_ORG() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as pypi.org or *.pythonhosted.org";
+                case GERMAN -> "Einer pro Zeile, etwa pypi.org oder *.pythonhosted.org";
+                case SPANISH -> "Uno por línea, como pypi.org o *.pythonhosted.org";
+                case JAPANESE -> "1 行に 1 つ。例：pypi.org、*.pythonhosted.org";
+                case CHINESE -> "每行一个，如 pypi.org 或 *.pythonhosted.org";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_10_0_0_0_8() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as 10.0.0.0/8";
+                case GERMAN -> "Eins pro Zeile, etwa 10.0.0.0/8";
+                case SPANISH -> "Una por línea, como 10.0.0.0/8";
+                case JAPANESE -> "1 行に 1 つ。例：10.0.0.0/8";
+                case CHINESE -> "每行一个，如 10.0.0.0/8";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_443_OR_8000_8100() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as 443 or 8000-8100";
+                case GERMAN -> "Einer pro Zeile, etwa 443 oder 8000-8100";
+                case SPANISH -> "Uno por línea, como 443 o 8000-8100";
+                case JAPANESE -> "1 行に 1 つ。例：443、8000-8100";
+                case CHINESE -> "每行一个，如 443 或 8000-8100";
+            };
+        }
+
+        public String A_LIST_LEFT_EMPTY_MATCHES_ANY() {
+            return switch (lang) {
+                case ENGLISH -> "A list left empty matches anything; a rule matches a connection that all its lists match.";
+                case GERMAN -> "Eine leere Liste passt auf alles; eine Regel passt auf eine Verbindung, auf die alle ihre Listen passen.";
+                case SPANISH -> "Una lista vacía coincide con todo; una regla coincide con una conexión que coincide con todas sus listas.";
+                case JAPANESE -> "空のリストは何にでも当てはまります。すべてのリストに当てはまる接続に、ルールが当てはまります。";
+                case CHINESE -> "空列表匹配一切；一个连接只有匹配规则的所有列表，规则才匹配它。";
+            };
+        }
+
+        public String FORWARDS() {
+            return switch (lang) {
+                case ENGLISH -> "FORWARDS";
+                case GERMAN -> "WEITERLEITUNGEN";
+                case SPANISH -> "REENVÍOS";
+                case JAPANESE -> "転送";
+                case CHINESE -> "转发";
+            };
+        }
+
+        public String NOTHING_IS_FORWARDED() {
+            return switch (lang) {
+                case ENGLISH -> "Nothing is forwarded.";
+                case GERMAN -> "Nichts wird weitergeleitet.";
+                case SPANISH -> "No se reenvía nada.";
+                case JAPANESE -> "転送はありません。";
+                case CHINESE -> "没有转发。";
+            };
+        }
+
+        public String EACH_A_FIXED_WAY_FROM_A_PORT_IN_THE_SANDBOX_TO_ONE_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Each a fixed way from a port in the sandbox to one address this computer reaches, such as a company's model server. The rules above do not apply to them.";
+                case GERMAN -> "Jede ein fester Weg von einem Port in der Sandbox zu einer Adresse, die dieser Rechner erreicht, etwa dem Modellserver einer Firma. Die Regeln oben gelten für sie nicht.";
+                case SPANISH -> "Cada uno, un camino fijo de un puerto del sandbox a una dirección que este equipo alcanza, como el servidor de modelos de una empresa. Las reglas de arriba no se les aplican.";
+                case JAPANESE -> "それぞれ、サンドボックス内のポートから、このコンピューターが届く 1 つのアドレス（会社のモデルサーバーなど）への固定の道です。上のルールは適用されません。";
+                case CHINESE -> "每个都是从沙盒里的一个端口到这台电脑能访问的某个地址（如公司的模型服务器）的固定通道。上面的规则不适用于它们。";
+            };
+        }
+
+        public String TARGET() {
+            return switch (lang) {
+                case ENGLISH -> "Target";
+                case GERMAN -> "Ziel";
+                case SPANISH -> "Destino";
+                case JAPANESE -> "転送先";
+                case CHINESE -> "目标";
+            };
+        }
+
+        public String WHERE_IT_LEADS_AS_HOST_AND_PORT() {
+            return switch (lang) {
+                case ENGLISH -> "Where it leads, as host:port, such as llm.corp.example.com:8000";
+                case GERMAN -> "Wohin sie führt, als Host:Port, etwa llm.corp.example.com:8000";
+                case SPANISH -> "Adónde lleva, como host:puerto, por ejemplo llm.corp.example.com:8000";
+                case JAPANESE -> "転送先。host:port の形で。例：llm.corp.example.com:8000";
+                case CHINESE -> "通往哪里，写成 主机:端口，如 llm.corp.example.com:8000";
+            };
+        }
+
+        public String WHAT_IT_IS_FOR_SUCH_AS_LLM() {
+            return switch (lang) {
+                case ENGLISH -> "What it is for, such as llm";
+                case GERMAN -> "Wofür sie ist, etwa llm";
+                case SPANISH -> "Para qué es, como llm";
+                case JAPANESE -> "用途。例：llm";
+                case CHINESE -> "用途，如 llm";
+            };
+        }
+
+        public String REMOVE_THE_FORWARD() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the forward";
+                case GERMAN -> "Weiterleitung entfernen";
+                case SPANISH -> "Quitar el reenvío";
+                case JAPANESE -> "転送を削除";
+                case CHINESE -> "删除转发";
+            };
+        }
+
+        public String THE_NETWORK_LOG() {
+            return switch (lang) {
+                case ENGLISH -> "THE NETWORK LOG";
+                case GERMAN -> "DAS NETZWERKPROTOKOLL";
+                case SPANISH -> "EL REGISTRO DE RED";
+                case JAPANESE -> "ネットワークの記録";
+                case CHINESE -> "网络日志";
+            };
+        }
+
+        public String LOG_ALLOWED_CONNECTIONS_TOO() {
+            return switch (lang) {
+                case ENGLISH -> "Log allowed connections too";
+                case GERMAN -> "Auch erlaubte Verbindungen protokollieren";
+                case SPANISH -> "Registrar también las conexiones permitidas";
+                case JAPANESE -> "許可した接続も記録する";
+                case CHINESE -> "也记录允许的连接";
+            };
+        }
+
+        public String REPORT_REFUSED_CONNECTIONS_AS_THEY_HAPPEN() {
+            return switch (lang) {
+                case ENGLISH -> "Report refused connections as they happen";
+                case GERMAN -> "Verweigerte Verbindungen sofort melden";
+                case SPANISH -> "Avisar de las conexiones rechazadas al momento";
+                case JAPANESE -> "拒否した接続をその場で知らせる";
+                case CHINESE -> "拒绝连接时立即报告";
+            };
+        }
+
+        /// Closes the open rule.
+        public String DONE() {
+            return switch (lang) {
+                case ENGLISH -> "Done";
+                case GERMAN -> "Fertig";
+                case SPANISH -> "Listo";
+                case JAPANESE -> "完了";
+                case CHINESE -> "完成";
+            };
+        }
+
+        public String CANNOT_NAME_AN_MCP_SERVER(String name) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + name + "\" cannot name an MCP server. Use up to 32 lowercase letters, digits and dashes, other than oillamp.";
+                case GERMAN -> "„" + name + "“ taugt nicht als Name eines MCP-Servers. Nimm bis zu 32 Kleinbuchstaben, Ziffern und Bindestriche, aber nicht oillamp.";
+                case SPANISH -> "«" + name + "» no sirve como nombre de un servidor MCP. Usa hasta 32 minúsculas, cifras y guiones, salvo oillamp.";
+                case JAPANESE -> "「" + name + "」は MCP サーバーの名前に使えません。oillamp 以外で、小文字・数字・ハイフン 32 文字までにしてください。";
+                case CHINESE -> "“" + name + "”不能用作 MCP 服务器的名字。请用最多 32 个小写字母、数字和连字符，且不能是 oillamp。";
+            };
+        }
+
+        public String TWO_MCP_SERVERS_ARE_CALLED(String name) {
+            return switch (lang) {
+                case ENGLISH -> "Two MCP servers are called \"" + name + "\". Give each a name of its own.";
+                case GERMAN -> "Zwei MCP-Server heißen „" + name + "“. Gib jedem einen eigenen Namen.";
+                case SPANISH -> "Dos servidores MCP se llaman «" + name + "». Dale a cada uno su propio nombre.";
+                case JAPANESE -> "2 つの MCP サーバーが「" + name + "」という名前です。それぞれ別の名前にしてください。";
+                case CHINESE -> "有两个 MCP 服务器都叫“" + name + "”。请给每个起不同的名字。";
+            };
+        }
+
+        public String IS_NOT_AN_MCP_SERVERS_ADDRESS(String url) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + url + "\" is not an MCP server's address. Write one starting with https:// or http://.";
+                case GERMAN -> "„" + url + "“ ist keine Adresse eines MCP-Servers. Schreib eine, die mit https:// oder http:// beginnt.";
+                case SPANISH -> "«" + url + "» no es la dirección de un servidor MCP. Escribe una que empiece por https:// o http://.";
+                case JAPANESE -> "「" + url + "」は MCP サーバーのアドレスではありません。https:// か http:// で始まるアドレスを書いてください。";
+                case CHINESE -> "“" + url + "”不是 MCP 服务器的地址。请写以 https:// 或 http:// 开头的地址。";
+            };
+        }
+
+        public String IS_NOT_THE_NAME_OF_AN_ENVIRONMENT_VARIABLE(String name) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + name + "\" is not the name of an environment variable. Use letters, digits and underscores, such as WIKI_TOKEN.";
+                case GERMAN -> "„" + name + "“ ist kein Name einer Umgebungsvariable. Nimm Buchstaben, Ziffern und Unterstriche, etwa WIKI_TOKEN.";
+                case SPANISH -> "«" + name + "» no es el nombre de una variable de entorno. Usa letras, cifras y guiones bajos, como WIKI_TOKEN.";
+                case JAPANESE -> "「" + name + "」は環境変数の名前ではありません。WIKI_TOKEN のように、英字・数字・アンダースコアを使ってください。";
+                case CHINESE -> "“" + name + "”不是环境变量的名字。请用字母、数字和下划线，如 WIKI_TOKEN。";
+            };
+        }
+
+        public String THE_DESCRIPTION_OF_IS_TOO_LONG(String name) {
+            return switch (lang) {
+                case ENGLISH -> "The description of \"" + name + "\" is too long. Keep it to one line of up to 300 characters.";
+                case GERMAN -> "Die Beschreibung von „" + name + "“ ist zu lang. Halte sie bei einer Zeile mit höchstens 300 Zeichen.";
+                case SPANISH -> "La descripción de «" + name + "» es demasiado larga. Déjala en una línea de hasta 300 caracteres.";
+                case JAPANESE -> "「" + name + "」の説明が長すぎます。1 行、300 文字以内にしてください。";
+                case CHINESE -> "“" + name + "”的描述太长了。请保持在一行、300 个字符以内。";
+            };
+        }
+
+        /// The MCP part's button.
+        public String MCP() {
+            return switch (lang) {
+                case ENGLISH -> "MCP";
+                case GERMAN -> "MCP";
+                case SPANISH -> "MCP";
+                case JAPANESE -> "MCP";
+                case CHINESE -> "MCP";
+            };
+        }
+
+        /// The MCP part's title.
+        public String MCP_SERVERS() {
+            return switch (lang) {
+                case ENGLISH -> "MCP servers";
+                case GERMAN -> "MCP-Server";
+                case SPANISH -> "Servidores MCP";
+                case JAPANESE -> "MCP サーバー";
+                case CHINESE -> "MCP 服务器";
+            };
+        }
+
+        /// The MCP part's button's tooltip.
+        public String MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE() {
+            return switch (lang) {
+                case ENGLISH -> "MCP servers: tools for the genie from services elsewhere";
+                case GERMAN -> "MCP-Server: Werkzeuge für den Dschinn von Diensten anderswo";
+                case SPANISH -> "Servidores MCP: herramientas para el genio de servicios externos";
+                case JAPANESE -> "MCP サーバー：外部サービスからジーニーに渡すツール";
+                case CHINESE -> "MCP 服务器：来自外部服务、供精灵使用的工具";
+            };
+        }
+
+        public String AN_MCP_SERVER_GIVES_IT_TOOLS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "An MCP server is a service that gives " + genie + " tools it does not have built in, such as searching your team's wiki. oillamp connects to it from this computer and passes the agent's requests on, so they go out from this computer, not through the sandbox's network rules.";
+                case GERMAN -> "Ein MCP-Server ist ein Dienst, der " + genie + " Werkzeuge gibt, die er nicht eingebaut hat, etwa die Suche im Wiki deines Teams. oillamp verbindet sich von diesem Rechner aus mit ihm und reicht die Anfragen des Agenten weiter. Sie gehen also von diesem Rechner aus, nicht durch die Netzwerkregeln der Sandbox.";
+                case SPANISH -> "Un servidor MCP es un servicio que da a " + genie + " herramientas que no trae de serie, como buscar en la wiki de tu equipo. oillamp se conecta a él desde este equipo y le pasa las peticiones del agente, así que salen de este equipo, no por las reglas de red del sandbox.";
+                case JAPANESE -> "MCP サーバーは、" + genie + " に組み込まれていないツール（チームの Wiki の検索など）を渡すサービスです。oillamp がこのコンピューターから接続し、エージェントのリクエストを中継します。そのためリクエストはサンドボックスのネットワークルールを通らず、このコンピューターから送られます。";
+                case CHINESE -> "MCP 服务器是一种服务，为 " + genie + " 提供它本身没有的工具，比如搜索你们团队的 wiki。oillamp 从这台电脑连接它，并转发智能体的请求，所以这些请求从这台电脑发出，不经过沙盒的网络规则。";
+            };
+        }
+
+        public String ITS_OWN_SERVERS() {
+            return switch (lang) {
+                case ENGLISH -> "ITS OWN SERVERS";
+                case GERMAN -> "SEINE EIGENEN SERVER";
+                case SPANISH -> "SUS PROPIOS SERVIDORES";
+                case JAPANESE -> "このジーニーのサーバー";
+                case CHINESE -> "它自己的服务器";
+            };
+        }
+
+        public String NO_MCP_SERVERS_OF_ITS_OWN() {
+            return switch (lang) {
+                case ENGLISH -> "None of its own yet.";
+                case GERMAN -> "Noch keine eigenen.";
+                case SPANISH -> "Aún ninguno propio.";
+                case JAPANESE -> "まだありません。";
+                case CHINESE -> "还没有自己的。";
+            };
+        }
+
+        public String CLICK_A_SERVER_TO_CHANGE_IT() {
+            return switch (lang) {
+                case ENGLISH -> "Kept in its lamp, apart from a pasted token. Click a server to change it.";
+                case GERMAN -> "In seiner Lampe gespeichert, bis auf ein eingefügtes Token. Klick einen Server an, um ihn zu ändern.";
+                case SPANISH -> "Se guardan en su lámpara, salvo un token pegado. Haz clic en un servidor para cambiarlo.";
+                case JAPANESE -> "貼り付けたトークン以外は、ランプに保存されます。サーバーをクリックすると変更できます。";
+                case CHINESE -> "除粘贴的令牌外，都保存在它的灯里。点击一个服务器即可修改。";
+            };
+        }
+
+        public String NEW_SERVER() {
+            return switch (lang) {
+                case ENGLISH -> "New server";
+                case GERMAN -> "Neuer Server";
+                case SPANISH -> "Nuevo servidor";
+                case JAPANESE -> "新しいサーバー";
+                case CHINESE -> "新服务器";
+            };
+        }
+
+        public String REMOVE_THE_SERVER() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the server";
+                case GERMAN -> "Server entfernen";
+                case SPANISH -> "Quitar el servidor";
+                case JAPANESE -> "サーバーを削除";
+                case CHINESE -> "删除服务器";
+            };
+        }
+
+        public String NO_NAME() {
+            return switch (lang) {
+                case ENGLISH -> "no name yet";
+                case GERMAN -> "noch ohne Namen";
+                case SPANISH -> "aún sin nombre";
+                case JAPANESE -> "名前なし";
+                case CHINESE -> "尚未命名";
+            };
+        }
+
+        public String ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Address";
+                case GERMAN -> "Adresse";
+                case SPANISH -> "Dirección";
+                case JAPANESE -> "アドレス";
+                case CHINESE -> "地址";
+            };
+        }
+
+        public String SUCH_AS_MCP_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Such as https://mcp.example.com/mcp";
+                case GERMAN -> "Etwa https://mcp.example.com/mcp";
+                case SPANISH -> "Por ejemplo https://mcp.example.com/mcp";
+                case JAPANESE -> "例：https://mcp.example.com/mcp";
+                case CHINESE -> "如 https://mcp.example.com/mcp";
+            };
+        }
+
+        public String WHAT_THE_HARNESSES_CALL_IT_SUCH_AS_WIKI() {
+            return switch (lang) {
+                case ENGLISH -> "What the agent calls it, such as wiki";
+                case GERMAN -> "Wie der Agent ihn nennt, etwa wiki";
+                case SPANISH -> "Cómo lo llama el agente, por ejemplo wiki";
+                case JAPANESE -> "エージェントが呼ぶ名前。例：wiki";
+                case CHINESE -> "智能体对它的称呼，如 wiki";
+            };
+        }
+
+        public String DESCRIPTION() {
+            return switch (lang) {
+                case ENGLISH -> "Description";
+                case GERMAN -> "Beschreibung";
+                case SPANISH -> "Descripción";
+                case JAPANESE -> "説明";
+                case CHINESE -> "描述";
+            };
+        }
+
+        public String WHAT_IT_OFFERS_IN_A_SENTENCE_FOR_THE_AGENT() {
+            return switch (lang) {
+                case ENGLISH -> "What it offers, in a sentence, for the agent; may be empty";
+                case GERMAN -> "Was er bietet, in einem Satz, für den Agenten; darf leer bleiben";
+                case SPANISH -> "Qué ofrece, en una frase, para el agente; puede quedar vacío";
+                case JAPANESE -> "提供するものを 1 文で（エージェント向け）。空でも構いません";
+                case CHINESE -> "用一句话向智能体说明它提供什么；可以留空";
+            };
+        }
+
+        public String TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Token";
+                case GERMAN -> "Token";
+                case SPANISH -> "Token";
+                case JAPANESE -> "トークン";
+                case CHINESE -> "令牌";
+            };
+        }
+
+        public String PASTE_IT_HERE() {
+            return switch (lang) {
+                case ENGLISH -> "Pasted here, Genies keeps it in a file only you can read, never in the lamp's file. It wins over the variable.";
+                case GERMAN -> "Hier eingefügt, bewahrt Genies es in einer Datei auf, die nur du lesen kannst, nie in der Datei der Lampe. Es geht der Variable vor.";
+                case SPANISH -> "Pegado aquí, Genies lo guarda en un archivo que solo tú puedes leer, nunca en el archivo de la lámpara. Tiene prioridad sobre la variable.";
+                case JAPANESE -> "ここに貼り付けると、Genies はあなただけが読めるファイルに保存します。ランプのファイルには書きません。変数より優先されます。";
+                case CHINESE -> "粘贴在这里时，Genies 会把它保存在只有你能读的文件里，绝不写进灯的文件。它优先于变量。";
+            };
+        }
+
+        public String OR_FROM_A_VARIABLE() {
+            return switch (lang) {
+                case ENGLISH -> "Or from a variable";
+                case GERMAN -> "Oder aus einer Variable";
+                case SPANISH -> "O de una variable";
+                case JAPANESE -> "または変数から";
+                case CHINESE -> "或来自变量";
+            };
+        }
+
+        public String OILLAMP_READS_THIS_VARIABLE_WHEN_IT_WAKES(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "oillamp reads this variable from its own environment when " + genie + " wakes, such as WIKI_TOKEN.";
+                case GERMAN -> "oillamp liest diese Variable aus seiner eigenen Umgebung, wenn " + genie + " aufwacht, etwa WIKI_TOKEN.";
+                case SPANISH -> "oillamp lee esta variable de su propio entorno cuando " + genie + " despierta, por ejemplo WIKI_TOKEN.";
+                case JAPANESE -> "" + genie + " が起きるとき、oillamp が自分の環境からこの変数を読みます。例：WIKI_TOKEN。";
+                case CHINESE -> "" + genie + " 醒来时，oillamp 会从它自己的环境里读取这个变量，如 WIKI_TOKEN。";
+            };
+        }
+
+        public String SHOW() {
+            return switch (lang) {
+                case ENGLISH -> "Show";
+                case GERMAN -> "Zeigen";
+                case SPANISH -> "Mostrar";
+                case JAPANESE -> "表示";
+                case CHINESE -> "显示";
+            };
+        }
+
+        public String HIDE() {
+            return switch (lang) {
+                case ENGLISH -> "Hide";
+                case GERMAN -> "Verbergen";
+                case SPANISH -> "Ocultar";
+                case JAPANESE -> "隠す";
+                case CHINESE -> "隐藏";
+            };
+        }
+
+        public String TOKEN_PASTED() {
+            return switch (lang) {
+                case ENGLISH -> "token pasted";
+                case GERMAN -> "Token eingefügt";
+                case SPANISH -> "token pegado";
+                case JAPANESE -> "トークン貼り付け済み";
+                case CHINESE -> "已粘贴令牌";
+            };
+        }
+
+        public String TOKEN_FROM(String variable) {
+            return switch (lang) {
+                case ENGLISH -> "token from " + variable;
+                case GERMAN -> "Token aus " + variable;
+                case SPANISH -> "token de " + variable;
+                case JAPANESE -> "トークン：" + variable;
+                case CHINESE -> "令牌来自 " + variable;
+            };
+        }
+
+        public String NO_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "no token";
+                case GERMAN -> "kein Token";
+                case SPANISH -> "sin token";
+                case JAPANESE -> "トークンなし";
+                case CHINESE -> "无令牌";
+            };
+        }
+
+        public String FOR_ALL_YOUR_LAMPS() {
+            return switch (lang) {
+                case ENGLISH -> "FOR ALL YOUR LAMPS";
+                case GERMAN -> "FÜR ALLE DEINE LAMPEN";
+                case SPANISH -> "PARA TODAS TUS LÁMPARAS";
+                case JAPANESE -> "すべてのランプ用";
+                case CHINESE -> "用于你所有的灯";
+            };
+        }
+
+        public String FROM_YOUR_OWN_CONFIG_A_SERVER_OF_ITS_OWN_REPLACES_ONE() {
+            return switch (lang) {
+                case ENGLISH -> "From your ~/.config/oillamp/config.toml, which every lamp of yours gets; change them there. A server of its own with the same name replaces one of these.";
+                case GERMAN -> "Aus deiner ~/.config/oillamp/config.toml, die jede deiner Lampen bekommt; ändere sie dort. Ein eigener Server mit demselben Namen ersetzt einen von diesen.";
+                case SPANISH -> "De tu ~/.config/oillamp/config.toml, que reciben todas tus lámparas; cámbialos allí. Un servidor propio con el mismo nombre sustituye a uno de estos.";
+                case JAPANESE -> "~/.config/oillamp/config.toml から。あなたのすべてのランプが使います。変更はそこで行ってください。同じ名前のこのジーニーのサーバーが、これらを置き換えます。";
+                case CHINESE -> "来自你的 ~/.config/oillamp/config.toml，你所有的灯都会用到；请在那里修改。它自己的同名服务器会替换其中的一个。";
+            };
+        }
+
+        public String NONE_FOR_ALL_YOUR_LAMPS() {
+            return switch (lang) {
+                case ENGLISH -> "None: your ~/.config/oillamp/config.toml lists no MCP servers.";
+                case GERMAN -> "Keine: Deine ~/.config/oillamp/config.toml nennt keine MCP-Server.";
+                case SPANISH -> "Ninguno: tu ~/.config/oillamp/config.toml no lista servidores MCP.";
+                case JAPANESE -> "ありません。~/.config/oillamp/config.toml に MCP サーバーはありません。";
+                case CHINESE -> "没有：你的 ~/.config/oillamp/config.toml 没有列出 MCP 服务器。";
+            };
+        }
+
+        public String REPLACED_BY_ITS_OWN() {
+            return switch (lang) {
+                case ENGLISH -> "replaced by its own";
+                case GERMAN -> "durch einen eigenen ersetzt";
+                case SPANISH -> "sustituido por uno propio";
+                case JAPANESE -> "このジーニーのもので置き換え";
+                case CHINESE -> "被它自己的替换";
+            };
+        }
+
+        public String IS_NOT_A_PORT_FOR_AG_UI(String port) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + port + "\" is not a port it can listen on. Write a number from 1024 to 65535.";
+                case GERMAN -> "„" + port + "“ ist kein Port, auf dem er lauschen kann. Schreib eine Zahl von 1024 bis 65535.";
+                case SPANISH -> "«" + port + "» no es un puerto en el que pueda escuchar. Escribe un número del 1024 al 65535.";
+                case JAPANESE -> "「" + port + "」は待ち受けに使えるポートではありません。1024〜65535 の数を書いてください。";
+                case CHINESE -> "“" + port + "”不是可以监听的端口。请写 1024 到 65535 之间的数字。";
+            };
+        }
+
+        public String MAKE_A_TOKEN_FIRST_WITHOUT_ONE_NO_CHAT_APP_CAN_SIGN_IN() {
+            return switch (lang) {
+                case ENGLISH -> "Make a token first: without one, no chat app can sign in.";
+                case GERMAN -> "Erstell zuerst ein Token: Ohne eines kann sich keine Chat-App anmelden.";
+                case SPANISH -> "Crea primero un token: sin uno, ninguna app de chat puede entrar.";
+                case JAPANESE -> "まずトークンを作ってください。トークンがないと、どのチャットアプリも接続できません。";
+                case CHINESE -> "请先生成一个令牌：没有令牌，任何聊天应用都无法登录。";
+            };
+        }
+
+        public String IS_NOT_A_WEB_PAGES_ORIGIN(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a web page's origin. Write one such as https://chat.example.com, without a path.";
+                case GERMAN -> "„" + line + "“ ist kein Ursprung einer Webseite. Schreib einen wie https://chat.example.com, ohne Pfad.";
+                case SPANISH -> "«" + line + "» no es el origen de una página web. Escribe uno como https://chat.example.com, sin ruta.";
+                case JAPANESE -> "「" + line + "」は Web ページのオリジンではありません。https://chat.example.com のように、パスなしで書いてください。";
+                case CHINESE -> "“" + line + "”不是网页的来源。请写成 https://chat.example.com 这样，不带路径。";
+            };
+        }
+
+        public String IS_NOT_A_HOST_NAME(String line) {
+            return switch (lang) {
+                case ENGLISH -> "\"" + line + "\" is not a host name. Write one in lowercase, such as agent.example.com.";
+                case GERMAN -> "„" + line + "“ ist kein Hostname. Schreib einen in Kleinbuchstaben, etwa agent.example.com.";
+                case SPANISH -> "«" + line + "» no es un nombre de host. Escribe uno en minúsculas, como agent.example.com.";
+                case JAPANESE -> "「" + line + "」はホスト名ではありません。agent.example.com のように小文字で書いてください。";
+                case CHINESE -> "“" + line + "”不是主机名。请用小写字母写，如 agent.example.com。";
+            };
+        }
+
+        /// The AG-UI part's button and title.
+        public String AG_UI() {
+            return switch (lang) {
+                case ENGLISH -> "AG-UI";
+                case GERMAN -> "AG-UI";
+                case SPANISH -> "AG-UI";
+                case JAPANESE -> "AG-UI";
+                case CHINESE -> "AG-UI";
+            };
+        }
+
+        /// The AG-UI part's button's tooltip.
+        public String AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE() {
+            return switch (lang) {
+                case ENGLISH -> "AG-UI: other chat apps that talk to the genie";
+                case GERMAN -> "AG-UI: andere Chat-Apps, die mit dem Dschinn sprechen";
+                case SPANISH -> "AG-UI: otras apps de chat que hablan con el genio";
+                case JAPANESE -> "AG-UI：ジーニーと話す他のチャットアプリ";
+                case CHINESE -> "AG-UI：与精灵对话的其他聊天应用";
+            };
+        }
+
+        public String AG_UI_LETS_OTHER_CHAT_APPS_TALK_TO_IT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "AG-UI lets other chat apps, such as one on your phone, talk to " + genie + " while it is awake. Whoever has one of its tokens can do whatever " + genie + " can, host access included.";
+                case GERMAN -> "Mit AG-UI können andere Chat-Apps, etwa eine auf deinem Handy, mit " + genie + " sprechen, solange er wach ist. Wer eines seiner Tokens hat, kann alles, was " + genie + " kann, auch auf diesem Rechner.";
+                case SPANISH -> "AG-UI permite que otras apps de chat, como una en tu móvil, hablen con " + genie + " mientras está despierto. Quien tenga uno de sus tokens puede hacer todo lo que " + genie + " puede, acceso al equipo incluido.";
+                case JAPANESE -> "AG-UI を使うと、スマートフォンのアプリなど他のチャットアプリが、起きている " + genie + " と話せます。トークンを持つ人は、このコンピューターへのアクセスを含め、" + genie + " にできることをすべてできます。";
+                case CHINESE -> "借助 AG-UI，其他聊天应用（比如手机上的应用）可以在 " + genie + " 醒着时与它对话。持有它的令牌的人可以做 " + genie + " 能做的一切，包括主机访问。";
+            };
+        }
+
+        public String WHO_MAY_TALK_TO_IT() {
+            return switch (lang) {
+                case ENGLISH -> "WHO MAY TALK TO IT";
+                case GERMAN -> "WER MIT IHM SPRECHEN DARF";
+                case SPANISH -> "QUIÉN PUEDE HABLAR CON ÉL";
+                case JAPANESE -> "話せる相手";
+                case CHINESE -> "谁可以与它对话";
+            };
+        }
+
+        public String OFF() {
+            return switch (lang) {
+                case ENGLISH -> "Off";
+                case GERMAN -> "Aus";
+                case SPANISH -> "Apagado";
+                case JAPANESE -> "オフ";
+                case CHINESE -> "关闭";
+            };
+        }
+
+        public String ON_THIS_COMPUTER() {
+            return switch (lang) {
+                case ENGLISH -> "On this computer";
+                case GERMAN -> "Auf diesem Rechner";
+                case SPANISH -> "En este equipo";
+                case JAPANESE -> "このコンピューター";
+                case CHINESE -> "这台电脑";
+            };
+        }
+
+        public String OPEN_TO_OTHER_MACHINES() {
+            return switch (lang) {
+                case ENGLISH -> "Open to other machines";
+                case GERMAN -> "Offen für andere Rechner";
+                case SPANISH -> "Abierto a otros equipos";
+                case JAPANESE -> "他のマシンにも公開";
+                case CHINESE -> "向其他机器开放";
+            };
+        }
+
+        public String NO_OTHER_CHAT_APP_CAN_REACH_IT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "No other chat app can reach " + genie + ".";
+                case GERMAN -> "Keine andere Chat-App erreicht " + genie + ".";
+                case SPANISH -> "Ninguna otra app de chat puede llegar a " + genie + ".";
+                case JAPANESE -> "他のチャットアプリは " + genie + " に接続できません。";
+                case CHINESE -> "其他聊天应用都无法访问 " + genie + "。";
+            };
+        }
+
+        public String CHAT_APPS_ON_THIS_COMPUTER_REACH_IT(String genie, String port) {
+            return switch (lang) {
+                case ENGLISH -> "Chat apps on this computer reach " + genie + " at http://localhost:" + port + ", with a token.";
+                case GERMAN -> "Chat-Apps auf diesem Rechner erreichen " + genie + " unter http://localhost:" + port + ", mit einem Token.";
+                case SPANISH -> "Las apps de chat de este equipo llegan a " + genie + " en http://localhost:" + port + ", con un token.";
+                case JAPANESE -> "このコンピューターのチャットアプリが、トークンを使って http://localhost:" + port + " で " + genie + " に接続できます。";
+                case CHINESE -> "这台电脑上的聊天应用可以凭令牌通过 http://localhost:" + port + " 访问 " + genie + "。";
+            };
+        }
+
+        public String OTHER_MACHINES_REACH_IT_TOO_PUT_HTTPS_IN_FRONT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Other machines reach " + genie + " too, with a token. oillamp speaks plain HTTP, which anyone on the way can read: put HTTPS in front of it, with a reverse proxy or a tunnel.";
+                case GERMAN -> "Auch andere Rechner erreichen " + genie + ", mit einem Token. oillamp spricht einfaches HTTP, das jeder auf dem Weg mitlesen kann: Setz HTTPS davor, mit einem Reverse-Proxy oder einem Tunnel.";
+                case SPANISH -> "Otros equipos también llegan a " + genie + ", con un token. oillamp habla HTTP simple, que cualquiera en el camino puede leer: pon HTTPS delante, con un proxy inverso o un túnel.";
+                case JAPANESE -> "他のマシンもトークンを使って " + genie + " に接続できます。oillamp が話すのは素の HTTP で、途中で誰でも読めます。リバースプロキシやトンネルで、前に HTTPS を置いてください。";
+                case CHINESE -> "其他机器也可以凭令牌访问 " + genie + "。oillamp 使用的是普通 HTTP，途经的任何人都能读取：请用反向代理或隧道在它前面加上 HTTPS。";
+            };
+        }
+
+        public String PORT_ON_THIS_COMPUTER() {
+            return switch (lang) {
+                case ENGLISH -> "PORT";
+                case GERMAN -> "PORT";
+                case SPANISH -> "PUERTO";
+                case JAPANESE -> "ポート";
+                case CHINESE -> "端口";
+            };
+        }
+
+        public String THE_PORT_IT_LISTENS_ON_FROM_1024_TO_65535() {
+            return switch (lang) {
+                case ENGLISH -> "The port on this computer it listens on, from 1024 to 65535.";
+                case GERMAN -> "Der Port auf diesem Rechner, auf dem er lauscht, von 1024 bis 65535.";
+                case SPANISH -> "El puerto de este equipo en el que escucha, del 1024 al 65535.";
+                case JAPANESE -> "このコンピューターで待ち受けるポート。1024〜65535。";
+                case CHINESE -> "它在这台电脑上监听的端口，1024 到 65535。";
+            };
+        }
+
+        public String TOKENS() {
+            return switch (lang) {
+                case ENGLISH -> "TOKENS";
+                case GERMAN -> "TOKENS";
+                case SPANISH -> "TOKENS";
+                case JAPANESE -> "トークン";
+                case CHINESE -> "令牌";
+            };
+        }
+
+        public String GENIES_KEEPS_ONLY_A_HASH_OF_EACH_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Each chat app signs in with a token. Genies keeps only a hash of each, so it cannot show one again.";
+                case GERMAN -> "Jede Chat-App meldet sich mit einem Token an. Genies behält von jedem nur einen Hash und kann es daher nicht noch einmal zeigen.";
+                case SPANISH -> "Cada app de chat entra con un token. Genies guarda solo un hash de cada uno, así que no puede volver a mostrarlo.";
+                case JAPANESE -> "チャットアプリはトークンで接続します。Genies は各トークンのハッシュしか残さないため、もう一度表示することはできません。";
+                case CHINESE -> "每个聊天应用都用令牌登录。Genies 只保留每个令牌的哈希，因此无法再次显示它。";
+            };
+        }
+
+        public String NO_TOKENS_YET() {
+            return switch (lang) {
+                case ENGLISH -> "No tokens yet.";
+                case GERMAN -> "Noch keine Tokens.";
+                case SPANISH -> "Aún no hay tokens.";
+                case JAPANESE -> "トークンはまだありません。";
+                case CHINESE -> "还没有令牌。";
+            };
+        }
+
+        public String NEW_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "New token";
+                case GERMAN -> "Neues Token";
+                case SPANISH -> "Nuevo token";
+                case JAPANESE -> "新しいトークン";
+                case CHINESE -> "新令牌";
+            };
+        }
+
+        public String REMOVE_THE_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the token: a chat app that signs in with it no longer can";
+                case GERMAN -> "Token entfernen: Eine Chat-App, die sich damit anmeldet, kann es nicht mehr";
+                case SPANISH -> "Quitar el token: una app de chat que entre con él ya no podrá";
+                case JAPANESE -> "トークンを削除：これで接続していたチャットアプリは接続できなくなります";
+                case CHINESE -> "删除令牌：用它登录的聊天应用将无法再登录";
+            };
+        }
+
+        /// A token's tag while its hash is not saved yet.
+        public String NOT_SAVED() {
+            return switch (lang) {
+                case ENGLISH -> "not saved yet";
+                case GERMAN -> "noch nicht gespeichert";
+                case SPANISH -> "aún sin guardar";
+                case JAPANESE -> "未保存";
+                case CHINESE -> "尚未保存";
+            };
+        }
+
+        public String COPY_IT_NOW_GENIES_KEEPS_ONLY_ITS_HASH() {
+            return switch (lang) {
+                case ENGLISH -> "Copy it into your chat app before saving. Genies saves only its hash and cannot show the token again after that.";
+                case GERMAN -> "Kopier es vor dem Speichern in deine Chat-App. Genies speichert nur den Hash und kann das Token danach nicht mehr zeigen.";
+                case SPANISH -> "Cópialo en tu app de chat antes de guardar. Genies solo guarda su hash y después no puede volver a mostrar el token.";
+                case JAPANESE -> "保存する前にチャットアプリにコピーしてください。Genies はハッシュだけを保存するため、保存後はトークンを再表示できません。";
+                case CHINESE -> "请在保存前复制到聊天应用。Genies 只保存哈希，保存后无法再次显示令牌。";
+            };
+        }
+
+        public String COPY() {
+            return switch (lang) {
+                case ENGLISH -> "Copy";
+                case GERMAN -> "Kopieren";
+                case SPANISH -> "Copiar";
+                case JAPANESE -> "コピー";
+                case CHINESE -> "复制";
+            };
+        }
+
+        public String COPIED() {
+            return switch (lang) {
+                case ENGLISH -> "Copied";
+                case GERMAN -> "Kopiert";
+                case SPANISH -> "Copiado";
+                case JAPANESE -> "コピーしました";
+                case CHINESE -> "已复制";
+            };
+        }
+
+        public String A_PHONE_CAN_READ_IT_FROM_THIS_CODE() {
+            return switch (lang) {
+                case ENGLISH -> "A phone can read the token from this code.";
+                case GERMAN -> "Ein Handy kann das Token aus diesem Code lesen.";
+                case SPANISH -> "Un móvil puede leer el token de este código.";
+                case JAPANESE -> "スマートフォンでこのコードからトークンを読み取れます。";
+                case CHINESE -> "手机可以从这个码中读取令牌。";
+            };
+        }
+
+        public String WEB_PAGES_THAT_MAY_USE_IT() {
+            return switch (lang) {
+                case ENGLISH -> "WEB PAGES THAT MAY USE IT";
+                case GERMAN -> "WEBSEITEN, DIE IHN NUTZEN DÜRFEN";
+                case SPANISH -> "PÁGINAS WEB QUE PUEDEN USARLO";
+                case JAPANESE -> "使用できる Web ページ";
+                case CHINESE -> "可以使用它的网页";
+            };
+        }
+
+        public String ONE_PER_LINE_SUCH_AS_HTTPS_CHAT_EXAMPLE_COM() {
+            return switch (lang) {
+                case ENGLISH -> "One per line, such as https://chat.example.com. Apps and scripts need none.";
+                case GERMAN -> "Eine pro Zeile, etwa https://chat.example.com. Apps und Skripte brauchen keine.";
+                case SPANISH -> "Una por línea, como https://chat.example.com. Las apps y los scripts no necesitan ninguna.";
+                case JAPANESE -> "1 行に 1 つ。例：https://chat.example.com。アプリやスクリプトには不要です。";
+                case CHINESE -> "每行一个，如 https://chat.example.com。应用和脚本不需要。";
+            };
+        }
+
+        public String NAMES_IT_ANSWERS_TO() {
+            return switch (lang) {
+                case ENGLISH -> "NAMES IT ANSWERS TO";
+                case GERMAN -> "NAMEN, AUF DIE ER HÖRT";
+                case SPANISH -> "NOMBRES A LOS QUE RESPONDE";
+                case JAPANESE -> "応答する名前";
+                case CHINESE -> "它响应的名字";
+            };
+        }
+
+        public String BESIDES_LOCALHOST_ONE_PER_LINE_SUCH_AS_AGENT_EXAMPLE_COM() {
+            return switch (lang) {
+                case ENGLISH -> "Besides localhost, one per line, such as agent.example.com: the names other machines reach it by.";
+                case GERMAN -> "Außer localhost, einer pro Zeile, etwa agent.example.com: die Namen, unter denen andere Rechner ihn erreichen.";
+                case SPANISH -> "Además de localhost, uno por línea, como agent.example.com: los nombres con los que lo alcanzan otros equipos.";
+                case JAPANESE -> "localhost 以外に、1 行に 1 つ。例：agent.example.com。他のマシンが接続に使う名前です。";
+                case CHINESE -> "除 localhost 外，每行一个，如 agent.example.com：其他机器访问它所用的名字。";
             };
         }
 

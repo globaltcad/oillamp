@@ -52,18 +52,18 @@ Ask the user about anything they do not settle; do not invent new public API sha
 - **Specs:** `Changing_A_Lamps_Configuration_With_A_Patch_Spec` (new), `SettingsPage` (the scenarios'
   settings page, now on patches), the round-trip scenarios of `Reading_A_Command_Line_Spec`.
 
-## Step 9: Genies' configuration tabs (not started)
+## Step 9: Genies' configuration tabs (implemented on `genies-config-patch`)
 
-Work on top of the Genies branch `1-add-gui-support-for-better-usability` as it is: it is already
-rebased onto `main` and adapted to the API (see "Where things are"), so no rebase or compilation fix is
-needed first. Make your own worktree and branch from it, for example
-`git worktree add <path> -b genies-config-patch 1-add-gui-support-for-better-usability`. The user
-reviews it there.
+Review `genies-config-patch`. It builds on `1-add-gui-support-for-better-usability` already
+adapted to the new Lamp API (see "Where things are"); no rebase or compilation fix is needed.
 
-The requirements are in API-REDESIGN.md, under "Requirements for Genies' configuration tabs". Build them on
-`LampConfig` and `LampConfig.Patch`: each tab edits a draft `Patch` and saves it with `Config.Apply`.
-- **The parked `genies-config-tabs` branch** has a working UI for all four tabs on the old API. Port
-  its views and view models, not its API calls.
+The requirements are in API-REDESIGN.md, under "Requirements for Genies' configuration tabs".
+The review branch ports the parked SwingTree views and uses one `LampConfig.Patch` per save.
+Host, Web, MCP and AG-UI have independent drafts. MCP secrets stay in the private shelf and
+are checked against the lamp's own server name and URL before starting; AG-UI saves only hashes.
+See `GENIES.md` for the user-facing settings. Host is the initial tab; the shared toolbar
+switch goes from text and icons to icons only, then moves above the title as the page narrows.
+The parked `genies-config-tabs` branch was a reference, not merged.
 - **Genies' conventions** (they matter, the user cares about them):
   - all texts in `Lang`, in every language Genies has;
   - layouts from the page width in `GeniesState`, never from a component's own `onResize`;

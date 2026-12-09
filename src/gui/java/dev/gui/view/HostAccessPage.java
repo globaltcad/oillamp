@@ -1,6 +1,7 @@
 package dev.gui.view;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
@@ -8,8 +9,12 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
+import javax.swing.JButton;
 import javax.swing.JPanel;
 
 import dev.gui.Genies;
@@ -27,6 +32,7 @@ import sprouts.Viewable;
 import swingtree.UI;
 import swingtree.UIForAnySwing;
 import swingtree.UIForBox;
+import swingtree.UIForButton;
 import swingtree.UIForPanel;
 import swingtree.components.JBox;
 import swingtree.animation.Animation;
@@ -40,17 +46,24 @@ import swingtree.style.StyledString;
 
 import static swingtree.UI.*;
 
-/// A genie's host access, in the order of the `[host_access]` table of its lamp's file: what its
-/// agent may do on this computer, what guards each of its requests, the folders it may read, the
-/// folders it may read and change, and the instructions for the checker. Then, from its `[web]`
-/// table, which web servers in its sandbox this computer's browser may open. Genies writes them
-/// into the genie's lamp as they are; see [HostAccess].
+/// A genie's lamp, as far as the user configures it here, in parts, each behind a button of its
+/// own at the top right of the page: [GeniesState.AccessTab].
 ///
-/// How a request goes from the genie to this computer, the page explains in a panel under its
-/// title, which the user unfolds with the `?` beside it.
+/// - **Host**: its host access, in the order of the `[host_access]` table of its lamp's file:
+///   what its agent may do on this computer, what guards each of its requests, the folders it
+///   may read, the folders it may read and change, and the instructions for the checker.
+/// - **Web**: from its `[web]` table, which web servers in its sandbox this computer's browser
+///   may open.
+///
+/// Genies writes them into the genie's lamp as they are; see [HostAccess]. Each part saves its
+/// own tables, with a row of its own at its foot; what the user changed on another part waits
+/// there for that part's Save, and its button bears a dot until then.
+///
+/// How a request goes from the genie to this computer, the host access explains in a panel
+/// under its title, which the user unfolds with the `?` beside it.
 ///
 /// The lamp reads them as it wakes, so they can only be changed while the genie sleeps. While it
-/// is awake, the page shows them, greyed, and says so in a banner; and under the web servers
+/// is awake, every part shows them, greyed, and says so in a banner; and under the web servers
 /// its lamp lists, the ones its agent opened since it woke, each with the link that opens it.
 ///
 /// Like the rest of the window, a function of the [GeniesState]: a lens onto the selected genie's
@@ -58,19 +71,70 @@ import static swingtree.UI.*;
 final class HostAccessPage {
 
     /*
-     *  A responsive grid, read top to bottom as the lamp's file is. Every part takes the whole
-     *  row, except the two allowlists, which stand side by side from LARGE up. What it may do
-     *  and what guards it share their row too, side by side on a page at least
-     *  TIERS_SIDE_BY_SIDE_FROM wide, and one under the other on a narrower one:
+     *  At the top right, the tab switch shares a row with the title whenever they fit:
+     *
+     *      wide            [Host access (?)                [⌂ Host | ◍ Web | …]]
+     *      compact         [Host access (?)       [⌂ | ◍ | …]]
+     *      narrow          [                      [⌂ | ◍ | …]]
+     *                      [Host access (?)                  ]
+     *
+     *  The title and its help stay together. The grid moves them below the switch only after
+     *  dropping the tab labels is no longer enough.
+     *
+     *  The page is a responsive grid, read top to bottom as the lamp's file is. It holds what
+     *  every part of the page shows, and shows only what the part on show does: each part is a
+     *  method of its own, which adds its cells to the grid. Every cell takes the whole row,
+     *  except the two allowlists and the checker instructions, which stand side by side from
+     *  LARGE up. What it may do and what guards it share their row too, side by side on a page
+     *  at least TIERS_SIDE_BY_SIDE_FROM wide, and one under the other on a narrower one:
      *
      *                          very small  small  medium  large  very large
-     *      on top, the caution     12        12     12      12       12
+     *      on top: the title,
+     *      the banners, and on
+     *      Host the caution        12        12     12      12       12
+     *
+     *      Host
      *      what it may do, and
      *      what guards it          12        12     12      12       12
-     *      each allowlist          12        12     12       6        6
-     *      checker instructions    12        12     12      12       12
-     *      web servers             12        12     12      12       12
+     *      each allowlist          12        12      6       4        4
+     *      checker instructions    12        12     12       4        4
      *      saving                  12        12     12      12       12
+     *
+     *      Web
+     *      internet access         12        12     12      12       12
+     *      network rules           12        12     12      12       12
+     *      forwards                12        12     12      12       12
+     *      web servers             12        12     12      12       12
+     *      the network log         12        12     12      12       12
+     *      saving                  12        12     12      12       12
+     *
+     *      MCP
+     *      what an MCP server is   12        12     12      12       12
+     *      its own servers         12        12     12      12       12
+     *      saving                  12        12     12      12       12
+     *      for all your lamps      12        12     12      12       12
+     *
+     *      AG-UI
+     *      what AG-UI is           12        12     12      12       12
+     *      who may talk to it      12        12     12      12       12
+     *      the port                12        12     12      12       12
+     *      tokens                  12        12     12      12       12
+     *      web pages, names        12        12      6       6        6
+     *      saving                  12        12     12      12       12
+     *
+     *  The Web part reads as a connection goes: out of the sandbox, through the switch and the
+     *  rules, or past them by a forward; then in, from the browser, to the web servers; and
+     *  last, what the log keeps of it all. Its network parts are [NetworkPart]'s, which says
+     *  how they lay out. The web servers' switch and their list stand one under the other at
+     *  every width, as the long question above the switch would otherwise run into the list's
+     *  heading beside it.
+     *
+     *  On the MCP part, the row that saves comes right under the lamp's own servers, which it
+     *  saves, and the user's servers for all lamps, which nothing on the page changes, come
+     *  last. Its parts are [McpPart]'s.
+     *
+     *  On the AG-UI part, the names the server answers to show only while it is open to other
+     *  machines, as only such a server has them. Its parts are [AguiPart]'s.
      *
      *  Each switch has its heading above it and what the chosen part means under it. Its parts
      *  stand in a row on a page at least as wide as their row, in the widest of the languages,
@@ -110,12 +174,13 @@ final class HostAccessPage {
      *  The widths are the page's, as the state has them: [GeniesState#area].
      */
     private static final int REFERENCE = 1100;
+    private static final FlowCell LIST = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(6).large(6).veryLarge(6).oversize(6));
+
     private static final FlowCell WHOLE = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12));
     private static final FlowCell ALLOWLIST = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(6).large(4).veryLarge(4).oversize(4));
     private static final FlowCell INSTRUCTIONS = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(4).veryLarge(4).oversize(4));
     /// The name and the port of a port to add: side by side on a wide row, one under the other on a narrow one.
     private static final FlowCell FIELD = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(6).veryLarge(6).oversize(6));
-    private static final FlowCell LAY_WEBSERVER = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(6).veryLarge(5).oversize(4));
     /// How tall each allowlist is, so that the two line up side by side, and the checker instructions
     private static final int ALLOWLIST_HEIGHT = 92;
     private static final int INSTRUCTIONS_HEIGHT = ALLOWLIST_HEIGHT;
@@ -137,6 +202,46 @@ final class HostAccessPage {
     private static final Layout TIERS_ONE_UNDER_THE_OTHER = Layout.mig(
         LayoutConstraint.of("fillx, wrap 1, ins 0, gap 18 18"), LayoutConstraint.of("[grow, fill]"), LayoutConstraint.of("")
     ).withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
+    private static final int PAGE_GAP = 18;
+    private static final int PAGE_LEFT = 4 - Look.CANAL;
+    private static final int PAGE_RIGHT = 4;
+    private static final int TITLE_HELP_GAP = 10;
+    private static final int HELP_SIZE = 22;
+    private static final int HEADER_GAP = 16;
+    private static final int SCROLLBAR_ALLOWANCE = 16;
+
+    /// The title group and the switch, in keyboard order. Bottom alignment keeps the switch's
+    /// extra height above the title rather than between the title and the rest of the page.
+    private static final Layout TITLE_BESIDE_TABS = Layout.mig(
+        LayoutConstraint.of("fillx, ins 0, gap " + HEADER_GAP + " 0"), LayoutConstraint.of("[grow][]"), LayoutConstraint.of("")
+    ).withChildConstraints(MigAddConstraint.of("left, bottom"), MigAddConstraint.of("right, bottom"));
+    private static final Layout TITLE_BELOW_TABS = Layout.mig(
+        LayoutConstraint.of("fillx, ins 0, gap 0 8"), LayoutConstraint.of("[grow]"), LayoutConstraint.of("")
+    ).withChildConstraints(MigAddConstraint.of("cell 0 1, left"), MigAddConstraint.of("cell 0 0, right"));
+    private enum HeaderFit {
+        LABELLED, ICONS, STACKED;
+
+        /// Budget for the widest title in this language and for the scrollbar, so switching
+        /// tabs does not change which layout fits.
+        static HeaderFit at(GeniesState state) {
+            var words = state.lang().HOST_ACCESS_PAGE();
+            String family = state.fonts().FONT();
+            Font heading = new Font(family, Font.BOLD, Look.PAGE_TITLE_FONT_SIZE);
+            int title = 0;
+            for (Part part : Part.ALL) {
+                int help = part.tab() == GeniesState.AccessTab.HOST ? TITLE_HELP_GAP + HELP_SIZE : 0;
+                title = Math.max(title, ViewPartsUtil.textWidth(heading, part.title().apply(words)) + help);
+            }
+            List<String> labels = Part.ALL.stream().map(part -> part.name().apply(words)).toList();
+            // The flow grid leaves an outside gap on each side.
+            int gutters = Look.CANAL + PAGE_LEFT + PAGE_RIGHT + 2 * PAGE_GAP + SCROLLBAR_ALLOWANCE;
+            int spare = state.area().width() - gutters - title - HEADER_GAP;
+            if (spare >= ViewPartsUtil.pageSwitchWidth(family, labels, true)) return LABELLED;
+            if (spare >= ViewPartsUtil.pageSwitchWidth(family, labels, false)) return ICONS;
+            return STACKED;
+        }
+    }
+
     private static final int SAVING_IN_ONE_ROW_FROM = 560;
     private static final int BUTTONS_SIDE_BY_SIDE_FROM = 400;
     /// The mistake, Undo changes and Save, in this order.
@@ -171,17 +276,17 @@ final class HostAccessPage {
             .withChildConstraints(MigAddConstraint.of(mistake), MigAddConstraint.of(undo), MigAddConstraint.of(save));
     }
 
-    private final Var<GeniesState> state;
+    final Var<GeniesState> state;
     /// The colours and the fonts of the state, and the colours alone.
-    private final Val<Theme> theme;
-    private final Val<Palette> palette;
-    private final Genies app;
-    private final Look look;
+    final Val<Theme> theme;
+    final Val<Palette> palette;
+    final Genies app;
+    final Look look;
 
     // Lenses and views, held as fields: a lens is observed only weakly by its parent.
-    private final Var<Genie> genie;
-    private final Var<HostAccess> hostAccess;
-    private final Var<HostAccess.Rules> draft;
+    final Var<Genie> genie;
+    final Var<HostAccess> hostAccess;
+    final Var<HostAccess.Rules> draft;
     private final Var<HostAccess.May> may;
     private final Var<HostAccess.Guards> guards;
     private final Var<String> readAllowlist;
@@ -189,23 +294,34 @@ final class HostAccessPage {
     private final Var<String> checkerInstructions;
     private final Var<HostAccess.Web> web;
     private final Var<HostAccess.Publish> publish;
-    private final Val<String> genieName;
+    final Val<String> genieName;
     /// The words of the page, unlike [#checkerInstructions], which are the user's own.
-    private final Val<Lang.HostAccessPage> pageWords;
+    final Val<Lang.HostAccessPage> pageWords;
     private final Val<Lang.Header> headerWords;
     /// Whether the rules may be changed now: the genie sleeps, has a lamp, and nothing is on its way.
-    private final Val<Boolean> changeable;
+    final Val<Boolean> changeable;
     /// Whether a checker reads the instructions: not with the allowlists alone.
     private final Val<Boolean> checked;
     /// Whether the genie is awake, or on its way there or back: its lamp may have web servers open.
-    private final Val<Boolean> awake;
+    final Val<Boolean> awake;
     /// The rows of the ports the lamp's file lists, and of the ones its agent opened this session.
     private final Val<Tuple<PortRow>> listedRows;
     private final Val<Tuple<PortRow>> openedRows;
     /// Whether a port's link stands beside its name, rather than under it.
     private final Val<Boolean> portInOneLine;
+    /// The part of the page on show.
+    private final Val<GeniesState.AccessTab> tab;
     /// The port the user types to add it to the list, before they add it.
     private final Var<String> newName = Var.of("");
+    /// The network part of the Web part: the `[network]` table.
+    private final NetworkPart network;
+    /// The MCP part: the lamp's own MCP servers and their tokens.
+    private final McpPart mcp;
+    /// The AG-UI part, which alone holds a token just made, until it forgets it.
+    private final AguiPart agui;
+    /// Where the user is. Navigation closes inline editors and masks any revealed token.
+    private final Val<UUID> selectedGenie;
+    private final Val<GeniesState.Page> selectedPage;
     private final Var<String> newPort = Var.of("");
     /// Whether the user wants the explanation unfolded, and how far it has unfolded on its way there.
     private final Var<Boolean> explained = Var.of(false);
@@ -239,9 +355,56 @@ final class HostAccessPage {
             it.openedThisSession().mapTo(PortRow.class, port -> new PortRow("", port.sandboxPort(), port.program(), Optional.of(port.link()), true))
         );
         portInOneLine = state.viewAs(Boolean.class, it -> it.area().width() >= PORT_IN_ONE_LINE_FROM);
+        tab = state.viewAs(GeniesState.AccessTab.class, GeniesState::accessTab);
+        network = new NetworkPart(this);
+        mcp = new McpPart(this);
+        agui = new AguiPart(this);
+        selectedGenie = state.viewAs(UUID.class, GeniesState::selected);
+        selectedPage = state.viewAs(GeniesState.Page.class, GeniesState::page);
+        Viewable.cast(selectedGenie).onChange(From.ALL, _ -> {
+            closeEditors();
+            newName.set(From.VIEW, "");
+            newPort.set(From.VIEW, "");
+            network.clearNewForward();
+            agui.mask();
+        });
+        Viewable.cast(selectedPage).onChange(From.ALL, _ -> {
+            closeEditors();
+            agui.mask();
+        });
+        Viewable.cast(tab).onChange(From.ALL, _ -> {
+            closeEditors();
+            agui.mask();
+        });
+    }
+
+    private void closeEditors() {
+        network.close();
+        mcp.close();
+    }
+
+    UIForButton<JButton> editButton(Runnable edit) {
+        return button("✎").group(Skin.ICON_BUTTON)
+            .withTooltip(pageWords.viewAsString(Lang.HostAccessPage::EDIT_ENTRY))
+            .isEnabledIf(changeable)
+            .withStyle(theme, (now, it) -> it.padding(0, 6, 0, 6)
+                .componentFont(f -> f.family(now.fonts().FONT()).size(14).color(now.palette().SUBTEXT())))
+            .onClick(_ -> edit.run());
     }
 
     UIForAnySwing<?, ?> view(Val<Boolean> visible) {
+        UIForPanel<JPanel> page =
+            panel().withFlowLayout(UI.HorizontalAlignment.LEFT, PAGE_GAP, PAGE_GAP)
+            .withMinSize(0, 0).withPrefSize(REFERENCE, 0)
+            .withStyle(palette, (p, it) -> it
+                .backgroundColor(p.TRANSPARENT())
+                .padding(5 - Look.SEA_ABOVE, PAGE_LEFT, 28, PAGE_RIGHT)
+            )
+            .add(WHOLE, top());
+        page = host(page, shows(GeniesState.AccessTab.HOST));
+        page = web(page, shows(GeniesState.AccessTab.WEB));
+        page = mcp(page, shows(GeniesState.AccessTab.MCP));
+        page = agui(page, shows(GeniesState.AccessTab.AGUI));
         return
             scrollPane(conf -> conf.fitWidth(true)).group(Skin.PAGE).withEmptyBorder(0)
             .isVisibleIf(visible)
@@ -250,56 +413,110 @@ final class HostAccessPage {
             .onResize(it ->
                 state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight()))
             )
-            .add(
-                panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 18, 18)
-                .withMinSize(0, 0).withPrefSize(REFERENCE, 0)
-                .withStyle(palette, (p, it) -> it
-                    .backgroundColor(p.TRANSPARENT())
-                    .padding(10 - Look.SEA_ABOVE, 4 - Look.CANAL, 28, 4)
+            .add(page);
+    }
+
+    /// Whether the page shows the part `tab`.
+    Val<Boolean> shows(GeniesState.AccessTab tab) {
+        return this.tab.viewAs(Boolean.class, it -> it == tab);
+    }
+
+    /// The host access, the part [GeniesState.AccessTab#HOST], added to `page` under its top, and
+    /// shown while `shown` holds: what it may do and what guards it, the two allowlists, the
+    /// checker instructions, and the row that saves them into the `[host_access]` table.
+    private UIForPanel<JPanel> host(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        return
+            page
+            .add(WHOLE,
+                box().withLayout(state.viewAs(Layout.class, it ->
+                    it.area().width() >= TIERS_SIDE_BY_SIDE_FROM
+                            ? TIERS_SIDE_BY_SIDE
+                            : TIERS_ONE_UNDER_THE_OTHER
+                ))
+                .isVisibleIf(shown)
+                .add(whatItMayDo())
+                .add(whatGuardsIt())
+            )
+            .add(ALLOWLIST,
+                text(
+                    pageWords.viewAsString(Lang.HostAccessPage::FOLDERS_IT_MAY_READ),
+                    readAllowlist,
+                    pageWords.viewAsString(Lang.HostAccessPage::ITS_READ_ALLOWLIST_ONE_FOLDER_PER_LINE_EACH_WITH_EVERYTHING_BELOW_IT),
+                    Val.of(true),
+                    ALLOWLIST_HEIGHT
                 )
-                .add(WHOLE, top())
-                .add(WHOLE,
-                    box().withLayout(state.viewAs(Layout.class, it ->
-                        it.area().width() >= TIERS_SIDE_BY_SIDE_FROM
-                                ? TIERS_SIDE_BY_SIDE
-                                : TIERS_ONE_UNDER_THE_OTHER
-                    ))
-                    .add(whatItMayDo())
-                    .add(whatGuardsIt())
+                .isVisibleIf(shown)
+            )
+            .add(ALLOWLIST,
+                text(
+                    pageWords.viewAsString(Lang.HostAccessPage::FOLDERS_IT_MAY_READ_AND_CHANGE),
+                    changeAllowlist,
+                    pageWords.viewAsString(Lang.HostAccessPage::ITS_CHANGE_ALLOWLIST_COMMANDS_START_IN_THESE_TOO),
+                    Val.of(true),
+                    ALLOWLIST_HEIGHT
                 )
-                .add(ALLOWLIST,
-                    text(
-                        pageWords.viewAsString(Lang.HostAccessPage::FOLDERS_IT_MAY_READ),
-                        readAllowlist,
-                        pageWords.viewAsString(Lang.HostAccessPage::ITS_READ_ALLOWLIST_ONE_FOLDER_PER_LINE_EACH_WITH_EVERYTHING_BELOW_IT),
-                        Val.of(true),
-                        ALLOWLIST_HEIGHT
-                    )
+                .isVisibleIf(shown)
+            )
+            .add(INSTRUCTIONS,
+                text(
+                    pageWords.viewAsString(Lang.HostAccessPage::INSTRUCTIONS_FOR_THE_CHECKER),
+                    checkerInstructions,
+                    Viewable.of(String.class, checked, pageWords, (reads, words) ->
+                        reads ? words.THE_CHECKER_IS_ANOTHER_AI_MODEL_OILLAMP_ASKS_IT_ABOUT_EVERY_REQUEST()
+                              : words.UNUSED_WITH_THE_ALLOWLISTS_ALONE_NO_CHECKER_READS_THESE()
+                    ),
+                    checked,
+                    INSTRUCTIONS_HEIGHT
                 )
-                .add(ALLOWLIST,
-                    text(
-                        pageWords.viewAsString(Lang.HostAccessPage::FOLDERS_IT_MAY_READ_AND_CHANGE),
-                        changeAllowlist,
-                        pageWords.viewAsString(Lang.HostAccessPage::ITS_CHANGE_ALLOWLIST_COMMANDS_START_IN_THESE_TOO),
-                        Val.of(true),
-                        ALLOWLIST_HEIGHT
-                    )
-                )
-                .add(INSTRUCTIONS,
-                    text(
-                        pageWords.viewAsString(Lang.HostAccessPage::INSTRUCTIONS_FOR_THE_CHECKER),
-                        checkerInstructions,
-                        Viewable.of(String.class, checked, pageWords, (reads, page) ->
-                            reads ? page.THE_CHECKER_IS_ANOTHER_AI_MODEL_OILLAMP_ASKS_IT_ABOUT_EVERY_REQUEST()
-                                  : page.UNUSED_WITH_THE_ALLOWLISTS_ALONE_NO_CHECKER_READS_THESE()
-                        ),
-                        checked,
-                        INSTRUCTIONS_HEIGHT
-                    )
-                )
-                .add(WHOLE, webServers())
-                .add(WHOLE, saving())
-            );
+                .isVisibleIf(shown)
+            )
+            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.HOST)).isVisibleIf(shown));
+    }
+
+    /// The web servers, the part [GeniesState.AccessTab#WEB], added to `page` under its top, and
+    /// shown while `shown` holds: which ones it may publish, the ports its lamp lists and the
+    /// ones its agent opened, and the row that saves them into the `[web]` table.
+    private UIForPanel<JPanel> web(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        return
+            page
+            .add(WHOLE, network.internetAccess().isVisibleIf(shown))
+            .add(WHOLE, network.rules().isVisibleIf(shown))
+            .add(WHOLE, network.forwards().isVisibleIf(shown))
+            .add(WHOLE, webServers().isVisibleIf(shown))
+            .add(WHOLE, network.log().isVisibleIf(shown))
+            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.WEB)).isVisibleIf(shown));
+    }
+
+    /// The MCP servers, the part [GeniesState.AccessTab#MCP], added to `page` under its top, and
+    /// shown while `shown` holds: what an MCP server is, the lamp's own servers and the row that
+    /// saves them, and the user's servers for every lamp, which it only shows, last.
+    private UIForPanel<JPanel> mcp(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        return
+            page
+            .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", mcp.whatItIs()))
+            .add(WHOLE, mcp.own().isVisibleIf(shown))
+            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.MCP)).isVisibleIf(shown))
+            .add(WHOLE, mcp.forAllLamps().isVisibleIf(shown));
+    }
+
+    /// Whether other chat apps may talk to the genie, the part [GeniesState.AccessTab#AGUI],
+    /// added to `page` under its top, and shown while `shown` holds: what AG-UI is, who may talk
+    /// to it, the port, the tokens, the web pages and the names, and the row that saves them
+    /// into the `[agui]` table. The two texts stand side by side, as the allowlists do.
+    private UIForPanel<JPanel> agui(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        Val<Boolean> hosts = Viewable.of(Boolean.class, shown, agui.open(), (a, b) -> a && b);
+        return
+            page
+            .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", agui.whatItIs()))
+            .add(WHOLE, box().withLayout(state.viewAs(Layout.class, it -> it.area().width() >= 1100
+                    ? TIERS_SIDE_BY_SIDE : TIERS_ONE_UNDER_THE_OTHER))
+                .isVisibleIf(shown)
+                .add(agui.whoMayTalkToIt())
+                .add(agui.port()))
+            .add(WHOLE, agui.tokens().isVisibleIf(shown))
+            .add(LIST, agui.origins().isVisibleIf(shown))
+            .add(LIST, agui.hosts().isVisibleIf(hosts))
+            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.AGUI)).isVisibleIf(shown));
     }
 
     private static boolean asleep(Genie genie) {
@@ -320,20 +537,28 @@ final class HostAccessPage {
     private UIForAnySwing<?, ?> top() {
         Val<String> lockedBecause = Viewable.of(String.class, genie, pageWords, HostAccessPage::locked);
         Val<String> problem = Viewable.of(String.class, hostAccess, pageWords, (it, page) -> it.problem().map(why -> why.words(page.lang())).orElse(""));
+        Val<Boolean> onHost = shows(GeniesState.AccessTab.HOST);
+        Val<HeaderFit> headerFit = state.viewAs(HeaderFit.class, HeaderFit::at);
         return
             box("fill, wrap 1, ins 0, gap 8, hidemode 3", "[grow]")
             // The title, and the explanation that unfolds under it, with no gap of its own
             // between them: the explanation brings its own as it opens.
             .add("growx, wmin 0",
-                box("fillx, wrap 1, ins 0, gap 0", "[grow]")
-                .add(
-                    box("ins 0, gap 10", "[][]push")
-                    .add(label(pageWords.viewAsString(Lang.HostAccessPage::HOST_ACCESS)).group(Skin.EMPTY_TITLE))
-                    .add("aligny center", whatItMeans())
+                box("fillx, wrap 1, ins 0, gap 0, hidemode 3", "[grow]")
+                .add("growx, wmin 0",
+                    box().withLayout(headerFit.viewAs(Layout.class, fit ->
+                        fit == HeaderFit.STACKED ? TITLE_BELOW_TABS : TITLE_BESIDE_TABS
+                    ))
+                    .add(
+                        box("ins 0, gap " + TITLE_HELP_GAP + ", hidemode 3")
+                        .add(label(Viewable.of(String.class, tab, pageWords, (it, page) -> Part.of(it).title().apply(page))).group(Skin.EMPTY_TITLE))
+                        .add("aligny center", whatItMeans().isVisibleIf(onHost))
+                    )
+                    .add(tabs(headerFit.viewAs(Boolean.class, fit -> fit == HeaderFit.LABELLED)))
                 )
-                .add("growx, wmin 0", explanation())
+                .add("growx, wmin 0", explanation().isVisibleIf(onHost))
             )
-            .add("growx, wmin 0", experimental())
+            .add("growx, wmin 0", experimental().isVisibleIf(onHost))
             // As loud as the banner of a request for permission: the user should not have to
             // find out by typing that nothing they type is kept.
             .add("growx, wmin 0",
@@ -359,7 +584,57 @@ final class HostAccessPage {
             );
     }
 
-    private UIForAnySwing<?, ?> experimental() {
+    // ─── the tabs: which part of the lamp the page shows ───────────────────────────────────
+
+    /// The buttons keep their tooltips and dirty markers when their labels no longer fit.
+    private UIForAnySwing<?, ?> tabs(Val<Boolean> labelled) {
+        UIForBox<JBox> well = ViewPartsUtil.pageSwitch(palette);
+        for (Part part : Part.ALL) well = well.add(tab(part, labelled));
+        return well;
+    }
+
+    private UIForButton<JButton> tab(Part part, Val<Boolean> labelled) {
+        Val<Boolean> changed = hostAccess.viewAs(Boolean.class, part.changed()::test);
+        Val<String> name = pageWords.viewAsString(part.name());
+        Val<String> text = Viewable.of(String.class, labelled, name, (show, word) -> show ? word : "");
+        return ViewPartsUtil.pageSwitchButton(theme, text, part.sign(), shows(part.tab()), changed, true)
+            .peek(it -> it.getAccessibleContext().setAccessibleName(name.get()))
+            .onView(Viewable.cast(name), it -> it.getComponent().getAccessibleContext().setAccessibleName(name.get()))
+            .withTooltip(Viewable.of(String.class, changed, pageWords, (dirty, page) ->
+                dirty ? page.NOT_SAVED_YET(part.what().apply(page)) : part.what().apply(page)
+            ))
+            .onClick(_ -> state.update(From.VIEW, it -> it.withAccessTab(part.tab())));
+    }
+
+    /// A part of the page, each behind a button of its own: its sign, its name on its button,
+    /// its title, what its button says to a pointer that rests on it, and what its row of saving
+    /// needs: whether it has changes, its mistake, undoing its changes, and saving it. A part is
+    /// one line here, and its own method of the page, which adds what it shows.
+    private record Part(
+        GeniesState.AccessTab tab,
+        String sign,
+        Function<Lang.HostAccessPage, String> name,
+        Function<Lang.HostAccessPage, String> title,
+        Function<Lang.HostAccessPage, String> what,
+        Predicate<HostAccess> changed,
+        Function<HostAccess.Rules, Optional<HostAccess.Mistake>> mistake,
+        UnaryOperator<HostAccess> undo,
+        BiConsumer<Genies, UUID> save
+    ) {
+        /// Every part, in the order of their buttons.
+        static final List<Part> ALL = List.of(
+            new Part(GeniesState.AccessTab.HOST, SignSvgUtil.HOST_ACCESS, Lang.HostAccessPage::HOST, Lang.HostAccessPage::HOST_ACCESS, Lang.HostAccessPage::HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER, HostAccess::hostAccessChanged, HostAccess.Rules::hostAccessMistake, HostAccess::withoutHostAccessChanges, Genies::saveHostAccess),
+            new Part(GeniesState.AccessTab.WEB, SignSvgUtil.WEB, Lang.HostAccessPage::WEB, Lang.HostAccessPage::WEB_ACCESS, Lang.HostAccessPage::WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN, HostAccess::webChanged, HostAccess.Rules::webMistake, HostAccess::withoutWebChanges, Genies::saveWeb),
+            new Part(GeniesState.AccessTab.MCP, SignSvgUtil.MCP, Lang.HostAccessPage::MCP, Lang.HostAccessPage::MCP_SERVERS, Lang.HostAccessPage::MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE, HostAccess::mcpChanged, HostAccess.Rules::mcpMistake, HostAccess::withoutMcpChanges, Genies::saveMcp),
+            new Part(GeniesState.AccessTab.AGUI, SignSvgUtil.AGUI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE, HostAccess::aguiChanged, HostAccess.Rules::aguiMistake, HostAccess::withoutAguiChanges, Genies::saveAgui)
+        );
+
+        static Part of(GeniesState.AccessTab tab) {
+            return ALL.stream().filter(it -> it.tab() == tab).findFirst().orElseThrow();
+        }
+    }
+
+    private UIForPanel<JPanel> experimental() {
         return
             panel("fill, ins 8 14 8 14, gap 10", "[][grow]")
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TROUBLE_WASH()).borderRadius(12))
@@ -378,7 +653,7 @@ final class HostAccessPage {
 
     /// The `?` beside the title, which unfolds the explanation, and folds it away again. Lit
     /// while it is unfolded.
-    private UIForAnySwing<?, ?> whatItMeans() {
+    private UIForButton<JButton> whatItMeans() {
         return
             button("?").group(Skin.ICON_BUTTON)
             .withTooltip(Viewable.of(String.class, explained, pageWords, (open, page) -> open ? page.FOLD_THE_EXPLANATION_AWAY() : page.HOW_HOST_ACCESS_WORKS()))
@@ -386,7 +661,7 @@ final class HostAccessPage {
                 boolean open = themed.item();
                 Palette p = themed.palette();
                 return it
-                    .prefSize(22, 22).minSize(22, 22).maxSize(22, 22)
+                    .prefSize(HELP_SIZE, HELP_SIZE).minSize(HELP_SIZE, HELP_SIZE).maxSize(HELP_SIZE, HELP_SIZE)
                     .padding(0)
                     .borderRadius(11)
                     .border(1, open ? p.BRASS() : p.BORDER())
@@ -403,7 +678,7 @@ final class HostAccessPage {
     /// The explanation, in a panel that opens as tall as its words, as far as it has unfolded;
     /// the words are laid out as tall as they are all along, and the panel shows as much of
     /// them as it is tall. It follows a request along the chain of guards, in their order.
-    private UIForAnySwing<?, ?> explanation() {
+    private UIForBox<JBox> explanation() {
         return
             // The gap above the panel opens with it, so that it does not come at once either.
             box().withLayout(unfolding.viewAs(Layout.class, it -> belowTheTitle(it.height())))
@@ -582,7 +857,7 @@ final class HostAccessPage {
     /// A choice of the page: its heading, a switch of parts, and what the chosen part means, one
     /// under the other. The parts stand in a row on a page at least `inARowFrom` wide, and one
     /// under the other, as wide as the page, on a narrower one.
-    private <T> UIForBox<JBox> choice(Val<String> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
+    <T> UIForBox<JBox> choice(Val<String> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
         Val<Boolean> inARow = state.viewAs(Boolean.class, it -> it.area().width() >= inARowFrom);
         return
             box().withLayout(inARow.viewAs(Layout.class, it -> it ? PARTS_IN_A_ROW : PARTS_ONE_UNDER_THE_OTHER))
@@ -606,13 +881,13 @@ final class HostAccessPage {
     /// Which web servers it may publish: a switch of the four steps of the ladder, each saying
     /// what it means to a pointer that rests on it, and what the chosen one means under it. Then
     /// the ports the lamp's file lists, and, while the genie is awake, the ones its agent opened.
-    private UIForAnySwing<?, ?> webServers() {
+    private UIForBox<JBox> webServers() {
         Val<Boolean> listedNone = listedRows.viewAs(Boolean.class, Tuple::isEmpty);
         Val<Boolean> openedNone = openedRows.viewAs(Boolean.class, Tuple::isEmpty);
         return
             box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
             .withPrefSize(REFERENCE, 0)
-            .add(LAY_WEBSERVER,
+            .add(WHOLE,
                 choice(
                     pageWords.viewAsString(Lang.HostAccessPage::WHICH_WEB_SERVERS_IN_ITS_SANDBOX_MAY_YOUR_BROWSER_OPEN),
                     Arrays.stream(HostAccess.Publish.values())
@@ -627,8 +902,8 @@ final class HostAccessPage {
                     Viewable.of(String.class, genie, pageWords, (it, page) -> meaning(it.hostAccess().draft().web().publish(), page, it.name()))
                 )
             )
-            .add(LAY_WEBSERVER,
-                box(INS(0, 18, 0, 0)).withFlowLayout(HorizontalAlignment.LEFT, 0, 8)
+            .add(WHOLE,
+                box().withFlowLayout(HorizontalAlignment.LEFT, 0, 8)
                 .add(WHOLE,
                     box("ins 2 0 0 0, fillx")
                     .add("growx, wmin 0", section(pageWords.viewAsString(Lang.HostAccessPage::LISTED_IN_ITS_LAMP), Val.of(true)))
@@ -841,9 +1116,11 @@ final class HostAccessPage {
 
     // ─── saving ────────────────────────────────────────────────────────────────────────────
 
-    private UIForAnySwing<?, ?> saving() {
-        Val<String> mistake = Viewable.of(String.class, draft, Theme.langOf(state), (it, lang) -> it.mistake().map(wrong -> wrong.words(lang)).orElse(""));
-        Val<Boolean> changed = hostAccess.viewAs(Boolean.class, HostAccess::changed);
+    /// The row that saves `part`: what keeps it from being saved, Undo changes and Save, which
+    /// write its own tables into the genie's lamp and leave the other parts' as they are.
+    private UIForBox<JBox> saving(Part part) {
+        Val<String> mistake = Viewable.of(String.class, draft, Theme.langOf(state), (it, lang) -> part.mistake().apply(it).map(wrong -> wrong.words(lang)).orElse(""));
+        Val<Boolean> changed = hostAccess.viewAs(Boolean.class, part.changed()::test);
         Val<Boolean> canUndo = Viewable.of(Boolean.class, changeable, changed, (a, b) -> a && b);
         Val<Boolean> canSave = Viewable.of(Boolean.class, canUndo, mistake, (can, wrong) -> can && wrong.isEmpty());
         Val<Boolean> busy = hostAccess.viewAs(Boolean.class, HostAccess::busy);
@@ -859,7 +1136,10 @@ final class HostAccessPage {
             .add(
                 button(pageWords.viewAsString(Lang.HostAccessPage::UNDO_CHANGES)).group(Skin.QUIET_BUTTON)
                 .isEnabledIf(canUndo)
-                .onClick(_ -> hostAccess.update(From.VIEW, access -> access.withDraft(access.saved())))
+                .onClick(_ -> {
+                    closeEditors();
+                    hostAccess.update(From.VIEW, part.undo());
+                })
             )
             .add(
                 button(Viewable.of(String.class, busy, pageWords, (it, page) -> it ? page.SAVING() : page.SAVE())).group(Skin.FLAME_BUTTON)
@@ -875,7 +1155,7 @@ final class HostAccessPage {
                           .componentFont(f -> f.color(p.SUBTEXT()))
                           .cursor(UI.Cursor.DEFAULT);
                 })
-                .onClick(_ -> app.saveHostAccess(selected()))
+                .onClick(_ -> part.save().accept(app, selected()))
             );
     }
 
@@ -885,12 +1165,12 @@ final class HostAccessPage {
 
     /// A section's heading, dimmed while nothing under it can be changed, or while what is under
     /// it is not `used`. Wrapped, rather than cut short, on a narrow page.
-    private UIForAnySwing<?, ?> section(Val<String> heading, Val<Boolean> used) {
+    UIForAnySwing<?, ?> section(Val<String> heading, Val<Boolean> used) {
         return heading(heading, Viewable.of(Boolean.class, changeable, used, (a, b) -> a && b));
     }
 
     /// A section's heading, dimmed unless `lit`.
-    private UIForBox<JBox> heading(Val<String> heading, Val<Boolean> lit) {
+    UIForBox<JBox> heading(Val<String> heading, Val<Boolean> lit) {
         Val<Heading> shown = Viewable.of(Heading.class, heading, lit, Heading::new);
         return
             box().withMinSize(0, 30)
@@ -918,7 +1198,7 @@ final class HostAccessPage {
     /// One of the texts: a heading, the text, `height` tall, and a note under it. While the rules
     /// cannot be changed, the text sinks into the page, greyed, and cannot be typed in; while what
     /// it says is not `used`, it sinks in too and its words are dimmed, but it can be typed in.
-    private UIForAnySwing<?, ?> text(Val<String> heading, Var<String> text, Val<String> note, Val<Boolean> used, int height) {
+    UIForBox<JBox> text(Val<String> heading, Var<String> text, Val<String> note, Val<Boolean> used, int height) {
         Val<Field> looks = Viewable.of(Field.class, changeable, used, Field::new);
         return
             box("fillx, wrap 1, ins 0, gap 8", "[grow]")
