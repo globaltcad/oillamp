@@ -2,6 +2,7 @@ package dev.gui.model;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,7 +94,10 @@ public record GeniesState(
         /// them, which Genies keeps itself.
         MCP,
         /// Whether other chat apps may talk to it while it is awake: `[agui]`.
-        AGUI
+        AGUI,
+        /// The model it answers with: the one every genie shares, or one of its own. Genies keeps
+        /// this itself, and not in the lamp's `oillamp.toml`.
+        MODEL
     }
 
     /// The selection when there is no genie.
@@ -126,7 +130,7 @@ public record GeniesState(
         );
     }
 
-    public GeniesState withGenies(Tuple<Genie> genies) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withGenies(Tuple<Genie> genies) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab).withoutUnusedLookUps(); }
     public GeniesState withSelected(UUID selected)     { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
     public GeniesState withSettings(Settings settings) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab).withoutUnusedLookUps(); }
     public GeniesState withPage(Page page)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
@@ -347,13 +351,48 @@ public record GeniesState(
     /// Whether updating Ollama would break off genies: some are awake or waking, and use Ollama.
     /// Only then does the user confirm the update.
     public boolean updatingOllamaInterrupts() {
-        return settings.usesOllama() && genies.any(genie -> genie.phase().isAwake() || genie.phase() == Genie.Phase.WAKING);
+        return genies.any(genie -> settingsFor(genie).usesOllama() && (genie.phase().isAwake() || genie.phase() == Genie.Phase.WAKING));
     }
 
-    /// The settings every genie shares, and the settings of a genie's own model: the ones whose
+    /// The model settings `genie` uses: its own, if it has any, and otherwise the ones every
+    /// genie shares. A lamp from elsewhere answers with the model its own configuration names;
+    /// the shared settings are the ones that say nothing of it.
+    public Settings settingsFor(Genie genie) {
+        return genie.ownModel().orElse(settings);
+    }
+
+    /// The model settings the genie `id` uses, as [#settingsFor(Genie)] says; the shared ones for
+    /// a genie there is not.
+    public Settings settingsFor(UUID id) {
+        return find(id).map(this::settingsFor).orElse(settings);
+    }
+
+    /// The settings every genie shares and the settings of each genie's own model: the ones whose
     /// services' answers are worth keeping.
     public List<Settings> settingsInUse() {
-        return List.of(settings);
+        List<Settings> inUse = new ArrayList<>();
+        inUse.add(settings);
+        for (Genie genie : genies) genie.ownModel().ifPresent(inUse::add);
+        return inUse;
+    }
+
+    /// Whether any genie uses Ollama on this computer, by the model settings it uses.
+    public boolean usesOllama() {
+        return settingsInUse().stream().anyMatch(Settings::usesOllama);
+    }
+
+    /// Gives the genie `id` the model settings `own` instead of the shared ones, or takes them
+    /// from it again when empty. A genie there is not, and a lamp from elsewhere, are left as
+    /// they are.
+    public GeniesState withOwnModel(UUID id, Optional<Settings> own) {
+        return find(id).filter(genie -> !genie.fromElsewhere()).isPresent()
+            ? update(id, genie -> genie.withOwnModel(own))
+            : this;
+    }
+
+    /// Why the genie `id` cannot reach its model with the settings it uses, or nothing.
+    public Optional<String> settingsProblem(UUID id) {
+        return settingsFor(id).problem(environmentKey, lang.SETTINGS_PAGE());
     }
 
     /// With only the answers of the services some settings name now kept.
@@ -376,7 +415,14 @@ public record GeniesState(
         Settings chosen = answer.isFor(settings) && settings.model().isBlank() && !models.isEmpty()
             ? settings.withModel(models.first())
             : settings;
-        return withSettings(chosen).withLookUps(lookUps.with(answer)).withoutUnusedLookUps();
+        GeniesState chosenHere = withSettings(chosen);
+        // So does a genie's own model that names this service and has no model yet.
+        for (Genie genie : genies) {
+            Optional<Settings> own = genie.ownModel();
+            if (own.isPresent() && answer.isFor(own.get()) && own.get().model().isBlank() && !models.isEmpty())
+                chosenHere = chosenHere.update(genie.id(), it -> it.withOwnModel(Optional.of(own.get().withModel(models.first()))));
+        }
+        return chosenHere.withLookUps(lookUps.with(answer)).withoutUnusedLookUps();
     }
 
     /// Asking the service at `service`, for `place`, for its models failed, for the reason given.
@@ -394,6 +440,15 @@ public record GeniesState(
                 .withLocal(new Settings.OnThisMachine(Settings.OLLAMA, OllamaSetup.PREFIX + model))
             )
             .withOllama(ollama.at(OllamaSetup.Step.IDLE, 0));
+    }
+
+    /// Ollama is set up with the model `model`, and the genie `id` uses it from now on, as its
+    /// own model, as Genies prepared it for it.
+    public GeniesState usingOllama(UUID id, String model) {
+        Settings own = settingsFor(id)
+            .withPlace(Settings.Place.THIS_MACHINE)
+            .withLocal(new Settings.OnThisMachine(Settings.OLLAMA, OllamaSetup.PREFIX + model));
+        return withOwnModel(id, Optional.of(own)).withOllama(ollama.at(OllamaSetup.Step.IDLE, 0));
     }
 
     /// Why genies cannot reach their model with the current settings, or nothing.
