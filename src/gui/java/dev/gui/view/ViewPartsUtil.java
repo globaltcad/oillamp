@@ -3,7 +3,9 @@ package dev.gui.view;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.EventQueue;
+import java.awt.Font;
 import java.awt.event.InputEvent;
+import java.awt.font.FontRenderContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,6 +44,56 @@ import static swingtree.UI.*;
 final class ViewPartsUtil {
 
     private ViewPartsUtil() {}
+
+    private static final int PAGE_SWITCH_INSET = 2;
+    private static final int PAGE_SWITCH_BORDER = 1;
+    private static final int PAGE_SWITCH_GAP = 2;
+    private static final int PAGE_SWITCH_FONT_SIZE = 12;
+    private static final int PAGE_SWITCH_LABEL_GAP = 6;
+    private static final int PAGE_SWITCH_BUTTON_INSET = 10;
+    private static final FontRenderContext TEXT_METRICS = new FontRenderContext(null, true, true);
+
+    static int textWidth(Font font, String text) {
+        return (int) Math.ceil(font.getStringBounds(text, TEXT_METRICS).getWidth());
+    }
+
+    /// Width budget in layout units for a switch, with its localized labels or just its signs.
+    static int pageSwitchWidth(String family, List<String> labels, boolean withLabels) {
+        int count = labels.size();
+        int signs = 2 * (PAGE_SWITCH_INSET + PAGE_SWITCH_BORDER) + (count - 1) * PAGE_SWITCH_GAP
+            + count * (SignSvgUtil.SIGN_SIZE + 2 * PAGE_SWITCH_BUTTON_INSET);
+        if (!withLabels) return signs;
+        Font font = new Font(family, Font.BOLD, PAGE_SWITCH_FONT_SIZE);
+        return signs + labels.stream().mapToInt(label -> PAGE_SWITCH_LABEL_GAP + textWidth(font, label)).sum();
+    }
+
+    /// The well shared by the switches between a genie's pages and between its Access tabs.
+    static UIForBox<JBox> pageSwitch(Val<Palette> palette) {
+        return box("ins " + PAGE_SWITCH_INSET + ", gap " + PAGE_SWITCH_GAP)
+            .withStyle(palette, (p, it) -> it.backgroundColor(p.SMOKE()).border(PAGE_SWITCH_BORDER, p.BORDER()).borderRadius(11));
+    }
+
+    /// A segment of a page switch. Keep the weight fixed when selection must not resize the
+    /// switch. A dot on the sign can mark unsaved changes.
+    static UIForButton<JButton> pageSwitchButton(Val<Theme> theme, Val<String> text, String sign,
+                                                 Val<Boolean> shown, Val<Boolean> changed, boolean fixedWeight) {
+        Val<PageSegment> segment = Viewable.of(PageSegment.class, shown, changed, PageSegment::new);
+        return button(text).group(Skin.ICON_BUTTON).withIconTextGap(PAGE_SWITCH_LABEL_GAP)
+            .withStyle(Themed.of(segment, theme), (themed, it) -> {
+                var now = themed.item();
+                Palette p = themed.palette();
+                Color ink = now.shown() ? p.TEXT() : p.SUBTEXT();
+                return it
+                    .borderRadius(9)
+                    .padding(4, PAGE_SWITCH_BUTTON_INSET, 4, PAGE_SWITCH_BUTTON_INSET)
+                    .icon(SignSvgUtil.sign(now.changed() ? SignSvgUtil.marked(sign, Optional.of(p.FLAME())) : sign, ink))
+                    .backgroundColor(now.shown() ? p.RAISED() : p.TRANSPARENT())
+                    .componentFont(f -> f.family(themed.fonts().FONT()).size(PAGE_SWITCH_FONT_SIZE)
+                        .weight(fixedWeight || now.shown() ? 2f : 1f).color(ink));
+            });
+    }
+
+    private record PageSegment(boolean shown, boolean changed) {}
 
     /// The lamp of a genie in `phase`, drawn from SVG at `size`.
     static UIForAnySwing<?, ?> lamp(Val<Genie.Phase> phase, int size) {

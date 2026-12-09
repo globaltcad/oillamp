@@ -169,7 +169,7 @@ travels, so that `LampClient.run` sends a command and nothing beside it:
 | 6c | `LampEvent` and the values in it move to `dev.cli`, which depends on nothing but the JDK and sprouts; `Agent.Prompt.NoWait` answers a `LampRun`; the `Lamp.HostAccess`, `Web` and `Autosave` settings are nested in `LampSettings` | done |
 | 7 | Genies on `LampClient` and `LampConfig.Patch`: rebased onto step 8 and adapted | done (one `GUI:` commit at the tip of the Genies branch) |
 | 8 | The config patch model (`LampConfig`, `LampConfig.Patch`, `ConfigText.Patch`, `At.withMcpToken`), answering `config show-effective` / `apply`; `LampSettings` retired. `LampConfig` has `[model]`, `[host_access]` (the five values a person decides), `[network]` with MCP servers, `[web]`, `[agui]`, `[history]`, `[autosave]` and `[schedule]`; the other tables stay in the file | done (full suite green, 1367 scenarios) |
-| 9 | Genies' configuration tabs on the patch model (below) | not started: build on the Genies branch as it is (already rebased and adapted), with several screenshot review rounds with the user |
+| 9 | Genies' configuration tabs on the patch model (below) | implemented on `genies-config-patch`, ready for screenshot review |
 
 How to continue, in full detail, is in [API-REDESIGN-HANDOVER.md](API-REDESIGN-HANDOVER.md).
 
@@ -188,8 +188,9 @@ How to continue, in full detail, is in [API-REDESIGN-HANDOVER.md](API-REDESIGN-H
 - **Tabs:** a genie's access page becomes the page for configuring its lamp, with tabs **Host**,
   **Web**, **MCP** and **AG-UI**, as a row of buttons at its top right, styled like the genie's
   tool buttons.
-- **Host stays as it is.** Its title stays in place; only on a narrow page does the title move under
-  the tabs.
+- **Host is selected by default.** Its title and layout stay in place on a wide page. The tabs
+  show icons and labels when there is room, then icons alone. The title moves below the tabs only
+  when it no longer fits beside the icon-only switch.
 - **Convergent (responsive) at every width and in every language,** checked with screenshots at many
   widths, over several review rounds. Compact, in Genies' design language: segmented switches, only
   the chosen option explained, `?` panels for more. No wasted space, no layout jitter, no tests of
