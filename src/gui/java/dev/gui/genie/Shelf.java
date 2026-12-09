@@ -31,8 +31,10 @@ import sprouts.Tuple;
 
 /// Where Genies keeps what outlives it, in one directory:
 ///
-/// - `genies.json`: each genie's id and name, in order, and the directory of each lamp Genies
-///   did not make, but found lit elsewhere or was given;
+/// - `genies.json`: each genie's id and name, in order, the directory of each lamp Genies
+///   did not make, but found lit elsewhere or was given, and the model settings of each genie
+///   that has a model of its own, kept as `settings.json` keeps the shared ones, keys as well,
+///   which is why this file too is readable by this user only;
 /// - `removed-lamps.json`: the lamps from elsewhere the user removed, not to be taken in again;
 /// - `settings.json`: the model settings, readable by this user only, because it can hold a key;
 /// - `look.json`: how the window looks: the palette the user picked, dark or light, and the
@@ -101,8 +103,10 @@ public final class Shelf {
         for (JsonNode entry : read("genies.json").path("genies")) {
             try {
                 Optional<Path> elsewhere = entry.hasNonNull("lamp") ? Optional.of(Path.of(entry.path("lamp").asText())) : Optional.empty();
+                Optional<Settings> ownModel = entry.path("model").isObject() ? Optional.of(settingsIn(entry.path("model"))) : Optional.empty();
                 genies = genies.add(Genie.asleep(UUID.fromString(entry.path("id").asText()), entry.path("name").asText())
                                          .withElsewhere(elsewhere)
+                                         .withOwnModel(ownModel)
                                          .withConversations(Conversations.NONE.withFolded(true)));
             } catch (IllegalArgumentException notAnIdOrAPath) {
                 // An entry someone edited by hand into something else is skipped.
@@ -118,6 +122,7 @@ public final class Shelf {
         for (Genie genie : genies) {
             ObjectNode entry = list.addObject().put("id", genie.id().toString()).put("name", genie.name());
             genie.elsewhere().ifPresent(lamp -> entry.put("lamp", lamp.toString()));
+            genie.ownModel().ifPresent(own -> entry.set("model", settingsNode(own)));
         }
         ObjectNode file = JSON.createObjectNode();
         file.set("genies", list);
@@ -186,7 +191,11 @@ public final class Shelf {
     /// the top-level `service`, `keySource`, `key` and `model`: Eden AI's settings when the
     /// service is Eden AI, and otherwise those of a server elsewhere, which is what it was.
     public Settings settings() {
-        JsonNode file = read("settings.json");
+        return settingsIn(read("settings.json"));
+    }
+
+    /// The settings `file` holds, as [#settings()] reads them.
+    private static Settings settingsIn(JsonNode file) {
         Settings defaults = Settings.defaults();
         JsonNode local = file.path("local");
         Settings.OnThisMachine onThisMachine = new Settings.OnThisMachine(
@@ -223,6 +232,11 @@ public final class Shelf {
     /// Keeps the settings, in a file only this user can read. An entered Eden AI key is kept only
     /// while the settings say to use it; a server elsewhere's key is kept while it is entered.
     public void keep(Settings settings) throws IOException {
+        write("settings.json", settingsNode(settings));
+    }
+
+    /// The settings as they are kept, in `settings.json` and for a genie's own model in `genies.json`.
+    private static ObjectNode settingsNode(Settings settings) {
         Settings.EdenAi eden = settings.edenAi();
         ObjectNode file = JSON.createObjectNode().put("place", settings.place().name());
         ObjectNode edenAi = file.putObject("edenAi")
@@ -236,7 +250,7 @@ public final class Shelf {
         file.putObject("local")
                 .put("address", settings.local().address().strip())
                 .put("model", settings.local().model().strip());
-        write("settings.json", file);
+        return file;
     }
 
     /// The MCP tokens the user pasted, in `mcp-tokens.json`, a file only this user can read,
