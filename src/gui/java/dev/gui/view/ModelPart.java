@@ -41,6 +41,8 @@ final class ModelPart {
 
     private ModelPart() {}
 
+    /// The reference width of the card the cells are added to, and of each of its halves.
+    static final int CARD_REFERENCE = 760;
     static final int HALF_REFERENCE = 560;
     private static final FlowCell WHOLE = AUTO_SPAN(it ->
         it.verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12)
@@ -68,6 +70,7 @@ final class ModelPart {
     /// @param advanced whether the advanced way is shown, rather than the simple one
     /// @param beside   whether the card's halves stand side by side
     /// @param shown    whether any of the cells are shown
+    /// @param own      whether the settings are the selected genie's own, rather than the ones every genie shares
     static UIForPanel<JPanel> addTo(
         UIForPanel<JPanel> card,
         Var<GeniesState> state,
@@ -75,7 +78,8 @@ final class ModelPart {
         Var<Settings> settings,
         Val<Boolean> advanced,
         Val<Boolean> beside,
-        Val<Boolean> shown
+        Val<Boolean> shown,
+        boolean own
     ) {
         Val<Theme> theme = Theme.of(state);
         Val<Palette> palette = Theme.paletteOf(state);
@@ -212,10 +216,12 @@ final class ModelPart {
                         !it.ollama().inUse(now) &&
                         !it.ollama().wanted().isBlank()
                     ))
-                    .onClick(_ -> app.setUpOllama())
+                    .onClick(_ -> { if (own) app.setUpOllama(state.get().selected()); else app.setUpOllama(); })
                 )
                 .add("growx, wmin 0",
-                    label(Viewable.of(String.class, ollama, words, (it, page) -> "✓  " + page.YOUR_GENIES_USE(it.wanted().strip())))
+                    label(Viewable.of(String.class, state, words, (it, page) -> "✓  " + (own
+                        ? page.lang().MODEL_PART().IT_USES(it.genie().name(), it.ollama().wanted().strip())
+                        : page.YOUR_GENIES_USE(it.ollama().wanted().strip()))))
                     .group(Skin.FINE)
                     .isVisibleIf(Viewable.of(Boolean.class, inUse, busy, (yes, working) -> yes && !working))
                 )
@@ -253,7 +259,7 @@ final class ModelPart {
                             case THIS_MACHINE -> page.UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(it.local().address().strip());
                         }),
                         Palette::SUBTEXT,
-                        Viewable.of(Boolean.class, state, settings, (it, now) -> !now.usesOllama() && now.problem(it.environmentKey(), it.lang().SETTINGS_PAGE()).isEmpty())
+                        Viewable.of(Boolean.class, state, settings, (it, now) -> !own && !now.usesOllama() && now.problem(it.environmentKey(), it.lang().SETTINGS_PAGE()).isEmpty())
                     )
                 )
             )
