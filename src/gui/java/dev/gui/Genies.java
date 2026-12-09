@@ -258,6 +258,10 @@ public interface Genies {
     /// it: whatever is left of installing Ollama, starting it, and getting the model ready.
     void setUpOllama();
 
+    /// The same, for the genie `genie`: it uses the model as its own, and the settings every
+    /// genie shares are left as they are.
+    void setUpOllama(UUID genie);
+
     /// Stops setting up Ollama.
     void stopSettingUp();
 
