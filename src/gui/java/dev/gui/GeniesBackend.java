@@ -116,6 +116,13 @@ public final class GeniesBackend implements Genies {
     /// field for the same reason: opening the settings, or choosing another place, asks that
     /// place for its models.
     private final Val<String> placeShown;
+    /// The genie whose own model is on show and the place it names, or nothing. Kept as a field for
+    /// the same reason: leaving it keeps it and has the genie answer with it, and choosing
+    /// another place asks that place for its models.
+    private final Val<String> modelShown;
+    /// The genie whose own model was on show when it last changed, or [GeniesState#NONE]. Only
+    /// touched on Swing's event thread.
+    private UUID modelLeft = GeniesState.NONE;
     /// The genie whose schedule is on show, or [GeniesState#NONE]. Kept as a field for the same
     /// reason: a schedule is read from its lamp when it comes on show.
     private final Val<UUID> scheduleShown;
@@ -189,6 +196,18 @@ public final class GeniesBackend implements Genies {
         this.placeShown = state.viewAsString(it -> it.page() == GeniesState.Page.SETTINGS ? it.settings().place().name() : "");
         Viewable.cast(placeShown).onChange(From.ALL, it -> {
             if (!it.currentValue().orElse("").isEmpty()) lookUpModels(state.get().settings());
+        });
+        this.modelShown = state.viewAsString(it ->
+            it.page() == GeniesState.Page.HOST_ACCESS && it.accessTab() == GeniesState.AccessTab.MODEL && !it.genie().fromElsewhere()
+                ? it.selected() + " " + it.genie().ownModel().map(own -> own.place().name()).orElse("")
+                : "");
+        Viewable.cast(modelShown).onChange(From.ALL, it -> {
+            String shown = it.currentValue().orElse("");
+            UUID now = shown.isEmpty() ? GeniesState.NONE : UUID.fromString(shown.substring(0, shown.indexOf(' ')));
+            UUID left = modelLeft;
+            modelLeft = now;
+            if (!left.equals(GeniesState.NONE) && !left.equals(now)) useOwnModel(left);
+            if (!shown.endsWith(" ") && !now.equals(GeniesState.NONE)) lookUpModels(state.get().settingsFor(now));
         });
         this.scheduleShown = state.viewAs(UUID.class, it -> it.page() == GeniesState.Page.SCHEDULE ? it.selected() : GeniesState.NONE);
         Viewable.cast(scheduleShown).onChange(From.ALL, it -> {
@@ -297,18 +316,23 @@ public final class GeniesBackend implements Genies {
         lookForTheLampOf(id);
         if (state.get().find(id).map(it -> it.lampGone() || it.hostAccess().busy()).orElse(false)) return;
         GeniesState now = state.get();
-        Optional<String> problem = now.settingsProblem();
-        Optional<String> key = now.settings().keyFrom(now.environmentKey());
+        // The model the genie uses: its own, or the one every genie shares.
+        Settings settings = now.settingsFor(id);
+        boolean own = now.find(id).flatMap(Genie::ownModel).isPresent();
+        Optional<String> problem = now.settingsProblem(id);
+        Optional<String> key = settings.keyFrom(now.environmentKey());
         if (problem.isPresent() || key.isEmpty()) {
             // A problem with the settings is worded already, in the language Genies speaks now.
             Notice why = problem.<Notice>map(Notice.Said::new).orElse(new Notice.NoModelKey());
-            state.update(From.VIEW, it -> it.update(id, genie -> genie.withTranscript(genie.transcript().problem(why)))
-                                             .withPage(GeniesState.Page.SETTINGS));
+            state.update(From.VIEW, it -> {
+                GeniesState noted = it.update(id, genie -> genie.withTranscript(genie.transcript().problem(why)));
+                return own ? noted : noted.withPage(GeniesState.Page.SETTINGS);
+            });
             return;
         }
         // Ollama may have ended since, as when the computer restarted. It starts in less time
         // than a lamp does.
-        if (now.settings().usesOllama()) Thread.ofVirtual().name("start ollama").start(() -> {
+        if (now.usesOllama()) Thread.ofVirtual().name("start ollama").start(() -> {
             try {
                 ollama.start();
             } catch (IOException failed) {
@@ -330,7 +354,7 @@ public final class GeniesBackend implements Genies {
                     .wake(
                         genie.name(),
                         now.lang(),
-                        now.settings(),
+                        settings,
                         key.get(),
                         wallpaper,
                         conversationShown(genie),
@@ -776,6 +800,16 @@ public final class GeniesBackend implements Genies {
     /// installing Ollama, starting it, downloading the model, preparing it for genies and trying
     /// it. Then the genies use it, and the settings are kept.
     @Override public void setUpOllama() {
+        setUpOllama(Optional.empty());
+    }
+
+    /// Sets up Ollama, and has the genie `id` use it as its own model.
+    @Override public void setUpOllama(UUID genie) {
+        setUpOllama(Optional.of(genie));
+    }
+
+    /// `genie`, when the model is for one genie's own, and the genies' shared one otherwise.
+    private void setUpOllama(Optional<UUID> genie) {
         String model = state.get().ollama().wanted().strip();
         if (model.isEmpty() || state.get().ollama().step().isBusy()) return;
         stopping = false;
@@ -801,8 +835,9 @@ public final class GeniesBackend implements Genies {
                 step(OllamaSetup.Step.TRYING, 0, new OllamaSetup.Says.Trying(model));
                 ollama.tryOut(OllamaSetup.PREFIX + model);
                 SwingUtilities.invokeLater(() -> {
-                    state.update(it -> it.usingOllama(model));
+                    state.update(it -> genie.map(id -> it.usingOllama(id, model)).orElseGet(() -> it.usingOllama(model)));
                     keepSettings();
+                    genie.ifPresent(this::useOwnModel);
                 });
             } catch (IOException failed) {
                 if (stopping) step(OllamaSetup.Step.IDLE, 0, new OllamaSetup.Says.Stopped());
@@ -1022,7 +1057,22 @@ public final class GeniesBackend implements Genies {
     private void useTheSettingsModel() {
         GeniesState now = state.get();
         String key = now.settings().keyFrom(now.environmentKey()).orElse("");
-        for (GenieRunner runner : runners.values()) runner.useModel(now.settings(), key);
+        // A genie with a model of its own is not asked to change it for these.
+        runners.forEach((id, runner) -> {
+            if (now.find(id).map(genie -> genie.ownModel().isEmpty()).orElse(false)) runner.useModel(now.settings(), key);
+        });
+    }
+
+    /// Keeps the model of the genie `id` as it is now, whether it has one of its own or uses the
+    /// shared one since the user gave its own up, and has it answer with it from its next message
+    /// on, as [#useTheSettingsModel] does for every other genie. No other genie is touched.
+    private void useOwnModel(UUID id) {
+        keepGenies();
+        GeniesState now = state.get();
+        GenieRunner runner = runners.get(id);
+        if (runner == null || now.find(id).isEmpty()) return;
+        Settings settings = now.settingsFor(id);
+        runner.useModel(settings, settings.keyFrom(now.environmentKey()).orElse(""));
     }
 
     /// Every awake genie answers in the language Genies is shown in from its next message on,
