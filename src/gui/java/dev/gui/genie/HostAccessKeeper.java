@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -25,7 +27,7 @@ import dev.cli.LampHostVerdict;
 import sprouts.Tuple;
 
 /// Reads a genie's host access from its lamp, and writes the rules its page shows into it, with
-/// [LampSettingsPage], for `[host_access]` and `[web]`.
+/// [LampSettingsPage]. Each tab saves only its own changes.
 /// Writing needs the genie asleep; the page only offers it then. Also hears the requests the
 /// genie's lamp asks the user while it is awake, and the web servers it published.
 ///
@@ -35,13 +37,15 @@ public final class HostAccessKeeper {
 
     private final Path directory;
     private final LampSettingsPage settings;
+    private final McpTokens tokens;
     private final Consumer<UnaryOperator<Genie>> changes;
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("host-access").factory());
 
     /// @param client sends the commands to the genie's lamp, unlit: [LampLighter#client]
-    public HostAccessKeeper(Path directory, LampClient client, Consumer<UnaryOperator<Genie>> changes) {
+    public HostAccessKeeper(Path directory, LampClient client, McpTokens tokens, Consumer<UnaryOperator<Genie>> changes) {
         this.directory = directory;
         this.settings = new LampSettingsPage(client, directory);
+        this.tokens = tokens;
         this.changes = changes;
     }
 
@@ -56,8 +60,8 @@ public final class HostAccessKeeper {
             }
             try {
                 LampConfig all = settings.config();
-                HostAccess.Rules read = LampApiConversionUtil.rules(all.hostAccess(), LampApiConversionUtil.web(all.web()));
-                change(it -> it.readAs(true, read));
+                var pasted = tokens.of(directory);
+                change(it -> refreshed(it, all, pasted));
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withProblem(new HostAccess.Problem.CouldNotRead(reason(failed))));
             } catch (InterruptedException interrupted) {
@@ -66,35 +70,65 @@ public final class HostAccessKeeper {
         });
     }
 
-    /// Writes `wanted`, the rules the page shows, into the lamp's file: each of its two tables
-    /// that differs from `saved`, the rules the file has. A table left as it was is not written,
-    /// so that a value the file takes from `~/.config/oillamp/config.toml`, for want of one of
-    /// its own, keeps following that.
-    ///
-    /// `[web]` goes first: oillamp may refuse a port the user typed, and then nothing is written.
-    /// Should oillamp then refuse `[host_access]`, the file keeps the `[web]` table it was given,
-    /// and the page shows that table as saved, beside why the rest could not be. The page then
-    /// shows what the file has, or says why it could not be written.
+    /// Saves the selected tab with one config patch. Pasted tokens go to the private shelf,
+    /// not the config. If keeping them fails, reflect the TOML that did save and retain the draft.
     public void save(HostAccess.Rules saved, HostAccess.Rules wanted) {
-        boolean webChanged = !wanted.web().equals(saved.web());
-        boolean hostAccessChanged = !wanted.withWeb(saved.web()).equals(saved);
-        change(it -> it.withBusy(true).noProblem());
+        if (wanted.equals(saved)) return;
         work.execute(() -> {
-            HostAccess.Rules written = saved;
             try {
-                if (webChanged)
-                    written = written.withWeb(LampApiConversionUtil.web(settings.web(LampApiConversionUtil.web(wanted.web()))));
-                if (hostAccessChanged)
-                    written = LampApiConversionUtil.rules(settings.hostAccess(LampApiConversionUtil.hostAccess(wanted)), written.web());
-                HostAccess.Rules all = written;
-                change(it -> it.readAs(true, all));
+                var pasted = tokens.of(directory);
+                var patch = LampApiConversionUtil.accessPatch(saved, wanted);
+                var written = patch.toToml().isEmpty() ? settings.config() : settings.apply(patch);
+                if (!saved.mcpServers().equals(wanted.mcpServers())) {
+                    var next = LampApiConversionUtil.tokens(wanted.mcpServers());
+                    try {
+                        if (!pasted.equals(next)) tokens.keep(directory, next);
+                    } catch (IOException failed) {
+                        var kept = pasted;
+                        change(it -> refreshed(it, written, kept).withDraft(it.draft()).withBusy(false)
+                            .withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
+                        return;
+                    }
+                    pasted = next;
+                }
+                var kept = pasted;
+                change(it -> {
+                    // Mark only the submitted draft clean, before merging the canonical answer.
+                    var clean = it.draft();
+                    if (!saved.withHostAccessOf(wanted).equals(saved)) clean = clean.withHostAccessOf(saved);
+                    if (!saved.withWebOf(wanted).equals(saved)) clean = clean.withWebOf(saved);
+                    if (!saved.mcpServers().equals(wanted.mcpServers())) clean = clean.withMcpServers(saved.mcpServers());
+                    if (!saved.agui().equals(wanted.agui())) clean = clean.withAgui(saved.agui());
+                    return refreshed(it.withDraft(clean), written, kept).withBusy(false);
+                });
             } catch (IOException | LampFailedException failed) {
-                HostAccess.Rules part = written;
-                change(it -> it.withSaved(part).withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
+                change(it -> it.withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
+            } catch (RuntimeException invalid) {
+                // Do not display an exception that may quote draft or credential input.
+                change(it -> it.withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave("Invalid configuration draft")));
             } catch (InterruptedException interrupted) {
+                change(it -> it.withBusy(false));
                 Thread.currentThread().interrupt();
             }
         });
+    }
+
+    private static HostAccess refreshed(HostAccess access, LampConfig config, Map<String, McpTokens.Credential> pasted) {
+        var saved = LampApiConversionUtil.rules(config, pasted);
+        var draft = saved;
+        if (access.hostAccessChanged()) draft = draft.withHostAccessOf(access.draft());
+        if (access.webChanged()) draft = draft.withWebOf(access.draft());
+        if (access.mcpChanged()) draft = draft.withMcpServers(access.draft().mcpServers());
+        if (access.aguiChanged()) draft = draft.withAgui(access.draft().agui());
+        return access.readAs(true, saved).withDraft(draft).withBusy(access.busy()).withUserWideMcp(
+            LampApiConversionUtil.mcpServers(config.network().userWideMcp(), Map.of()));
+    }
+
+    /// Lets a save already on its way finish before the application closes.
+    public void awaitPending(long seconds) throws InterruptedException {
+        var done = new CountDownLatch(1);
+        work.execute(done::countDown);
+        done.await(seconds, TimeUnit.SECONDS);
     }
 
     /// What the agent asked of each tool in each run, as [LampEvent.HostAccessRequested] said,

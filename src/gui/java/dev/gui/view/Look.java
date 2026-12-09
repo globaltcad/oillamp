@@ -35,6 +35,7 @@ final class Look extends StyleSheet {
     /// How wide the sea is between two islands, a canal, as in IntelliJ's islands, and between
     /// an island and the window's edge.
     static final int CANAL = 5;
+    static final int PAGE_TITLE_FONT_SIZE = 20;
     /// The sea an island keeps above it. It is taken from the island's own padding, never added
     /// to it: the islands change how the window looks, not where anything in it is.
     ///
@@ -150,7 +151,7 @@ final class Look extends StyleSheet {
         add(group(Skin.EMPTY_TITLE), it -> it
             .componentFont(f -> f
                 .family(fonts.FONT())
-                .size(20)
+                .size(PAGE_TITLE_FONT_SIZE)
                 .weight(2f)
                 .color(p.TEXT())
             )
