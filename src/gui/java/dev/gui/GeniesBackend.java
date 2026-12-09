@@ -188,7 +188,7 @@ public final class GeniesBackend implements Genies {
         Viewable.cast(wantedShown).onChange(From.ALL, _ -> learning.restart());
         this.placeShown = state.viewAsString(it -> it.page() == GeniesState.Page.SETTINGS ? it.settings().place().name() : "");
         Viewable.cast(placeShown).onChange(From.ALL, it -> {
-            if (!it.currentValue().orElse("").isEmpty()) lookUpModels();
+            if (!it.currentValue().orElse("").isEmpty()) lookUpModels(state.get().settings());
         });
         this.scheduleShown = state.viewAs(UUID.class, it -> it.page() == GeniesState.Page.SCHEDULE ? it.selected() : GeniesState.NONE);
         Viewable.cast(scheduleShown).onChange(From.ALL, it -> {
@@ -751,14 +751,13 @@ public final class GeniesBackend implements Genies {
         state.update(From.VIEW, it -> it.withPage(GeniesState.Page.CHAT));
     }
 
-    /// Asks the service the settings name for its models, off Swing's event thread, the way the
+    /// Asks the service `settings` name for its models, off Swing's event thread, the way the
     /// genies' lamps will ask it, with the same key.
-    @Override public void lookUpModels() {
-        Settings settings = state.get().settings();
+    @Override public void lookUpModels(Settings settings) {
         Settings.Place place = settings.place();
         String service = settings.service();
         Optional<String> key = settings.listingKeyFrom(state.get().environmentKey());
-        state.update(From.VIEW, GeniesState::askingForModels);
+        state.update(From.VIEW, it -> it.askingForModels(settings));
         Thread.ofVirtual().name("look up models").start(() -> {
             try {
                 List<String> found = key.isPresent() ? Lamp.models(URI.create(service), key.get())
