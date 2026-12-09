@@ -250,8 +250,9 @@ public interface Genies {
     /// job's run had.
     void openConversation(UUID genie, String conversation);
 
-    /// Asks the model service the settings name which models it offers.
-    void lookUpModels();
+    /// Asks the model service `settings` name which models it offers. The answer is for that
+    /// service, and shows wherever settings name it.
+    void lookUpModels(Settings settings);
 
     /// Sets up Ollama on this computer with the model the settings want, and has the genies use
     /// it: whatever is left of installing Ollama, starting it, and getting the model ready.

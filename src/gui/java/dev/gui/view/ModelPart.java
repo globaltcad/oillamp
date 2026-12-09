@@ -97,10 +97,10 @@ final class ModelPart {
         Var<String> wanted = ollama.zoomTo(OllamaSetup::wanted, OllamaSetup::withWanted);
         // Only what the service now named offered; after the place or address changed, nothing.
         Val<Tuple<String>> offered = Viewable.of(Tuple.classTyped(String.class), state, settings, (it, now) ->
-            it.lookUp().isFor(now) ? it.lookUp().models() : Tuple.of(String.class)
+            it.lookUps().of(now).models()
         );
         Val<String> lookUpNote = Viewable.of(String.class, state, settings, (it, now) ->
-            it.lookUp().isFor(now) ? it.lookUp().note(it.lang()) : ""
+            it.lookUps().of(now).note(it.lang())
         );
         Val<Boolean> simple = Viewable.of(Boolean.class, advanced, shown, (way, on) -> on && !way);
         Val<Boolean> wide = Viewable.of(Boolean.class, advanced, shown, (way, on) -> on && way);
@@ -372,7 +372,7 @@ final class ModelPart {
                     .add(
                         button(words.viewAsString(Lang.SettingsPage::LOOK_UP)).group(Skin.QUIET_BUTTON)
                         .withTooltip(words.viewAsString(Lang.SettingsPage::ASK_THE_SERVICE_WHICH_MODELS_IT_OFFERS))
-                        .onClick(_ -> app.lookUpModels())
+                        .onClick(_ -> app.lookUpModels(settings.get()))
                     )
                 )
                 .add("growx, wmin 0",
