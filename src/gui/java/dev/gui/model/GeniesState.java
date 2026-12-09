@@ -2,6 +2,7 @@ package dev.gui.model;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -23,7 +24,7 @@ import sprouts.Tuple;
 ///                 and how tall it is in a narrow window, where it is above the genie
 /// @param sidebar  how wide the list of genies is beside the genie, in a window that is not narrow
 /// @param narrow   whether the window is too narrow for the list and a conversation side by side
-/// @param lookUp   the models the service in the settings offered when last asked
+/// @param lookUps  the models each service in use offered when last asked
 /// @param zoom     how large a genie's desktop is shown
 /// @param split    how the chat and a genie's desktop share the area
 /// @param area     the room the conversation, and the desktop beside it, have in the window
@@ -49,7 +50,7 @@ public record GeniesState(
     Fold genieList,
     Sidebar sidebar,
     boolean narrow,
-    ModelLookUp lookUp,
+    ModelLookUps lookUps,
     DesktopZoom zoom,
     Split split,
     Area area,
@@ -65,49 +66,6 @@ public record GeniesState(
 
     /// A width and a height, in developer units and NOT the window's own units.
     public record Area(int width, int height) {}
-
-    /// What asking a model service for its models found.
-    ///
-    /// @param place   the place in the settings it was asked for
-    /// @param service the address it was asked at
-    /// @param models  the models it offers, by the names genies use for them, in alphabetical order
-    /// @param state   whether it is still asking, was answered, or failed; empty before it was asked
-    public record ModelLookUp(Settings.Place place, String service, Tuple<String> models, Optional<State> state) {
-        public static final ModelLookUp NOT_YET = new ModelLookUp(Settings.Place.EDEN_AI, "", Tuple.of(String.class), Optional.empty());
-
-        /// Whether the service is still being asked, answered, or could not be asked.
-        public sealed interface State {
-            /// The service is being asked for its models.
-            record Asking() implements State {}
-            /// The service answered with [#models].
-            record Answered() implements State {}
-            /// The service could not be asked, and `why`, as oillamp said it.
-            record Failed(String why) implements State {}
-        }
-
-        /// What happened, in `lang`: how many models were found, or why none were. Nothing before
-        /// it was asked.
-        public String note(Lang lang) {
-            Lang.SettingsPage words = lang.SETTINGS_PAGE();
-            boolean edenAi = place == Settings.Place.EDEN_AI;
-            return state.map(it -> switch (it) {
-                case State.Asking _ -> words.ASKING_FOR_THE_MODELS();
-                case State.Answered _ when models.isEmpty() -> edenAi
-                    ? words.EDEN_AI_OFFERS_NO_MODELS_IN_THE_EU_JUST_NOW()
-                    : words.THE_MODEL_SERVER_OFFERS_NO_MODELS_YET_PULL_ONE_FIRST();
-                case State.Answered _ -> edenAi
-                    ? words.EDEN_AI_OFFERS_MODELS_IN_THE_EU(models.size())
-                    : words.THE_MODEL_SERVER_OFFERS_MODELS(models.size());
-                case State.Failed failed -> failed.why();
-            }).orElse("");
-        }
-
-        /// Whether this is the answer for the service the settings name now. After the place or
-        /// the address changed, it is not, and the settings do not offer its models.
-        public boolean isFor(Settings settings) {
-            return place == settings.place() && service.equals(settings.service());
-        }
-    }
 
     /// The selected genie's chat, its schedule, its history, its host access, what can be done
     /// with it or its notifications, or the settings every genie shares.
@@ -153,7 +111,7 @@ public record GeniesState(
             new Fold(true, Fold.CLOSED.height()),
             Sidebar.PICKED,
             false,
-            ModelLookUp.NOT_YET,
+            ModelLookUps.NONE,
             DesktopZoom.FIT,
             Split.PICKED,
             new Area(1030, 760),
@@ -168,22 +126,22 @@ public record GeniesState(
         );
     }
 
-    public GeniesState withGenies(Tuple<Genie> genies) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSelected(UUID selected)     { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSettings(Settings settings) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withPage(Page page)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSidebar(Sidebar sidebar)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withGenieList(Fold genieList)   { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withZoom(DesktopZoom zoom)      { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSplit(Split split)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withLookUp(ModelLookUp lookUp)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withNow(Instant now)            { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withOllama(OllamaSetup ollama)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withAdvanced(boolean advanced)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withPalette(Palette palette)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withFonts(Fonts fonts)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withLang(Lang lang)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withAccessTab(AccessTab accessTab) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withGenies(Tuple<Genie> genies) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withSelected(UUID selected)     { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withSettings(Settings settings) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab).withoutUnusedLookUps(); }
+    public GeniesState withPage(Page page)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withSidebar(Sidebar sidebar)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withGenieList(Fold genieList)   { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withZoom(DesktopZoom zoom)      { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withSplit(Split split)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withLookUps(ModelLookUps lookUps) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withNow(Instant now)            { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withOllama(OllamaSetup ollama)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withAdvanced(boolean advanced)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withPalette(Palette palette)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withFonts(Fonts fonts)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withLang(Lang lang)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withAccessTab(AccessTab accessTab) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
 
     /// How many troubles the window keeps.
     public static final int MOST_TROUBLES = 20;
@@ -192,13 +150,13 @@ public record GeniesState(
     public GeniesState withTrouble(Trouble trouble) {
         Tuple<Trouble> more = troubles.add(trouble);
         Tuple<Trouble> kept = more.size() > MOST_TROUBLES ? more.removeFirst(more.size() - MOST_TROUBLES) : more;
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, kept, ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, kept, ollama, advanced, palette, fonts, lang, accessTab);
     }
 
     /// Without the troubles the user has `seen`; the error log still has them. One that came
     /// while they looked stays.
     public GeniesState withoutTroubles(Tuple<Trouble> seen) {
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, area, now, troubles.removeAll(seen), ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles.removeAll(seen), ollama, advanced, palette, fonts, lang, accessTab);
     }
 
     /// Below this width, in developer units and NOT the window's own units, the list of genies and a conversation do not
@@ -212,7 +170,7 @@ public record GeniesState(
     public GeniesState withViewWidth(int width) {
         boolean nowNarrow = narrow ? width < NARROW * 1.1 : width < NARROW / 1.1;
         if (nowNarrow == narrow) return this;
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList.withShown(!nowNarrow), sidebar, nowNarrow, lookUp, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList.withShown(!nowNarrow), sidebar, nowNarrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab);
     }
 
     /// The user let go of the grip at the edge of the list of genies beside the genie. With less
@@ -235,7 +193,7 @@ public record GeniesState(
     public GeniesState withArea(int width, int height) {
         Area rounded = new Area(width / 10 * 10, height / 10 * 10);
         if (rounded.equals(area)) return this;
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUp, zoom, split, rounded, now, troubles, ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, rounded, now, troubles, ollama, advanced, palette, fonts, lang, accessTab);
     }
 
     /// Below this width of the conversation's area, the header's buttons do not fit with their
@@ -392,26 +350,39 @@ public record GeniesState(
         return settings.usesOllama() && genies.any(genie -> genie.phase().isAwake() || genie.phase() == Genie.Phase.WAKING);
     }
 
-    /// The settings are asking the service they name for its models.
-    public GeniesState askingForModels() {
-        Tuple<String> known = lookUp.isFor(settings) ? lookUp.models() : Tuple.of(String.class);
-        return withLookUp(new ModelLookUp(settings.place(), settings.service(), known, Optional.of(new ModelLookUp.State.Asking())));
+    /// The settings every genie shares, and the settings of a genie's own model: the ones whose
+    /// services' answers are worth keeping.
+    public List<Settings> settingsInUse() {
+        return List.of(settings);
     }
 
-    /// The models the service at `service`, for `place`, offered. If that is still the service
-    /// the settings name, and no model was chosen there yet, the first one is.
+    /// With only the answers of the services some settings name now kept.
+    private GeniesState withoutUnusedLookUps() {
+        ModelLookUps kept = lookUps.keeping(settingsInUse());
+        return kept == lookUps ? this : withLookUps(kept);
+    }
+
+    /// The service `asked` names is being asked for its models.
+    public GeniesState askingForModels(Settings asked) {
+        return withLookUps(lookUps.asking(asked)).withoutUnusedLookUps();
+    }
+
+    /// The models the service at `service`, for `place`, offered, filed under that service. If it
+    /// is still the service the settings name, and no model was chosen there yet, the first one
+    /// is. An answer for a service no settings name any more is not kept.
     public GeniesState modelsFound(Settings.Place place, String service, Tuple<String> found) {
         Tuple<String> models = found.sort(String.CASE_INSENSITIVE_ORDER);
         ModelLookUp answer = new ModelLookUp(place, service, models, Optional.of(new ModelLookUp.State.Answered()));
         Settings chosen = answer.isFor(settings) && settings.model().isBlank() && !models.isEmpty()
             ? settings.withModel(models.first())
             : settings;
-        return withSettings(chosen).withLookUp(answer);
+        return withSettings(chosen).withLookUps(lookUps.with(answer)).withoutUnusedLookUps();
     }
 
     /// Asking the service at `service`, for `place`, for its models failed, for the reason given.
     public GeniesState modelsNotFound(Settings.Place place, String service, String why) {
-        return withLookUp(new ModelLookUp(place, service, Tuple.of(String.class), Optional.of(new ModelLookUp.State.Failed(why))));
+        ModelLookUp failure = new ModelLookUp(place, service, Tuple.of(String.class), Optional.of(new ModelLookUp.State.Failed(why)));
+        return withLookUps(lookUps.with(failure)).withoutUnusedLookUps();
     }
 
     /// Ollama is set up with the model `model`, as Ollama names it, and the genies use it from
