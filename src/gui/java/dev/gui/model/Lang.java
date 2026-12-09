@@ -77,6 +77,11 @@ public enum Lang {
         return new HostAccessPage(this);
     }
 
+    /// The words of the part of a genie's access page that sets the model it answers with.
+    public ModelPart MODEL_PART() {
+        return new ModelPart(this);
+    }
+
     /// The words of what a genie's lamp asked the user and told them, and of Genies' log.
     public NotificationsPage NOTIFICATIONS_PAGE() {
         return new NotificationsPage(this);
@@ -4674,6 +4679,28 @@ public enum Lang {
                 case SPANISH -> "AG-UI: otras apps de chat que hablan con el genio";
                 case JAPANESE -> "AG-UI：ジーニーと話す他のチャットアプリ";
                 case CHINESE -> "AG-UI：与精灵对话的其他聊天应用";
+            };
+        }
+
+        /// The model part's button and title.
+        public String MODEL() {
+            return switch (lang) {
+                case ENGLISH -> "Model";
+                case GERMAN -> "Modell";
+                case SPANISH -> "Modelo";
+                case JAPANESE -> "モデル";
+                case CHINESE -> "模型";
+            };
+        }
+
+        /// The model part's button's tooltip.
+        public String MODEL_WHICH_MODEL_THE_GENIE_ANSWERS_WITH() {
+            return switch (lang) {
+                case ENGLISH -> "Model: which model the genie answers with";
+                case GERMAN -> "Modell: mit welchem Modell der Dschinn antwortet";
+                case SPANISH -> "Modelo: con qué modelo responde el genio";
+                case JAPANESE -> "モデル：ジーニーが応答に使うモデル";
+                case CHINESE -> "模型：精灵用哪个模型回答";
             };
         }
 
@@ -9859,6 +9886,148 @@ public enum Lang {
                 case SPANISH -> date + " a " + hourInSpanish(time);
                 case JAPANESE -> date + " " + time;
                 case CHINESE -> date + " " + time;
+            };
+        }
+    }
+
+    /// The words of the part of a genie's access page that sets the model it answers with: the
+    /// one every genie shares, or one of its own.
+    public record ModelPart(Lang lang) {
+        public String WHICH_MODEL_ANSWERS_WITH(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Which model " + genie + " answers with: the one all your genies share, or one of its own.";
+                case GERMAN -> "Mit welchem Modell " + genie + " antwortet: mit dem, das alle deine Dschinns teilen, oder mit einem eigenen.";
+                case SPANISH -> "Con qué modelo responde " + genie + ": el que comparten todos tus genios o uno propio.";
+                case JAPANESE -> genie + " が応答に使うモデルです。すべてのジーニーで共通のモデルか、このジーニー専用のモデルを選べます。";
+                case CHINESE -> genie + " 用哪个模型回答：所有精灵共用的模型，或它自己的模型。";
+            };
+        }
+
+        /// The choice of the model every genie shares.
+        public String APP_DEFAULT() {
+            return switch (lang) {
+                case ENGLISH -> "App default";
+                case GERMAN -> "App-Standard";
+                case SPANISH -> "Predeterminado de la app";
+                case JAPANESE -> "アプリの既定";
+                case CHINESE -> "应用默认";
+            };
+        }
+
+        /// The choice of a model of the genie's own.
+        public String OWN_MODEL() {
+            return switch (lang) {
+                case ENGLISH -> "Own model";
+                case GERMAN -> "Eigenes Modell";
+                case SPANISH -> "Modelo propio";
+                case JAPANESE -> "専用モデル";
+                case CHINESE -> "专属模型";
+            };
+        }
+
+        /// What the app default is, for the genie that goes by it: `where` is one of [#AT_EDEN_AI],
+        /// [#ON_THE_SERVER_AT] and [#ON_THIS_COMPUTER_AT].
+        public String THE_APP_DEFAULT_IS(String genie, String model, String where) {
+            return switch (lang) {
+                case ENGLISH -> genie + " answers with " + model + " " + where + ", as the settings every genie shares say. Change it there.";
+                case GERMAN -> genie + " antwortet mit " + model + " " + where + ", wie es die Einstellungen aller Dschinns festlegen. Ändere es dort.";
+                case SPANISH -> genie + " responde con " + model + " " + where + ", según los ajustes que comparten todos los genios. Cámbialo allí.";
+                case JAPANESE -> genie + " は、すべてのジーニーで共通の設定どおり、" + where + "の " + model + " で応答します。変更はそちらで行ってください。";
+                case CHINESE -> genie + " 按所有精灵共用的设置，使用" + where + "的 " + model + " 回答。如需更改，请到那里设置。";
+            };
+        }
+
+        /// The same, while the settings every genie shares name no model yet.
+        public String THE_APP_DEFAULT_NAMES_NO_MODEL_YET(String genie) {
+            return switch (lang) {
+                case ENGLISH -> genie + " goes by the settings every genie shares, which name no model yet. Choose one there.";
+                case GERMAN -> genie + " richtet sich nach den Einstellungen aller Dschinns, die noch kein Modell nennen. Wähle dort eines.";
+                case SPANISH -> genie + " se rige por los ajustes que comparten todos los genios, que aún no indican ningún modelo. Elige uno allí.";
+                case JAPANESE -> genie + " は、すべてのジーニーで共通の設定に従いますが、そこではまだモデルが決まっていません。そちらで選んでください。";
+                case CHINESE -> genie + " 使用所有精灵共用的设置，但那里还没有指定模型。请先到那里选择一个。";
+            };
+        }
+
+        public String AT_EDEN_AI() {
+            return switch (lang) {
+                case ENGLISH -> "at Eden AI";
+                case GERMAN -> "bei Eden AI";
+                case SPANISH -> "en Eden AI";
+                case JAPANESE -> "Eden AI";
+                case CHINESE -> "Eden AI";
+            };
+        }
+
+        public String ON_THE_SERVER_AT(String address) {
+            return switch (lang) {
+                case ENGLISH -> "on the server at " + address;
+                case GERMAN -> "auf dem Server unter " + address;
+                case SPANISH -> "en el servidor de " + address;
+                case JAPANESE -> address + " のサーバー";
+                case CHINESE -> address + " 处的服务器";
+            };
+        }
+
+        public String ON_THIS_COMPUTER_AT(String address) {
+            return switch (lang) {
+                case ENGLISH -> "on this computer at " + address;
+                case GERMAN -> "auf diesem Rechner unter " + address;
+                case SPANISH -> "en este equipo, en " + address;
+                case JAPANESE -> "このコンピューター（" + address + "）";
+                case CHINESE -> "本机（" + address + "）";
+            };
+        }
+
+        /// What the own model means, and when a change reaches the genie.
+        public String ONLY_ANSWERS_WITH_THIS_MODEL(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Only " + genie + " answers with this model; your other genies keep the app default. A new model reaches " + genie + " from its next message on, a new place, address or key when it next wakes.";
+                case GERMAN -> "Nur " + genie + " antwortet mit diesem Modell; deine anderen Dschinns behalten den App-Standard. Ein neues Modell erreicht " + genie + " ab seiner nächsten Nachricht, ein neuer Ort, eine neue Adresse oder ein neuer Schlüssel, sobald er wieder aufwacht.";
+                case SPANISH -> "Solo " + genie + " responde con este modelo; tus otros genios conservan el valor de la app. Un modelo nuevo le llega a " + genie + " desde su siguiente mensaje; un lugar, una dirección o una clave nuevos, cuando vuelva a despertar.";
+                case JAPANESE -> "このモデルで応答するのは " + genie + " だけで、ほかのジーニーはアプリの既定のままです。新しいモデルは次のメッセージから、新しい場所・アドレス・キーは次に起きたときから " + genie + " に反映されます。";
+                case CHINESE -> "只有 " + genie + " 使用这个模型，你的其他精灵仍使用应用默认。新的模型从它的下一条消息起生效；新的位置、地址或密钥，则在它下次醒来时生效。";
+            };
+        }
+
+        /// Under the title of its own model's card, in the advanced way.
+        public String WHERE_ITS_MODEL_RUNS_AND_HOW_IT_REACHES_IT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Where the model of " + genie + " runs, and how it reaches it.";
+                case GERMAN -> "Wo das Modell von " + genie + " läuft und wie er es erreicht.";
+                case SPANISH -> "Dónde se ejecuta el modelo de " + genie + " y cómo lo alcanza.";
+                case JAPANESE -> genie + " のモデルが動く場所と、そこへの接続方法です。";
+                case CHINESE -> genie + " 的模型在哪里运行，以及如何连接它。";
+            };
+        }
+
+        /// Under the title of its own model's card, in the simple way.
+        public String GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_IT(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Genies sets up a model on this computer for " + genie + ", with Ollama.";
+                case GERMAN -> "Genies richtet für " + genie + " mit Ollama ein Modell auf diesem Rechner ein.";
+                case SPANISH -> "Genies prepara con Ollama un modelo en este equipo para " + genie + ".";
+                case JAPANESE -> "Genies が Ollama で、このコンピューターに " + genie + " 用のモデルを用意します。";
+                case CHINESE -> "Genies 用 Ollama 在这台电脑上为 " + genie + " 准备一个模型。";
+            };
+        }
+
+        public String IT_USES(String genie, String model) {
+            return switch (lang) {
+                case ENGLISH -> genie + " uses " + model + ".";
+                case GERMAN -> genie + " nutzt " + model + ".";
+                case SPANISH -> genie + " usa " + model + ".";
+                case JAPANESE -> genie + " は " + model + " を使っています。";
+                case CHINESE -> genie + " 正在使用 " + model + "。";
+            };
+        }
+
+        public String IT_CAN_REACH_ITS_MODEL(String genie) {
+            return switch (lang) {
+                case ENGLISH -> genie + " can reach its model.";
+                case GERMAN -> genie + " erreicht sein Modell.";
+                case SPANISH -> genie + " puede alcanzar su modelo.";
+                case JAPANESE -> genie + " はモデルに接続できます。";
+                case CHINESE -> genie + " 可以连接到它的模型。";
             };
         }
     }

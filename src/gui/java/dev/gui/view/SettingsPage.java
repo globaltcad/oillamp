@@ -73,7 +73,7 @@ final class SettingsPage {
      *  narrower on a wide page so lines stay short.
      */
     private static final int PAGE_REFERENCE = 900;
-    private static final int CARD_REFERENCE = 760;
+    private static final int CARD_REFERENCE = ModelPart.CARD_REFERENCE;
     private static final FlowCell CARD = AUTO_SPAN(it ->
         it.fill(true)
         .verySmall(12).small(12).medium(12).large(10).veryLarge(8).oversize(8)
@@ -257,7 +257,7 @@ final class SettingsPage {
                     )
                 )
             );
-        modelCard = ModelPart.addTo(modelCard, state, app, settings, advanced, split, Val.of(true));
+        modelCard = ModelPart.addTo(modelCard, state, app, settings, advanced, split, Val.of(true), false);
         modelCard =
             modelCard
             .add(WHOLE,

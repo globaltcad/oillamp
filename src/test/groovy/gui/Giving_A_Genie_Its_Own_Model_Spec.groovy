@@ -123,7 +123,7 @@ class Giving_A_Genie_Its_Own_Model_Spec extends Specification {
             new Shelf(sandbox.home.resolve('genies')).genies().find { it.id() == juniper }.ownModel().isEmpty()
     }
 
-    def 'Let\'s consider a genie whose own model cannot be reached: it does not wake, and says why, where the shared one would have'() {
+    def 'Let\'s consider a genie whose own model cannot be reached: it does not wake, and says why, where it can be set'() {
         given:
             SwingUtilities.invokeAndWait { app.state().update { it.withOwnModel(juniper, Optional.of(it.settingsFor(juniper).withModel(''))) } }
 
@@ -135,8 +135,10 @@ class Giving_A_Genie_Its_Own_Model_Spec extends Specification {
             app.state().get().find(juniper).get().transcript().entries().any { it.notice().isPresent() }
             sandbox.engines.findAll { it.arguments.first() == 'at' }.isEmpty()
 
-        and: 'the window stays where it is: the shared settings have nothing to do with it'
-            app.state().get().page() == GeniesState.Page.CHAT
+        and: 'the window shows the genie\'s model page, where its model is set, and not the settings every genie shares'
+            app.state().get().page() == GeniesState.Page.HOST_ACCESS
+            app.state().get().accessTab() == GeniesState.AccessTab.MODEL
+            app.state().get().selected() == juniper
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
