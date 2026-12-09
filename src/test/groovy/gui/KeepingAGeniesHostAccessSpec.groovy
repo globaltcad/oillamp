@@ -489,7 +489,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
                     Tuple.of(LampConfig.Web.ListedPort, new LampConfig.Web.ListedPort('site', 8080), new LampConfig.Web.ListedPort('opencode', 4096))))
 
         when: 'the user opens Jafar\'s host access page'
-            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.WEB) } }
 
         then: 'the page shows `ASK` and both listed ports, sorted by name, with nothing changed'
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().saved().web().publish() == HostAccess.Publish.ASK }
@@ -509,7 +509,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             `HostAccess.Publish.ASK`, so that Jafar may also ask them to publish a web server it
             starts; removes `opencode` from the listed ports; and types a port to add: the name
             " site " and the port "8080", which `HostAccess.ListedPort.typed` turns into `site` on
-            8080, without the spaces. They press Save, `Genies.saveHostAccess`, while Jafar
+            8080, without the spaces. They press Save, `Genies.saveWeb`, while Jafar
             sleeps. Genies writes the `[web]` table with `Config.Apply with the [web] table`, and the
             page then shows it as the file now has it. The five settings of `[host_access]` stay
             as they were, in the file and on the page.
@@ -521,7 +521,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
 
         and: 'the user opened its host access page, which shows the new lamp\'s defaults'
-            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.WEB) } }
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
             app.state().get().find(jafar).orElseThrow().hostAccess().saved() == HostAccess.Rules.DEFAULTS
 
@@ -530,7 +530,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             SwingUtilities.invokeAndWait {
                 app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withWeb(
                         genie.hostAccess().draft().web().withPublish(HostAccess.Publish.ASK).without(new HostAccess.ListedPort('opencode', 4096)).with(site)))) } }
-                app.saveHostAccess(jafar)
+                app.saveWeb(jafar)
             }
 
         then: 'the page shows `ASK` with `site` on 8080 as the file now has them, with nothing left to save'
@@ -579,7 +579,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             Port 3129 is where Jafar's sandbox reaches the model service through oillamp, and
             oillamp never publishes it. Before saving, Genies checks only a port's name; whether
             oillamp accepts the port itself, such as one of its own or one of the lamp's
-            forwards, oillamp says. So Save, `Genies.saveHostAccess`, sends the port, and
+            forwards, oillamp says. So Save, `Genies.saveWeb`, sends the port, and
             `Config.Apply with the [web] table` refuses it with a `LampFailedException` whose problem
             says why. The page says so as `HostAccess.Problem.CouldNotSave`, with oillamp's
             reason, and keeps the user's draft, so they can correct the port. The lamp's file
@@ -590,7 +590,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.WEB) } }
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
 
         when: 'the user lists `model` on port 3129, and presses Save'
@@ -598,7 +598,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             SwingUtilities.invokeAndWait {
                 app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withWeb(
                         genie.hostAccess().draft().web().with(model)))) } }
-                app.saveHostAccess(jafar)
+                app.saveWeb(jafar)
             }
 
         then: 'the page says that oillamp could not save it, and why, in oillamp\'s words'
@@ -618,27 +618,13 @@ class KeepingAGeniesHostAccessSpec extends Specification {
                 new LampConfig.Web(LampWebPublishing.LISTED, Tuple.of(LampConfig.Web.ListedPort, new LampConfig.Web.ListedPort('opencode', 4096)))
     }
 
-    def 'When oillamp writes the `[web]` table but refuses the `[host_access]` table, the page shows the new `[web]` table as saved'() {
-        reportInfo """
-            Let's consider a user who changes both tables of the lamp's file at once. They choose
-            `HostAccess.Publish.ASK`, and let Jafar read files, `HostAccess.May.READ`, with
-            checker instructions pasted from a long document: more than 64 KiB. Genies does not
-            check how long the instructions are, and oillamp refuses more than 64 KiB. Save,
-            `Genies.saveHostAccess`, writes `[web]` first, with `Config.Apply with the [web] table`,
-            which oillamp accepts, and then `[host_access]`, with
-            `Config.Apply with the [host_access] table`, which oillamp refuses with a
-            `LampFailedException`. The file then has the new `[web]` table and the old
-            `[host_access]` table, and `HostAccess.saved()` shows exactly that: the page does not
-            count the `[web]` table among the changes still to save. It says why the rest could
-            not be saved, as `HostAccess.Problem.CouldNotSave`, and keeps the user's draft of
-            `[host_access]` to correct.
-        """
+    def 'The Web tab saves while an invalid Host draft stays untouched'() {
         given: 'Jafar woke once, so it has a lamp with oillamp\'s defaults, and sleeps'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.WEB) } }
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
 
         when: 'the user chooses `ASK`, lets Jafar read with instructions of more than 64 KiB, and presses Save'
@@ -647,25 +633,14 @@ class KeepingAGeniesHostAccessSpec extends Specification {
                 app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft()
                         .withMay(HostAccess.May.READ).withCheckerInstructions(instructions)
                         .withWeb(genie.hostAccess().draft().web().withPublish(HostAccess.Publish.ASK)))) } }
-                app.saveHostAccess(jafar)
+                app.saveWeb(jafar)
             }
 
-        then: 'the page says that oillamp could not save it, and why, in oillamp\'s words'
-            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().problem().isPresent() }
-            app.state().get().find(jafar).orElseThrow().hostAccess().problem().orElseThrow() instanceof HostAccess.Problem.CouldNotSave
-            app.state().get().find(jafar).orElseThrow().hostAccess().problem().orElseThrow().reason().contains('more than 64 KiB')
-
-        and: 'the page shows `ASK` as saved, and the five settings of `[host_access]` as the file still has them'
-            app.state().get().find(jafar).orElseThrow().hostAccess().saved().web().publish() == HostAccess.Publish.ASK
-            app.state().get().find(jafar).orElseThrow().hostAccess().saved().withWeb(HostAccess.Web.DEFAULTS) == HostAccess.Rules.DEFAULTS
-
-        and: 'only the draft of `[host_access]` is left to save, and nothing is on its way'
-            app.state().get().find(jafar).orElseThrow().hostAccess().draft().web() == app.state().get().find(jafar).orElseThrow().hostAccess().saved().web()
-            app.state().get().find(jafar).orElseThrow().hostAccess().draft().may() == HostAccess.May.READ
-            app.state().get().find(jafar).orElseThrow().hostAccess().changed()
-            !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
-
-        and: 'the lamp\'s file has `ask` under `[web]`, and still `nothing` under `[host_access]`, as the Lamp API reads them'
+        then: 'only the Web edit is saved, and the Host draft stays unsaved'
+            waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().saved().web().publish() == HostAccess.Publish.ASK }
+            !app.state().get().find(jafar).orElseThrow().hostAccess().webChanged()
+            app.state().get().find(jafar).orElseThrow().hostAccess().hostAccessChanged()
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().checkerInstructions() == instructions
             sandbox.settingsPage(app.lampOf(jafar)).web().publish() == LampWebPublishing.ASK
             sandbox.settingsPage(app.lampOf(jafar)).hostAccess().may() == LampHostAccess.NOTHING
     }
@@ -675,21 +650,21 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             Let's consider a user who, while Jafar is awake, chooses `HostAccess.Publish.OFF` on
             its host access page. A session reads the lamp's file only as it starts, and oillamp
             refuses to write `[web]` while one runs; the page only offers Save while the genie
-            sleeps. Should Save, `Genies.saveHostAccess`, be called while Jafar is awake all the
+            sleeps. Should Save, `Genies.saveWeb`, be called while Jafar is awake all the
             same, Genies sends nothing: nothing is on its way, the page keeps the user's draft,
             and the lamp's file keeps `publish = "listed"`.
         """
         given: 'Jafar is awake, and the user opened its host access page'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
-            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.WEB) } }
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
 
         when: 'the user chooses `OFF`, and Save is called'
             SwingUtilities.invokeAndWait {
                 app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withWeb(
                         genie.hostAccess().draft().web().withPublish(HostAccess.Publish.OFF)))) } }
-                app.saveHostAccess(jafar)
+                app.saveWeb(jafar)
             }
 
         then: 'nothing is on its way, and the page keeps `OFF` as the user\'s draft, while `LISTED` stays saved'
@@ -729,12 +704,12 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP }
-            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.WEB) } }
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().lamp() }
             SwingUtilities.invokeAndWait {
                 app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withWeb(
                         genie.hostAccess().draft().web().withPublish(HostAccess.Publish.ANY)))) } }
-                app.saveHostAccess(jafar)
+                app.saveWeb(jafar)
             }
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().saved().web().publish() == HostAccess.Publish.ANY }
 

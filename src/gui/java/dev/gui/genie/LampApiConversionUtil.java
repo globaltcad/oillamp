@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -19,6 +20,8 @@ import dev.gui.pi.PiEvent;
 import dev.lamp.Lamp;
 import dev.cli.LampEvent;
 import dev.cli.LampConfig;
+import dev.cli.LampAguiServing;
+import dev.cli.LampNetworkDecision;
 import dev.cli.LampAgentProgress;
 import dev.cli.LampBranch;
 import dev.cli.LampConversation;
@@ -235,6 +238,89 @@ final class LampApiConversionUtil {
     static LampConfig.Web web(HostAccess.Web web) {
         return new LampConfig.Web(publish(web.publish()),
                 web.ports().mapTo(LampConfig.Web.ListedPort.class, port -> new LampConfig.Web.ListedPort(port.name(), port.sandboxPort())));
+    }
+
+    /// The access page's drafts use text for lists and addresses so the user can edit them.
+    static HostAccess.Rules rules(LampConfig config, Map<String, McpTokens.Credential> pasted) {
+        var network = config.network();
+        var agui = config.agui();
+        return rules(config.hostAccess(), web(config.web()))
+            .withNetwork(new HostAccess.Network(HostAccess.Decision.valueOf(network.byDefault().name()),
+                network.logAllowed(), network.consoleDenied(),
+                network.rules().mapTo(HostAccess.Rule.class, rule -> new HostAccess.Rule(rule.label(),
+                    HostAccess.Decision.valueOf(rule.action().name()), HostAccess.lines(rule.hosts()),
+                    HostAccess.lines(rule.ports()), HostAccess.lines(rule.cidrs()))),
+                network.forwards().mapTo(HostAccess.Forward.class, forward ->
+                    new HostAccess.Forward(forward.name(), forward.port(), forward.target()))))
+            .withMcpServers(mcpServers(network.mcp(), pasted))
+            .withAgui(new HostAccess.Agui(HostAccess.Serving.valueOf(agui.serve().name()),
+                String.valueOf(agui.port()), agui.tokensAsSha256(), HostAccess.lines(agui.allowedWebOrigins()),
+                HostAccess.lines(agui.hosts())));
+    }
+
+    static Tuple<HostAccess.McpServer> mcpServers(Tuple<LampConfig.Network.McpServer> servers, Map<String, McpTokens.Credential> pasted) {
+        return servers.mapTo(HostAccess.McpServer.class, server -> new HostAccess.McpServer(server.name(), server.url().toString(),
+                server.description(), server.bearerTokenEnv(), McpTokens.forServer(pasted, server.name(), server.url())
+                    .map(dev.cli.CliCommand.Secret::value).orElse("")));
+    }
+
+    private static Tuple<LampConfig.Network.McpServer> mcpServers(Tuple<HostAccess.McpServer> servers) {
+        return servers.mapTo(LampConfig.Network.McpServer.class, server -> new LampConfig.Network.McpServer(server.name().strip(),
+                server.address().orElseThrow(), server.tokenEnv().strip(), server.description().strip()));
+    }
+
+    static Map<String, McpTokens.Credential> tokens(Tuple<HostAccess.McpServer> servers) {
+        Map<String, McpTokens.Credential> tokens = new LinkedHashMap<>();
+        for (HostAccess.McpServer server : servers)
+            if (!server.token().isBlank()) tokens.put(server.name().strip(),
+                new McpTokens.Credential(server.address().orElseThrow(), new dev.cli.CliCommand.Secret(server.token().strip())));
+        return Map.copyOf(tokens);
+    }
+
+    /// Send only the edited values; in particular a Web edit never writes [[network.mcp]].
+    static LampConfig.Patch accessPatch(HostAccess.Rules saved, HostAccess.Rules wanted) {
+        var patch = LampConfig.Patch.none();
+        var before = hostAccess(saved);
+        var after = hostAccess(wanted);
+        if (!before.equals(after)) patch = patch.withHostAccess(new LampConfig.HostAccessPatch(
+                changed(before.may(), after.may()), changed(before.guards(), after.guards()),
+                changed(before.readAllowlist(), after.readAllowlist()), changed(before.changeAllowlist(), after.changeAllowlist()),
+                changed(before.checkerInstructions(), after.checkerInstructions())));
+        if (!saved.web().equals(wanted.web())) {
+            var old = web(saved.web());
+            var next = web(wanted.web());
+            patch = patch.withWeb(new LampConfig.WebPatch(changed(old.publish(), next.publish()), changed(old.ports(), next.ports())));
+        }
+        var old = saved.network();
+        var next = wanted.network();
+        var mcp = changed(saved.mcpServers(), wanted.mcpServers()).flatMap(servers ->
+            changed(mcpServers(saved.mcpServers()), mcpServers(servers)));
+        if (!old.equals(next) || mcp.isPresent())
+            patch = patch.withNetwork(new LampConfig.NetworkPatch(
+                changed(old.byDefault(), next.byDefault()).map(it -> LampNetworkDecision.valueOf(it.name())),
+                changed(old.logAllowed(), next.logAllowed()), changed(old.consoleDenied(), next.consoleDenied()),
+                changed(old.rules(), next.rules()).map(rules -> rules.mapTo(LampConfig.Network.Rule.class, rule ->
+                    new LampConfig.Network.Rule(rule.label().strip(), LampNetworkDecision.valueOf(rule.action().name()),
+                        rule.hostList(), rule.portList(), rule.cidrList()))),
+                changed(old.forwards(), next.forwards()).map(forwards -> forwards.mapTo(LampConfig.Network.Forward.class, forward ->
+                    new LampConfig.Network.Forward(forward.name(), forward.port(), forward.target()))), mcp));
+        var priorAgui = saved.agui();
+        var agui = wanted.agui();
+        if (!priorAgui.equals(agui)) {
+            var hosts = agui.serve() == HostAccess.Serving.LOCAL ? Tuple.of(String.class) : HostAccess.lines(agui.hosts());
+            patch = patch.withAgui(new LampConfig.AguiPatch(
+                changed(priorAgui.serve(), agui.serve()).map(it -> LampAguiServing.valueOf(it.name())),
+                priorAgui.serve() == HostAccess.Serving.OFF && agui.serve() != HostAccess.Serving.OFF
+                    ? agui.portNumber() : changed(priorAgui.portNumber(), agui.portNumber()).flatMap(it -> it),
+                changed(priorAgui.hashes(), agui.hashes()),
+                changed(HostAccess.lines(priorAgui.origins()), HostAccess.lines(agui.origins())),
+                changed(HostAccess.lines(priorAgui.hosts()), hosts)));
+        }
+        return patch;
+    }
+
+    private static <T> Optional<T> changed(T before, T after) {
+        return before.equals(after) ? Optional.empty() : Optional.of(after);
     }
 
     /// The web servers a lamp's session published, as the page lists them.

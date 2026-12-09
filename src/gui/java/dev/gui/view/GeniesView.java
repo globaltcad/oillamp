@@ -1309,7 +1309,7 @@ public final class GeniesView extends JPanel {
 
     /// The well a switch between pages stands in, whose lit part stands out of it.
     private UIForBox<JBox> switchOfPages() {
-        return box("ins 2, gap 2").withStyle(palette, (p, it) -> it.backgroundColor(p.SMOKE()).border(1, p.BORDER()).borderRadius(11));
+        return ViewPartsUtil.pageSwitch(palette);
     }
 
     /// The part of a switch that goes to `to`, with its words while `words` holds. The schedule's
@@ -1352,18 +1352,7 @@ public final class GeniesView extends JPanel {
 
     /// One part of the switch between pages: its sign, and its words while there is room.
     private UIForButton<JButton> half(Val<String> text, String sign, Val<Boolean> shown) {
-        return
-            button(text).group(Skin.ICON_BUTTON).withIconTextGap(6)
-            .withStyle(Themed.of(shown, theme), (themed, it) -> {
-                var on = themed.item();
-                Palette p = themed.palette();
-                return it
-                    .borderRadius(9)
-                    .padding(4, 10, 4, 10)
-                    .icon(SignSvgUtil.sign(sign, on ? p.TEXT() : p.SUBTEXT()))
-                    .backgroundColor(on ? p.RAISED() : p.TRANSPARENT())
-                    .componentFont(f -> f.family(themed.fonts().FONT()).size(12).weight(on ? 2f : 1f).color(on ? p.TEXT() : p.SUBTEXT()));
-            });
+        return ViewPartsUtil.pageSwitchButton(theme, text, sign, shown, Val.of(false), false);
     }
 
     /*
