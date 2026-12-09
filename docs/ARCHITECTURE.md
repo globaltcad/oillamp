@@ -2296,6 +2296,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-PKG-002` | oillamp cannot become root: sudo needs a password and there is neither a terminal nor pkexec in a desktop session, or sudo is not installed. |
 | `OIL-PKG-003` | The package manager's install command failed. |
 | `OIL-PKG-004` | pkexec ran nothing: its password window was closed, or it got no permission. |
+| `OIL-PKG-005` | podman is not installed, and the distribution's repositories only offer a version older than oillamp needs; nothing is installed. |
 | `OIL-PODMAN-001` | podman too old. |
 | `OIL-PODMAN-002` | podman is not rootless. |
 | `OIL-PODMAN-003` | `podman unshare true` fails. |

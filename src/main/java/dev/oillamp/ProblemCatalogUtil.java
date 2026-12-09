@@ -39,6 +39,7 @@ final class ProblemCatalogUtil {
     public static final Code PKG_NO_SUDO           = new Code("OIL-PKG-002");
     public static final Code PKG_INSTALL_FAILED    = new Code("OIL-PKG-003");
     public static final Code PKG_PKEXEC_REFUSED    = new Code("OIL-PKG-004");
+    public static final Code PKG_PODMAN_NOT_OFFERED_NEW_ENOUGH = new Code("OIL-PKG-005");
     public static final Code PODMAN_TOO_OLD        = new Code("OIL-PODMAN-001");
     public static final Code PODMAN_NOT_ROOTLESS   = new Code("OIL-PODMAN-002");
     public static final Code PODMAN_USERNS_BROKEN  = new Code("OIL-PODMAN-003");
@@ -331,6 +332,20 @@ final class ProblemCatalogUtil {
             .withEvidence(command)
             .withFix(Fix.of("start again and enter your password when the window asks for it"))
             .withFix(Fix.of("or run `oillamp at <dir>` in a terminal, where sudo asks for the password"));
+    }
+
+    /// Podman is not installed, and the repositories only offer a version older than oillamp
+    /// needs, so installing it would only lead to `OIL-PODMAN-001` afterwards, with the
+    /// distribution's other packages changed for nothing.
+    public static LampProblem offeredPodmanTooOld(String distribution, String offered, String required) {
+        return error(PKG_PODMAN_NOT_OFFERED_NEW_ENOUGH, "The distribution's podman is too old",
+                distribution + " offers podman " + offered + ", but oillamp needs " + required + " or newer",
+                "older versions lack the rootless user-namespace and keep-id mapping options "
+              + "the sandbox relies on, so installing it would not make oillamp work")
+            .withEvidence(new Evidence.Value("podman offered by the repositories", offered))
+            .withFix(Fix.of("upgrade the distribution to a release that has podman " + required
+                          + " or newer, such as Ubuntu 24.04 or newer, or Debian 13 or newer"))
+            .withFix(Fix.of("or install a newer podman by other means, and run oillamp again"));
     }
 
     // ─── podman ────────────────────────────────────────────────────────────────────────────

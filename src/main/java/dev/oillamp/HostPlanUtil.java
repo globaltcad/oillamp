@@ -65,7 +65,14 @@ final class HostPlanUtil {
         // If podman is not installed at all, "podman not found" tells the user nothing they were
         // not just told. Report the missing package and leave it at that.
         boolean podmanIsAbsent = missing.contains("podman");
-        if (!missing.isEmpty()) {
+        Optional<String> offeredPodman = facts.offeredPackages().flatMap(offered -> offered.get("podman"));
+        boolean offeredPodmanTooOld = podmanIsAbsent && offeredPodman.isPresent()
+                && PodmanFacts.compareVersions(upstreamVersion(offeredPodman.get()), PodmanFacts.MINIMUM_VERSION) < 0;
+        if (offeredPodmanTooOld) {
+            // Nothing is installed: the podman that would arrive is one oillamp refuses anyway.
+            problems = problems.add(ProblemCatalogUtil.offeredPodmanTooOld(
+                    facts.os().prettyName(), offeredPodman.get(), PodmanFacts.MINIMUM_VERSION));
+        } else if (!missing.isEmpty()) {
             if (!options.mayInstall() || options.afterFixes()) {
                 problems = problems.add(ProblemCatalogUtil.packagesMissing(
                         missing, typedInstallCommand(manager.get(), missing), options.installing()));
@@ -111,6 +118,14 @@ final class HostPlanUtil {
         if (!errors.isEmpty())
             return Result.err(problems);
         return Result.ok(Plan.of(steps), problems);
+    }
+
+    /// The upstream part of a distribution's package version: without an epoch such as `1:`, and
+    /// without a suffix such as `+ds1-1ubuntu1`, `~rc1` or `-150500.1.1`, which
+    /// [PodmanFacts#compareVersions] cannot read.
+    static String upstreamVersion(String version) {
+        String withoutEpoch = version.replaceFirst("^\\d+:", "");
+        return withoutEpoch.split("[+~-]", 2)[0];
     }
 
     /// `slirp4netns` and `passt` are alternatives, each giving rootless podman a network while the

@@ -651,4 +651,37 @@ class Checking_The_Machine_Spec extends Specification {
         and: 'it does not contain `passt`'
             !install.readLines().first().split(' ').toList().contains('passt')
     }
+
+    def 'On a distribution whose repositories offer a podman that is too old, `oillamp at` reports `OIL-PKG-005` and plans to install nothing'() {
+        reportInfo """
+            Let's consider an Ubuntu 22.04 machine without podman and without `passt`, whose
+            repositories offer podman 3.4.4 and no `passt`. Oillamp needs podman 4.9 or newer, so
+            installing what the repositories offer would only change the machine and then fail
+            on a podman it refuses. Instead it reports `OIL-PKG-005`, which names the podman the
+            repositories offer and the one oillamp needs, and plans no installation at all.
+            The scenario reads the plan of `oillamp at --dry-run`.
+        """
+        given: 'an Ubuntu 22.04 machine without podman and `passt`, whose repositories offer podman 3.4.4 and no `passt`'
+            host.machine {
+                it.ubuntu('22.04').withoutPodman().withoutPackages('passt')
+                  .offering('podman', '3.4.4').notOffering('passt')
+            }
+
+        when: '`oillamp at <dir> --dry-run` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--dry-run')
+
+        then: 'oillamp reports `OIL-PKG-005`'
+            outcome.reported('OIL-PKG-005')
+
+        and: 'it names the podman on offer and the podman it needs'
+            var problem = outcome.errors().find { it.code().value() == 'OIL-PKG-005' }
+            problem.whatHappened().contains('3.4.4')
+            problem.whatHappened().contains('4.9')
+
+        and: 'it plans no installation of packages'
+            !outcome.stepKinds().contains('InstallPackages')
+
+        and: 'oillamp exits with `PREREQUISITES_MISSING`'
+            outcome.status() == LampExitStatus.PREREQUISITES_MISSING
+    }
 }
