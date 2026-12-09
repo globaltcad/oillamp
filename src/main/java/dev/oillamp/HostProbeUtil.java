@@ -137,8 +137,9 @@ final class HostProbeUtil {
         Tuple<String> missing = HostRequirements.forFamily(family).missingFrom(installed);
         if (missing.isEmpty()) return Optional.empty();
         Tuple<String> argv = manager.offered(missing);
+        // apt-cache, zypper and pacman translate the labels this reads, such as `Candidate:`.
         Machine.Outcome outcome = machine.run(new Machine.Command(argv,
-                Association.between(String.class, String.class),
+                Association.between(String.class, String.class).put("LC_ALL", "C"),
                 Optional.empty(), QUICK, argv.first(), false));
         Association<String, String> offered = manager.offeredIn(outcome.output());
         return offered.isEmpty() ? Optional.empty() : Optional.of(offered);
