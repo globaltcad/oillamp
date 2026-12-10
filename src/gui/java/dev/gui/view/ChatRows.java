@@ -80,7 +80,6 @@ final class ChatRows {
     private final Consumer<String> saveHandout;
     private final Val<Double> pulse;
     private final Consumer<Entry> askInstead;
-    private final Val<Boolean> waits;
     private final Consumer<String> showLeaf;
     private final SearchOverlay search;
 
@@ -90,8 +89,6 @@ final class ChatRows {
     /// @param saveHandout asks the user where to save the outbox file of that name
     /// @param pulse       loops from 0 to 1 while a genie works or wakes; drives the bars and the genie
     /// @param askInstead  lets the user ask one of their questions differently
-    /// @param waits       whether the genie waits for the user, the only time a question can be
-    ///                    asked differently
     /// @param showLeaf    shows the conversation in the chat up to the entry of that id
     /// @param search      the search in the chat, whose matches the rows mark in their text
     ChatRows(
@@ -102,7 +99,6 @@ final class ChatRows {
         final Consumer<String> saveHandout,
         final Val<Double> pulse,
         final Consumer<Entry> askInstead,
-        final Val<Boolean> waits,
         final Consumer<String> showLeaf,
         final SearchOverlay search
     ) {
@@ -115,7 +111,6 @@ final class ChatRows {
         this.saveHandout = saveHandout;
         this.pulse = pulse;
         this.askInstead = askInstead;
-        this.waits = waits;
         this.showLeaf = showLeaf;
         this.search = search;
     }
@@ -175,14 +170,22 @@ final class ChatRows {
     private UIForAnySwing<?, ?> yours(Var<Entry> entry) {
         String text = entry.get().text();
         UUID id = entry.get().id();
-        Val<Boolean> editable = Viewable.of(Boolean.class, waits, entry, (waiting, it) -> waiting && !it.ref().isEmpty());
+        Val<Boolean> editable = Viewable.of(Boolean.class, genie, entry, Genie::canAskInstead);
         var runs = MarkdownParsingUtil.parse(text);
         Remembered<Themed<SearchOverlay.Marks>, Bubble> bubble = new Remembered<>();
         return
             panel("fill, wrap 1, ins 8 60 8 0, gap 2, hidemode 3", "[grow]")
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add("align right, wmin 0, wmax " + YOURS_WIDTH,
-                box().withMinSize(0, 0).peek(it -> showsEntry(it, id))
+                box("fillx, wrap 1, ins 0, gap 6, hidemode 3", "[grow]").withMinSize(0, 0)
+                .withStyle(palette, (p, it) -> it
+                    .backgroundColor(p.YOURS())
+                    .border(1, ContrastUtil.rim(p.YOURS(), p.NIGHT(), 64))
+                    .borderRadius(16)
+                    .padding(9, 14, 9, 14)
+                )
+                .add("growx, wmin 0", attachmentPreviews(entry))
+                .add("growx, wmin 0", box().withMinSize(0, 0).peek(it -> showsEntry(it, id))
                 // On paper, the bubble is hardly darker than the chat around it, so it gets a rim,
                 // as strong as it lacks. No shadow: it would fall outside the bubble, where its
                 // style does not paint.
@@ -194,18 +197,13 @@ final class ChatRows {
                             SearchOverlay.marked(MarkdownStylingUtil.of(now, now.palette().YOURS(), runs, 1), from.item(), now.palette())
                         );
                     });
-                    Theme now = new Theme(themed.palette(), themed.fonts());
                     return it
-                        .backgroundColor(now.palette().YOURS())
-                        .border(1, ContrastUtil.rim(now.palette().YOURS(), now.palette().NIGHT(), 64))
-                        .borderRadius(16)
-                        .padding(9, 14, 9, 14)
-                        .prefWidth(made.width())
+                        .prefWidth(made.width() - 30)
                         .text(t -> t
                             .content(made.content())
                             .placement(UI.Placement.TOP_LEFT).wrapLines(true).autoPreferredHeight(true)
                         );
-                })
+                }))
             )
             .add("align right",
                 box("ins 0, gap 0, hidemode 3")
@@ -217,6 +215,14 @@ final class ChatRows {
                     .onClick(_ -> askInstead.accept(entry.get()))
                 )
             );
+    }
+
+    private UIForAnySwing<?, ?> attachmentPreviews(Val<Entry> entry) {
+        var images = entry.viewAs(Tuple.classTyped(dev.gui.model.ChatAttachment.class), Entry::attachments);
+        return ViewPartsUtil.attachmentStrip()
+                .isVisibleIf(images.viewAs(Boolean.class, it -> !it.isEmpty()))
+                .add(box("ins 0, gap 6")
+                .addAll(images, file -> ViewPartsUtil.attachment(theme, file)));
     }
 
     /// "‹ 2 / 3 ›" under an edited user message: the chat shows conversation version 2 of 3.

@@ -847,7 +847,11 @@ it, so `apt` installs it along.
 - A model server elsewhere must be reached over `https://`; plain `http://` on the local network
   is refused, because the key would cross it readable.
 - A genie's token count starts from zero each time Genies starts.
-- Images the user gives a genie arrive as files in `~/inbox`, not as images in the prompt.
+- Use **+** in the composer to choose files, paste a clipboard image or files copied from your file manager, or drop files onto the chat composer. Images with a supported raster format get a thumbnail; other files get a card with an icon and file name. Remove an attachment with ×, or send it with or without text. The sent message shows the attachments again when the conversation is reopened, while the files are present. If a preview is unavailable, for example for a write-protected image, Genies still shows the file name.
+- Genies accepts up to eight attachments per message, at most 16 MiB each. If more files are added, the composer says that the extra files were not attached. Local files keep their contents and names; duplicate names get a suffix so neither file overwrites the other.
+- Chat attachments live in `~/inbox/conversations/<conversation-key>/<message-id>/` (an older conversation uses its Lamp ID). A fork shares the attachments of its common messages; deleting a conversation in Genies removes its attachment directory. To give a file without attaching it to a message, right-click the genie's card and choose **Put a file directly in the inbox…**, or drop the file on the chat outside the composer. Either action puts the file directly in `~/inbox`.
+- An attachment sent during an earlier answer waits for that turn to settle so it continues the same conversation. Switching chats or putting the genie to sleep cancels a transfer that has not yet been submitted and leaves the draft available to retry.
+- The agent gets attachment paths in the prompt's context, not native image blocks sent to the model.
 - A question is changed in a dialog, not in place in the chat.
 - Conversations cannot be renamed from Genies; one named in pi is titled by its name.
 - A job's run cannot be followed live in the chat; its conversation opens there once it ended.

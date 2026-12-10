@@ -34,6 +34,10 @@ public record Transcript(Tuple<Entry> entries) {
     /// What the user wrote.
     public Transcript you(String text) { return add(Entry.of(Entry.Kind.YOU, text)); }
 
+    public Transcript you(String text, String id, Tuple<ChatAttachment> attachments) {
+        return add(Entry.of(Entry.Kind.YOU, text).withRef(id).withAttachments(attachments));
+    }
+
     /// Something the app says, such as that a moment was saved.
     public Transcript notice(Notice notice) { return add(Entry.of(notice)); }
 
@@ -139,7 +143,11 @@ public record Transcript(Tuple<Entry> entries) {
         while (shared < Math.min(mine.size(), theirs.size()) - 1) {
             Entry asked = entries.get(mine.get(shared));
             PiEvent.History.Line line = history.lines().get(theirs.get(shared));
-            if (!asked.ref().equals(line.id()) || !asked.text().strip().equals(line.text().strip())) break;
+            if (
+                !asked.ref().equals(line.id()) ||
+                !asked.text().strip().equals(line.text().strip()) ||
+                !asked.attachments().equals(line.attachments())
+            ) break;
             shared++;
         }
         Transcript said = shared == 0 ? empty() : new Transcript(entries.slice(0, mine.get(shared)));
@@ -150,6 +158,7 @@ public record Transcript(Tuple<Entry> entries) {
                 : said.add(
                     Entry.of(line.fromUser() ? Entry.Kind.YOU : Entry.Kind.GENIE, line.text())
                     .withRef(line.id())
+                    .withAttachments(line.attachments())
                     .withBeforeTools(line.usedTools())
                     .withModel(line.model())
                 );
@@ -167,24 +176,26 @@ public record Transcript(Tuple<Entry> entries) {
     /// Whether the chat already shows the conversation pi sent, question for question. It then
     /// shows more than pi sends, such as the tools used and the files handed over, and is kept.
     private boolean asksTheSame(PiEvent.History history) {
-        return questions().equals(
-            history.lines().stream()
-            .filter(PiEvent.History.Line::fromUser)
-            .map(PiEvent.History.Line::text)
-            .map(String::strip)
-            .toList()
-        );
+        var mine = entries.stream().filter(entry -> entry.kind() == Entry.Kind.YOU).toList();
+        var theirs = history.lines().stream().filter(PiEvent.History.Line::fromUser).toList();
+        if (mine.size() != theirs.size()) return false;
+        for (int i = 0; i < mine.size(); i++) {
+            var entry = mine.get(i);
+            var line = theirs.get(i);
+            if (!entry.text().strip().equals(line.text().strip()) || (!entry.ref().isEmpty() && !entry.ref().equals(line.id()))) return false;
+        }
+        return true;
     }
 
     /// pi's ids for the user's questions, which the chat learns after they were sent, so that
     /// each can be asked differently later.
     private Transcript learnIds(PiEvent.History history) {
         Iterator<PiEvent.History.Line> asked = history.lines().stream().filter(PiEvent.History.Line::fromUser).iterator();
-        return new Transcript(entries.map(entry -> entry.kind() == Entry.Kind.YOU ? entry.withRef(asked.next().id()) : entry));
-    }
-
-    private List<String> questions() {
-        return entries.stream().filter(entry -> entry.kind() == Entry.Kind.YOU).map(entry -> entry.text().strip()).toList();
+        return new Transcript(entries.map(entry -> {
+            if (entry.kind() != Entry.Kind.YOU) return entry;
+            var line = asked.next();
+            return entry.withRef(line.id()).withAttachments(line.attachments());
+        }));
     }
 
     private Transcript answered(PiEvent.Answered answered) {

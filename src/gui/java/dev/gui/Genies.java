@@ -69,7 +69,16 @@ public interface Genies {
 
     void sleep(UUID genie);
 
-    /// Sends the selected genie's draft.
+    /// Adds a clipboard image to the genie's draft; does not send it.
+    void attachImage(UUID genie, java.awt.Image image);
+
+    /// Adds a local file to the genie's draft; does not send it.
+    void attachFile(UUID genie, Path file);
+
+    /// Removes one attachment from the genie's unsent draft.
+    void removeAttachment(UUID genie, UUID attachment);
+
+    /// Sends the selected genie's draft, including its attachments.
     void send();
 
     /// Stops what the genie is doing.

@@ -62,6 +62,22 @@ final class SignSvgUtil {
     static final String ACTIONS = "<path d='M9.2 1.8L3.5 9.2h4.2l-1 5L12.5 6.8H8.3z'/>";
     /// A folder: a genie's home, and each folder in it.
     static final String FOLDER = "<path d='M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.5 1.5h4.7A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z'/>";
+    private static final String PAGE = "<path d='M5 1.5h5l3 3v9a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM10 1.5v3h3'/>";
+    private static final String DOCUMENT = PAGE + "<path d='M5.5 7h5m-5 2.5h5m-5 2.5h3'/>";
+    private static final String ARCHIVE = PAGE + "<path d='M7 2v7m0 2v1.5h2V11z'/>";
+    private static final String TABLE = PAGE + "<path d='M5.5 7h5v5h-5zM8 7v5m-2.5-2.5h5'/>";
+    private static final String MEDIA = PAGE + "<path d='m6.5 7 3.5 2.5-3.5 2.5z'/>";
+
+    /// A file card's sign. The suffix chooses a drawing, never how the file is opened.
+    static String attachment(String name) {
+        return switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT)) {
+            case "zip", "gz", "tar", "7z", "rar", "xz" -> ARCHIVE;
+            case "csv", "tsv", "xls", "xlsx", "ods" -> TABLE;
+            case "mp3", "wav", "ogg", "mp4", "mov", "webm" -> MEDIA;
+            default -> DOCUMENT;
+        };
+    }
+
     static final String RENAME = "<path d='M10.5 2.5l3 3-8 8h-3v-3z'/><path d='M9 4l3 3'/>";
     static final String WAKE =
         "<circle cx='8' cy='8' r='2.8'/>"
