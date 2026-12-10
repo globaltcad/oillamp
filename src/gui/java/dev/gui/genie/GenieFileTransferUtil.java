@@ -107,7 +107,7 @@ final class GenieFileTransferUtil {
             && name.chars().noneMatch(Character::isISOControl);
     }
 
-    private static void finish(Process process, String failure) throws IOException, InterruptedException {
+    static void finish(Process process, String failure) throws IOException, InterruptedException {
         if (!process.waitFor(10, TimeUnit.MINUTES)) {
             process.destroy();
             throw new IOException(failure + ": it took too long");

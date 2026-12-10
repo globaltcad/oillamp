@@ -50,11 +50,22 @@ class ScenarioHost {
 
     /** Adjusts the machine, e.g. {@code sandbox.machine { it.withoutPodman() }}. */
     ScenarioHost machine(Closure<Machine.SimulationBuilder> change) {
-        simulation = change(simulation)
+        synchronized (simulation) {
+            simulation = change(simulation)
+        }
         this
     }
 
-    OilLamp getOillamp() { OilLamp.on(simulation.build()) }
+    OilLamp getOillamp() {
+        OilLamp.on(buildMachineSynchronized())
+    }
+
+    // EngineInThisProcess also builds under this lock: build() changes the shared builder.
+    private Machine buildMachineSynchronized() {
+        synchronized (simulation) {
+            simulation.build()
+        }
+    }
 
     /**
      * Starts the engine the way a {@link dev.lamp.Lamp} does, but on this machine: in this JVM,
@@ -69,7 +80,7 @@ class ScenarioHost {
                 engine
             }
             Process exec(List<String> commandLine) {
-                simulation.build().exec(Machine.Command.of(commandLine as String[]))
+                buildMachineSynchronized().exec(Machine.Command.of(commandLine as String[]))
             }
         }
     }

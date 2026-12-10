@@ -24,12 +24,13 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/// Files the user drags from their file manager onto a genie's conversation, each of which the
-/// genie is given when they let go, as through the composer's ＋.
+/// Files the user drags from their file manager onto a genie's conversation: a loose transfer
+/// in the chat, or a draft attachment in the composer.
 ///
 /// Every part of the conversation that should take files is made a drop site with [#on]. AWT
 /// hands a drag to the innermost component under the pointer that has a site, and Swing gives
@@ -37,10 +38,9 @@ import java.util.function.Consumer;
 /// and be refused. The composer is therefore a site of this kind too, and still takes text in
 /// where it is dropped.
 ///
-/// While files are over a site that takes them, [#catching()] is true, for the conversation to
-/// show that letting go gives them. A drag that moves from one site into another leaves the one
-/// and enters the other, and AWT tells the sites in either order; it is caught for as long as
-/// it is over any of them.
+/// While files are over a site that takes them, [#destination()] says what letting go does.
+/// AWT may report entering the next site before leaving the previous one, so keep the most
+/// recently entered site until it too is left.
 ///
 /// A file the user drags out of the genie's outbox is refused, so the genie is not given back its
 /// own file. It stays refused until it leaves the site or is dropped: when the user lets go of it
@@ -53,9 +53,11 @@ final class FileDrop {
     private final Val<Boolean> open;
     private final Val<Boolean> outbound;
     private final Consumer<Path> give;
-    private final Var<Boolean> catching = Var.of(false);
-    /// The sites the dragged files are over, which take them.
-    private final Set<Component> over = new HashSet<>();
+    enum Destination { NONE, INBOX, DRAFT }
+
+    private final Var<Destination> destination = Var.of(Destination.NONE);
+    /// The sites the dragged files are over, most recently entered last.
+    private final LinkedHashMap<Component, Destination> over = new LinkedHashMap<>();
     /// The sites a file dragged out of the outbox is over, which refuse it.
     private final Set<Component> outboxOver = new HashSet<>();
 
@@ -68,24 +70,32 @@ final class FileDrop {
         this.give = give;
     }
 
-    /// Whether files are dragged over a site that would take them.
-    Val<Boolean> catching() {
-        return catching;
-    }
+    Val<Destination> destination() { return destination; }
 
     /// Makes `site` take the files dropped on it, and a text area the text too.
     <C extends JComponent> DragDropComponentConf<C> on(DragDropComponentConf<C> site) {
-        return site
-            .onDragEnter(it -> enter(it.getComponent(), it.getEvent()))
-            .onDragOver(it -> consider(it.getComponent(), it.getEvent()))
-            .onDropActionChanged(it -> consider(it.getComponent(), it.getEvent()))
-            .onDragExit(it -> exit(it.getComponent()))
-            .onDrop(it -> drop(it.getComponent(), it.getEvent()));
+        return on(site, Destination.INBOX, open, give);
     }
 
-    private void enter(Component site, DropTargetDragEvent drag) {
-        if (outbound.get()) outboxOver.add(site);
-        consider(site, drag);
+    <C extends JComponent> DragDropComponentConf<C> onDraft(DragDropComponentConf<C> site, Val<Boolean> canAttach, Consumer<Path> attach) {
+        return on(site, Destination.DRAFT, canAttach, attach);
+    }
+
+    private <C extends JComponent> DragDropComponentConf<C> on(
+        DragDropComponentConf<C> site,
+        Destination where,
+        Val<Boolean> allowsFiles,
+        Consumer<Path> receive
+    ) {
+        return site
+            .onDragEnter(it -> {
+                if (outbound.get()) outboxOver.add(it.getComponent());
+                consider(it.getComponent(), it.getEvent(), where, allowsFiles.get());
+            })
+            .onDragOver(it -> consider(it.getComponent(), it.getEvent(), where, allowsFiles.get()))
+            .onDropActionChanged(it -> consider(it.getComponent(), it.getEvent(), where, allowsFiles.get()))
+            .onDragExit(it -> exit(it.getComponent()))
+            .onDrop(it -> drop(it.getComponent(), it.getEvent(), allowsFiles.get(), receive));
     }
 
     private void exit(Component site) {
@@ -93,14 +103,14 @@ final class FileDrop {
         leave(site);
     }
 
-    private void consider(Component site, DropTargetDragEvent drag) {
+    private void consider(Component site, DropTargetDragEvent drag, Destination where, boolean allowsFiles) {
         if (outboxOver.contains(site) || outbound.get()) {
             drag.rejectDrag();
             leave(site);
-        } else if (open.get() && offersFiles(drag.getCurrentDataFlavors())) {
+        } else if (allowsFiles && offersFiles(drag.getCurrentDataFlavors())) {
             drag.acceptDrag(DnDConstants.ACTION_COPY);
-            over.add(site);
-            catching.set(From.VIEW, true);
+            over.put(site, where);
+            showDestination();
         } else {
             if (takesText(site) && drag.isDataFlavorSupported(DataFlavor.stringFlavor))
                 drag.acceptDrag(DnDConstants.ACTION_COPY);
@@ -112,17 +122,21 @@ final class FileDrop {
 
     private void leave(Component site) {
         over.remove(site);
-        catching.set(From.VIEW, !over.isEmpty());
+        showDestination();
     }
 
-    /// Gives the genie the files dropped, or puts the text dropped on a text area where it fell.
+    private void showDestination() {
+        destination.set(From.VIEW, over.isEmpty() ? Destination.NONE : over.lastEntry().getValue());
+    }
+
+    /// Delivers dropped files to this site, or puts text on a text area where it fell.
     /// A drag that offered files but brings none, such as a link from a browser, can still be
     /// text.
-    private void drop(Component site, DropTargetDropEvent drop) {
+    private void drop(Component site, DropTargetDropEvent drop, boolean allowsFiles, Consumer<Path> receive) {
         over.clear();
-        catching.set(From.VIEW, false);
+        showDestination();
         boolean ours = outboxOver.remove(site) || outbound.get();
-        boolean files = !ours && open.get() && offersFiles(drop.getCurrentDataFlavors());
+        boolean files = !ours && allowsFiles && offersFiles(drop.getCurrentDataFlavors());
         boolean text = !ours && takesText(site) && drop.isDataFlavorSupported(DataFlavor.stringFlavor);
         if (!files && !text) {
             drop.rejectDrop();
@@ -133,7 +147,7 @@ final class FileDrop {
             Transferable dropped = drop.getTransferable();
             List<Path> given = files ? filesIn(dropped) : List.of();
             if (!given.isEmpty()) {
-                given.forEach(give);
+                given.forEach(receive);
                 drop.dropComplete(true);
             } else if (text) {
                 putText((JTextComponent) site, drop.getLocation(), (String) dropped.getTransferData(DataFlavor.stringFlavor));
@@ -165,7 +179,7 @@ final class FileDrop {
     }
 
     /// The local files among what was dropped, in the order they came.
-    private static List<Path> filesIn(Transferable dropped) throws UnsupportedFlavorException, IOException {
+    static List<Path> filesIn(Transferable dropped) throws UnsupportedFlavorException, IOException {
         if (dropped.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
             List<Path> files = new ArrayList<>();
             for (Object file : (List<?>) dropped.getTransferData(DataFlavor.javaFileListFlavor))
@@ -173,7 +187,7 @@ final class FileDrop {
             return files;
         }
         for (DataFlavor flavor : dropped.getTransferDataFlavors())
-            if (isUriList(flavor)) return filesIn((String) dropped.getTransferData(flavor));
+            if (isUriList(flavor) && dropped.getTransferData(flavor) instanceof String uris) return filesIn(uris);
         return List.of();
     }
 
