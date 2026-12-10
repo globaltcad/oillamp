@@ -61,6 +61,15 @@ final class LampApiConversionUtil {
     /// A failed answer becomes two lines: what the genie said before it failed, if anything, and
     /// the error.
     static PiEvent.History history(LampConversation conversation, String leaf) {
+        return history(conversation, leaf, _ -> Tuple.of(dev.gui.model.ChatAttachment.class));
+    }
+
+    static PiEvent.History history(java.nio.file.Path lamp, LampConversation conversation, String leaf) {
+        return history(conversation, leaf, id -> ChatAttachments.read(lamp, conversation, id));
+    }
+
+    private static PiEvent.History history(LampConversation conversation, String leaf,
+                                           java.util.function.Function<String, Tuple<dev.gui.model.ChatAttachment>> attachments) {
         Tuple<PiEvent.History.Line> lines = Tuple.of(PiEvent.History.Line.class);
         Tuple<LampConversation.Entry> line = entryNamed(conversation, leaf).map(entry -> conversation.lineTo(entry.id()))
                 .orElse(Tuple.of(LampConversation.Entry.class));
@@ -68,7 +77,7 @@ final class LampApiConversionUtil {
             String id = entry.id().value();
             switch (entry.message()) {
                 case LampMessage.ToAgent toAgent ->
-                    lines = lines.add(new PiEvent.History.Line(true, toAgent.text(), id, false, false, ""));
+                    lines = lines.add(new PiEvent.History.Line(true, toAgent.text(), id, false, false, "", attachments.apply(id)));
                 case LampMessage.FromAgent fromAgent -> {
                     String model = fromAgent.model().orElse("");
                     if (!fromAgent.text().isBlank())
