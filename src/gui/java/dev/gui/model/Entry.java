@@ -38,8 +38,11 @@ public record Entry(
     boolean expanded,
     boolean beforeTools,
     String model,
-    Optional<Notice> notice
+    Optional<Notice> notice,
+    sprouts.Tuple<ChatAttachment> attachments
 ) implements HasId<UUID> {
+
+    private static final sprouts.Tuple<ChatAttachment> NO_ATTACHMENTS = sprouts.Tuple.of(ChatAttachment.class);
 
     public enum Kind { YOU, GENIE, THINKING, TOOL, FILE, NOTICE }
 
@@ -52,7 +55,7 @@ public record Entry(
 
     /// An entry of `kind` that the app words, as `notice` says, such as a file handed over.
     public static Entry of(Kind kind, Notice notice) {
-        return new Entry(UUID.randomUUID(), kind, "", "", "", "", "", State.DONE, false, false, "", Optional.of(notice));
+        return new Entry(UUID.randomUUID(), kind, "", "", "", "", "", State.DONE, false, false, "", Optional.of(notice), NO_ATTACHMENTS);
     }
 
     /// What it says, in `lang`: its [#notice] in that language, or its [#text] as it was written.
@@ -61,21 +64,23 @@ public record Entry(
     }
 
     public static Entry of(Kind kind, String text) {
-        return new Entry(UUID.randomUUID(), kind, "", text, "", "", "", State.DONE, false, false, "", Optional.empty());
+        return new Entry(UUID.randomUUID(), kind, "", text, "", "", "", State.DONE, false, false, "", Optional.empty(), NO_ATTACHMENTS);
     }
 
-    public Entry withTitle(String title)   { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
-    public Entry withText(String text)     { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
-    public Entry withInput(String input)   { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
-    public Entry withDetail(String detail) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
-    public Entry withRef(String ref)       { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
-    public Entry withState(State state)    { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
+    public Entry withTitle(String title)   { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
+    public Entry withText(String text)     { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
+    public Entry withInput(String input)   { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
+    public Entry withDetail(String detail) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
+    public Entry withRef(String ref)       { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
+    public Entry withState(State state)    { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
 
-    public Entry withExpanded(boolean expanded) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
+    public Entry withExpanded(boolean expanded) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
 
-    public Entry withBeforeTools(boolean beforeTools) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
+    public Entry withBeforeTools(boolean beforeTools) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
 
-    public Entry withModel(String model) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice); }
+    public Entry withModel(String model) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
+
+    public Entry withAttachments(sprouts.Tuple<ChatAttachment> files) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, files); }
 
     /// What the chat says about the entry when the user points at it: for an answer, which model
     /// wrote it. Nothing when that is not known, so that nothing is shown.

@@ -59,7 +59,14 @@ public sealed interface PiEvent {
         /// @param failed    for an answer, the model failed, and `text` is the error it gave
         /// @param model     for an answer, the model that wrote it, as the service names it; empty
         ///                  for the user's messages, and when not known
-        public record Line(boolean fromUser, String text, String id, boolean usedTools, boolean failed, String model) {}
+        public record Line(
+                boolean fromUser, String text, String id, boolean usedTools, boolean failed, String model,
+                Tuple<dev.gui.model.ChatAttachment> attachments
+        ) {
+            public Line(boolean fromUser, String text, String id, boolean usedTools, boolean failed, String model) {
+                this(fromUser, text, id, usedTools, failed, model, Tuple.of(dev.gui.model.ChatAttachment.class));
+            }
+        }
     }
 
     /// The chat shows this conversation.
