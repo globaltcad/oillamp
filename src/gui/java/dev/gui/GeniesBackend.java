@@ -404,14 +404,68 @@ public final class GeniesBackend implements Genies {
     }
 
     @Override public void askInstead(String question, String text) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> askInstead(question, text));
+            return;
+        }
         Genie genie = state.get().genie();
-        if (text.isBlank() || genie.phase() != Genie.Phase.READY) return;
-        state.update(From.VIEW, it -> it.update(genie.id(), g -> g.askInstead(question, text)));
+        Genie changed = genie.askInstead(question, text);
+        if (changed.equals(genie)) return;
+        state.update(From.VIEW, it -> it.update(genie.id(), _ -> changed));
         runner(genie.id()).askInstead(question, text.strip());
     }
 
     @Override public void sleep(UUID id) {
         Optional.ofNullable(runners.get(id)).ifPresent(GenieRunner::sleep);
+    }
+
+    @Override public void attachImage(UUID id, java.awt.Image image) {
+        prepareAttachment(id, () -> dev.gui.genie.ChatAttachments.prepare(image));
+    }
+
+    @Override public void attachFile(UUID id, Path file) {
+        prepareAttachment(id, () -> dev.gui.genie.ChatAttachments.prepare(file));
+    }
+
+    @FunctionalInterface
+    private interface PrepareAttachment {
+        dev.gui.model.ChatAttachment.Draft prepare() throws IOException;
+    }
+
+    private void prepareAttachment(UUID id, PrepareAttachment source) {
+        SwingUtilities.invokeLater(() -> state.get().find(id).ifPresent(genie -> {
+            var draft = genie.draftImages();
+            if (draft.sending()) return;
+            if (draft.items().size() + draft.preparing() >= dev.gui.genie.ChatAttachments.MAX_COUNT) {
+                if (!draft.limitReached()) changeDraftImages(id, current -> new Genie.DraftImages(
+                    current.items(), current.preparing(), false, true));
+                return;
+            }
+            changeDraftImages(id, current -> new Genie.DraftImages(current.items(), current.preparing() + 1, false, current.limitReached()));
+            Thread.ofVirtual().name("prepare chat attachment").start(() -> {
+                try {
+                    var imageFile = source.prepare();
+                    SwingUtilities.invokeLater(() -> changeDraftImages(id, current -> new Genie.DraftImages(
+                        current.items().add(imageFile), current.preparing() - 1, current.sending(), current.limitReached())));
+                } catch (IOException | RuntimeException failed) {
+                    LOG.warn("Could not prepare a chat attachment for genie {}", id, failed);
+                    SwingUtilities.invokeLater(() -> state.update(From.VIEW, it -> it.update(id, g -> {
+                        var current = g.draftImages();
+                        return g.withDraftImages(new Genie.DraftImages(current.items(), current.preparing() - 1, current.sending(), current.limitReached()))
+                            .withTranscript(g.transcript().problem(new Notice.ChatAttachmentFailed()));
+                    })));
+                }
+            });
+        }));
+    }
+
+    @Override public void removeAttachment(UUID id, UUID attachment) {
+        SwingUtilities.invokeLater(() -> changeDraftImages(id, draft -> draft.sending() ? draft :
+            new Genie.DraftImages(draft.items().removeIf(it -> it.id().equals(attachment)), draft.preparing(), false, false)));
+    }
+
+    private void changeDraftImages(UUID id, java.util.function.UnaryOperator<Genie.DraftImages> change) {
+        state.update(From.VIEW, it -> it.update(id, genie -> genie.withDraftImages(change.apply(genie.draftImages()))));
     }
 
     /// Waits one turn of Swing's event thread first: a text field hands its latest text to the
@@ -425,8 +479,15 @@ public final class GeniesBackend implements Genies {
         Genie genie = state.get().genie();
         if (!genie.canSend()) return;
         String text = genie.draft().strip();
-        state.update(From.VIEW, it -> it.update(genie.id(), Genie::send));
-        runner(genie.id()).sendMessage(text);
+        var images = genie.draftImages();
+        if (images.items().isEmpty()) {
+            state.update(From.VIEW, it -> it.update(genie.id(), Genie::send));
+            runner(genie.id()).sendMessage(text);
+            return;
+        }
+        changeDraftImages(genie.id(), current -> new Genie.DraftImages(current.items(), current.preparing(), true, false));
+        String question = text.isBlank() ? state.get().lang().CHAT().SENT_ATTACHMENTS() : text;
+        runner(genie.id()).sendWithAttachments(genie.draft(), question, images.items());
     }
 
     @Override public void stop(UUID id) {

@@ -2,6 +2,7 @@ package dev.gui.view;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.Font;
 import java.awt.event.InputEvent;
@@ -18,6 +19,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
@@ -33,6 +35,7 @@ import swingtree.UIForAnySwing;
 import swingtree.UIForBox;
 import swingtree.UIForButton;
 import swingtree.UIForLabel;
+import swingtree.UIForScrollPane;
 import swingtree.components.JBox;
 import swingtree.api.Layout;
 import swingtree.layout.LayoutConstraint;
@@ -102,6 +105,48 @@ final class ViewPartsUtil {
             .withStyle(phase.viewAsString(LampSvgUtil::lamp), (svg, it) ->
                 it.image(img -> img.svg(svg).fitMode(UI.FitComponent.MIN_DIM))
             );
+    }
+
+    /// Reserve room below the chips for a horizontal scrollbar, even before the parent knows
+    /// how narrow the strip will be. The bar itself still only appears when needed.
+    static UIForScrollPane<JScrollPane> attachmentStrip() {
+        JScrollPane strip = new JScrollPane() {
+            @Override public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                var insets = getInsets();
+                int rowHeight = getViewport().getPreferredSize().height;
+                int barHeight = getHorizontalScrollBar().getPreferredSize().height;
+                size.height = Math.max(size.height, rowHeight + barHeight + insets.top + insets.bottom);
+                return size;
+            }
+        };
+        return UI.of(strip).withEmptyBorder(0)
+            .withVerticalScrollBarPolicy(UI.Active.NEVER)
+            .withHorizontalScrollBarPolicy(UI.Active.AS_NEEDED);
+    }
+
+    /// A thumbnail for a raster image, or a file card drawn with Genies' own signs.
+    static UIForLabel<JLabel> attachment(Val<Theme> theme, dev.gui.model.ChatAttachment file) {
+        // A file name is plain text, even if it happens to begin with <html>.
+        var previewLabel = label("").peek(it -> {
+            it.putClientProperty("html.disable", true);
+            it.getAccessibleContext().setAccessibleName(file.name());
+        }).withTooltip("<html>" + file.name().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</html>");
+        return switch (file) {
+            case dev.gui.model.ChatAttachment.Image image -> {
+                byte[] preview = new byte[image.preview().size()];
+                int index = 0;
+                for (byte next : image.preview()) preview[index++] = next;
+                yield previewLabel.peek(it -> it.setIcon(new javax.swing.ImageIcon(preview)));
+            }
+            case dev.gui.model.ChatAttachment.OtherFile other ->
+                previewLabel.withText(other.name()).peek(it -> it.setIconTextGap(8))
+                    .withStyle(theme, (now, it) -> it
+                        .icon(SignSvgUtil.sign(SignSvgUtil.attachment(other.name()), now.palette().BRASS()))
+                        .backgroundColor(now.palette().RAISED()).border(1, now.palette().BORDER()).borderRadius(9)
+                        .padding(8, 10, 8, 10)
+                        .componentFont(font -> font.family(now.fonts().FONT()).size(12).color(now.palette().TEXT())));
+        };
     }
 
     /// A few lines of small print, wrapped to the width they are given.

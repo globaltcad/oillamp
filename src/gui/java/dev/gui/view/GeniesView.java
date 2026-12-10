@@ -1,5 +1,8 @@
 package dev.gui.view;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import dev.gui.Genies;
 import dev.gui.model.*;
 import sprouts.*;
@@ -59,6 +62,7 @@ import static swingtree.UI.*;
 /// through [Genies]. The view keeps no state of its own, except the connection of the
 /// [DesktopScreen], and whether files are dragged over the conversation ([FileDrop]).
 public final class GeniesView extends JPanel {
+    private static final Logger LOG = LoggerFactory.getLogger(GeniesView.class);
 
     /// How long one wave of the flame's light is, in units, as it runs through the status of a
     /// genie that wakes or falls asleep. It runs its length in one loop of the pulse.
@@ -200,7 +204,6 @@ public final class GeniesView extends JPanel {
             this::saveHandout,
             pulse,
             this::askInstead,
-            phase.viewAs(Boolean.class, it -> it == Genie.Phase.READY),
             this::showLeaf,
             search
         );
@@ -1434,12 +1437,12 @@ public final class GeniesView extends JPanel {
                     // where they are, rather than giving it up from a scroll bar as a page does.
                     // Toward the desktop, the grip between them is the canal.
                     .withStyle(chatSea(), (sea, it) -> it.margin(sea.top, sea.right, sea.bottom, sea.left).padding(-sea.top, -sea.right, -sea.bottom, -sea.left))
-                    // Files dragged from a file manager are given to the genie where they are
-                    // let go of, anywhere in the chat; while they are over it, it says so.
+                    // The composer attaches files to the draft; elsewhere they go straight to the inbox.
                     .withDropSite(fileDrop::on)
-                    .withTransitionalStyle(fileDrop.catching(), CATCHING, (status, it) -> it
+                    .withRepaintOn(fileDrop.destination())
+                    .withTransitionalStyle(fileDrop.destination().viewAs(Boolean.class, it -> it != FileDrop.Destination.NONE), CATCHING, (status, it) -> it
                         .painter(UI.Layer.FOREGROUND, "catching",
-                            catching(theme.get(), chatWords.get(), genie.get().name(), it.componentWidth(), it.componentHeight(), status.progress())
+                            catching(theme.get(), chatWords.get(), genie.get().name(), fileDrop.destination(), it.componentWidth(), it.componentHeight(), status.progress())
                         )
                     )
                     .add("grow, push, wmin 0", transcript())
@@ -1454,7 +1457,7 @@ public final class GeniesView extends JPanel {
     /// What the chat shows while files are dragged over it, `progress` of the way in: the
     /// conversation steps back into the night, and a dashed frame in the flame's colour settles
     /// around it, with where the files go in the middle.
-    private static Painter catching(Theme theme, Lang.Chat words, String name, int width, int height, double progress) {
+    private static Painter catching(Theme theme, Lang.Chat words, String name, Val<FileDrop.Destination> destination, int width, int height, double progress) {
         return g -> {
             if (progress <= 0) return;
             // Eased at both ends, so the frame neither jumps in nor stops short.
@@ -1475,8 +1478,11 @@ public final class GeniesView extends JPanel {
             // The words rise a little into place as they appear.
             int middle = height / 2 + (int) Math.round(8 * (1 - shown));
             centred(g, "⤓", new Font(theme.fonts().FONT(), Font.PLAIN, 44), ViewPartsUtil.withAlpha(p.FLAME(), (int) Math.round(255 * shown)), width, middle - 30);
-            centred(g, words.DROP_HERE_FOR(name), new Font(theme.fonts().FONT(), Font.BOLD, 20), ViewPartsUtil.withAlpha(p.TEXT(), (int) Math.round(255 * shown)), width, middle + 14);
-            centred(g, words.EACH_FILE_LANDS_IN_INBOX(), new Font(theme.fonts().FONT(), Font.PLAIN, 14), ViewPartsUtil.withAlpha(p.SUBTEXT(), (int) Math.round(255 * shown)), width, middle + 40);
+            boolean draft = destination.get() == FileDrop.Destination.DRAFT;
+            String title = draft ? words.DROP_TO_ATTACH_TO_YOUR_MESSAGE() : words.DROP_HERE_FOR(name);
+            String detail = draft ? words.FILES_STAY_IN_YOUR_DRAFT_UNTIL_YOU_SEND() : words.EACH_FILE_LANDS_IN_INBOX();
+            centred(g, title, new Font(theme.fonts().FONT(), Font.BOLD, 20), ViewPartsUtil.withAlpha(p.TEXT(), (int) Math.round(255 * shown)), width, middle + 14);
+            centred(g, detail, new Font(theme.fonts().FONT(), Font.PLAIN, 14), ViewPartsUtil.withAlpha(p.SUBTEXT(), (int) Math.round(255 * shown)), width, middle + 40);
         };
     }
 
@@ -1819,6 +1825,49 @@ public final class GeniesView extends JPanel {
         };
     }
 
+    private void attachFile(java.nio.file.Path file) {
+        app.attachFile(genie.get().id(), file);
+    }
+
+    private UIForAnySwing<?, ?> draftPreviews() {
+        var images = genie.viewAs(Tuple.classTyped(dev.gui.model.ChatAttachment.Draft.class), it -> it.draftImages().items());
+        var removable = genie.viewAs(Boolean.class, it -> !it.draftImages().sending());
+        return ViewPartsUtil.attachmentStrip()
+            .isVisibleIf(images.viewAs(Boolean.class, it -> !it.isEmpty()))
+            .add(box("ins 4 8 0 8, gap 8")
+                .addAll(images, image -> DraftAttachmentChip.view(
+                    theme, image.attachment(), removable, chatWords.viewAsString(Lang.Chat::REMOVE_ATTACHMENT),
+                    () -> app.removeAttachment(genie.get().id(), image.id())
+                )));
+    }
+
+    /// Prefer local clipboard files, then a clipboard image. Swing still pastes ordinary text.
+    private void installAttachmentPasteAction(javax.swing.JTextArea area) {
+        String key = javax.swing.text.DefaultEditorKit.pasteAction;
+        var original = area.getActionMap().get(key);
+        area.getActionMap().put(key, new javax.swing.AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                try {
+                    var clipboard = area.getToolkit().getSystemClipboard();
+                    var data = clipboard.getContents(area);
+                    var files = data == null ? java.util.List.<java.nio.file.Path>of() : FileDrop.filesIn(data);
+                    if (!files.isEmpty()) {
+                        files.forEach(GeniesView.this::attachFile);
+                        return;
+                    }
+                    var flavor = java.awt.datatransfer.DataFlavor.imageFlavor;
+                    if (data != null && data.isDataFlavorSupported(flavor) && data.getTransferData(flavor) instanceof Image image) {
+                        app.attachImage(genie.get().id(), image);
+                        return;
+                    }
+                } catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException | IllegalStateException unavailable) {
+                    LOG.debug("Could not read a chat attachment from the clipboard; trying regular paste", unavailable);
+                }
+                if (original != null) original.actionPerformed(event);
+            }
+        });
+    }
+
     /// The composer while the genie is awake; otherwise a bar that wakes it, and says how
     /// waking goes.
     private UIForAnySwing<?, ?> bottomBar() {
@@ -1827,6 +1876,8 @@ public final class GeniesView extends JPanel {
         // A lamp from elsewhere whose folder is gone has nothing to wake.
         Val<Boolean> canWake = genie.viewAs(Boolean.class, it -> (it.phase() == Genie.Phase.ASLEEP || it.phase() == Genie.Phase.BROKEN) && !it.lampGone());
         Val<Boolean> canSend = genie.viewAs(Boolean.class, Genie::canSend);
+        Val<Boolean> canAttach = genie.viewAs(Boolean.class, it -> it.phase().isAwake()
+            && !it.conversations().overview() && !it.draftImages().sending());
         Val<Boolean> answeringElsewhere = genie.viewAs(Boolean.class, it -> it.conversations().aside().isPresent());
         return
             box("fill, wrap 1, ins 6 18 16 18, gap 0, hidemode 3", "[grow]")
@@ -1839,10 +1890,18 @@ public final class GeniesView extends JPanel {
                 )
             )
             .add("growx, wmin 0",
-                panel("fill, ins 0, gap 8", "[][grow][]", "[bottom]").group(Skin.COMPOSER).isVisibleIf(composing)
+                panel("fill, ins 0, gap 8, hidemode 3", "[][grow][]", "[][bottom]").group(Skin.COMPOSER).isVisibleIf(composing)
+                .withDropSite(site -> fileDrop.onDraft(site, canAttach, this::attachFile))
+                .add("span 3, wrap, growx, wmin 0", draftPreviews())
+                .add("span 3, wrap, growx, wmin 0", ViewPartsUtil.note(theme,
+                    chatWords.viewAsString(words -> words.ATTACHMENT_LIMIT_REACHED(dev.gui.genie.ChatAttachments.MAX_COUNT)),
+                    genie.viewAs(Boolean.class, it -> it.draftImages().limitReached())))
                 .add(
-                    button("＋").group(Skin.ICON_BUTTON).withTooltip(chatWords.viewAsString(Lang.Chat::GIVE_THE_GENIE_A_FILE_IT_LANDS_IN_INBOX))
-                    .onClick(_ -> giveFile())
+                    button("").group(Skin.ICON_BUTTON)
+                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT())))
+                    .isEnabledIf(canAttach)
+                    .withTooltip(chatWords.viewAsString(Lang.Chat::ATTACH_FILES_TO_MESSAGE))
+                    .onClick(_ -> chooseAttachments())
                 )
                 .add("growx, wmin 0, hmin 36, hmax 160",
                     scrollPane().withEmptyBorder(0).withMinSize(0, 36)
@@ -1855,8 +1914,9 @@ public final class GeniesView extends JPanel {
                         // after sending are not drawn. Here, Swing's listeners stay; only the
                         // writing back into the draft is held off while the draft sets the text.
                         textArea(draft.get()).group(Skin.INPUT).peek(ViewPartsUtil::softWrap)
-                        // Its own drop site, for text, would refuse files dropped on it.
-                        .withDropSite(fileDrop::on)
+                        .peek(this::installAttachmentPasteAction)
+                        // The text area's own site takes text; this one also stages files.
+                        .withDropSite(site -> fileDrop.onDraft(site, canAttach, this::attachFile))
                         .peek(area -> Viewable.cast(draft).onChange(From.ALL, it -> {
                             String text = it.currentValue().orElse("");
                             if (area.getText().equals(text)) return;
@@ -2107,6 +2167,7 @@ public final class GeniesView extends JPanel {
                 ui
                 .add(ViewPartsUtil.item(words.RENAME_ELLIPSIS(), true, () -> rename(id)))
                 .add(ViewPartsUtil.item(words.NEW_CONVERSATION(), idle, () -> app.startAfresh(id)))
+                .add(ViewPartsUtil.item(chatWords.get().GIVE_FILE_DIRECTLY_TO_INBOX(), now.isAwake(), () -> giveFile(id, shown.name())))
                 .add(ViewPartsUtil.item(words.SAVE_NOW_ELLIPSIS(), shown.history().busy().isEmpty(), () -> historyPage.save(this)))
                 .add(ViewPartsUtil.item(words.LINK_ITS_WORKSPACE_INTO(String.valueOf(app.documents().getFileName())), true, () -> linkWorkspace(id)))
                 .peek(JPopupMenu::addSeparator)
@@ -2268,11 +2329,20 @@ public final class GeniesView extends JPanel {
         shown.conversations().current().ifPresent(it -> app.goTo(shown.id(), it.file(), leaf));
     }
 
-    private void giveFile() {
+    private void chooseAttachments() {
+        UUID id = genie.get().id();
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(state.get().lang().DIALOGS().GIVE_A_FILE(genie.get().name()));
+        chooser.setDialogTitle(chatWords.get().ATTACH_FILES_TO_MESSAGE());
+        chooser.setMultiSelectionEnabled(true);
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
-            app.giveFile(genie.get().id(), chooser.getSelectedFile().toPath());
+            for (File file : chooser.getSelectedFiles()) app.attachFile(id, file.toPath());
+    }
+
+    private void giveFile(UUID id, String name) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(state.get().lang().DIALOGS().GIVE_A_FILE(name));
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
+            app.giveFile(id, chooser.getSelectedFile().toPath());
     }
 
     private void confirmRemoveHandout(String file) {

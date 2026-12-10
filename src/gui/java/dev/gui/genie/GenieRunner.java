@@ -11,18 +11,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import dev.gui.AppLog;
 import dev.gui.desktop.Desktop;
+import dev.gui.model.ChatAttachment;
 import dev.gui.model.Conversation;
 import dev.gui.model.Conversations;
 import dev.gui.model.Genie;
@@ -90,7 +94,7 @@ public final class GenieRunner {
     /// Other runs, such as a scheduled job's, change only the tree of conversations.
     /// Only the run in progress the chat found as it joined the lamp: the runs it sends itself
     /// it hears through their observers.
-    private final Set<LampId.Run> runsOfThisChat = ConcurrentHashMap.newKeySet();
+    private final Map<LampId.Run, CompletableFuture<Void>> runsOfThisChat = new ConcurrentHashMap<>();
     /// Even a failed answer counts.
     private final Set<LampId.Run> runsThatAnswered = ConcurrentHashMap.newKeySet();
     /// What the agent said so far in each of its messages being written in this chat's run.
@@ -100,6 +104,10 @@ public final class GenieRunner {
     /// As [#where] named it when they were asked: empty for a new one. The chat follows them
     /// only while it shows that conversation.
     private volatile String conversationOfRuns = "";
+    /// Attachment placement waits until earlier chat turns settle, including the first one whose
+    /// conversation does not yet have a file. Waiting and uploading never occupy `work`.
+    private final AtomicReference<CompletableFuture<Void>> chatTurns = new AtomicReference<>(CompletableFuture.completedFuture(null));
+    private final AtomicReference<AttachmentSend> uploadingAttachment = new AtomicReference<>();
     private final ScheduleKeeper schedule;
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
@@ -308,7 +316,198 @@ public final class GenieRunner {
     /// run, it waits its turn. Finding where the chat is reads files, so it happens on the
     /// conversation reader's thread, not the caller's.
     public void sendMessage(String text) {
-        conversationReader.execute(() -> sendQuestion(questionWhereTheChatIs(text)));
+        var done = new CompletableFuture<Void>();
+        trackChatTurn(done);
+        conversationReader.execute(() -> sendQuestion(() -> questionWhereTheChatIs(text), done));
+    }
+
+    private CompletableFuture<Void> trackChatTurn(CompletableFuture<Void> done) {
+        return chatTurns.getAndUpdate(earlier -> earlier.isDone() ? done : CompletableFuture.allOf(earlier, done));
+    }
+
+    /// An upload still belongs to the chat that requested it. Leaving that chat cancels the
+    /// unsent transfer, and the user can send the intact draft again where they choose.
+    public void sendWithAttachments(String original, String text, Tuple<ChatAttachment.Draft> images) {
+        var done = new CompletableFuture<Void>();
+        var earlier = trackChatTurn(done);
+        work.execute(() -> {
+            var lit = lamp;
+            if (lit.isEmpty() || sleeping) {
+                changes.accept(genie -> genie.attachmentSendFailed(new Notice.AsleepWakeItFirst()));
+                done.complete(null);
+                return;
+            }
+            var send = new AttachmentSend(lit.get(), lampsPutOut.get(), earlier, done, original, text, images);
+            uploadingAttachment.set(send);
+            send.worker.start();
+        });
+    }
+
+    private final class AttachmentSend {
+        final Thread worker;
+        final CompletableFuture<Void> done;
+        final LampId.ConversationKey key = new LampId.ConversationKey(UUID.randomUUID().toString());
+        final LampId.Message message = new LampId.Message(UUID.randomUUID().toString());
+
+        AttachmentSend(LampLighter.Lit lit, long lampNumber, CompletableFuture<Void> earlier, CompletableFuture<Void> done,
+                       String original, String text, Tuple<ChatAttachment.Draft> images) {
+            this.done = done;
+            worker = Thread.ofVirtual().name("upload chat attachments").unstarted(() -> {
+                String group = null;
+                boolean handedOver = false;
+                try {
+                    earlier.get();
+                    if (uploadingAttachment.get() != this) return;
+                    var here = where;
+                    var conversation = conversationIn(here.file());
+                    group = conversation.map(ChatAttachments::group).orElse("key_" + key.value());
+                    var uploaded = ChatAttachments.upload(lit, group, message.value(), images);
+                    String bucket = group;
+                    work.execute(() -> {
+                        if (uploadingAttachment.compareAndSet(this, null)) {
+                            if (!sleeping && lampNumber == lampsPutOut.get()) {
+                                sendUploaded(lit, lampNumber, here, conversation, key, message, bucket, original, text, uploaded, done);
+                                return;
+                            }
+                            changes.accept(Genie::releaseAttachmentDraft);
+                        }
+                        forgetUnsentAttachments(bucket, message);
+                        done.complete(null);
+                    });
+                    handedOver = true;
+                } catch (InterruptedException cancelled) {
+                    // Navigation or ending the session already released the draft.
+                } catch (IOException | RuntimeException | java.util.concurrent.ExecutionException failed) {
+                    if (group != null) forgetUnsentAttachments(group, message);
+                    group = null;
+                    try {
+                        work.execute(() -> {
+                            if (uploadingAttachment.compareAndSet(this, null))
+                                changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
+                        });
+                    } catch (java.util.concurrent.RejectedExecutionException closing) {
+                        // Closing the app releases any upload still marked as pending.
+                    }
+                } finally {
+                    if (!handedOver) {
+                        if (group != null) forgetUnsentAttachments(group, message);
+                        done.complete(null);
+                    }
+                }
+            });
+        }
+    }
+
+    private void cancelAttachmentUpload() {
+        var send = uploadingAttachment.getAndSet(null);
+        if (send == null) return;
+        send.worker.interrupt();
+        send.done.complete(null);
+        changes.accept(Genie::releaseAttachmentDraft);
+    }
+
+    private void sendUploaded(LampLighter.Lit lit, long lampNumber, Conversations.Here here, Optional<LampConversation> conversation,
+                              LampId.ConversationKey key, LampId.Message message, String group, String original,
+                              String text, Tuple<ChatAttachment> uploaded, CompletableFuture<Void> done) {
+        boolean submitting = false;
+        boolean following = false;
+        try {
+            LampPrompt question = questionAt(here, conversation, text).withMessageId(message);
+            if (conversation.isEmpty()) question = question.withConversationKey(key);
+            String paths = uploaded.stream()
+                .map(file -> "/home/agent/inbox/conversations/" + group + "/" + message.value() + "/" + file.name())
+                .collect(java.util.stream.Collectors.joining("\n"));
+            question = question.withContext("Files the user attached to this message (paths in the sandbox)", paths);
+            conversationOfRuns = here.file();
+            // The prompt can report events before returning its handle. Queue the bubble before
+            // any of those events, regardless of which thread announces it first.
+            var accepted = new Runnable() {
+                private boolean announced;
+                private boolean delivered;
+
+                @Override public synchronized void run() {
+                    if (announced) return;
+                    changes.accept(genie -> genie.sendingWithAttachments(text, message.value(), uploaded));
+                    announced = true;
+                }
+
+                void delivered() {
+                    if (delivered) return;
+                    delivered = true;
+                    changes.accept(genie -> genie.clearSentDraft(original));
+                }
+
+                void hear(LampEvent event) {
+                    run();
+                    if (event instanceof LampEvent.RunProgress progress
+                        && progress.progress() instanceof LampAgentProgress.MessageToAgent given
+                        && message.equals(given.messageId())) delivered();
+                    if (event instanceof LampEvent.RunFinished finished && !delivered) {
+                        // A run can be accepted and then fail before pi is given the question.
+                        // If we missed the delivery event, look for this exact message, not its text.
+                        if (finished.outcome() != LampRunOutcome.FINISHED
+                            && finished.conversation().flatMap(id -> Lamp.conversation(directory, id))
+                                .flatMap(it -> it.entry(message)).isEmpty()
+                            && conversationHolding(conversation, key, message).isEmpty()) {
+                            forgetUnsentAttachments(group, message);
+                            Notice notice = finished.answer().isBlank() ? new Notice.NotDelivered()
+                                : new Notice.ChatAttachmentSendFailed(finished.answer());
+                            changes.accept(genie -> genie.unsentAttachments(message.value(), notice));
+                            runInProgress = Optional.empty();
+                            saidSoFar.clear();
+                            runsThatAnswered.remove(finished.run().id());
+                            reloadConversations();
+                            return;
+                        }
+                        delivered();
+                    }
+                    heardOfThisChatsRun(event);
+                }
+            };
+            submitting = true;
+            var handle = lit.prompt(question, event -> {
+                if (lampNumber == lampsPutOut.get() && !leftRunning) accepted.hear(event);
+            });
+            if (lampNumber == lampsPutOut.get() && !leftRunning) accepted.run();
+            handle.completion().whenComplete((_, _) -> done.complete(null));
+            following = true;
+        } catch (LampFailedException | IllegalStateException | IllegalArgumentException rejected) {
+            forgetUnsentAttachments(group, message);
+            changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(rejected))));
+        } catch (IOException | InterruptedException failed) {
+            if (!submitting) forgetUnsentAttachments(group, message);
+            // Once submitted, a connection failure is inconclusive. Check for the exact
+            // message before returning the draft; never delete files on this failure alone.
+            var delivered = conversationHolding(conversation, key, message);
+            if (delivered.isPresent()) {
+                LOG.debug("Submission of attachment message {} reported an error, but the message was saved", message, failed);
+                var found = delivered.get();
+                var history = LampApiConversionUtil.history(directory, found, found.leaf().map(LampId.Message::value).orElse(""));
+                where = new Conversations.Here(found.file(), history.leaf());
+                changes.accept(genie -> genie.clearSentDraft(original).shows(found.file(), history));
+                reloadConversations();
+            } else {
+                changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
+            }
+            if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+        } finally {
+            if (!following) done.complete(null);
+        }
+    }
+
+    private Optional<LampConversation> conversationHolding(Optional<LampConversation> conversation, LampId.ConversationKey key,
+                                                             LampId.Message message) {
+        var stored = conversation.isPresent() ? Lamp.conversation(directory, conversation.get().id())
+            : Lamp.conversationWithKey(directory, key);
+        return stored.filter(it -> it.entry(message).isPresent());
+    }
+
+    private void forgetUnsentAttachments(String group, LampId.Message message) {
+        try {
+            ChatAttachments.removeMessage(directory, group, message.value());
+        } catch (IOException failed) {
+            LOG.warn("Could not remove files of an unsent message", failed);
+        }
     }
 
     /// Stops the run that answers this chat. What the genie did until then stays, and is saved.
@@ -376,37 +575,42 @@ public final class GenieRunner {
     /// @param conversation its file relative to the genie's home
     /// @param leaf         the entry to continue after, or empty for where the conversation stands
     public void goToConversation(String conversation, String leaf) {
-        work.execute(() -> showConversation(conversation, leaf));
+        work.execute(() -> {
+            cancelAttachmentUpload();
+            showConversation(conversation, leaf);
+        });
     }
 
     /// Shows the conversation pi knows by `id`, where it stands, such as the one a job's run had.
     public void openConversation(String id) {
-        work.execute(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> showConversation(conversation.file(), ""),
-                () -> showProblem(new Notice.ConversationGone())));
+        work.execute(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> {
+            cancelAttachmentUpload();
+            showConversation(conversation.file(), "");
+        }, () -> showProblem(new Notice.ConversationGone())));
     }
 
     /// Starts a new conversation: the chat empties, and the next message begins it. The others stay.
     public void startAfresh() {
-        work.execute(() -> showConversation("", ""));
+        work.execute(() -> {
+            cancelAttachmentUpload();
+            showConversation("", "");
+        });
     }
 
     /// Asks `text` instead of the user's question `id`. The question and what followed it stay
     /// in the conversation, as a branch of their own.
     public void askInstead(String id, String text) {
-        conversationReader.execute(() -> {
-            Optional<LampConversation> conversation = conversationIn(where.file());
-            if (conversation.isEmpty()) {
-                showProblem(new Notice.QuestionsConversationGone());
-                return;
-            }
-            Optional<LampConversationHead> head = LampApiConversionUtil.entryNamed(conversation.get(), id)
-                    .flatMap(question -> Lamp.conversationHead(directory, conversation.get().id(), question.id()));
+        var done = new CompletableFuture<Void>();
+        trackChatTurn(done);
+        conversationReader.execute(() -> sendQuestion(() -> {
+            var head = conversationIn(where.file()).flatMap(conversation -> LampApiConversionUtil.entryNamed(conversation, id)
+                .flatMap(question -> Lamp.conversationHead(directory, conversation.id(), question.id())));
             if (head.isEmpty()) {
                 showProblem(new Notice.QuestionsConversationGone());
-                return;
+                return null;
             }
-            sendQuestion(LampPrompt.insteadOf(head.get(), text));
-        });
+            return LampPrompt.insteadOf(head.get(), text);
+        }, done));
     }
 
     /// Deletes a conversation for good. Deleting the one the chat shows starts a new one.
@@ -418,8 +622,14 @@ public final class GenieRunner {
                 Optional<LampConversation> doomed = conversationIn(conversation);
                 if (doomed.isEmpty()) showProblem(new Notice.ConversationGone());
                 else {
-                    if (where.file().equals(conversation)) showConversation("", "");
+                    if (where.file().equals(conversation)) cancelAttachmentUpload();
                     Lamp.deleteConversation(directory, doomed.get().id());
+                    if (where.file().equals(conversation)) showConversation("", "");
+                    try {
+                        ChatAttachments.removeConversation(directory, doomed.get());
+                    } catch (IOException failed) {
+                        showProblem(new Notice.ChatAttachmentCleanupFailed(reasonOf(failed)));
+                    }
                 }
             } catch (IOException failed) {
                 showProblem(new Notice.ConversationNotDeleted(reasonOf(failed)));
@@ -450,7 +660,7 @@ public final class GenieRunner {
         String at = LampApiConversionUtil.entryNamed(conversation.get(), leaf).isPresent() ? leaf
                 : conversation.get().leaf().map(LampId.Message::value).orElse("");
         where = new Conversations.Here(file, at);
-        PiEvent.History history = LampApiConversionUtil.history(conversation.get(), at);
+        PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), at);
         changes.accept(genie -> genie.shows(file, history));
     }
 
@@ -463,7 +673,10 @@ public final class GenieRunner {
     /// The next message's place: after the entry the chat shows, in the conversation it shows.
     private LampPrompt questionWhereTheChatIs(String text) {
         Conversations.Here here = where;
-        Optional<LampConversation> conversation = conversationIn(here.file());
+        return questionAt(here, conversationIn(here.file()), text);
+    }
+
+    private LampPrompt questionAt(Conversations.Here here, Optional<LampConversation> conversation, String text) {
         if (conversation.isEmpty()) return LampPrompt.fresh(text);
         LampId.Conversation id = conversation.get().id();
         if (here.leaf().isEmpty() || conversation.get().leaf().map(LampId.Message::value).filter(here.leaf()::equals).isPresent())
@@ -549,7 +762,9 @@ public final class GenieRunner {
     private void caughtUp(LampEvent.AgentStatus status, List<LampEvent> held) {
         Optional<LampRun> answering = status.current().map(LampEvent.AgentStatus.Current::run).filter(run -> run.job().isEmpty());
         if (answering.isPresent()) {
-            runsOfThisChat.add(answering.get().id());
+            var done = new CompletableFuture<Void>();
+            runsOfThisChat.put(answering.get().id(), done);
+            trackChatTurn(done);
             showAnswering(answering.get());
         } else {
             showConversation(fileOrMostRecent(rejoinAt.file()), rejoinAt.leaf());
@@ -574,7 +789,7 @@ public final class GenieRunner {
         String before = conversation.map(it -> entryBefore(it, run.prompt())).orElse("");
         where = conversation.isPresent() ? new Conversations.Here(file, before) : Conversations.Here.UNKNOWN;
         conversationOfRuns = where.file();
-        PiEvent.History history = conversation.map(it -> LampApiConversionUtil.history(it, before))
+        PiEvent.History history = conversation.map(it -> LampApiConversionUtil.history(directory, it, before))
                 .orElseGet(() -> new PiEvent.History(Tuple.of(PiEvent.History.Line.class), ""));
         changes.accept(genie -> genie.answering(file, history, run.prompt()));
     }
@@ -609,6 +824,7 @@ public final class GenieRunner {
         work.execute(() -> {
             sleeping = true;
             leftRunning = true;
+            cancelAttachmentUpload();
             lamp.ifPresent(LampLighter.Lit::leaveRunning);
             lamp = Optional.empty();
         });
@@ -632,25 +848,38 @@ public final class GenieRunner {
 
     /// Hands a question to the lamp's session, on a thread of its own: it starts a short-lived
     /// engine process, which takes a moment.
-    private void sendQuestion(LampPrompt question) {
-        Optional<LampLighter.Lit> lit = lamp;
-        if (lit.isEmpty()) {
-            showProblem(new Notice.AsleepWakeItFirst());
-            return;
-        }
-        conversationOfRuns = where.file();
-        long lampNumber = lampsPutOut.get();
-        Thread.ofVirtual().name("send").start(() -> {
-            try {
-                lit.get().prompt(question, event -> {
-                    if (lampNumber == lampsPutOut.get() && !leftRunning) heardOfThisChatsRun(event);
-                });
-            } catch (IOException | LampFailedException failed) {
-                changes.accept(genie -> genie.hear(new PiEvent.Refused("prompt", reasonOf(failed))));
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
+    private void sendQuestion(Supplier<LampPrompt> makeQuestion, CompletableFuture<Void> done) {
+        boolean started = false;
+        try {
+            LampPrompt question = makeQuestion.get();
+            if (question == null) return;
+            Optional<LampLighter.Lit> lit = lamp;
+            if (lit.isEmpty()) {
+                showProblem(new Notice.AsleepWakeItFirst());
+                return;
             }
-        });
+            conversationOfRuns = where.file();
+            long lampNumber = lampsPutOut.get();
+            Thread.ofVirtual().name("send").start(() -> {
+                boolean following = false;
+                try {
+                    var handle = lit.get().prompt(question, event -> {
+                        if (lampNumber == lampsPutOut.get() && !leftRunning) heardOfThisChatsRun(event);
+                    });
+                    handle.completion().whenComplete((_, _) -> done.complete(null));
+                    following = true;
+                } catch (IOException | LampFailedException failed) {
+                    changes.accept(genie -> genie.hear(new PiEvent.Refused("prompt", reasonOf(failed))));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    if (!following) done.complete(null);
+                }
+            });
+            started = true;
+        } finally {
+            if (!started) done.complete(null);
+        }
     }
 
     // ─── what the lamp reports ─────────────────────────────────────────────────────────────
@@ -685,10 +914,14 @@ public final class GenieRunner {
         switch (event) {
             // A run this chat found answering when it joined the lamp; the runs it sends itself it
             // hears through their observers instead.
-            case LampEvent.RunStarted started when runsOfThisChat.contains(started.run().id()) ->
+            case LampEvent.RunStarted started when runsOfThisChat.containsKey(started.run().id()) ->
                 runInProgress = Optional.of(started.run().id());
-            case LampEvent.RunProgress progress when runsOfThisChat.contains(progress.run()) -> chatRunProgress(progress);
-            case LampEvent.RunFinished finished when runsOfThisChat.contains(finished.run().id()) -> chatRunFinished(finished);
+            case LampEvent.RunProgress progress when runsOfThisChat.containsKey(progress.run()) -> chatRunProgress(progress);
+            case LampEvent.RunFinished finished when runsOfThisChat.containsKey(finished.run().id()) -> {
+                var done = runsOfThisChat.remove(finished.run().id());
+                try { chatRunFinished(finished); }
+                finally { if (done != null) done.complete(null); }
+            }
             // Another run, such as a scheduled job's, may have added to the conversations.
             case LampEvent.RunFinished _ -> reloadConversations();
             case LampEvent.LookAtDesktop look -> changes.accept(genie -> genie.shows(look.what()));
@@ -731,7 +964,6 @@ public final class GenieRunner {
     private void chatRunFinished(LampEvent.RunFinished finished) {
         LampId.Run run = finished.run().id();
         runInProgress = Optional.empty();
-        runsOfThisChat.remove(run);
         saidSoFar.clear();
         boolean answered = runsThatAnswered.remove(run);
         if (!answered && finished.outcome() != LampRunOutcome.FINISHED && !finished.answer().isBlank())
@@ -745,7 +977,7 @@ public final class GenieRunner {
             String leaf = conversation.get().leaf().map(LampId.Message::value).orElse("");
             // The user may be reading another conversation; they stay there.
             if (where.file().equals(conversationOfRuns)) where = new Conversations.Here(file, leaf);
-            PiEvent.History history = LampApiConversionUtil.history(conversation.get(), leaf);
+            PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), leaf);
             changes.accept(genie -> genie.finishedIn(file, history));
         } else {
             changes.accept(genie -> genie.withConversations(genie.conversations().withAside(Optional.empty())));
@@ -879,7 +1111,10 @@ public final class GenieRunner {
     private void forgetLamp(Consumer<LampLighter.Lit> ending) {
         schedule.wentOut();
         sleeping = true;
+        cancelAttachmentUpload();
+        chatTurns.set(CompletableFuture.completedFuture(null));
         lamp.ifPresent(ending);
+        runsOfThisChat.clear();
         lamp = Optional.empty();
         lampsPutOut.incrementAndGet();
         litWith = Optional.empty();

@@ -35,6 +35,9 @@ public sealed interface Notice {
 
     /// A conversation could not be deleted, for `reason`.
     record ConversationNotDeleted(String reason) implements Notice {}
+    record ChatAttachmentFailed() implements Notice {}
+    record ChatAttachmentSendFailed(String reason) implements Notice {}
+    record ChatAttachmentCleanupFailed(String reason) implements Notice {}
 
     /// What the user asked needs the genie awake, and it sleeps.
     record AsleepWakeItFirst() implements Notice {}
@@ -99,6 +102,9 @@ public sealed interface Notice {
             case ConversationGone _ -> words.THAT_CONVERSATION_IS_NOT_THERE_ANY_MORE();
             case QuestionsConversationGone _ -> words.THE_CONVERSATION_OF_THAT_QUESTION_IS_NOT_THERE_ANY_MORE();
             case ConversationNotDeleted it -> words.THE_CONVERSATION_COULD_NOT_BE_DELETED(it.reason());
+            case ChatAttachmentFailed _ -> words.THE_FILE_COULD_NOT_BE_ATTACHED();
+            case ChatAttachmentSendFailed it -> words.THE_ATTACHMENTS_COULD_NOT_BE_SENT(it.reason());
+            case ChatAttachmentCleanupFailed it -> words.THE_ATTACHMENTS_COULD_NOT_BE_REMOVED(it.reason());
             case AsleepWakeItFirst _ -> words.THE_GENIE_IS_ASLEEP_WAKE_IT_FIRST();
             case KeepsAnsweringWith it -> words.THE_GENIE_KEEPS_ANSWERING_WITH_UNTIL_IT_WAKES_AGAIN(it.model(), it.reason());
             case SavedFile it -> words.SAVED_TO(it.name(), it.target());

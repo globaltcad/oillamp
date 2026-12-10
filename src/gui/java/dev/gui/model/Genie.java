@@ -55,7 +55,8 @@ public record Genie(
     Notifications notifications,
     Home home,
     Optional<Path> elsewhere,
-    Optional<Settings> ownModel
+    Optional<Settings> ownModel,
+    DraftImages draftImages
 ) implements HasId<UUID> {
 
     /// What a genie is doing right now, as its card says under its name, and the window while it
@@ -203,31 +204,42 @@ public record Genie(
             Notifications.NONE,
             Home.UNREAD,
             Optional.empty(),
-            Optional.empty()
+            Optional.empty(),
+            DraftImages.EMPTY
         );
     }
 
-    public Genie withName(String name)             { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withPhase(Phase phase)            { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withActivity(Activity activity)   { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withTranscript(Transcript transcript) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withDraft(String draft)           { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withTokens(int tokens)            { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withHandouts(Tuple<Handout> handouts) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
+    public Genie withName(String name)             { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withPhase(Phase phase)            { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withActivity(Activity activity)   { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withTranscript(Transcript transcript) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withDraft(String draft)           { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withTokens(int tokens)            { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withHandouts(Tuple<Handout> handouts) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
     /// Closing the desktop also forgets what the genie said it shows there.
-    public Genie withDesktopShown(boolean shown)   { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, shown, shown ? showing : "", conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withShowing(String showing)       { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withConversations(Conversations conversations) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withSchedule(Schedule schedule)   { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withHistory(History history)      { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withHostAccess(HostAccess hostAccess) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withNotifications(Notifications notifications) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withHome(Home home)               { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
-    public Genie withElsewhere(Optional<Path> elsewhere) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel); }
+    public Genie withDesktopShown(boolean shown)   { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, shown, shown ? showing : "", conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withShowing(String showing)       { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withConversations(Conversations conversations) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withSchedule(Schedule schedule)   { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withHistory(History history)      { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withHostAccess(HostAccess hostAccess) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withNotifications(Notifications notifications) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withHome(Home home)               { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
+    public Genie withElsewhere(Optional<Path> elsewhere) { return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, draftImages); }
     /// With `ownModel` as its own model settings, or the shared ones when empty. A lamp from
     /// elsewhere has none, whatever is given.
     public Genie withOwnModel(Optional<Settings> ownModel) {
-        return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, elsewhere.isPresent() ? Optional.empty() : ownModel);
+        return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, elsewhere.isPresent() ? Optional.empty() : ownModel, draftImages);
+    }
+
+    public Genie withDraftImages(DraftImages images) {
+        return new Genie(id, name, phase, activity, transcript, draft, tokens, handouts, desktopShown, showing, conversations, schedule, history, hostAccess, notifications, home, elsewhere, ownModel, images);
+    }
+
+    public record DraftImages(Tuple<ChatAttachment.Draft> items, int preparing, boolean sending, boolean limitReached) {
+        public static final DraftImages EMPTY = new DraftImages(Tuple.of(ChatAttachment.Draft.class), 0, false, false);
+        public boolean busy() { return sending || preparing > 0; }
+        public DraftImages notSending() { return sending ? new DraftImages(items, preparing, false, limitReached) : this; }
     }
 
     /// A genie whose lamp someone lit with `oillamp at`, in `directory`, not Genies: named as its
@@ -293,6 +305,7 @@ public record Genie(
             .withActivity(new Activity.Asleep())
             .withConversations(conversations.withAside(Optional.empty()))
             .withTranscript(transcript.settled())
+            .withDraftImages(draftImages.notSending())
             .withDesktopShown(false);
     }
 
@@ -308,6 +321,7 @@ public record Genie(
             .withActivity(new Activity.Broken(why))
             .withDesktopShown(false)
             .withConversations(conversations.withAside(Optional.empty()))
+            .withDraftImages(draftImages.notSending())
             .withTranscript(transcript.settled().problem(new Notice.Broke(why)));
     }
 
@@ -353,7 +367,8 @@ public record Genie(
     public boolean canSend() {
         return
             phase.isAwake() &&
-            !draft.isBlank() &&
+            (!draft.isBlank() || !draftImages.items().isEmpty()) &&
+            !draftImages.busy() &&
             conversations.aside().isEmpty() &&
             !conversations.overview();
     }
@@ -369,17 +384,43 @@ public record Genie(
             .withActivity(new Activity.Thinking());
     }
 
+    /// The lamp accepted the run. Keep the draft until the question reaches the agent.
+    public Genie sendingWithAttachments(String text, String id, Tuple<ChatAttachment> attachments) {
+        if (!phase.isAwake()) return this;
+        return withTranscript(transcript.you(text, id, attachments))
+            .withPhase(Phase.WORKING)
+            .withActivity(new Activity.Thinking());
+    }
+
+    public Genie clearSentDraft(String original) {
+        return withDraft(draft.equals(original) ? "" : draft).withDraftImages(DraftImages.EMPTY);
+    }
+
+    public Genie releaseAttachmentDraft() {
+        return withDraftImages(draftImages.notSending());
+    }
+
+    public Genie attachmentSendFailed(Notice notice) {
+        return releaseAttachmentDraft().withTranscript(transcript.problem(notice));
+    }
+
+    public Genie unsentAttachments(String id, Notice notice) {
+        var without = new Transcript(transcript.entries().removeIf(it -> it.kind() == Entry.Kind.YOU && it.ref().equals(id)));
+        return withTranscript(without).withConversations(conversations.withAside(Optional.empty()))
+            .hear(new PiEvent.Settled()).attachmentSendFailed(notice);
+    }
+
     /// Whether the user may ask one of their questions differently now: while the genie waits,
     /// and only a question pi has given an id.
     public boolean canAskInstead(Entry question) {
-        return phase == Phase.READY && question.kind() == Entry.Kind.YOU && !question.ref().isEmpty();
+        return phase == Phase.READY && !draftImages.sending() && question.kind() == Entry.Kind.YOU && !question.ref().isEmpty();
     }
 
     /// The user asks `text` instead of their question `id`. The chat forgets what followed it,
     /// which pi keeps as a branch of its own, and the genie works on the new question. Whoever
     /// calls this tells the genie's harness.
     public Genie askInstead(String id, String text) {
-        if (phase != Phase.READY || text.isBlank()) return this;
+        if (text.isBlank() || transcript.entries().stream().noneMatch(it -> it.ref().equals(id) && canAskInstead(it))) return this;
         return
             withTranscript(transcript.askedInstead(id, text.strip()))
             .withPhase(Phase.WORKING)

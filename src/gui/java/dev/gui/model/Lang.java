@@ -1852,13 +1852,23 @@ public enum Lang {
             };
         }
 
-        public String GIVE_THE_GENIE_A_FILE_IT_LANDS_IN_INBOX() {
+        public String ATTACH_FILES_TO_MESSAGE() {
             return switch (lang) {
-                case ENGLISH -> "Give the genie a file; it lands in ~/inbox";
-                case GERMAN -> "Gib dem Dschinn eine Datei; sie landet in ~/inbox";
-                case SPANISH -> "Dale un archivo al genio; lo recibe en ~/inbox";
-                case JAPANESE -> "ジーニーにファイルを渡します。~/inbox に届きます";
-                case CHINESE -> "给精灵一个文件，它会放进 ~/inbox";
+                case ENGLISH -> "Attach files to message";
+                case GERMAN -> "Dateien an die Nachricht anhängen";
+                case SPANISH -> "Adjuntar archivos al mensaje";
+                case JAPANESE -> "メッセージにファイルを添付";
+                case CHINESE -> "将文件附加到消息";
+            };
+        }
+
+        public String GIVE_FILE_DIRECTLY_TO_INBOX() {
+            return switch (lang) {
+                case ENGLISH -> "Put a file directly in the inbox…";
+                case GERMAN -> "Datei direkt in den Posteingang legen…";
+                case SPANISH -> "Poner un archivo directamente en la bandeja de entrada…";
+                case JAPANESE -> "受信トレイにファイルを直接入れる…";
+                case CHINESE -> "将文件直接放入收件箱…";
             };
         }
 
@@ -1882,6 +1892,26 @@ public enum Lang {
             };
         }
 
+        public String DROP_TO_ATTACH_TO_YOUR_MESSAGE() {
+            return switch (lang) {
+                case ENGLISH -> "Drop to attach to your message";
+                case GERMAN -> "Hier ablegen, um Dateien an deine Nachricht anzuhängen";
+                case SPANISH -> "Suelta los archivos para adjuntarlos a tu mensaje";
+                case JAPANESE -> "ドロップしてメッセージに添付";
+                case CHINESE -> "拖放文件以附加到消息";
+            };
+        }
+
+        public String FILES_STAY_IN_YOUR_DRAFT_UNTIL_YOU_SEND() {
+            return switch (lang) {
+                case ENGLISH -> "Files stay in your draft until you send it";
+                case GERMAN -> "Die Dateien bleiben bis zum Senden im Entwurf";
+                case SPANISH -> "Los archivos quedan en el borrador hasta que lo envíes";
+                case JAPANESE -> "送信するまでファイルは下書きに残ります";
+                case CHINESE -> "发送前，文件会留在草稿中";
+            };
+        }
+
         public String RETURN_SENDS_SHIFT_AND_RETURN_STARTS_A_NEW_LINE() {
             return switch (lang) {
                 case ENGLISH -> "Return sends; Shift and Return starts a new line";
@@ -1889,6 +1919,66 @@ public enum Lang {
                 case SPANISH -> "Intro envía; Mayús+Intro empieza una línea nueva";
                 case JAPANESE -> "Enter で送信、Shift ＋ Enter で改行";
                 case CHINESE -> "按 Enter 发送，按 Shift + Enter 换行";
+            };
+        }
+
+        public String SENT_ATTACHMENTS() {
+            return switch (lang) {
+                case ENGLISH -> "Please look at the attached files.";
+                case GERMAN -> "Bitte sieh dir die angehängten Dateien an.";
+                case SPANISH -> "Por favor, revisa los archivos adjuntos.";
+                case JAPANESE -> "添付ファイルを見てください。";
+                case CHINESE -> "请查看附件。";
+            };
+        }
+
+        public String ATTACHMENT_LIMIT_REACHED(int limit) {
+            return switch (lang) {
+                case ENGLISH -> "Up to " + limit + " attachments per message. Extra files weren’t added.";
+                case GERMAN -> "Höchstens " + limit + " Anhänge pro Nachricht. Weitere Dateien wurden nicht hinzugefügt.";
+                case SPANISH -> "Hasta " + limit + " archivos adjuntos por mensaje. No se añadieron los demás archivos.";
+                case JAPANESE -> "1 件のメッセージに添付できるのは " + limit + " ファイルまでです。超過分は追加されませんでした。";
+                case CHINESE -> "每条消息最多可添加 " + limit + " 个附件。超出数量的文件未添加。";
+            };
+        }
+
+        public String REMOVE_ATTACHMENT() {
+            return switch (lang) {
+                case ENGLISH -> "Remove attachment";
+                case GERMAN -> "Anhang entfernen";
+                case SPANISH -> "Quitar archivo adjunto";
+                case JAPANESE -> "添付ファイルを削除";
+                case CHINESE -> "移除附件";
+            };
+        }
+
+        public String THE_FILE_COULD_NOT_BE_ATTACHED() {
+            return switch (lang) {
+                case ENGLISH -> "Could not attach the file. Choose a readable file of at most 16 MiB.";
+                case GERMAN -> "Datei konnte nicht angehängt werden. Wähle eine lesbare Datei mit höchstens 16 MiB.";
+                case SPANISH -> "No se pudo adjuntar el archivo. Elige un archivo legible de hasta 16 MiB.";
+                case JAPANESE -> "ファイルを添付できませんでした。読み取り可能な 16 MiB 以下のファイルを選んでください。";
+                case CHINESE -> "无法添加附件。请选择可读取且不超过 16 MiB 的文件。";
+            };
+        }
+
+        public String THE_ATTACHMENTS_COULD_NOT_BE_SENT(String reason) {
+            return switch (lang) {
+                case ENGLISH -> "The message with attachments could not be sent: " + reason;
+                case GERMAN -> "Die Nachricht mit Anhängen konnte nicht gesendet werden: " + reason;
+                case SPANISH -> "No se pudo enviar el mensaje con archivos adjuntos: " + reason;
+                case JAPANESE -> "添付ファイル付きのメッセージを送信できませんでした：" + reason;
+                case CHINESE -> "无法发送带附件的消息：" + reason;
+            };
+        }
+
+        public String THE_ATTACHMENTS_COULD_NOT_BE_REMOVED(String reason) {
+            return switch (lang) {
+                case ENGLISH -> "The conversation was deleted, but its attachments could not be removed: " + reason;
+                case GERMAN -> "Das Gespräch wurde gelöscht, aber seine Anhänge konnten nicht entfernt werden: " + reason;
+                case SPANISH -> "Se eliminó la conversación, pero no se pudieron borrar sus archivos adjuntos: " + reason;
+                case JAPANESE -> "会話を削除しましたが、添付ファイルは削除できませんでした：" + reason;
+                case CHINESE -> "会话已删除，但无法删除附件：" + reason;
             };
         }
 
