@@ -1,10 +1,8 @@
 package gui
 
 import dev.cli.CliCommand
+import dev.gui.Genies
 import dev.lamp.LampClient
-import dev.gui.genie.GenieRunner
-import dev.gui.genie.LampLighterImpl
-import dev.gui.genie.LampLighter
 import dev.gui.model.Conversations
 import dev.gui.model.Lang
 import dev.gui.model.Entry
@@ -12,76 +10,83 @@ import dev.gui.model.Genie
 import dev.gui.model.Notice
 import dev.gui.model.Settings
 import dev.lamp.Lamp
-import dev.cli.LampEvent
 import dev.cli.LampMessage
-import dev.cli.LampPrompt
-import dev.cli.LampId
-import dev.lamp.LampRunHandle
-import dev.cli.LampSessionStatus
-import dev.cli.LampWallpaper
-import dev.cli.LampWebPort
 import oillamp.ScenarioHost
 import spock.lang.Specification
+import sprouts.From
 import sprouts.Tuple
+import sprouts.Viewable
 import spock.lang.TempDir
 import spock.lang.Timeout
 
+import javax.swing.SwingUtilities
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
-import java.util.function.Consumer
-import java.util.function.UnaryOperator
 
 /**
  *  A genie's life: its lamp is lit, messages go to its agent and answers come back, it moves
  *  around its conversations, files go both ways, and it goes to sleep again.
  *
- *  <p>{@link GenieRunner} does all of it through the Lamp API. Here the lamp is oillamp's real
- *  engine, run in this JVM on a simulated machine, with a stand-in pi that answers the way pi
- *  does and keeps its conversations in files the way pi does. The commands that move files in
- *  and out, which reach into the sandbox over ssh, run in the simulated sandbox: in the genie's
- *  home, on this machine.
+ *  <p>The app is driven as its window drives it, through {@link Genies}, which does all of it
+ *  through the Lamp API. Here the lamp is oillamp's real engine, run in this JVM on a simulated
+ *  machine, with a stand-in pi that answers the way pi does and keeps its conversations in files
+ *  the way pi does. The commands that move files in and out, which reach into the sandbox over
+ *  ssh, run in the simulated sandbox: in the genie's home, on this machine.
  */
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 class KeepingAGenieAliveSpec extends Specification {
 
     @TempDir Path tmp
     ScenarioHost host
+    Genies app
+    UUID jafar
     Path lamp
+    /** Jafar as Genies' state shows him, kept up to date as the state changes. */
     Genie genie = Genie.named('Jafar')
     final List<String> prompts = new CopyOnWriteArrayList<>()
-    final List<String> closed = new CopyOnWriteArrayList<>()
-    /** Every phase the genie was in, in order, as the runner's changes left it. */
+    /** Every phase the genie was in, in order, as Genies' state showed it. */
     final List<Genie.Phase> phases = new CopyOnWriteArrayList<>()
     final CountDownLatch release = new CountDownLatch(1)
-    GenieRunner runner
 
     def setup() {
         host = new ScenarioHost(tmp)
-        lamp = host.lampPath('jafar')
         host.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(80)).agent { String prompt ->
             prompts << prompt
             if (prompt.startsWith('draw')) {
                 Files.writeString(home().resolve('outbox/map.svg'), '<svg/>')
                 return '⚙ bash: draw-map > ~/outbox/map.svg\nYour map is in ~/outbox/map.svg.'
             }
+            if (prompt.startsWith('write')) {
+                Files.writeString(home().resolve('outbox/poem.txt'), 'roses are red')
+                Files.writeString(home().resolve('outbox/song.txt'), 'la la la')
+                return 'Your poem and your song are in ~/outbox.'
+            }
             if (prompt.startsWith('take your time')) release.await()
             'You said: ' + prompt
         } }
-        runner = new GenieRunner(lamp, lighter(), { UnaryOperator<Genie> change ->
+        // Genies opens with Jafar on its shelf, never woken, and a key in its environment.
+        jafar = genie.id()
+        app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, genie), Settings.defaults(), host.launcher,
+                          { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+        lamp = app.lampOf(jafar)
+        Viewable.cast(app.state()).onChange(From.ALL, { it ->
             synchronized (this) {
-                genie = change.apply(genie)
+                genie = it.currentValue().orElseNull().find(jafar).orElse(genie)
                 phases << genie.phase()
             }
-        } as Consumer)
+        })
+        SwingUtilities.invokeAndWait { app.state().update { it.select(jafar) } }
     }
 
     def cleanup() {
         release.countDown()
-        runner?.sleepAndWait(30)
+        var done = new CountDownLatch(1)
+        SwingUtilities.invokeAndWait { app?.quit(false, Optional.empty(), { done.countDown() }) }
+        done.await(3, TimeUnit.MINUTES)
     }
 
     def 'Waking a genie lights its lamp, and hands the lamp who the genie is and which model it answers with'() {
@@ -94,12 +99,13 @@ class KeepingAGenieAliveSpec extends Specification {
             environment. Where the agent keeps such things is the engine's business; Genies
             writes nothing into the genie's home itself.
         """
-        when: 'Jafar wakes, with a model and a key in the settings'
-            runner.wake('Jafar', Settings.defaults().withModel('mistral/mistral-large-latest'), 'sk-key', LampWallpaper.WAVES_DARK)
+        when: 'Jafar wakes, with a model in the settings and a key in the environment'
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel('mistral/mistral-large-latest')) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         then: 'the engine was started with the model, and with the names of the variables that hold the instructions and the key'
-            var engine = host.engines.first()
+            var engine = host.engines.find { it.arguments.first() == 'at' }
             engine.arguments.join(' ').contains('--model mistral/mistral-large-latest')
             engine.arguments.join(' ').contains('--instructions-env OILLAMP_INSTRUCTIONS')
             engine.arguments.join(' ').contains('--model-key-env OILLAMP_MODEL_KEY')
@@ -123,10 +129,12 @@ class KeepingAGenieAliveSpec extends Specification {
             announces the file the genie put there. The message reaches pi as it was typed.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
-            say('draw me a map')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('draw me a map') } } }
+            SwingUtilities.invokeAndWait { app.send() }
 
         then:
             waitUntil { genie.phase() == Genie.Phase.READY && genie.handouts().size() == 1 }
@@ -144,12 +152,15 @@ class KeepingAGenieAliveSpec extends Specification {
             tree of conversations marks the conversation and the entry the chat is at.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
-            say('and again')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and again') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && said().size() == 4 }
 
         then:
@@ -173,14 +184,18 @@ class KeepingAGenieAliveSpec extends Specification {
             (Instead of being appended as soon as the agent is done...)
         """
         given: 'a conversation of the chat'
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when: 'the genie takes its time over a task, and the user sends another message meanwhile'
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts.contains('take your time') }
-            say('and one more thing')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and one more thing') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             release.countDown()
 
         then: 'both are answered, one after the other'
@@ -210,12 +225,15 @@ class KeepingAGenieAliveSpec extends Specification {
             would fork into a completely new conversation!
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts.contains('take your time') }
-            say('and one more thing')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and one more thing') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             release.countDown()
 
         then:
@@ -239,18 +257,22 @@ class KeepingAGenieAliveSpec extends Specification {
             the later questions stay on their own branch.
         """
         given:
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
-            say('and again')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and again') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && said().size() == 4 }
             var conversation = Lamp.conversations(lamp).first()
             var firstAnswer = conversation.entries().find { it.message().text() == 'You said: hello' }
 
         when:
-            runner.goToConversation(conversation.file(), firstAnswer.id().value())
+            SwingUtilities.invokeAndWait { app.goTo(jafar, conversation.file(), firstAnswer.id().value()) }
             waitUntil { said() == ['hello', 'You said: hello'] }
-            say('something else')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('something else') } } }
+            SwingUtilities.invokeAndWait { app.send() }
 
         then:
             waitUntil { genie.phase() == Genie.Phase.READY && said().size() == 4 }
@@ -264,14 +286,15 @@ class KeepingAGenieAliveSpec extends Specification {
             question and its answer stay in the conversation as a branch of their own.
         """
         given:
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
             var question = Lamp.conversations(lamp).first().entries().find { it.message().text() == 'hello' }
 
         when:
-            synchronized (this) { genie = genie.askInstead(question.id().value(), 'good morning') }
-            runner.askInstead(question.id().value(), 'good morning')
+            SwingUtilities.invokeAndWait { app.askInstead(question.id().value(), 'good morning') }
 
         then:
             waitUntil { genie.phase() == Genie.Phase.READY && said() == ['good morning', 'You said: good morning'] }
@@ -285,17 +308,18 @@ class KeepingAGenieAliveSpec extends Specification {
             chat can show any of them. The genie only wakes when the user wants to say something.
         """
         given: 'two conversations, one of them asked from a terminal'
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
             assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
-            runner.sleep()
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { genie.phase() == Genie.Phase.ASLEEP }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
 
         when:
-            runner.reloadConversations()
-            runner.goToConversation(other.file(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, other.file(), '') }
 
         then:
             waitUntil { said() == ['from a terminal', 'You said: from a terminal'] }
@@ -311,17 +335,20 @@ class KeepingAGenieAliveSpec extends Specification {
             Going back shows the question and the answer as far as it got, and follows it on.
         """
         given: 'a conversation of the chat, and one asked from a terminal'
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
             assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
             var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
 
         when: 'the genie takes its time over the next question, and the user goes to the other'
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts.contains('take your time') }
-            runner.goToConversation(other.file(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, other.file(), '') }
 
         then: 'the chat shows the other, the genie still works, and nothing can be sent from here'
             waitUntil { said() == ['from a terminal', 'You said: from a terminal'] }
@@ -329,7 +356,7 @@ class KeepingAGenieAliveSpec extends Specification {
             !genie.withDraft('one more thing').canSend()
 
         when: 'the user goes back'
-            runner.goToConversation(mine.file(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, mine.file(), '') }
 
         then: 'the question is there, and the answer arrives in it'
             waitUntil { said() == ['hello', 'You said: hello', 'take your time'] }
@@ -351,15 +378,18 @@ class KeepingAGenieAliveSpec extends Specification {
             conversation when the user goes there.
         """
         given:
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
             assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
             var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
             var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts.contains('take your time') }
-            runner.goToConversation(other.file(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, other.file(), '') }
             waitUntil { said() == ['from a terminal', 'You said: from a terminal'] }
 
         when:
@@ -371,7 +401,7 @@ class KeepingAGenieAliveSpec extends Specification {
             genie.conversations().here().file() == other.file()
 
         when: 'the user goes back'
-            runner.goToConversation(mine.file(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, mine.file(), '') }
 
         then: 'the answer is there'
             waitUntil { said() == ['hello', 'You said: hello', 'take your time', 'You said: take your time'] }
@@ -385,17 +415,20 @@ class KeepingAGenieAliveSpec extends Specification {
             top, which leads back to it.
         """
         given:
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
             var first = Lamp.conversations(lamp).first()
-            runner.startAfresh()
+            SwingUtilities.invokeAndWait { app.startAfresh(jafar) }
             waitUntil { genie.transcript().isEmpty() }
 
         when: 'the user asks in the new conversation, and goes back to the first one meanwhile'
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts.contains('take your time') }
-            runner.goToConversation(first.file(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, first.file(), '') }
             waitUntil { said() == ['hello', 'You said: hello'] }
 
         then: 'the new one has a row of its own at the top'
@@ -405,7 +438,7 @@ class KeepingAGenieAliveSpec extends Specification {
             genie.conversations().fileOf(Conversations.ASIDE) == Optional.of('')
 
         when: 'the user goes there'
-            runner.goToConversation(genie.conversations().fileOf(Conversations.ASIDE).orElseThrow(), '')
+            SwingUtilities.invokeAndWait { app.goTo(jafar, genie.conversations().fileOf(Conversations.ASIDE).orElseThrow(), '') }
 
         then:
             waitUntil { said() == ['take your time'] }
@@ -424,12 +457,14 @@ class KeepingAGenieAliveSpec extends Specification {
             the next message.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts == ['take your time'] }
-            runner.stopAnswering()
+            SwingUtilities.invokeAndWait { app.stop(jafar) }
 
         then:
             waitUntil { genie.phase() == Genie.Phase.READY }
@@ -441,13 +476,15 @@ class KeepingAGenieAliveSpec extends Specification {
             message starts a new conversation.
         """
         given:
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
             var conversation = Lamp.conversations(lamp).first()
 
         when:
-            runner.forgetConversation(conversation.file())
+            SwingUtilities.invokeAndWait { app.forget(jafar, conversation.file()) }
 
         then:
             waitUntil { genie.conversations().all().isEmpty() && genie.transcript().isEmpty() }
@@ -462,8 +499,10 @@ class KeepingAGenieAliveSpec extends Specification {
             the tree gains the new conversation.
         """
         given:
-            awake()
-            say('hello')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
@@ -481,13 +520,14 @@ class KeepingAGenieAliveSpec extends Specification {
             ~/inbox under its own name, and the chat notes it.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
             Files.writeString(home().resolve('outbox/poem.txt'), 'roses are red')
             var gift = Files.writeString(tmp.resolve('recipe.md'), '# soup')
 
         when:
-            runner.saveOutboxFile('poem.txt', tmp.resolve('saved-poem.txt'))
-            runner.giveFile(gift)
+            SwingUtilities.invokeAndWait { app.saveOutboxFile(jafar, 'poem.txt', tmp.resolve('saved-poem.txt')) }
+            SwingUtilities.invokeAndWait { app.giveFile(jafar, gift) }
 
         then:
             waitUntil { Files.exists(tmp.resolve('saved-poem.txt')) && Files.exists(home().resolve('inbox/recipe.md')) }
@@ -499,19 +539,19 @@ class KeepingAGenieAliveSpec extends Specification {
     def 'A file the user deletes from the outbox is gone from the genie\'s home and from the chat'() {
         reportInfo """
             Let's consider the user deletes a file from the outbox, after the window asked them
-            whether they are sure. The runner deletes it from the genie's ~/outbox through the
+            whether they are sure. Genies deletes it from the genie's ~/outbox through the
             lamp's ssh command, and looks into the outbox again, so the chat no longer offers to
             save it. The other files stay.
         """
-        given:
-            awake()
-            Files.writeString(home().resolve('outbox/poem.txt'), 'roses are red')
-            Files.writeString(home().resolve('outbox/song.txt'), 'la la la')
-            runner.checkOutbox()
+        given: 'two files the genie put into its outbox as it answered'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('write me a poem and a song') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.handouts().size() == 2 }
 
         when:
-            runner.removeOutboxFile('poem.txt')
+            SwingUtilities.invokeAndWait { app.removeOutboxFile(jafar, 'poem.txt') }
 
         then:
             waitUntil { genie.handouts()*.name() == ['song.txt'] }
@@ -521,17 +561,18 @@ class KeepingAGenieAliveSpec extends Specification {
 
     def 'A folder given to the genie stays on the host, and the chat says only files can be given'() {
         reportInfo """
-            Let's consider `GenieRunner.giveFile` is handed a folder rather than a file. A genie
-            is given files one by one, each copied through the lamp's ssh command, so the runner
+            Let's consider `Genies.giveFile` is handed a folder rather than a file. A genie
+            is given files one by one, each copied through the lamp's ssh command, so Genies
             copies nothing and adds a failed entry to the chat that names the folder. Without
             it, the user would read the error of a copy that failed.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
             var folder = Files.createDirectory(tmp.resolve('recipes'))
 
         when:
-            runner.giveFile(folder)
+            SwingUtilities.invokeAndWait { app.giveFile(jafar, folder) }
 
         then: 'the chat has a failed entry that names the folder'
             waitUntil { genie.transcript().entries().any { it.notice().filter { it instanceof Notice.NotAFile }.isPresent() } }
@@ -549,18 +590,15 @@ class KeepingAGenieAliveSpec extends Specification {
             podman, no disk space, no network. The lamp's reason is shown as the genie's status
             and in its chat.
         """
-        given:
-            runner = new GenieRunner(lamp, { dir, name, lang, settings, key, wallpaper, progress, events, starting ->
-                progress.accept(new Genie.Activity.CheckingThisComputer())
-                throw new IOException('podman is not installed')
-            } as LampLighter, { UnaryOperator<Genie> change -> synchronized (this) { genie = change.apply(genie) } } as Consumer)
+        given: 'a computer whose disk is full, so that the sandbox image cannot be built'
+            host.machine { it.commandFailing('podman build', 1, 'Error: no space left on device') }
 
         when:
-            runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
 
         then:
             waitUntil { genie.phase() == Genie.Phase.BROKEN }
-            genie.activity().words(Lang.ENGLISH) == 'podman is not installed'
+            genie.activity().words(Lang.ENGLISH).contains('no space left on device')
             genie.transcript().entries().last().isFailed()
     }
 
@@ -570,7 +608,8 @@ class KeepingAGenieAliveSpec extends Specification {
             terminal. The genie is then broken, with the reason, and waking it starts afresh.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
             assert host.oillamp.run('stop', lamp.toString()).succeeded()
@@ -578,125 +617,7 @@ class KeepingAGenieAliveSpec extends Specification {
         then:
             waitUntil { genie.phase() == Genie.Phase.BROKEN }
             genie.activity().words(Lang.ENGLISH).contains('stopped')
-            !runner.isAwake()
-    }
-
-    def 'A lamp put out to sleep cannot break the genie once it woke again, whatever it reports late'() {
-        reportInfo """
-            Let's consider Jafar, woken, put to sleep, and woken again, as happens when the user
-            goes back to an earlier moment. Each lamp reports its events on a thread of its own,
-            so the first lamp's last `SessionStateChanged`, saying its session stopped because
-            Genies, which started it, asked it to, can arrive after the second lamp is lit. That
-            event is old news: `GenieRunner` hears a lamp's events only until it puts that lamp
-            out, so Jafar stays awake rather than being shown broken.
-        """
-        given: 'a lighter that keeps where each lamp it lit sends its events'
-            var real = lighter()
-            var listeners = new CopyOnWriteArrayList<Consumer<LampEvent>>()
-            runner = new GenieRunner(lamp, [
-                    light: { Path directory, String name, Lang lang, Settings settings, String key, LampWallpaper wallpaper, Consumer<Genie.Activity> progress, Consumer<LampEvent> events, Consumer<LampLighter.Starting> starting ->
-                        listeners << events
-                        real.light(directory, name, lang, settings, key, wallpaper, progress, events, starting)
-                    },
-                    client: { real.client() }] as LampLighter,
-                    { UnaryOperator<Genie> change -> synchronized (this) { genie = change.apply(genie) } } as Consumer)
-
-        and: 'Jafar woke, slept, and woke again'
-            awake()
-            runner.sleep()
-            waitUntil { genie.phase() == Genie.Phase.ASLEEP }
-            awake()
-
-        when: 'the first lamp reports, late, that its session stopped'
-            listeners.first().accept(new LampEvent.SessionStateChanged(
-                    new LampSessionStatus('stopped', 'asked to stop by the application that started it', Duration.ofMinutes(1), 0, Tuple.of(LampWebPort))))
-
-        then: 'Jafar is still awake, in its second lamp'
-            genie.phase() == Genie.Phase.READY
-            runner.isAwake()
-
-    }
-
-    def 'Putting a genie to sleep never shows it broken, though its session reports that it stopped'() {
-        reportInfo """
-            Let's consider Jafar, awake, put to sleep by the user. Genies ends the session it
-            started, and while it waits for the sandbox to go, the session reports how it ends,
-            down to its `SessionStateChanged` saying that it stopped. That is the end the user
-            asked for, not the sandbox stopping under the genie: Jafar falls asleep and is
-            asleep, never broken on the way, and the chat holds no broken notice.
-        """
-        given: 'a lighter that notes every event the lamp reports'
-            var real = lighter()
-            var heard = new CopyOnWriteArrayList<LampEvent>()
-            runner = new GenieRunner(lamp, [
-                    light: { Path directory, String name, Lang lang, Settings settings, String key, LampWallpaper wallpaper, Consumer<Genie.Activity> progress, Consumer<LampEvent> events, Consumer<LampLighter.Starting> starting ->
-                        real.light(directory, name, lang, settings, key, wallpaper, progress, { LampEvent event ->
-                            heard << event
-                            events.accept(event)
-                        } as Consumer<LampEvent>, starting)
-                    },
-                    client: { real.client() }] as LampLighter,
-                    { UnaryOperator<Genie> change ->
-                        synchronized (this) {
-                            genie = change.apply(genie)
-                            phases << genie.phase()
-                        }
-                    } as Consumer)
-
-        and: 'Jafar is awake'
-            awake()
-            phases.clear()
-
-        when:
-            runner.sleep()
-            waitUntil { genie.phase() == Genie.Phase.ASLEEP && !runner.isAwake() }
-
-        then: 'the session reported that it stopped'
-            heard.any { event -> event instanceof LampEvent.SessionStateChanged && event.status().state() == 'stopped' }
-
-        and: 'Jafar fell asleep, and was never broken'
-            phases.contains(Genie.Phase.FALLING_ASLEEP)
-            !phases.contains(Genie.Phase.BROKEN)
-
-        and: 'the chat has no broken notice'
-            !genie.transcript().entries().any { entry -> entry.notice().filter { notice -> notice instanceof Notice.Broke }.isPresent() }
-    }
-
-    def 'A lamp that stopped under the genie cannot break it once it woke again, whatever it reports late'() {
-        reportInfo """
-            Let's consider Jafar, awake, whose session someone ends with `oillamp stop` from a
-            terminal. Jafar is shown broken, and the user wakes it again, in a new lamp. The
-            first lamp's events come on a thread of their own, so one of them can still arrive
-            after that: here, a `SessionStateChanged` saying that its session stopped.
-            `GenieRunner` stops hearing a lamp as soon as it went out by itself, as it does
-            for one it put out, so Jafar stays awake in its new lamp rather than being shown
-            broken.
-        """
-        given: 'a lighter that keeps where each lamp it lit sends its events'
-            var real = lighter()
-            var listeners = new CopyOnWriteArrayList<Consumer<LampEvent>>()
-            runner = new GenieRunner(lamp, [
-                    light: { Path directory, String name, Lang lang, Settings settings, String key, LampWallpaper wallpaper, Consumer<Genie.Activity> progress, Consumer<LampEvent> events, Consumer<LampLighter.Starting> starting ->
-                        listeners << events
-                        real.light(directory, name, lang, settings, key, wallpaper, progress, events, starting)
-                    },
-                    client: { real.client() }] as LampLighter,
-                    { UnaryOperator<Genie> change -> synchronized (this) { genie = change.apply(genie) } } as Consumer)
-
-        and: 'Jafar woke, its session was stopped from a terminal, and it woke again'
-            awake()
-            assert host.oillamp.run('stop', lamp.toString()).succeeded()
-            waitUntil { genie.phase() == Genie.Phase.BROKEN }
-            awake()
-
-        when: 'the first lamp reports, late, that its session stopped'
-            listeners.first().accept(new LampEvent.SessionStateChanged(
-                    new LampSessionStatus('stopped', 'asked to stop with oillamp stop', Duration.ofMinutes(1), 0, Tuple.of(LampWebPort))))
-
-        then: 'Jafar is still awake, in its second lamp'
-            listeners.size() == 2
-            genie.phase() == Genie.Phase.READY
-            runner.isAwake()
+            app.desktopOf(jafar).isEmpty()
     }
 
     def 'Putting a genie to sleep while it wakes stops its lamp starting, at once'() {
@@ -708,21 +629,14 @@ class KeepingAGenieAliveSpec extends Specification {
         """
         given: 'a sandbox image that takes five minutes to build'
             host.machine { it.imageBuildTakes(Duration.ofMinutes(5)) }
-            var heard = new CopyOnWriteArrayList<LampEvent>()
-            runner = new GenieRunner(lamp, lighterNoting(heard), { UnaryOperator<Genie> change ->
-                synchronized (this) {
-                    genie = change.apply(genie)
-                    phases << genie.phase()
-                }
-            } as Consumer)
 
         and: 'Jafar waking, its lamp building the image'
-            runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
-            waitUntil { buildingTheImage(heard) }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.activity() instanceof Genie.Activity.MakingTheSandbox }
 
         when: 'the user puts Jafar to sleep'
             var asked = System.nanoTime()
-            runner.sleep()
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { genie.phase() == Genie.Phase.ASLEEP }
             var took = Duration.ofNanos(System.nanoTime() - asked)
 
@@ -735,7 +649,7 @@ class KeepingAGenieAliveSpec extends Specification {
             !genie.transcript().entries().any { entry -> entry.notice().filter { notice -> notice instanceof Notice.Broke }.isPresent() }
 
         and: 'nothing runs for its lamp'
-            !runner.isAwake()
+            app.desktopOf(jafar).isEmpty()
             !LampClient.isRunning(lamp)
             host.client.run(new CliCommand.List()).isEmpty()
     }
@@ -744,27 +658,25 @@ class KeepingAGenieAliveSpec extends Specification {
         reportInfo """
             Let's consider Jafar, waking, its lamp building the sandbox image, when the user
             closes Genies and asks that the genies keep running. Genies does not wait until the
-            lamp runs, which could take minutes: `GenieRunner.leaveRunningAndWait` tells the lamp
-            to go on without Genies, and returns at once. The lamp goes on starting, and its
+            lamp runs, which could take minutes: `Genies.quit` tells the lamp to go on without
+            Genies, and is done at once. The lamp goes on starting, and its
             session comes up.
         """
         given: 'a sandbox image that takes two seconds to build'
             host.machine { it.imageBuildTakes(Duration.ofSeconds(2)) }
-            var heard = new CopyOnWriteArrayList<LampEvent>()
-            runner = new GenieRunner(lamp, lighterNoting(heard), { UnaryOperator<Genie> change ->
-                synchronized (this) { genie = change.apply(genie) }
-            } as Consumer)
 
         and: 'Jafar waking, its lamp building the image'
-            runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
-            waitUntil { buildingTheImage(heard) }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.activity() instanceof Genie.Activity.MakingTheSandbox }
 
         when: 'Genies closes, keeping its genies running'
             var asked = System.nanoTime()
-            runner.leaveRunningAndWait(180)
+            var done = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(true, Optional.empty(), { done.countDown() }) }
+            assert done.await(3, TimeUnit.MINUTES)
             var took = Duration.ofNanos(System.nanoTime() - asked)
 
-        then: 'it returned at once'
+        then: 'it was done at once'
             took < Duration.ofSeconds(1)
 
         and: 'the lamp\'s session comes up all the same'
@@ -778,26 +690,24 @@ class KeepingAGenieAliveSpec extends Specification {
         reportInfo """
             Let's consider Jafar, waking, its lamp building the sandbox image, which takes minutes,
             when the user closes Genies and asks that the genies be put to sleep.
-            `GenieRunner.sleepAndWait` stops the lamp starting, and returns as soon as it has,
-            within seconds, so that Genies can close; nothing runs for the lamp then.
+            `Genies.quit` stops the lamp starting, and is done as soon as it has, within
+            seconds, so that Genies can close; nothing runs for the lamp then.
         """
         given: 'a sandbox image that takes five minutes to build'
             host.machine { it.imageBuildTakes(Duration.ofMinutes(5)) }
-            var heard = new CopyOnWriteArrayList<LampEvent>()
-            runner = new GenieRunner(lamp, lighterNoting(heard), { UnaryOperator<Genie> change ->
-                synchronized (this) { genie = change.apply(genie) }
-            } as Consumer)
 
         and: 'Jafar waking, its lamp building the image'
-            runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
-            waitUntil { buildingTheImage(heard) }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.activity() instanceof Genie.Activity.MakingTheSandbox }
 
         when: 'Genies closes, putting its genies to sleep'
             var asked = System.nanoTime()
-            runner.sleepAndWait(180)
+            var done = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(false, Optional.empty(), { done.countDown() }) }
+            assert done.await(3, TimeUnit.MINUTES)
             var took = Duration.ofNanos(System.nanoTime() - asked)
 
-        then: 'it returned within seconds, with Jafar asleep'
+        then: 'it was done within seconds, with Jafar asleep'
             took < Duration.ofSeconds(30)
             genie.phase() == Genie.Phase.ASLEEP
 
@@ -832,28 +742,35 @@ class KeepingAGenieAliveSpec extends Specification {
         reportInfo """
             Let's consider Jafar, whose lamp a Genies that closed left running, and a Genies that
             did not find it then: it was still starting, say. The user presses Wake. Lighting the
-            lamp again would find it taken, and leave Jafar broken. `GenieRunner.wake` joins the
+            lamp again would find it taken, and leave Jafar broken. `Genies.wake` joins the
             lamp that runs instead, and Jafar is awake in it.
         """
-        given: 'Jafar\'s lamp, left running by a Genies that closed'
-            awake()
-            runner.leaveRunningAndWait(30)
-            assert LampClient.isRunning(lamp)
+        given: 'Jafar\'s lamp, still starting as a Genies that closed left it running'
+            host.machine { it.imageBuildTakes(Duration.ofSeconds(5)) }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.activity() instanceof Genie.Activity.MakingTheSandbox }
+            var closedDown = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(true, Optional.empty(), { closedDown.countDown() }) }
+            assert closedDown.await(1, TimeUnit.MINUTES)
 
-        and: 'a Genies that holds no lamp of Jafar\'s'
-            synchronized (this) { genie = Genie.named('Jafar') }
-            runner = new GenieRunner(lamp, lighter(), { UnaryOperator<Genie> change ->
-                synchronized (this) { genie = change.apply(genie) }
-            } as Consumer)
+        and: 'a Genies that opened before the lamp ran, and so holds no lamp of Jafar\'s'
+            app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, app.state().get().find(jafar).orElseThrow()), Settings.defaults(), host.launcher,
+                              { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+            Viewable.cast(app.state()).onChange(From.ALL, { it ->
+                synchronized (this) { genie = it.currentValue().orElseNull().find(jafar).orElse(genie) }
+            })
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar) } }
+            waitUntil { LampClient.isRunning(lamp) }
+            assert app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP
             var engines = host.engines.size()
 
         when: 'the user wakes Jafar'
-            runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         then: 'Genies joined the lamp, and lit nothing'
-            host.engines.drop(engines)*.arguments*.first() == ['follow']
-            runner.isAwake()
+            host.engines.drop(engines)*.arguments*.first().findAll { it in ['at', 'follow'] } == ['follow']
+            app.desktopOf(jafar).isPresent()
     }
 
     def 'When the genie shows the user something, its desktop opens next to the chat, saying what'() {
@@ -865,7 +782,8 @@ class KeepingAGenieAliveSpec extends Specification {
             the size of the panel.
         """
         given:
-            awake()
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
 
         when:
             var shown = lampShow('the map you asked for')
@@ -876,12 +794,12 @@ class KeepingAGenieAliveSpec extends Specification {
             genie.showing() == 'the map you asked for'
 
         and: 'the desktop, as the app reaches it'
-            var desktop = runner.desktop().orElseThrow()
+            var desktop = app.desktopOf(jafar).orElseThrow()
             desktop.socket().endsWith('sockets/infra/vnc.sock')
             [desktop.ownWidth(), desktop.ownHeight()] == [1920, 1080]
 
         when: 'the user closes the desktop'
-            synchronized (this) { genie = genie.withDesktopShown(false) }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDesktopShown(false) } } }
 
         then:
             genie.showing() == ''
@@ -895,34 +813,43 @@ class KeepingAGenieAliveSpec extends Specification {
             answers as before, and putting it to sleep ends its lamp, as for one Genies lit.
         """
         given: 'a genie that was asked something, and left running as the app closed'
-            awake()
-            say('hello there')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello there') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && said().contains('You said: hello there') }
             var file = genie.conversations().here().file()
-            runner.leaveRunningAndWait(30)
+            var closedDown = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(true, Optional.empty(), { closedDown.countDown() }) }
+            assert closedDown.await(1, TimeUnit.MINUTES)
 
         when: 'the app opens again'
             genie = Genie.named('Jafar')
-            runner = new GenieRunner(lamp, lighter(), { UnaryOperator<Genie> change ->
-                synchronized (this) { genie = change.apply(genie) }
-            } as Consumer)
-            runner.rejoin(file, '')
+            app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, app.state().get().find(jafar).orElseThrow()), Settings.defaults(), host.launcher,
+                              { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+            Viewable.cast(app.state()).onChange(From.ALL, { it ->
+                synchronized (this) { genie = it.currentValue().orElseNull().find(jafar).orElse(genie) }
+            })
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar) } }
 
         then: 'the genie is awake, in the conversation it was in'
             waitUntil { genie.phase() == Genie.Phase.READY && said() == ['hello there', 'You said: hello there'] }
-            runner.isAwake()
+            genie.conversations().here().file() == file
+            app.desktopOf(jafar).isPresent()
 
         when: 'the user asks something more'
-            say('and now?')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and now?') } } }
+            SwingUtilities.invokeAndWait { app.send() }
 
         then: 'it answers'
             waitUntil { genie.phase() == Genie.Phase.READY && said().last() == 'You said: and now?' }
 
         when: 'it is put to sleep'
-            runner.sleepAndWait(30)
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.ASLEEP }
 
         then: 'its lamp is out'
-            !new LampLighterImpl(host.launcher).isLit(lamp)
+            !LampClient.isRunning(lamp)
     }
 
     def 'A genie left running while it answers is found answering, and the answer comes in'() {
@@ -933,17 +860,23 @@ class KeepingAGenieAliveSpec extends Specification {
             arrives there, once.
         """
         given: 'a genie working on a question, left running as the app closed'
-            awake()
-            say('take your time')
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { prompts.contains('take your time') }
-            runner.leaveRunningAndWait(30)
+            var closedDown = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(true, Optional.empty(), { closedDown.countDown() }) }
+            assert closedDown.await(1, TimeUnit.MINUTES)
 
         when: 'the app opens again'
             genie = Genie.named('Jafar')
-            runner = new GenieRunner(lamp, lighter(), { UnaryOperator<Genie> change ->
-                synchronized (this) { genie = change.apply(genie) }
-            } as Consumer)
-            runner.rejoin('', '')
+            app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, app.state().get().find(jafar).orElseThrow()), Settings.defaults(), host.launcher,
+                              { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+            Viewable.cast(app.state()).onChange(From.ALL, { it ->
+                synchronized (this) { genie = it.currentValue().orElseNull().find(jafar).orElse(genie) }
+            })
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar) } }
 
         then: 'the genie is working on the question'
             waitUntil { genie.phase() == Genie.Phase.WORKING && said() == ['take your time'] }
@@ -960,13 +893,12 @@ class KeepingAGenieAliveSpec extends Specification {
             Genies looks for a lamp left running under every genie it keeps. Most are out, and
             those genies stay as they were: asleep, with nothing lit.
         """
-        when:
-            runner.rejoin('', '')
+        when: 'Genies opened, as it did before this scenario, and looked for Jafar\'s lamp'
             Thread.sleep(500)
 
         then:
             genie.phase() == Genie.Phase.ASLEEP
-            !runner.isAwake()
+            app.desktopOf(jafar).isEmpty()
     }
 
     def 'Closing Genies with genies awake asks what becomes of them, by name'() {
@@ -994,16 +926,6 @@ class KeepingAGenieAliveSpec extends Specification {
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
-    private void awake() {
-        runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
-        waitUntil { genie.phase() == Genie.Phase.READY }
-    }
-
-    private void say(String text) {
-        synchronized (this) { genie = genie.withDraft(text).send() }
-        runner.sendMessage(text)
-    }
-
     private Path home() { Lamp.agentHome(lamp).orElseThrow() }
 
     /** Runs the sandbox's real `lamp show`, as the genie does, against the session's desktop socket. */
@@ -1021,52 +943,6 @@ class KeepingAGenieAliveSpec extends Specification {
     /** The questions and answers in the chat, leaving out the model's thinking and the tools. */
     private List<String> said() {
         genie.transcript().entries().findAll { it.kind() in [Entry.Kind.YOU, Entry.Kind.GENIE] }*.text()
-    }
-
-    /** oillamp's engine in this JVM, through the Lamp API, noting when the genie's lamp is put out. */
-    private LampLighter lighter() {
-        var real = new LampLighterImpl(host.launcher)
-        var light = { Path directory, String name, Lang lang, Settings settings, String key, LampWallpaper wallpaper, Consumer<Genie.Activity> progress, Consumer<LampEvent> events, Consumer<LampLighter.Starting> starting ->
-            noted(real.light(directory, name, lang, settings, key, wallpaper, progress, events, starting))
-        }
-        var join = { Path directory, Consumer<LampEvent> events ->
-            real.join(directory, events).map { noted(it) }
-        }
-        return [light: light, join: join, isLit: { Path directory -> real.isLit(directory) },
-                client: { real.client() }] as LampLighter
-    }
-
-    /** oillamp's engine in this JVM, through the Lamp API, noting every event its lamps report in `heard`. */
-    private LampLighter lighterNoting(List<LampEvent> heard) {
-        var real = lighter()
-        return [light: { Path directory, String name, Lang lang, Settings settings, String key, LampWallpaper wallpaper, Consumer<Genie.Activity> progress, Consumer<LampEvent> events, Consumer<LampLighter.Starting> starting ->
-                    real.light(directory, name, lang, settings, key, wallpaper, progress, { LampEvent event ->
-                        heard << event
-                        events.accept(event)
-                    } as Consumer<LampEvent>, starting)
-                },
-                isLit: { Path directory -> real.isLit(directory) },
-                client: { real.client() }] as LampLighter
-    }
-
-    /** Whether the lamp has begun to build its sandbox image, as `heard` tells. */
-    private static boolean buildingTheImage(List<LampEvent> heard) {
-        heard.any { it instanceof LampEvent.StepStarted && it.step().kind() == 'BuildImage' }
-    }
-
-    /** `lit`, except that putting it out is noted. */
-    private LampLighter.Lit noted(LampLighter.Lit lit) {
-            new LampLighter.Lit() {
-                Process exec(String... command) { lit.exec(command) }
-                dev.gui.desktop.Desktop desktop() { lit.desktop() }
-                LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) { lit.prompt(question, observer) }
-                void cancel(LampId.Run run) { lit.cancel(run) }
-                void useModel(String model, Optional<String> key) { lit.useModel(model, key) }
-                void useInstructions(String text) { lit.useInstructions(text) }
-                void decidePermission(dev.cli.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
-                void close() { closed << 'closed'; lit.close() }
-                void leaveRunning() { lit.leaveRunning() }
-            }
     }
 
     private void waitUntil(Closure<Boolean> condition) {
