@@ -1,8 +1,6 @@
 package gui
 
-import dev.gui.genie.GenieRunner
-import dev.gui.genie.LampLighterImpl
-import dev.gui.genie.LampLighter
+import dev.gui.Genies
 import dev.gui.model.Entry
 import dev.gui.model.Genie
 import dev.gui.model.GeniesState
@@ -12,25 +10,21 @@ import dev.gui.model.Transcript
 import dev.gui.pi.PiEvent
 import dev.lamp.Lamp
 import dev.cli.CliCommand
-import dev.cli.LampEvent
-import dev.cli.LampPrompt
-import dev.cli.LampId
-import dev.lamp.LampRunHandle
-import dev.cli.LampWallpaper
 import oillamp.ScenarioHost
+import sprouts.From
 import sprouts.Tuple
+import sprouts.Viewable
 import spock.lang.Narrative
 import spock.lang.Rollup
 import spock.lang.Specification
 import spock.lang.TempDir
 import spock.lang.Timeout
 
+import javax.swing.SwingUtilities
 import java.nio.file.Path
 import java.time.Duration
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.function.Consumer
-import java.util.function.UnaryOperator
 
 @Narrative('''
 The genies' model: the one in Genies' settings, for every genie and every conversation.
@@ -48,15 +42,15 @@ where pi keeps its settings: the lamp's engine looks after that.
  Genies                                   Lamp API                     the lamp's engine
  ──────                                   ────────                     ─────────────────
  a genie wakes:
-   GenieRunner.wake ─▶ LampLighterImpl.light ─▶ LampClient.at
+   Genies.wake ──────────────────────────▶ LampClient.at
                                               .modelService(url)      ─▶ oillamp at <dir> --embedded
                                               .modelKey(key)               --model <id> …
                                               .model(id)                   writes pi's default model
                                               .instructions(text)          and the instructions, and
                                               .start()                     has every run answered by <id>
 
- the settings' model changes while it is awake:
-   GenieRunner.useModel ─────────────────▶ lamp.useModel(id, key?)   ─▶ oillamp agent <dir> model <id>
+ the settings' model changes while it is awake, as the user leaves the settings page:
+   Genies ───────────────────────────────▶ lamp.useModel(id, key?)   ─▶ oillamp agent <dir> model <id>
                                                                           [--model-key-env …]
                                                                           the next run, and pi's
                                                                           default for new chats
@@ -102,22 +96,30 @@ class ChoosingTheGeniesModelSpec extends Specification {
 
     @TempDir Path tmp
     ScenarioHost host
+    Genies app
+    UUID jafar
     Path lamp
+    /** Jafar as Genies' state shows him, kept up to date as the state changes. */
     Genie genie = Genie.named('Jafar')
-    final List<String> closed = new CopyOnWriteArrayList<>()
-    GenieRunner runner
 
     def setup() {
         host = new ScenarioHost(tmp)
-        lamp = host.lampPath('jafar')
         host.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(80)).agent { String prompt -> 'You said: ' + prompt } }
-        runner = new GenieRunner(lamp, lighter(), { UnaryOperator<Genie> change ->
-            synchronized (this) { genie = change.apply(genie) }
-        } as Consumer)
+        // Genies opens with Jafar on its shelf, never woken, and a key in its environment.
+        jafar = genie.id()
+        app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, genie), Settings.defaults(), host.launcher,
+                          { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+        lamp = app.lampOf(jafar)
+        Viewable.cast(app.state()).onChange(From.ALL, { it ->
+            synchronized (this) { genie = it.currentValue().orElseNull().find(jafar).orElse(genie) }
+        })
+        SwingUtilities.invokeAndWait { app.state().update { it.select(jafar) } }
     }
 
     def cleanup() {
-        runner?.sleepAndWait(30)
+        var done = new CountDownLatch(1)
+        SwingUtilities.invokeAndWait { app?.quit(false, Optional.empty(), { done.countDown() }) }
+        done.await(3, TimeUnit.MINUTES)
     }
 
     @Rollup
@@ -130,7 +132,8 @@ class ChoosingTheGeniesModelSpec extends Specification {
             through the same provider, so the name is all the lamp needs.
         """
         when: 'Jafar wakes with settings for the place in the row below'
-            runner.wake('Jafar', SETTINGS[where], 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(SETTINGS[where]) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         then: 'the genie\'s engine was started with the model the settings name there'
@@ -154,14 +157,18 @@ class ChoosingTheGeniesModelSpec extends Specification {
             still there.
         """
         given: 'a genie that answered on DeepSeek'
-            runner.wake('Jafar', Settings.defaults().withModel(DEEPSEEK), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(DEEPSEEK)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         when: 'the settings change to GPT, as leaving the settings page applies them, and the chat goes on'
-            runner.useModel(Settings.defaults().withModel(GPT), 'sk-key')
-            say('and again')
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT)).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and again') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 2 }
 
         then: 'Genies told the lamp the new model, through the Lamp API'
@@ -172,13 +179,14 @@ class ChoosingTheGeniesModelSpec extends Specification {
             answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}", "Written by ${GPT}"]*.toString()
 
         and: 'the lamp stayed lit'
-            closed.isEmpty()
-            runner.isAwake()
+            host.engines.findAll { it.arguments.first() == 'at' }.size() == 1
+            app.desktopOf(jafar).isPresent()
 
         when: 'the user starts a new chat'
-            runner.startAfresh()
+            SwingUtilities.invokeAndWait { app.startAfresh(jafar) }
             waitUntil { answers().isEmpty() }
-            say('hello again')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello again') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'GPT wrote its first answer'
@@ -193,19 +201,24 @@ class ChoosingTheGeniesModelSpec extends Specification {
             The user's own messages say nothing.
         """
         given: 'a conversation answered by DeepSeek, then by GPT'
-            runner.wake('Jafar', Settings.defaults().withModel(DEEPSEEK), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(DEEPSEEK)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
-            runner.useModel(Settings.defaults().withModel(GPT), 'sk-key')
-            say('and again')
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT)).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and again') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 2 }
 
         when: 'the genie sleeps and wakes, and the chat is read back from the lamp'
-            runner.sleep()
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { genie.phase() == Genie.Phase.ASLEEP }
-            synchronized (this) { genie = genie.withTranscript(Transcript.empty()) }
-            runner.wake('Jafar', Settings.defaults().withModel(GPT), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withTranscript(Transcript.empty()) } } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 2 }
 
         then: 'each answer names its own model, and the user\'s messages name none'
@@ -222,13 +235,16 @@ class ChoosingTheGeniesModelSpec extends Specification {
             new settings together when it next wakes, as the settings say.
         """
         given: 'a genie awake on Eden AI\'s GPT'
-            runner.wake('Jafar', Settings.defaults().withModel(GPT), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when: 'the settings change to Ollama on this computer'
-            runner.useModel(Settings.defaults().withPlace(Settings.Place.THIS_MACHINE)
-                    .withLocal(new Settings.OnThisMachine(Settings.OLLAMA, 'genies/qwen3:8b')), 'no-key-needed')
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withPlace(Settings.Place.THIS_MACHINE)
+                    .withLocal(new Settings.OnThisMachine(Settings.OLLAMA, 'genies/qwen3:8b'))).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'GPT still answers, and the lamp was not told of the change'
@@ -236,10 +252,9 @@ class ChoosingTheGeniesModelSpec extends Specification {
             !host.engines.any { it.arguments.size() > 2 && it.arguments[0] == 'agent' && it.arguments[2] == 'model' }
 
         when: 'the genie sleeps and wakes with the new settings'
-            runner.sleep()
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
             waitUntil { genie.phase() == Genie.Phase.ASLEEP }
-            runner.wake('Jafar', Settings.defaults().withPlace(Settings.Place.THIS_MACHINE)
-                    .withLocal(new Settings.OnThisMachine(Settings.OLLAMA, 'genies/qwen3:8b')), 'no-key-needed', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         then: 'its lamp is lit with all of them'
@@ -257,11 +272,13 @@ class ChoosingTheGeniesModelSpec extends Specification {
             the key still goes, with the model the genie already has.
         """
         given: 'a genie awake on Eden AI\'s GPT'
-            runner.wake('Jafar', Settings.defaults().withModel(GPT), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when: 'the user pastes another key, and keeps the model'
-            runner.useModel(Settings.defaults().withModel(GPT), 'sk-another-key')
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withEdenAi(new Settings.EdenAi(Settings.KeySource.ENTERED, 'sk-another-key', GPT))).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
             waitUntil { keysHandedOver() == ['sk-another-key'] }
 
         then: 'the lamp was told the same model with the new key, which is not on its command line'
@@ -270,15 +287,17 @@ class ChoosingTheGeniesModelSpec extends Specification {
             !told.arguments.any { it.contains('sk-another-key') }
 
         when: 'the user then picks DeepSeek with that key, and the chat goes on'
-            runner.useModel(Settings.defaults().withModel(DEEPSEEK), 'sk-another-key')
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withEdenAi(new Settings.EdenAi(Settings.KeySource.ENTERED, 'sk-another-key', DEEPSEEK))).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'DeepSeek answers; the key was handed over only once, and the lamp stayed lit'
             answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}".toString()]
             keysHandedOver() == ['sk-another-key']
-            closed.isEmpty()
-            runner.isAwake()
+            host.engines.findAll { it.arguments.first() == 'at' }.size() == 1
+            app.desktopOf(jafar).isPresent()
     }
 
     def 'A genie that kept running while Genies was closed keeps its model until it wakes again'() {
@@ -290,19 +309,25 @@ class ChoosingTheGeniesModelSpec extends Specification {
             with, and takes the settings' model when it next wakes.
         """
         given: 'a genie on DeepSeek, left running as Genies closed'
-            runner.wake('Jafar', Settings.defaults().withModel(DEEPSEEK), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(DEEPSEEK)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
-            runner.leaveRunningAndWait(30)
+            var closedDown = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(true, Optional.empty(), { closedDown.countDown() }) }
+            assert closedDown.await(1, TimeUnit.MINUTES)
 
-        when: 'Genies opens again with GPT in its settings, joins the genie, and the user asks something'
+        when: 'Genies opens again with GPT in its settings, joins the genie, the user leaves the settings page, and asks something'
             genie = Genie.named('Jafar')
-            runner = new GenieRunner(lamp, lighter(), { UnaryOperator<Genie> change ->
-                synchronized (this) { genie = change.apply(genie) }
-            } as Consumer)
-            runner.rejoin('', '')
-            runner.useModel(Settings.defaults().withModel(GPT), 'sk-key')
+            app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, app.state().get().find(jafar).orElseThrow()), Settings.defaults().withModel(GPT), host.launcher,
+                              { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+            Viewable.cast(app.state()).onChange(From.ALL, { it ->
+                synchronized (this) { genie = it.currentValue().orElseNull().find(jafar).orElse(genie) }
+            })
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
             waitUntil { genie.phase() == Genie.Phase.READY }
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'DeepSeek answered'
@@ -347,18 +372,22 @@ class ChoosingTheGeniesModelSpec extends Specification {
         """
         given: 'a model service that offers GPT only, and a genie woken with settings that misspell GPT'
             host.machine { it.modelsOffered(GPT) }
-            runner.wake('Jafar', Settings.defaults().withModel(GPT + '-typo'), 'sk-key', LampWallpaper.WAVES_DARK)
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT + '-typo')) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
 
         when: 'the user writes to the genie'
-            say('hello')
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
 
         then: 'the chat shows the message, followed by the notice that it was not delivered'
             waitUntil { genie.phase() == Genie.Phase.READY && whatTheChatSays() == ['you: hello', 'not delivered'] }
 
         when: 'the user changes the settings to GPT, and writes again'
-            runner.useModel(Settings.defaults().withModel(GPT), 'sk-key')
-            say(':)')
+            SwingUtilities.invokeAndWait { app.state().update { it.withSettings(Settings.defaults().withModel(GPT)).withPage(GeniesState.Page.SETTINGS) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withPage(GeniesState.Page.CHAT) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft(':)') } } }
+            SwingUtilities.invokeAndWait { app.send() }
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'the genie answered the new message, and the chat holds no second not-delivered notice'
@@ -403,11 +432,6 @@ class ChoosingTheGeniesModelSpec extends Specification {
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
-    private void say(String text) {
-        synchronized (this) { genie = genie.withDraft(text).send() }
-        runner.sendMessage(text)
-    }
-
     /** The user's messages, the genie's answers, and each notice that a message was not delivered, in the chat's order. */
     private List<String> whatTheChatSays() {
         genie.transcript().entries().collect { Entry entry ->
@@ -429,32 +453,6 @@ class ChoosingTheGeniesModelSpec extends Specification {
     private String optionGivenWhenLit(String option) {
         var arguments = host.engines.findAll { it.arguments.first() == 'at' }.last().arguments
         arguments[arguments.indexOf(option) + 1]
-    }
-
-    /** oillamp's engine in this JVM, through the Lamp API, noting when the genie's lamp is put out. */
-    private LampLighter lighter() {
-        var real = new LampLighterImpl(host.launcher)
-        var light = { Path directory, String name, Lang lang, Settings settings, String key, LampWallpaper wallpaper, Consumer<Genie.Activity> progress, Consumer<LampEvent> events, Consumer<LampLighter.Starting> starting ->
-            noted(real.light(directory, name, lang, settings, key, wallpaper, progress, events, starting))
-        }
-        var join = { Path directory, Consumer<LampEvent> events -> real.join(directory, events).map { noted(it) } }
-        return [light: light, join: join, isLit: { Path directory -> real.isLit(directory) },
-                client: { real.client() }] as LampLighter
-    }
-
-    /** `lit`, except that putting it out is noted. */
-    private LampLighter.Lit noted(LampLighter.Lit lit) {
-        new LampLighter.Lit() {
-            Process exec(String... command) { lit.exec(command) }
-            dev.gui.desktop.Desktop desktop() { lit.desktop() }
-            LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) { lit.prompt(question, observer) }
-            void cancel(LampId.Run run) { lit.cancel(run) }
-            void useModel(String model, Optional<String> key) { lit.useModel(model, key) }
-            void useInstructions(String text) { lit.useInstructions(text) }
-            void decidePermission(dev.cli.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
-            void close() { closed << 'closed'; lit.close() }
-            void leaveRunning() { lit.leaveRunning() }
-        }
     }
 
     /** The keys Genies handed to the lit lamp with `agent <dir> model`, in order. */
