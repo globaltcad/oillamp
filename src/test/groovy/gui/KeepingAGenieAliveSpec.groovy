@@ -160,6 +160,78 @@ class KeepingAGenieAliveSpec extends Specification {
             genie.conversations().here() == new Conversations.Here(conversations.first().file(), conversations.first().leaf().orElseThrow().value())
     }
 
+    def 'A message sent while the genie still works goes into the same conversation, but after the answer'() {
+        reportInfo """
+            A task can keep the genie busy for minutes, using one tool after the other. The user
+            sends another message meanwhile. It waits for the answer, and then goes on in the
+            same conversation, after the answer: it never starts a branch of its own, from where
+            the chat stood before the task. Such a branch would be a second agent, working
+            without knowing of the task, and paid for twice. 
+            
+            This is essentially a regression test, because in the past a message sent before the 
+            agent managed to finish its work would fork into a completely new conversation!
+            (Instead of being appended as soon as the agent is done...)
+        """
+        given: 'a conversation of the chat'
+            awake()
+            say('hello')
+            waitUntil { genie.phase() == Genie.Phase.READY }
+
+        when: 'the genie takes its time over a task, and the user sends another message meanwhile'
+            say('take your time')
+            waitUntil { prompts.contains('take your time') }
+            say('and one more thing')
+            release.countDown()
+
+        then: 'both are answered, one after the other'
+            waitUntil {
+                var answered = Lamp.conversations(lamp).any {
+                    c -> c.entries().any { it.message().text() == 'You said: and one more thing' }
+                }
+                return prompts == ['hello', 'take your time', 'and one more thing'] && answered
+            }
+
+        and: 'in one conversation, without a branch'
+            var conversations = Lamp.conversations(lamp)
+            conversations.size() == 1
+            conversations.first().line()*.message()*.text() == [
+                    'hello', 'You said: hello', 'take your time', 'You said: take your time',
+                    'and one more thing', 'You said: and one more thing'
+                ]
+            conversations.first().entries().every { conversations.first().children(it.id()).size() <= 1 }
+    }
+
+    def 'A message sent while the genie is still in the process of answering the first question of a new conversation goes on into that same conversation'() {
+        reportInfo """
+            The same, in a new conversation. Until the first answer is written, the chat does
+            not yet know which conversation pi keeps it in. The next message still goes on in
+            it: it never starts another new conversation. This is essentially a regression
+            test, because in the past a message sent before the agent managed to finish answering
+            would fork into a completely new conversation!
+        """
+        given:
+            awake()
+
+        when:
+            say('take your time')
+            waitUntil { prompts.contains('take your time') }
+            say('and one more thing')
+            release.countDown()
+
+        then:
+            waitUntil {
+                var answered = Lamp.conversations(lamp).any {
+                    c -> c.entries().any { it.message().text() == 'You said: and one more thing' }
+                }
+                return prompts == ['take your time', 'and one more thing'] && answered
+            }
+            var conversations = Lamp.conversations(lamp)
+            conversations.size() == 1
+            conversations.first().line()*.message()*.text() == [
+                    'take your time', 'You said: take your time', 'and one more thing', 'You said: and one more thing'
+                ]
+    }
+
     def 'Going back to an earlier answer and asking from there forks the conversation'() {
         reportInfo """
             The user clicks an earlier answer in the tree. The chat shows the conversation up to
