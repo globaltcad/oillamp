@@ -313,12 +313,20 @@ public final class GenieRunner {
     }
 
     /// Sends the user's message, to where the chat is. While the genie still works on another
-    /// run, it waits its turn. Finding where the chat is reads files, so it happens on the
-    /// conversation reader's thread, not the caller's.
+    /// run, it waits its turn: where the chat is, it knows only once that run has ended. Placed
+    /// before, the message would go after what the chat showed when it was sent, and so start a
+    /// branch, or a new conversation, of its own, beside the run. Finding where the chat is reads
+    /// files, so it happens on the conversation reader's thread, not the caller's.
     public void sendMessage(String text) {
         var done = new CompletableFuture<Void>();
-        trackChatTurn(done);
-        conversationReader.execute(() -> sendQuestion(() -> questionWhereTheChatIs(text), done));
+        var earlier = trackChatTurn(done);
+        var _ = earlier.whenComplete((_, _) -> {
+            try {
+                conversationReader.execute(() -> sendQuestion(() -> questionWhereTheChatIs(text), done));
+            } catch (java.util.concurrent.RejectedExecutionException closing) {
+                done.complete(null);
+            }
+        });
     }
 
     private CompletableFuture<Void> trackChatTurn(CompletableFuture<Void> done) {
@@ -854,7 +862,7 @@ public final class GenieRunner {
             LampPrompt question = makeQuestion.get();
             if (question == null) return;
             Optional<LampLighter.Lit> lit = lamp;
-            if (lit.isEmpty()) {
+            if (lit.isEmpty() || sleeping) {
                 showProblem(new Notice.AsleepWakeItFirst());
                 return;
             }
@@ -1114,8 +1122,11 @@ public final class GenieRunner {
         cancelAttachmentUpload();
         chatTurns.set(CompletableFuture.completedFuture(null));
         lamp.ifPresent(ending);
+        // Messages waiting for these runs must not wait for ever: they find the genie asleep.
+        var waitedFor = List.copyOf(runsOfThisChat.values());
         runsOfThisChat.clear();
         lamp = Optional.empty();
+        waitedFor.forEach(done -> done.complete(null));
         lampsPutOut.incrementAndGet();
         litWith = Optional.empty();
         history.wentOut();
