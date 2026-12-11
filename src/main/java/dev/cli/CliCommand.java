@@ -355,6 +355,21 @@ public sealed interface CliCommand {
                 throw new IllegalArgumentException("give the model key or the name of the variable that holds it, not both");
         }
 
+        /// These settings with the model service's address `service`.
+        public ModelOverride withService(URI service) {
+            return new ModelOverride(Optional.of(service), keyEnv, id, key);
+        }
+
+        /// These settings with `key` for the model requests, in place of a variable that holds one.
+        public ModelOverride withKey(Secret key) {
+            return new ModelOverride(service, Optional.empty(), id, Optional.of(key));
+        }
+
+        /// These settings with the model `id`, as the service names it, such as `azure/gpt-6.1-sol`.
+        public ModelOverride withId(String id) {
+            return new ModelOverride(service, keyEnv, Optional.of(id), key);
+        }
+
         /// Why `id` cannot be a model's id, or empty if it can. Services name their models with
         /// letters, digits and punctuation, such as `azure/gpt-6.1-sol` or `llama3.2:3b`, never
         /// with spaces.
@@ -502,7 +517,7 @@ public sealed interface CliCommand {
         /// This command with the model service's address `service`, in place of the lamp's `model.service`.
         public At withModelService(URI service) {
             return new At(lamp, configInput, workspaceSource,
-                    new ModelOverride(Optional.of(service), model.keyEnv(), model.id(), model.key()),
+                    model.withService(service),
                     instructionsEnv, instructions, hostAccess, mcpTokens, flags);
         }
 
@@ -510,14 +525,14 @@ public sealed interface CliCommand {
         /// lamp's `model.key_env` names. The sandbox never sees it.
         public At withModelKey(Secret key) {
             return new At(lamp, configInput, workspaceSource,
-                    new ModelOverride(model.service(), Optional.empty(), model.id(), Optional.of(key)),
+                    model.withKey(key),
                     instructionsEnv, instructions, hostAccess, mcpTokens, flags);
         }
 
         /// This command with the model `id`, as the service names it, such as `azure/gpt-6.1-sol`.
         public At withModel(String id) {
             return new At(lamp, configInput, workspaceSource,
-                    new ModelOverride(model.service(), model.keyEnv(), Optional.of(id), model.key()),
+                    model.withId(id),
                     instructionsEnv, instructions, hostAccess, mcpTokens, flags);
         }
 
