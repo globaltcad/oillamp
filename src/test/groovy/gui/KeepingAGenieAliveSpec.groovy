@@ -1061,7 +1061,7 @@ class KeepingAGenieAliveSpec extends Specification {
                 dev.gui.desktop.Desktop desktop() { lit.desktop() }
                 LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) { lit.prompt(question, observer) }
                 void cancel(LampId.Run run) { lit.cancel(run) }
-                void useModel(String model) { lit.useModel(model) }
+                void useModel(String model, Optional<String> key) { lit.useModel(model, key) }
                 void useInstructions(String text) { lit.useInstructions(text) }
                 void decidePermission(dev.cli.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
                 void close() { closed << 'closed'; lit.close() }
