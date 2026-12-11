@@ -11,6 +11,7 @@ import dev.gui.model.Settings
 import dev.gui.model.Transcript
 import dev.gui.pi.PiEvent
 import dev.lamp.Lamp
+import dev.cli.CliCommand
 import dev.cli.LampEvent
 import dev.cli.LampPrompt
 import dev.cli.LampId
@@ -55,16 +56,18 @@ where pi keeps its settings: the lamp's engine looks after that.
                                               .start()                     has every run answered by <id>
 
  the settings' model changes while it is awake:
-   GenieRunner.useModel ─────────────────▶ lamp.useModel(id)         ─▶ oillamp agent <dir> model <id>
+   GenieRunner.useModel ─────────────────▶ lamp.useModel(id, key?)   ─▶ oillamp agent <dir> model <id>
+                                                                          [--model-key-env …]
                                                                           the next run, and pi's
                                                                           default for new chats
 ```
 
 `url`, `key` and `id` come from the settings; `text` is the genie's instructions, which tell it
 its name and how Genies works. Genies hands a new model to an awake genie's lamp only when the
-lamp reaches its models the way the settings now say, through the same service with the same
-key: the lamp's model relay sends every request to the service it was lit with, which may not
-know a model from another place at all.
+lamp reaches its models through the service the settings now name: the lamp's model relay sends
+every request to the service it was lit with, which may not know a model from another place at
+all. A new key for that service goes along with the model (`agent <dir> model <id>
+--model-key-env`), and the relay sends it from then on.
 
 ## How the scenarios see it
 
@@ -210,29 +213,27 @@ class ChoosingTheGeniesModelSpec extends Specification {
             genie.transcript().entries().findAll { it.kind() == Entry.Kind.YOU }*.writtenBy(Lang.ENGLISH) == ['', '']
     }
 
-    def 'A model from another place, or reached with another key, waits until the genie wakes again'() {
+    def 'A model from another place waits until the genie wakes again'() {
         reportInfo """
-            An awake genie's lamp sends every request to the service it was lit with, with the
-            key it was lit with. A model from another place, such as an Ollama model after
-            switching away from Eden AI, is not known there: handed over at once, it would make
-            the next message fail with a confusing error. So the genie keeps answering with its
-            old model, and takes all the new settings together when it next wakes, as the
-            settings say.
+            An awake genie's lamp sends every request to the service it was lit with. A model
+            from another place, such as an Ollama model after switching away from Eden AI, is
+            not known there: handed over at once, it would make the next message fail with a
+            confusing error. So the genie keeps answering with its old model, and takes all the
+            new settings together when it next wakes, as the settings say.
         """
         given: 'a genie awake on Eden AI\'s GPT'
             runner.wake('Jafar', Settings.defaults().withModel(GPT), 'sk-key', LampWallpaper.WAVES_DARK)
             waitUntil { genie.phase() == Genie.Phase.READY }
 
-        when: 'the settings change to Ollama on this computer, and then to another Eden AI key'
+        when: 'the settings change to Ollama on this computer'
             runner.useModel(Settings.defaults().withPlace(Settings.Place.THIS_MACHINE)
                     .withLocal(new Settings.OnThisMachine(Settings.OLLAMA, 'genies/qwen3:8b')), 'no-key-needed')
-            runner.useModel(Settings.defaults().withModel(DEEPSEEK), 'sk-another-key')
             say('hello')
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
-        then: 'GPT still answers, and the lamp was not told of either change'
+        then: 'GPT still answers, and the lamp was not told of the change'
             answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${GPT}".toString()]
-            !host.engines.any { it.arguments.first() == 'model' }
+            !host.engines.any { it.arguments.size() > 2 && it.arguments[0] == 'agent' && it.arguments[2] == 'model' }
 
         when: 'the genie sleeps and wakes with the new settings'
             runner.sleep()
@@ -244,6 +245,40 @@ class ChoosingTheGeniesModelSpec extends Specification {
         then: 'its lamp is lit with all of them'
             modelGivenWhenLit() == 'genies/qwen3:8b'
             optionGivenWhenLit('--model-service') == Settings.OLLAMA
+    }
+
+    def 'A new key for the same service reaches the awake genie at once, and the lamp stays lit'() {
+        reportInfo """
+            The user pastes another Eden AI key while a genie is awake, perhaps because the old
+            one ran out of credit. They expect the next message to go out with it, as a new model
+            does, without the genie's desktop going away. Genies hands the key to the lamp with
+            the model, through the Lamp API, in the engine's environment and never as an
+            argument; the lamp's relay sends it to the service from then on. Without a new model
+            the key still goes, with the model the genie already has.
+        """
+        given: 'a genie awake on Eden AI\'s GPT'
+            runner.wake('Jafar', Settings.defaults().withModel(GPT), 'sk-key', LampWallpaper.WAVES_DARK)
+            waitUntil { genie.phase() == Genie.Phase.READY }
+
+        when: 'the user pastes another key, and keeps the model'
+            runner.useModel(Settings.defaults().withModel(GPT), 'sk-another-key')
+            waitUntil { keysHandedOver() == ['sk-another-key'] }
+
+        then: 'the lamp was told the same model with the new key, which is not on its command line'
+            var told = host.engines.find { it.environment.containsKey(CliCommand.ModelOverride.KEY_VARIABLE) && it.arguments[0] == 'agent' }
+            told.arguments == ['agent', lamp.toString(), 'model', GPT, '--model-key-env', CliCommand.ModelOverride.KEY_VARIABLE, '--embedded']
+            !told.arguments.any { it.contains('sk-another-key') }
+
+        when: 'the user then picks DeepSeek with that key, and the chat goes on'
+            runner.useModel(Settings.defaults().withModel(DEEPSEEK), 'sk-another-key')
+            say('hello')
+            waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
+
+        then: 'DeepSeek answers; the key was handed over only once, and the lamp stayed lit'
+            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}".toString()]
+            keysHandedOver() == ['sk-another-key']
+            closed.isEmpty()
+            runner.isAwake()
     }
 
     def 'A genie that kept running while Genies was closed keeps its model until it wakes again'() {
@@ -332,7 +367,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
 
     def 'While genies are awake, the settings say calmly what reaches them now and what later'() {
         reportInfo """
-            A new model reaches awake genies at once. A new place, address or key needs the
+            A new model or key reaches awake genies at once. A new place or address needs the
             genie's lamp to be lit again, which would end what runs on its desktop, so Genies
             does not do that by itself; the settings say it happens when a genie next wakes.
             With every genie asleep there is nothing to say.
@@ -344,8 +379,8 @@ class ChoosingTheGeniesModelSpec extends Specification {
         expect: 'nothing to say with every genie asleep, and one calm line once one is awake'
             GeniesState.of(Tuple.of(Genie, asleep), Settings.defaults(), Optional.empty()).noteForAwakeGenies().isEmpty()
             GeniesState.of(Tuple.of(Genie, asleep, awake), Settings.defaults(), Optional.empty()).noteForAwakeGenies() ==
-                    Optional.of('Genies that are awake answer with a new model from their next message on. ' +
-                                'A new place, address or key reaches them when they next wake, and so does ' +
+                    Optional.of('Genies that are awake answer with a new model or key from their next message on. ' +
+                                'A new place or address reaches them when they next wake, and so does ' +
                                 'everything for a genie that kept running while Genies was closed.')
     }
 
@@ -414,12 +449,18 @@ class ChoosingTheGeniesModelSpec extends Specification {
             dev.gui.desktop.Desktop desktop() { lit.desktop() }
             LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) { lit.prompt(question, observer) }
             void cancel(LampId.Run run) { lit.cancel(run) }
-            void useModel(String model) { lit.useModel(model) }
+            void useModel(String model, Optional<String> key) { lit.useModel(model, key) }
             void useInstructions(String text) { lit.useInstructions(text) }
             void decidePermission(dev.cli.LampId.Question question, boolean allowed) { lit.decidePermission(question, allowed) }
             void close() { closed << 'closed'; lit.close() }
             void leaveRunning() { lit.leaveRunning() }
         }
+    }
+
+    /** The keys Genies handed to the lit lamp with `agent <dir> model`, in order. */
+    private List<String> keysHandedOver() {
+        host.engines.findAll { it.arguments[0] == 'agent' }
+                .collect { it.environment[CliCommand.ModelOverride.KEY_VARIABLE] }.findAll { it != null }
     }
 
     private void waitUntil(Closure<Boolean> condition) {
