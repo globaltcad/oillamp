@@ -1008,7 +1008,6 @@ public final class GenieRunner {
     /// What a lamp was lit with: the model service, the key and the model. The key stays in
     /// memory, as it does in the lamp's engine, and is never shown.
     private record LitWith(String service, String key, String model) {
-        LitWith withModel(String model) { return new LitWith(service, key, model); }
         @Override public String toString() { return "LitWith[service=" + service + ", model=" + model + "]"; }
     }
 
@@ -1016,12 +1015,14 @@ public final class GenieRunner {
     /// putting its lamp out: whatever runs on its desktop goes on. A job that runs next uses it
     /// too, and so does a conversation the genie starts.
     ///
-    /// Only when the lamp reaches its model the way `settings` say, with `key`: its relay sends
-    /// every request to the service and with the key it was lit with, which may not know a
-    /// model from another place at all. Otherwise, and for a lamp that was joined, whose service
-    /// and key are not known, the genie keeps its model until it next wakes, with all the new
-    /// settings. Nothing happens while the genie sleeps either, nor ever for a lamp from
-    /// elsewhere, whose own configuration names its model.
+    /// A new `key` for the same service is handed over with the model, and the lamp's relay
+    /// sends it from then on: a user who pastes another key expects the genie to use it at once.
+    /// Only the service is fixed while the lamp is lit: its relay sends every request to the
+    /// service it was lit with, which may not know a model from another place at all, and pi in
+    /// the sandbox was set up for that service. So with another service, and for a lamp that was
+    /// joined, whose service and key are not known, the genie keeps its model until it next
+    /// wakes, with all the new settings. Nothing happens while the genie sleeps either, nor ever
+    /// for a lamp from elsewhere, whose own configuration names its model.
     ///
     /// @param key the key `settings` give, or empty when they give none
     public void useModel(Settings settings, String key) {
@@ -1030,11 +1031,14 @@ public final class GenieRunner {
             Optional<LampLighter.Lit> lit = lamp;
             Optional<LitWith> was = litWith;
             // A lamp from elsewhere answers with the model its own configuration names.
-            if (fromElsewhere || lit.isEmpty() || was.isEmpty() || wanted.isEmpty() || wanted.equals(was.get().model())) return;
-            if (!was.get().service().equals(settings.service().strip()) || !was.get().key().equals(key)) return;
+            if (fromElsewhere || lit.isEmpty() || was.isEmpty() || wanted.isEmpty()) return;
+            if (!was.get().service().equals(settings.service().strip())) return;
+            // Without a key there is nothing to send: the lamp keeps the one it has.
+            boolean newKey = !key.isBlank() && !was.get().key().equals(key);
+            if (!newKey && wanted.equals(was.get().model())) return;
             try {
-                lit.get().useModel(wanted);
-                litWith = Optional.of(was.get().withModel(wanted));
+                lit.get().useModel(wanted, newKey ? Optional.of(key) : Optional.empty());
+                litWith = Optional.of(new LitWith(was.get().service(), newKey ? key : was.get().key(), wanted));
             } catch (IOException | LampFailedException | IllegalArgumentException failed) {
                 String why = failed instanceof LampFailedException refused ? refused.problem().whatHappened() : reasonOf(failed);
                 showProblem(new Notice.KeepsAnsweringWith(was.get().model(), why));

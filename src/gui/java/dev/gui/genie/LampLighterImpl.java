@@ -182,8 +182,10 @@ public final class LampLighterImpl implements LampLighter {
                     throws IOException, InterruptedException, LampFailedException { return lamp.prompt(question, observer); }
             @Override public void cancel(LampId.Run run)
                     throws IOException, InterruptedException, LampFailedException { lamp.client().run(new CliCommand.Agent.Cancel(lamp.directory(), Optional.of(run))); }
-            @Override public void useModel(String model)
-                    throws IOException, InterruptedException, LampFailedException { lamp.client().run(new CliCommand.Agent.Model(lamp.directory(), model)); }
+            @Override public void useModel(String model, Optional<String> key)
+                    throws IOException, InterruptedException, LampFailedException { lamp.client().run(key
+                            .map(given -> new CliCommand.Agent.Model(lamp.directory(), model, new CliCommand.Secret(given)))
+                            .orElseGet(() -> new CliCommand.Agent.Model(lamp.directory(), model))); }
             @Override public void useInstructions(String text)
                     throws IOException, InterruptedException, LampFailedException { lamp.client().run(new CliCommand.Agent.Instructions(lamp.directory(),
                             CliCommand.Agent.Instructions.VARIABLE, Optional.of(new CliCommand.Secret(text)))); }
