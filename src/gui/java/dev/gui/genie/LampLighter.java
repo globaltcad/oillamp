@@ -157,8 +157,9 @@ public interface LampLighter {
         /// See [CliCommand.Agent.Cancel].
         void cancel(LampId.Run run) throws IOException, InterruptedException, LampFailedException;
 
-        /// See [CliCommand.Agent.Model]: the genie answers with `model` from its next run on.
-        void useModel(String model) throws IOException, InterruptedException, LampFailedException;
+        /// See [CliCommand.Agent.Model]: the genie answers with `model` from its next run on, and
+        /// with `key`, if given, its lamp sends that key to the same service from now on.
+        void useModel(String model, Optional<String> key) throws IOException, InterruptedException, LampFailedException;
 
         /// See [CliCommand.Agent.Instructions]: the genie follows `text` from its next run on.
         void useInstructions(String text) throws IOException, InterruptedException, LampFailedException;
