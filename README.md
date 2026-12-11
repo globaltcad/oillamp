@@ -332,6 +332,7 @@ oillamp agent <dir> prompt "<prompt>"    # wake the agent in a running session, 
 oillamp agent <dir> cancel [<run>]       # stop the agent's run
 oillamp agent <dir> conversations [<id>] # list the agent's conversations, or show one
 oillamp agent <dir> model <id>           # answer with this model from the next run on, without restarting
+oillamp agent <dir> model <id> --model-key-env <name>  # ... and send the key in <name> from now on
 oillamp agent <dir> instructions --instructions-env <name> # follow new instructions from the next run on
 oillamp agent <dir> allow <question>     # say yes to the session's question, by its id; deny says no
 oillamp agent <dir> schedule [add ...]   # list or change the jobs that wake the agent

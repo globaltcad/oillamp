@@ -390,6 +390,7 @@ final class GeneratedFileTextUtil {
                                     prompt)       options="$options --in --after --instead-of --no-wait --prompt-stdin" ;;
                                     schedule)     options="$options --cron --at --expires" ;;
                                     instructions) options="$options --instructions-env" ;;
+                                    model)        options="$options --model-key-env" ;;
                                     tool-result)  options="$options --failed --run" ;;
                                 esac ;;
                             recordings)    options="$options --open --prune --dry-run" ;;

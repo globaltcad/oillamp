@@ -1622,6 +1622,9 @@ final class Supervisor {
                 Optional<String> wrong = model.isEmpty() ? Optional.of("no model was given")
                                        : CliCommand.ModelOverride.idProblem(model.get());
                 if (wrong.isPresent()) yield Control.Reply.failed(wrong.get());
+                // A new key, from the same place: the relay and the checker send it from the next
+                // request on, the run in progress included.
+                request.arguments().get("key").filter(key -> !key.isBlank()).ifPresent(runs::useKey);
                 runs.useModel(model.get());
                 sink.accept(new LampEvent.Ok("run", "the agent answers with " + model.get() + " from its next run on"));
                 yield Control.Reply.ok().with("model", model.get());

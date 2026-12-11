@@ -138,6 +138,7 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Agent.Conversations(LAMP, Optional.empty()),
                 new CliCommand.Agent.Conversations(LAMP, Optional.of(conversation('01a0ec69'))),
                 new CliCommand.Agent.Model(LAMP, 'azure/gpt-6.1-sol'),
+                new CliCommand.Agent.Model(LAMP, 'azure/gpt-6.1-sol', Optional.of('NEW_KEY'), Optional.empty()),
                 new CliCommand.Agent.Instructions(LAMP, 'MY_INSTRUCTIONS'),
                 new CliCommand.Agent.Allow(LAMP, new LampId.Question('question-3')),
                 new CliCommand.Agent.Deny(LAMP, new LampId.Question('question-3')),
@@ -266,6 +267,8 @@ class Reading_A_Command_Line_Spec extends Specification {
                  new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), ValueSet.of(CliCommand.Agent.ToolResult.Flag), Optional.empty(), Optional.empty())],
                 [new CliCommand.Agent.Instructions(LAMP, new CliCommand.Secret('Answer in Latin.')),
                  new CliCommand.Agent.Instructions(LAMP, 'OILLAMP_INSTRUCTIONS')],
+                [new CliCommand.Agent.Model(LAMP, 'azure/gpt-6.1-sol', new CliCommand.Secret('sk-new')),
+                 new CliCommand.Agent.Model(LAMP, 'azure/gpt-6.1-sol', Optional.of('OILLAMP_MODEL_KEY'), Optional.empty())],
                 [keyedStart(), namedStart()],
             ]
     }

@@ -203,6 +203,38 @@ class Keeping_The_Model_Key_On_The_Host_Spec extends Specification {
             Files.readString(host.lampPath().resolve('oillamp.toml')).contains('https://api.eu.edenai.run')
     }
 
+    def '`oillamp agent <dir> model --model-key-env` gives a running session a new key, which the relay sends from its next request on'() {
+        reportInfo """
+            Someone pastes a new key into the settings of a program built on oillamp while a
+            session runs, perhaps because the old one ran out of credit. Starting the sandbox
+            again would end whatever runs on its desktop. So `oillamp agent <dir> model` takes
+            `--model-key-env`, as `oillamp at` does: the variable holds the new key, which the
+            running session keeps on the host and sends to the same service from then on. A
+            program sends it with `Agent.Model` and a `Secret`; the key never is an argument.
+        """
+        given: 'a session that started with one key, and the sandbox asked once'
+            host.machine { it.environmentVariable('EDENAI_API_KEY', KEY).environmentVariable('NEW_KEY', 'sk-the-new-key') }
+            startASession()
+            ask(request('GET', '/v3/models', '', 'Authorization: Bearer placeholder'))
+
+        when: 'the session is given the new key, and the sandbox asks again'
+            var changed = host.oillamp.run('agent', host.lampPath().toString(), 'model', 'azure/gpt-6.1-sol', '--model-key-env', 'NEW_KEY')
+            ask(request('GET', '/v3/models', '', 'Authorization: Bearer placeholder'))
+
+        then: 'the first request went with the old key, the second with the new one'
+            changed.succeeded()
+            received*.authorization == ["Bearer ${KEY}".toString(), 'Bearer sk-the-new-key']
+
+        when: 'a variable that is not set is named'
+            var refused = host.oillamp.run('agent', host.lampPath().toString(), 'model', 'azure/gpt-6.1-sol', '--model-key-env', 'NOT_SET')
+            ask(request('GET', '/v3/models', '', 'Authorization: Bearer placeholder'))
+
+        then: 'it is refused, and the session keeps the new key'
+            refused.status() == LampExitStatus.USAGE
+            refused.console().contains('--model-key-env NOT_SET')
+            received.last().authorization == 'Bearer sk-the-new-key'
+    }
+
     def 'Oillamp checks `--model-service` and `--model-key-env` by the same rules as the `[model]` settings'() {
         reportInfo """
             The options follow the same rules as `model.service` and `model.key_env` in

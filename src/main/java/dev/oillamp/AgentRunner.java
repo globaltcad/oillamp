@@ -175,6 +175,11 @@ final class AgentRunner {
     /// instructions so far.
     void useInstructions(String text) { harness.useInstructions(text, sink); }
 
+    /// Sends `key` with every model request from now on, to the same service, in place of the key
+    /// the session started with. The model relay and the host-access checker take it at their next
+    /// request, since they ask for [#route] for every one.
+    void useKey(String key) { route = new ModelRoute(route.service(), route.keyEnv(), Optional.of(key)); }
+
     /// Where the next model request goes, and with which key: the model relay and the host-access
     /// checker ask for every request.
     ModelRoute route() { return route; }

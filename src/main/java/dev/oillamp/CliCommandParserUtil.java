@@ -513,7 +513,7 @@ final class CliCommandParserUtil {
                 if (wrong.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "`oillamp agent <dir> model` \"" + rest.get(1) + "\": " + wrong.get(), usageOf(asWritten)));
-                yield Result.ok(new CliCommand.Agent.Model(Path.of(rest.first()), rest.get(1)));
+                yield Result.ok(new CliCommand.Agent.Model(Path.of(rest.first()), rest.get(1), modelKeyEnv, Optional.empty()));
             }
             case "agent instructions" -> {
                 if (instructionsEnv.isEmpty())
@@ -590,11 +590,11 @@ final class CliCommandParserUtil {
                 // is the action, not the option.
                 .put("agent",      ValueSet.of("--cron", "--at", "--expires", "--in", "--after", "--instead-of",
                                                "--no-wait", "--prompt-stdin", "--instructions-env", "--failed",
-                                               "--run", "--embedded"))
+                                               "--run", "--model-key-env", "--embedded"))
                 .put("agent schedule", ValueSet.of("--cron", "--at", "--expires", "--embedded"))
                 .put("agent prompt",   ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
                 .put("agent cancel",   ValueSet.of("--embedded"))
-                .put("agent model",    ValueSet.of("--embedded"))
+                .put("agent model",    ValueSet.of("--model-key-env", "--embedded"))
                 .put("agent instructions", ValueSet.of("--instructions-env", "--embedded"))
                 .put("agent allow",    ValueSet.of("--embedded"))
                 .put("agent deny",     ValueSet.of("--embedded"))
@@ -866,10 +866,13 @@ final class CliCommandParserUtil {
                     Stop the run the agent is working on, or a run that is still waiting.
               agent <dir> conversations [<conversation>]
                     List the agent's conversations, or show one, with the ids of its entries.
-              agent <dir> model <id>
+              agent <dir> model <id> [--model-key-env <name>]
                     Have a running session's agent answer with this model from its next run
                     on, as `at --model` would have: in new conversations and in old ones, and
                     as pi's default. A run in progress finishes on the model it started with.
+                      --model-key-env  send the key this variable holds to the model service
+                                       from now on, in place of the one the session
+                                       started with; the service stays the same
               agent <dir> instructions --instructions-env <name>
                     Have a running session's agent follow the instructions this variable
                     holds from its next run on, in place of the ones it had, as `at

@@ -219,7 +219,7 @@ final class CommandExecutionUtil {
                 case CliCommand.Agent.Prompt.NoWait prompt -> promptBySource(machine, context, agent.lamp(), prompt.source(), false);
                 case CliCommand.Agent.ToolResult result -> toolResult(machine, context, agent.lamp(), result);
                 case CliCommand.Agent.Cancel cancel -> cancel(machine, context, agent.lamp(), cancel.run());
-                case CliCommand.Agent.Model model -> model(machine, context, agent.lamp(), model.model());
+                case CliCommand.Agent.Model model -> model(machine, context, agent.lamp(), model.model(), model.keyEnv());
                 case CliCommand.Agent.Instructions instructions ->
                         instructions(machine, context, agent.lamp(), instructions.variable());
                 case CliCommand.Agent.Allow allow -> answer(machine, context, agent.lamp(), true, allow.question());
@@ -1693,10 +1693,23 @@ final class CommandExecutionUtil {
         );
     }
 
-    /// `oillamp agent <dir> model <id>`: the running session's agent answers with `model` from its next
-    /// run on.
-    private static LampExitStatus model(Machine machine, Context context, Path lampPath, String model) {
-        return askTheSession(machine, context, lampPath, "agent <dir> model", Control.Request.of("model").with("model", model),
+    /// `oillamp agent <dir> model <id> [--model-key-env <name>]`: the running session's agent answers
+    /// with `model` from its next run on, and with the key in `keyEnv`, if named, the session sends
+    /// that key to the model service from now on.
+    private static LampExitStatus model(Machine machine, Context context, Path lampPath, String model,
+                                        Optional<String> keyEnv) {
+        Control.Request request = Control.Request.of("model").with("model", model);
+        if (keyEnv.isPresent()) {
+            Optional<String> key = machine.environmentVariable(keyEnv.get()).filter(text -> !text.isBlank());
+            if (key.isEmpty()) {
+                context.sink().acceptProblems(Tuple.of(LampProblem.class, ProblemCatalogUtil.usage(
+                        "--model-key-env " + keyEnv.get() + ": the variable is not set, or empty",
+                        CliCommandParserUtil.usageOf("agent <dir> model"))));
+                return LampExitStatus.USAGE;
+            }
+            request = request.with("key", key.get());
+        }
+        return askTheSession(machine, context, lampPath, "agent <dir> model", request,
                 _ -> context.sink().accept(
                         new LampEvent.Ok("run", "the agent answers with " + model + " from its next run on")
                     )

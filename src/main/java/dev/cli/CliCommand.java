@@ -116,7 +116,8 @@ public sealed interface CliCommand {
             case Agent.Conversations conversations ->
                 agentLine(conversations, "conversations")
                     .addAll(conversations.conversation().map(conversation -> conversation.value()).stream().toList());
-            case Agent.Model model -> agentLine(model, "model", model.model());
+            case Agent.Model model ->
+                agentLine(model, "model", model.model()).addAll(option("--model-key-env", model.keyEnv()));
             case Agent.Instructions instructions ->
                 agentLine(instructions, "instructions", "--instructions-env", instructions.variable());
             case Agent.Allow allow -> agentLine(allow, "allow", allow.question().value());
@@ -202,11 +203,13 @@ public sealed interface CliCommand {
             }
             case Agent.Instructions instructions ->
                 instructions.text().ifPresent(text -> variables.put(instructions.variable(), text.value()));
+            case Agent.Model model ->
+                model.key().ifPresent(key -> variables.put(ModelOverride.KEY_VARIABLE, key.value()));
             case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
                  Config _, Update _, View _, Shell _, Stop _,
                  Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History<?> _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
-                 Agent.Model _, Agent.Allow _, Agent.Deny _, Agent.ToolResult _, Agent.Schedule<?> _ -> {}
+                 Agent.Allow _, Agent.Deny _, Agent.ToolResult _, Agent.Schedule<?> _ -> {}
         }
         return Association.betweenLinked(String.class, String.class).putAll(variables);
     }
@@ -831,9 +834,41 @@ public sealed interface CliCommand {
         public record Cancel(Path lamp, Optional<LampId.Run> run) implements Agent, Answered<Done> {}
         /// `conversations [<conversation>]`: all of them, or the one named by its id or the start of it.
         public record Conversations(Path lamp, Optional<LampId.Conversation> conversation) implements Agent {}
-        /// `model <id>`: the model the running session's agent answers with from its next run
-        /// on, as the service names it.
-        public record Model(Path lamp, String model) implements Agent, Answered<Done> {}
+        /// `model <id> [--model-key-env <name>]`: the model the running session's agent answers
+        /// with from its next run on, as the service names it, and, with a key, the key the model
+        /// relay and the host-access checker send to the service from now on, in place of the
+        /// one the session started with. The service stays the one the session started with.
+        ///
+        /// @param keyEnv the environment variable that holds the new key, as a command line names
+        ///               it; empty to keep the key
+        /// @param key    the key, for an application that has it: it travels in
+        ///               [ModelOverride#KEY_VARIABLE], which the command line then names. A command
+        ///               read from a command line holds none
+        public record Model(Path lamp, String model, Optional<String> keyEnv, Optional<Secret> key)
+                implements Agent, Answered<Done> {
+
+            /// Checks the key.
+            ///
+            /// @throws IllegalArgumentException for a blank key, or one that does not travel in
+            ///         [ModelOverride#KEY_VARIABLE]
+            public Model {
+                if (key.isPresent() && key.get().value().isBlank())
+                    throw new IllegalArgumentException("the model key cannot be blank");
+                if (key.isPresent() && !keyEnv.equals(Optional.of(ModelOverride.KEY_VARIABLE)))
+                    throw new IllegalArgumentException("the model key travels in " + ModelOverride.KEY_VARIABLE);
+            }
+
+            /// The model `model`, with the key the session has.
+            public Model(Path lamp, String model) {
+                this(lamp, model, Optional.empty(), Optional.empty());
+            }
+
+            /// The model `model`, with `key` from now on, which the engine is given in
+            /// [ModelOverride#KEY_VARIABLE].
+            public Model(Path lamp, String model, Secret key) {
+                this(lamp, model, Optional.of(ModelOverride.KEY_VARIABLE), Optional.of(key));
+            }
+        }
         /// `instructions --instructions-env <name>`: `variable` holds the new instructions.
         ///
         /// @param variable the environment variable that holds the instructions, as a command
