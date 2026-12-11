@@ -6304,13 +6304,13 @@ public enum Lang {
         public String GENIES_THAT_ARE_AWAKE_ANSWER_WITH_A_NEW_MODEL_FROM_THEIR_NEXT_MESSAGE_ON() {
             return switch (lang) {
                 case ENGLISH ->
-                    "Genies that are awake answer with a new model from their next message on. "
-                    + "A new place, address or key reaches them when they next wake, and so does "
+                    "Genies that are awake answer with a new model or key from their next message on. "
+                    + "A new place or address reaches them when they next wake, and so does "
                     + "everything for a genie that kept running while Genies was closed.";
-                case GERMAN -> "Wache Dschinns antworten ab ihrer nächsten Nachricht mit dem neuen Modell. Ein neuer Ort, eine neue Adresse oder ein neuer Schlüssel erreicht sie erst beim nächsten Aufwachen – ebenso alles für einen Dschinn, der weiterlief, während Genies geschlossen war.";
-                case SPANISH -> "Los genios despiertos responden con el modelo nuevo a partir de su próximo mensaje. Un sitio, una dirección o una clave nuevos les llegan la próxima vez que despierten, y lo mismo pasa con todo para un genio que siguió en marcha mientras Genies estaba cerrado.";
-                case JAPANESE -> "起きているジーニーは、次のメッセージから新しいモデルで答えます。場所・アドレス・キーの変更は次に起きたときに反映されます。Genies を閉じている間も動いていたジーニーには、すべての変更が次に起きたときに反映されます。";
-                case CHINESE -> "醒着的精灵会从下一条消息起使用新模型回答。新的位置、地址或密钥要等它们下次醒来时才生效；对于在 Genies 关闭期间仍在运行的精灵，所有更改也都要等下次醒来才生效。";
+                case GERMAN -> "Wache Dschinns antworten ab ihrer nächsten Nachricht mit dem neuen Modell oder Schlüssel. Ein neuer Ort oder eine neue Adresse erreicht sie erst beim nächsten Aufwachen – ebenso alles für einen Dschinn, der weiterlief, während Genies geschlossen war.";
+                case SPANISH -> "Los genios despiertos responden con el modelo o la clave nuevos a partir de su próximo mensaje. Un sitio o una dirección nuevos les llegan la próxima vez que despierten, y lo mismo pasa con todo para un genio que siguió en marcha mientras Genies estaba cerrado.";
+                case JAPANESE -> "起きているジーニーは、次のメッセージから新しいモデルとキーで答えます。場所・アドレスの変更は次に起きたときに反映されます。Genies を閉じている間も動いていたジーニーには、すべての変更が次に起きたときに反映されます。";
+                case CHINESE -> "醒着的精灵会从下一条消息起使用新模型或新密钥回答。新的位置或地址要等它们下次醒来时才生效；对于在 Genies 关闭期间仍在运行的精灵，所有更改也都要等下次醒来才生效。";
             };
         }
 
@@ -10071,11 +10071,11 @@ public enum Lang {
         /// What the own model means, and when a change reaches the genie.
         public String ONLY_ANSWERS_WITH_THIS_MODEL(String genie) {
             return switch (lang) {
-                case ENGLISH -> "Only " + genie + " answers with this model; your other genies keep the app default. A new model reaches " + genie + " from its next message on, a new place, address or key when it next wakes.";
-                case GERMAN -> "Nur " + genie + " antwortet mit diesem Modell; deine anderen Dschinns behalten den App-Standard. Ein neues Modell erreicht " + genie + " ab seiner nächsten Nachricht, ein neuer Ort, eine neue Adresse oder ein neuer Schlüssel, sobald er wieder aufwacht.";
-                case SPANISH -> "Solo " + genie + " responde con este modelo; tus otros genios conservan el valor de la app. Un modelo nuevo le llega a " + genie + " desde su siguiente mensaje; un lugar, una dirección o una clave nuevos, cuando vuelva a despertar.";
-                case JAPANESE -> "このモデルで応答するのは " + genie + " だけで、ほかのジーニーはアプリの既定のままです。新しいモデルは次のメッセージから、新しい場所・アドレス・キーは次に起きたときから " + genie + " に反映されます。";
-                case CHINESE -> "只有 " + genie + " 使用这个模型，你的其他精灵仍使用应用默认。新的模型从它的下一条消息起生效；新的位置、地址或密钥，则在它下次醒来时生效。";
+                case ENGLISH -> "Only " + genie + " answers with this model; your other genies keep the app default. A new model or key reaches " + genie + " from its next message on, a new place or address when it next wakes.";
+                case GERMAN -> "Nur " + genie + " antwortet mit diesem Modell; deine anderen Dschinns behalten den App-Standard. Ein neues Modell oder ein neuer Schlüssel erreicht " + genie + " ab seiner nächsten Nachricht, ein neuer Ort oder eine neue Adresse, sobald er wieder aufwacht.";
+                case SPANISH -> "Solo " + genie + " responde con este modelo; tus otros genios conservan el valor de la app. Un modelo o una clave nuevos le llegan a " + genie + " desde su siguiente mensaje; un lugar o una dirección nuevos, cuando vuelva a despertar.";
+                case JAPANESE -> "このモデルで応答するのは " + genie + " だけで、ほかのジーニーはアプリの既定のままです。新しいモデルとキーは次のメッセージから、新しい場所・アドレスは次に起きたときから " + genie + " に反映されます。";
+                case CHINESE -> "只有 " + genie + " 使用这个模型，你的其他精灵仍使用应用默认。新的模型或密钥从它的下一条消息起生效；新的位置或地址，则在它下次醒来时生效。";
             };
         }
 
