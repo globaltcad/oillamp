@@ -76,19 +76,6 @@ final class Egress implements AutoCloseable {
     /// The rule name logged for a host name that could not be resolved.
     private static final String UNRESOLVED = "unresolved";
 
-    /// Where model requests go, and the key they go with.
-    ///
-    /// Its text never shows the key, so that no log line, problem or debugger view built from it
-    /// can leak it.
-    ///
-    /// @param keyEnv the variable the key was read from, named in the answer when there is none
-    record Model(URI service, String keyEnv, Optional<String> key) {
-        @Override public String toString() {
-            return "Model[" + service + ", key from " + keyEnv + ", "
-                 + (key.isPresent() ? "held" : "missing") + "]";
-        }
-    }
-
     /// What the supervisor is told as it happens. Called from connection threads.
     interface Listener {
         void denied(Journey journey);
@@ -147,13 +134,15 @@ final class Egress implements AutoCloseable {
     /// runs as the infra user, a different uid. They are still private to this user on the host,
     /// because the enclosing `.oillamp` directory is 0700.
     ///
+    /// @param route          where model requests go and with which key, asked for each request as
+    ///                       it arrives, so that a changed route reaches the next one
     /// @param mcpTokens      the host's environment, from which each MCP server's token is read
     ///                       when a request to it arrives
     /// @param localAddresses this machine's addresses with the prefix lengths of their networks, read
     ///                       again at most every [#NETWORKS_READ_AGAIN], because a machine changes
     ///                       networks while a session runs
     static Result<Egress> open(LampLayout layout, LampTomlConfig config, SessionId session,
-                               Model model, Function<String, Optional<String>> mcpTokens,
+                               Supplier<ModelRoute> route, Function<String, Optional<String>> mcpTokens,
                                Supplier<Tuple<String>> localAddresses, Listener listener) {
         Journal journal = new Journal(layout.networkLog(session), listener);
         Egress egress = new Egress(config.network(), localAddresses, config.network().logAllowed(),
@@ -191,7 +180,7 @@ final class Egress implements AutoCloseable {
             return Result.err(failure.problems());
         }
         egress.acceptConnections(((Result.Ok<ServerSocketChannel>) relay).value(),
-                client -> egress.handleModel(client, model), "model");
+                client -> egress.handleModel(client, route.get()), "model");
         return Result.ok(egress);
     }
 
@@ -372,7 +361,7 @@ final class Egress implements AutoCloseable {
     /// Only an ordinary request for a path is accepted, such as `POST /v3/chat/completions`. The
     /// relay decides the host itself, so nothing in the request can send the key elsewhere. Every
     /// request is recorded in the network log, without its key or content.
-    private void handleModel(SocketChannel client, Model model) {
+    private void handleModel(SocketChannel client, ModelRoute model) {
         Instant started = Instant.now();
         InputStream in = Channels.newInputStream(client);
         OutputStream out = Channels.newOutputStream(client);

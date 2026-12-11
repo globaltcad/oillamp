@@ -26,7 +26,7 @@ import sprouts.Tuple;
 /// Asks a model whether one host request may happen, and reads its answer as a verdict.
 ///
 /// The call is made here, on the host, straight to the model service that [Egress] already sends
-/// the sandbox's requests to, with the same key. Nothing about it passes through the sandbox: the
+/// the sandbox's requests to, with the same key: both follow the session's [ModelRoute]. Nothing about it passes through the sandbox: the
 /// checker instructions and the run's activity go in from the host, and come from the host.
 ///
 /// It gets its own conversation every time. That is the point of the feature: the checker must
@@ -48,20 +48,17 @@ final class HostAccessChecker {
     /// thinks at length would otherwise push the request itself out of the window.
     static final int REASONING_SENT = 4000;
 
-    private final LampTomlConfig.Model service;
-    private final Optional<String> key;
+    private final Supplier<ModelRoute> route;
     private final Supplier<String> model;
     private final LampTomlConfig.HostAccess settings;
 
-    /// @param service  where the model service is, as `[model]` says
-    /// @param key      the key to use, already read on the host; empty when there is none
+    /// @param route    where the model service is and the key to use, already read on the host,
+    ///                 asked anew for every request so that it follows the agent's
     /// @param model    the model that judges, as the service names it, asked anew for every
     ///                 request so that it can follow the agent's
     /// @param settings the lamp's `[host_access]`, with the user's checker instructions verbatim
-    HostAccessChecker(LampTomlConfig.Model service, Optional<String> key, Supplier<String> model,
-                      LampTomlConfig.HostAccess settings) {
-        this.service = service;
-        this.key = key;
+    HostAccessChecker(Supplier<ModelRoute> route, Supplier<String> model, LampTomlConfig.HostAccess settings) {
+        this.route = route;
         this.model = model;
         this.settings = settings;
     }
@@ -125,11 +122,11 @@ final class HostAccessChecker {
     /// it. A session with neither does not get this far; see [LampDirSetupUtil].
     ///
     /// @param agentsModel the model the agent's next run is answered by
-    static HostAccessChecker forSession(LampTomlConfig config, LampTomlConfig.Model service, Optional<String> key,
+    static HostAccessChecker forSession(LampTomlConfig config, Supplier<ModelRoute> route,
                                         Supplier<Optional<String>> agentsModel) {
         String named = config.hostAccess().checkerModel();
         Supplier<String> model = named.isBlank() ? () -> agentsModel.get().orElse("") : () -> named;
-        return new HostAccessChecker(service, key, model, config.hostAccess());
+        return new HostAccessChecker(route, model, config.hostAccess());
     }
 
     /// The model that judges the next request, as the service names it.
@@ -142,7 +139,8 @@ final class HostAccessChecker {
     ///                           allows it, as [HostAccess] decides that
     Result<LampHostVerdict> check(HostTool tool, Activity activity, Tuple<HostPaths.ResolvedPath> resolved,
                                   boolean personDecidesAfter) {
-        Optional<String> wrong = ConfigLoadingUtil.serviceProblem(service.service().toString());
+        ModelRoute now = route.get();
+        Optional<String> wrong = ConfigLoadingUtil.serviceProblem(now.service().toString());
         if (wrong.isPresent())
             return Result.err(HostAccessProblems.checkerUnreachable(wrong.get()));
         String body;
@@ -153,7 +151,7 @@ final class HostAccessChecker {
         }
         String answered;
         try {
-            answered = post(body);
+            answered = post(now, body);
         } catch (java.net.SocketTimeoutException slow) {
             return Result.err(HostAccessProblems.checkerTooSlow(PATIENCE));
         } catch (IOException e) {
@@ -280,8 +278,8 @@ final class HostAccessChecker {
 
     /// One HTTPS request to the service, and the whole answer. TLS is checked against the
     /// service's host name, as the relay does for the sandbox's model requests.
-    private String post(String body) throws IOException {
-        URI where = service.service();
+    private String post(ModelRoute route, String body) throws IOException {
+        URI where = route.service();
         String host = where.getHost();
         int port = where.getPort() > 0 ? where.getPort() : where.getScheme().equals("https") ? 443 : 80;
         // A service with a path, such as Ollama's `/v1`, gets the request under it. A service
@@ -311,7 +309,7 @@ final class HostAccessChecker {
             head.append("Accept: application/json\r\n");
             head.append("Content-Length: ").append(content.length).append("\r\n");
             head.append("Connection: close\r\n");
-            key.ifPresent(value -> head.append("Authorization: Bearer ").append(value).append("\r\n"));
+            route.key().ifPresent(value -> head.append("Authorization: Bearer ").append(value).append("\r\n"));
             head.append("\r\n");
             OutputStream out = channel.getOutputStream();
             out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));

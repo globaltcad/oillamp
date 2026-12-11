@@ -224,7 +224,12 @@ final class Supervisor {
         this.state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
         // What each run does is kept only for the host-access gate, so a lamp without it keeps
         // nothing, and its event loop is not handed every piece of the agent's thinking.
-        this.runs = new AgentRunner(machine, this.sink, start.model().id(), lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
+        // The key is read here, on the host, and kept in memory only. It is never written into
+        // the lamp or the sandbox.
+        LampTomlConfig.Model configured = lampStartupSnapshot.config().model();
+        ModelRoute route = new ModelRoute(configured.service(), configured.keyEnv(),
+                machine.environmentVariable(configured.keyEnv()));
+        this.runs = new AgentRunner(machine, this.sink, route, start.model().id(), lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
                                     lampStartupSnapshot.config().autosave(), lampStartupSnapshot.config().history(), lampStartupSnapshot.session(),
                                      instructions, lampStartupSnapshot.workspaceSource().isPresent(),
                                     lampStartupSnapshot.config().hostAccess().enabled() ? this::post : event -> { });
@@ -708,13 +713,8 @@ final class Supervisor {
 
             // The sandbox has no network of its own. Without the proxy, every outbound connection the
             // agent makes fails, so failing to start it fails the session.
-            // The key is read here, on the host, and kept in memory only. It is never written into
-            // the lamp or the sandbox.
-            LampTomlConfig.Model configured = lampStartupSnapshot.config().model();
-            Egress.Model model = new Egress.Model(configured.service(), configured.keyEnv(),
-                    machine.environmentVariable(configured.keyEnv()));
             Result<Egress> proxy = Egress.open(layout, lampStartupSnapshot.config(), lampStartupSnapshot.session(),
-                    model, machine::environmentVariable, machine::localAddresses, new EgressListener());
+                    runs::route, machine::environmentVariable, machine::localAddresses, new EgressListener());
             if (proxy instanceof Result.Err<Egress>(Tuple<LampProblem> problems)) return abandon(problems, opened);
             Egress egress = ((Result.Ok<Egress>) proxy).value();
             opened = opened.add(egress::close);
@@ -736,12 +736,11 @@ final class Supervisor {
             Optional<HostMcp.Server> hostAccessDesk = Optional.empty();
             if (lampStartupSnapshot.config().hostAccess().enabled()) {
                 LampTomlConfig.Model service = lampStartupSnapshot.config().model();
-                Optional<String> key = machine.environmentVariable(service.keyEnv());
-                if (key.isEmpty() && lampStartupSnapshot.config().hostAccess().checks())
-                    warnings = warnings.add(HostAccessProblems.checkerHasNoKey(service.keyEnv()));
+                if (runs.route().key().isEmpty() && lampStartupSnapshot.config().hostAccess().checks())
+                    warnings = warnings.add(HostAccessProblems.checkerHasNoKey(runs.route().keyEnv()));
                 HostAccess granted = new HostAccess(machine, layout, lampStartupSnapshot.workspaceSource(),
                         lampStartupSnapshot.config(), lampStartupSnapshot.session(), host.user().home(),
-                        HostAccessChecker.forSession(lampStartupSnapshot.config(), service, key, runs::model),
+                        HostAccessChecker.forSession(lampStartupSnapshot.config(), runs::route, runs::model),
                         sink, this::awaitAnswered, runs::currentRun,
                         run -> HostAccess.logOf(handledSoFar().runs(), run),
                         HostAccess.secretVariables(lampStartupSnapshot.config(), service, start));

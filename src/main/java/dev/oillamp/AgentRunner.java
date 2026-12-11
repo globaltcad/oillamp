@@ -105,6 +105,8 @@ final class AgentRunner {
     /// The highest run number this session has given out. A run's snapshots are made as it begins
     /// and ends, if at all, so the history does not yet know the runs that wait or work now.
     private int lastNumbered;
+    /// Where the runs' model requests go, and with which key.
+    private volatile ModelRoute route;
 
     /// A run waiting its turn, and whoever waits for its end.
     ///
@@ -116,16 +118,18 @@ final class AgentRunner {
     /// A question's run that ended, and the conversation it answered in, until its chat is saved.
     private record Answered(LampRun run, Optional<dev.cli.LampId.Conversation.Full> conversation) {}
 
+    /// @param route        where model requests go and with which key, as the session starts
     /// @param instructions what the agent is told in addition to pi's own instructions, for the
     ///                     whole session; empty to leave pi's instructions as they are
     /// @param autosave     when runs are saved: a job's just before it begins and as it ends, and
     ///                     questions together once their chat is quiet
     /// @param post         puts a run's activity on the session's queue, so that the one event loop
     ///                     keeps it in the state; the host-access gate reads it from there
-    AgentRunner(Machine machine, LampEventSink sink, Optional<String> model, LampLayout layout, LampTomlConfig.Schedule config,
+    AgentRunner(Machine machine, LampEventSink sink, ModelRoute route, Optional<String> model, LampLayout layout, LampTomlConfig.Schedule config,
                 LampTomlConfig.Autosave autosave, LampTomlConfig.History historyPolicy, SessionId session,
                 Optional<String> instructions, boolean mountedWorkspace, java.util.function.Consumer<SessionEvent> post) {
         this.machine = machine;
+        this.route = route;
         this.historyPolicy = historyPolicy;
         this.sink = sink;
         this.layout = layout;
@@ -170,6 +174,10 @@ final class AgentRunner {
     /// Has pi add `text` to its system prompt from the next run on, in place of the session's
     /// instructions so far.
     void useInstructions(String text) { harness.useInstructions(text, sink); }
+
+    /// Where the next model request goes, and with which key: the model relay and the host-access
+    /// checker ask for every request.
+    ModelRoute route() { return route; }
 
     /// The model the next run is answered by, as [#useModel] or `--model` last said; empty when
     /// the session leaves it to pi.
