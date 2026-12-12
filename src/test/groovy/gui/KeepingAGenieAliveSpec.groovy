@@ -7,8 +7,10 @@ import dev.gui.model.Conversations
 import dev.gui.model.Lang
 import dev.gui.model.Entry
 import dev.gui.model.Genie
+import dev.gui.model.GeniesState
 import dev.gui.model.Notice
 import dev.gui.model.Settings
+import dev.gui.view.GeniesView
 import dev.lamp.Lamp
 import dev.cli.LampMessage
 import oillamp.ScenarioHost
@@ -19,7 +21,10 @@ import sprouts.Viewable
 import spock.lang.TempDir
 import spock.lang.Timeout
 
+import javax.swing.JButton
+import javax.swing.JTextArea
 import javax.swing.SwingUtilities
+import java.awt.Container
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -300,6 +305,103 @@ class KeepingAGenieAliveSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && said() == ['good morning', 'You said: good morning'] }
             var tree = Lamp.conversations(lamp).first()
             tree.entries().findAll { it.message() instanceof LampMessage.ToAgent }*.message()*.text() == ['hello', 'good morning']
+    }
+
+    def 'Editing a message in its bubble leaves the chat alone until Send and fork'() {
+        given: 'a conversation with a Markdown question and an unsent composer draft'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.withLang(Lang.ENGLISH).withGenie(it.genie().withDraft('**Hello**')) }
+                app.send()
+            }
+            waitUntil {
+                genie.phase() == Genie.Phase.READY &&
+                    said() == ['**Hello**', 'You said: **Hello**'] &&
+                    !genie.transcript().entries().first().ref().isEmpty()
+            }
+            var original = genie.transcript()
+            GeniesView view
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.withGenie(it.genie().withDraft('A later question')) }
+                view = new GeniesView(app)
+            }
+            var edit = chatButton(view, '✎  Edit')
+            var fork = chatButton(view, 'Send and fork')
+            var cancel = descendants(fork.parent).find { it instanceof JButton && it.text == 'Cancel' }
+            var bubble = edit.parent.parent
+
+        when: 'the user opens the editor beneath their first question'
+            SwingUtilities.invokeAndWait { edit.doClick(0) }
+            var field = descendants(bubble).find { it instanceof JTextArea } as JTextArea
+
+        then: 'the bubble holds the original source and an unchanged message cannot be sent'
+            field.text == '**Hello**'
+            !edit.parent.visible
+            fork.parent.visible
+            !fork.enabled
+
+        and: 'selected text has a contrasting background, not the bubble colour'
+            field.selectionColor == app.state().get().palette().SELECTION_EDGE()
+
+        when: 'the user writes a replacement, then cancels'
+            SwingUtilities.invokeAndWait { field.text = 'Discard me' }
+            SwingUtilities.invokeAndWait { cancel.doClick(0) }
+
+        then: 'the editor is gone, and both the transcript and the composer are untouched'
+            descendants(bubble).every { !(it instanceof JTextArea) }
+            edit.parent.visible
+            !fork.parent.visible
+            genie.transcript() == original
+            genie.draft() == 'A later question'
+            prompts == ['**Hello**']
+
+        when: 'the user starts another edit but leaves the chat before sending'
+            SwingUtilities.invokeAndWait { edit.doClick(0) }
+            field = descendants(bubble).find { it instanceof JTextArea } as JTextArea
+            SwingUtilities.invokeAndWait {
+                field.text = 'Another discarded edit'
+                app.state().update { it.withPage(GeniesState.Page.HISTORY) }
+                app.state().update { it.withPage(GeniesState.Page.CHAT) }
+            }
+
+        then: 'returning to the chat shows the unchanged question, not a lingering editor'
+            descendants(bubble).every { !(it instanceof JTextArea) }
+            edit.parent.visible
+            genie.transcript() == original
+
+        when: 'the user opens it again and clears the text'
+            SwingUtilities.invokeAndWait { edit.doClick(0) }
+            field = descendants(bubble).find { it instanceof JTextArea } as JTextArea
+            var reopened = field.text
+            SwingUtilities.invokeAndWait { field.text = '  \n  ' }
+
+        then: 'the discarded draft was not recovered, and a blank replacement cannot be sent'
+            reopened == '**Hello**'
+            !fork.enabled
+
+        when: 'the user sends a changed question from the bubble'
+            SwingUtilities.invokeAndWait { field.text = '  Good morning  ' }
+            SwingUtilities.invokeAndWait { fork.doClick(0) }
+
+        then: 'the chat continues from the trimmed replacement without sending the composer draft'
+            waitUntil { genie.phase() == Genie.Phase.READY && said() == ['Good morning', 'You said: Good morning'] }
+            genie.draft() == 'A later question'
+
+        and: 'the original question and its answer are still on disk alongside the new branch'
+            var tree = Lamp.conversations(lamp).first()
+            tree.entries()*.message()*.text().containsAll([
+                '**Hello**', 'You said: **Hello**',
+                'Good morning', 'You said: Good morning'
+            ])
+    }
+
+    private static JButton chatButton(Container view, String text) {
+        descendants(view).find { it instanceof JButton && it.text == text } as JButton
+    }
+
+    private static List descendants(Container parent) {
+        parent.components.collectMany { it instanceof Container ? [it] + descendants(it) : [it] }
     }
 
     def 'A sleeping genie\'s conversations can be read and gone through without waking it'() {

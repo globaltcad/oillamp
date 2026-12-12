@@ -1,26 +1,23 @@
 package dev.gui.view;
 
-import java.awt.Component;
-import java.awt.Container;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
+import java.awt.event.KeyEvent;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.RoundRectangle2D;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import dev.gui.model.Conversation;
 import dev.gui.model.Entry;
@@ -30,6 +27,7 @@ import dev.gui.model.Lang;
 import dev.gui.model.Notice;
 import dev.gui.model.Palette;
 
+import sprouts.Event;
 import sprouts.From;
 import sprouts.Tuple;
 import sprouts.Val;
@@ -37,11 +35,11 @@ import sprouts.Var;
 import sprouts.Viewable;
 import swingtree.UI;
 import swingtree.UIForAnySwing;
+import swingtree.UIForBox;
 import swingtree.UIForPanel;
 import swingtree.animation.LifeTime;
 import swingtree.api.Configurator;
 import swingtree.components.JBox;
-import swingtree.style.ComponentBackend;
 import swingtree.style.ComponentStyleDelegate;
 import swingtree.style.FontConf;
 import swingtree.style.StyledString;
@@ -79,7 +77,9 @@ final class ChatRows {
     private final Val<Genie> genie;
     private final Consumer<String> saveHandout;
     private final Val<Double> pulse;
-    private final Consumer<Entry> askInstead;
+    private final BiConsumer<Entry, String> askInstead;
+    /// At most one bubble is editing, even if the chat shows many editable questions.
+    private final Var<Optional<UUID>> editingQuestion = Var.of(Optional.empty());
     private final Consumer<String> showLeaf;
     private final SearchOverlay search;
 
@@ -98,7 +98,7 @@ final class ChatRows {
         final Val<Genie> genie,
         final Consumer<String> saveHandout,
         final Val<Double> pulse,
-        final Consumer<Entry> askInstead,
+        final BiConsumer<Entry, String> askInstead,
         final Consumer<String> showLeaf,
         final SearchOverlay search
     ) {
@@ -163,16 +163,29 @@ final class ChatRows {
 
     // ─── what the user wrote ───────────────────────────────────────────────────────────────
 
-    /// A bubble on the right, as wide as its longest line, up to a limit, then wrapped. Below it,
-    /// while the genie waits, a button to ask it differently; the old question stays in the
-    /// conversation as a branch of its own. Once the message was edited, arrows beside that
-    /// button switch between its conversation versions.
+    void cancelEdit() {
+        editingQuestion.set(From.VIEW, Optional.empty());
+    }
+
+    /// A bubble on the right, with a text editor in place of its Markdown while editing.
+    /// The draft is local to the row: neither the transcript nor the composer changes as the
+    /// user types. Only sending it starts another branch.
     private UIForAnySwing<?, ?> yours(Var<Entry> entry) {
-        String text = entry.get().text();
         UUID id = entry.get().id();
         Val<Boolean> editable = Viewable.of(Boolean.class, genie, entry, Genie::canAskInstead);
-        var runs = MarkdownParsingUtil.parse(text);
-        Remembered<Themed<SearchOverlay.Marks>, Bubble> bubble = new Remembered<>();
+        Val<Boolean> editing = editingQuestion.viewAs(Boolean.class, current -> current.filter(id::equals).isPresent());
+        Val<Boolean> noEditor = editingQuestion.viewAs(Boolean.class, Optional::isEmpty);
+        Var<String> draft = Var.of("");
+        Val<String> replacement = draft.viewAsString(String::strip);
+        Val<Boolean> revised = Viewable.of(Boolean.class, entry, replacement, (question, changed) ->
+            !changed.isEmpty() && !changed.equals(question.text().strip())
+        );
+        Val<Boolean> canFork = Viewable.of(Boolean.class, editable, revised, (allowed, changed) -> allowed && changed);
+        Event cancelled = Event.create();
+        Runnable cancel = () -> {
+            cancelEdit();
+            cancelled.fire();
+        };
         return
             panel("fill, wrap 1, ins 8 60 8 0, gap 2, hidemode 3", "[grow]")
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
@@ -185,35 +198,111 @@ final class ChatRows {
                     .padding(9, 14, 9, 14)
                 )
                 .add("growx, wmin 0", attachmentPreviews(entry))
-                .add("growx, wmin 0", box().withMinSize(0, 0).peek(it -> showsEntry(it, id))
-                // On paper, the bubble is hardly darker than the chat around it, so it gets a rim,
-                // as strong as it lacks. No shadow: it would fall outside the bubble, where its
-                // style does not paint.
-                .withStyle(Themed.of(search.marksOf(id), theme), (themed, it) -> {
-                    Bubble made = bubble.of(themed, from -> {
-                        Theme now = new Theme(from.palette(), from.fonts());
-                        return new Bubble(
-                            Math.min(YOURS_WIDTH, widthOf(now.fonts(), text) * 1.08 + 36),
-                            SearchOverlay.marked(MarkdownStylingUtil.of(now, now.palette().YOURS(), runs, 1), from.item(), now.palette())
-                        );
-                    });
-                    return it
-                        .prefWidth(made.width() - 30)
-                        .text(t -> t
-                            .content(made.content())
-                            .placement(UI.Placement.TOP_LEFT).wrapLines(true).autoPreferredHeight(true)
-                        );
-                }))
+                .add("growx, wmin 0", questionText(entry.get()).isVisibleIfNot(editing))
+                .add("growx, wmin 0", editing, open ->
+                    open ? questionEditor(id, draft, cancel) : box().isVisibleIf(false)
+                )
             )
-            .add("align right",
-                box("ins 0, gap 0, hidemode 3")
+            .add("align right, wmin 0",
+                box("ins 0, gap 0, hidemode 3").isVisibleIfNot(editing)
                 .add(versions(entry))
                 .add(
-                    button(words.viewAsString(it -> "✎  " + it.EDIT())).group(Skin.ICON_BUTTON).isVisibleIf(editable)
+                    button(words.viewAsString(it -> "✎  " + it.EDIT())).group(Skin.ICON_BUTTON)
+                    .isVisibleIf(editable)
+                    .isEnabledIf(noEditor)
                     .withTooltip(words.viewAsString(Lang.Chat::ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH))
-                    .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(11).color(now.palette().SUBTEXT())))
-                    .onClick(_ -> askInstead.accept(entry.get()))
+                    .withStyle(theme, (now, it) -> it.componentFont(f -> f
+                        .family(now.fonts().FONT()).size(11).color(now.palette().SUBTEXT())
+                    ))
+                    .onClick(_ -> {
+                        if (!noEditor.get() || !editable.get()) return;
+                        draft.set(From.VIEW, entry.get().text());
+                        editingQuestion.set(From.VIEW, Optional.of(id));
+                    })
+                    .onView(cancelled.observable(), it -> UI.runLater(() -> it.getComponent().requestFocusInWindow()))
                 )
+            )
+            .add("align right, wmin 0",
+                box("ins 0, gap 6").isVisibleIf(editing)
+                .add(
+                    button(lang.viewAsString(it -> it.DIALOGS().CANCEL())).group(Skin.QUIET_BUTTON)
+                    .onClick(_ -> cancel.run())
+                )
+                .add(
+                    button(words.viewAsString(Lang.Chat::SEND_AND_FORK)).group(Skin.FLAME_BUTTON)
+                    .isEnabledIf(canFork)
+                    .withStyle(Themed.of(canFork, theme), (themed, it) -> {
+                        Palette p = themed.palette();
+                        return themed.item()
+                            ? it
+                            : it.backgroundColor(p.RAISED())
+                                .foregroundColor(p.SUBTEXT())
+                                .componentFont(f -> f.color(p.SUBTEXT()))
+                                .cursor(UI.Cursor.DEFAULT);
+                    })
+                    .withTooltip(words.viewAsString(Lang.Chat::ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH))
+                    .onClick(_ -> {
+                        if (!editing.get() || !canFork.get()) return;
+                        String changed = replacement.get();
+                        cancelEdit();
+                        askInstead.accept(entry.get(), changed);
+                    })
+                )
+            );
+    }
+
+    private UIForBox<JBox> questionText(Entry entry) {
+        String text = entry.text();
+        var runs = MarkdownParsingUtil.parse(text);
+        Remembered<Themed<SearchOverlay.Marks>, Bubble> bubble = new Remembered<>();
+        return
+            box().withMinSize(0, 0).peek(it -> showsEntry(it, entry.id()))
+            .withStyle(Themed.of(search.marksOf(entry.id()), theme), (themed, it) -> {
+                Bubble made = bubble.of(themed, from -> {
+                    Theme now = new Theme(from.palette(), from.fonts());
+                    return new Bubble(
+                        Math.min(YOURS_WIDTH, widthOf(now.fonts(), text) * 1.08 + 36),
+                        SearchOverlay.marked(
+                            MarkdownStylingUtil.of(now, now.palette().YOURS(), runs, 1), from.item(), now.palette()
+                        )
+                    );
+                });
+                return it
+                    .prefWidth(made.width() - 30)
+                    .text(t -> t
+                        .content(made.content())
+                        .placement(UI.Placement.TOP_LEFT).wrapLines(true).autoPreferredHeight(true)
+                    );
+            });
+    }
+
+    private UIForAnySwing<?, ?> questionEditor(UUID id, Var<String> draft, Runnable cancel) {
+        // Create the text component only when needed. Its document owns the raw Markdown;
+        // the one-way text notification is enough to enable and submit the fork.
+        return
+            scrollPane().withEmptyBorder(0).withMinSize(0, 0).withPrefSize(YOURS_WIDTH - 30, 104)
+            .withHorizontalScrollBarPolicy(UI.Active.NEVER)
+            .withStyle(palette, (p, it) -> it.backgroundColor(p.YOURS()))
+            .peek(it -> showsEntry(it, id))
+            .add(
+                textArea(draft.get()).peek(ViewPartsUtil::softWrap)
+                .withStyle(theme, (now, it) -> it
+                    .backgroundColor(now.palette().YOURS())
+                    .padding(0)
+                    .componentFont(f -> f
+                        .family(now.fonts().FONT()).size(MarkdownStylingUtil.BODY).color(now.palette().TEXT())
+                        // FlatLaf's default selection has the same colour as the bubble.
+                        .selectionColor(now.palette().SELECTION_EDGE())
+                    )
+                )
+                .withTooltip(words.viewAsString(Lang.Chat::EDIT))
+                .onTextChange(it -> draft.set(From.VIEW, it.getComponent().getText()))
+                .onKeyPress(it -> {
+                    if (it.getEvent().getKeyCode() != KeyEvent.VK_ESCAPE) return;
+                    it.getEvent().consume();
+                    cancel.run();
+                })
+                .makeFocused()
             );
     }
 
