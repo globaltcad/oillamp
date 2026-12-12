@@ -217,11 +217,13 @@ public final class GeniesView extends JPanel {
         lastPage = page.get();
         lastSelected = selected.get();
         Viewable.cast(page).onChange(From.ALL, it -> {
+            rows.cancelEdit();
             GeniesState.Page now = it.currentValue().orElse(GeniesState.Page.CHAT);
             if (now == GeniesState.Page.NOTIFICATIONS || lastPage == GeniesState.Page.NOTIFICATIONS) seen(selected.get());
             lastPage = now;
         });
         Viewable.cast(selected).onChange(From.ALL, it -> {
+            rows.cancelEdit();
             UUID now = it.currentValue().orElse(GeniesState.NONE);
             if (page.get() == GeniesState.Page.NOTIFICATIONS) {
                 seen(lastSelected);
@@ -1707,6 +1709,10 @@ public final class GeniesView extends JPanel {
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).padding(12, 18, 12, 18))
             .addAll(entries, rows::row)
             .onView(Viewable.cast(selected), _ -> follow.ifPresent(FollowTheEnd::toEnd))
+            // Branches can share the same rows, so removing rows alone does not close an editor.
+            .onView(Viewable.cast(genie.viewAs(Conversations.Here.class, it -> it.conversations().here())), _ -> rows.cancelEdit())
+            .onView(Viewable.cast(overview), _ -> rows.cancelEdit())
+            .onView(Viewable.cast(phase), _ -> rows.cancelEdit())
             .get(JScrollPanels.class);
         // Follows the conversation while the user is at its end, and leaves them be while they
         // scroll back to read. Another genie's conversation starts at its end.
@@ -2297,23 +2303,10 @@ public final class GeniesView extends JPanel {
         }
     }
 
-    /// Lets the user change a question they asked, in a dialog holding the question as it was.
-    private void askInstead(Entry question) {
-        JTextArea text = new JTextArea(question.text(), 6, 48);
-        text.setLineWrap(true);
-        text.setWrapStyleWord(true);
-        int answer = JOptionPane.showConfirmDialog(
-            this,
-            new JScrollPane(text),
-            state.get().lang().DIALOGS().ASK_DIFFERENTLY(genie.get().name()),
-            JOptionPane.OK_CANCEL_OPTION,
-            JOptionPane.PLAIN_MESSAGE
-        );
-        String changed = text.getText().strip();
-        if (answer == JOptionPane.OK_OPTION && !changed.isEmpty() && !changed.equals(question.text().strip())) {
-            follow.ifPresent(FollowTheEnd::toEnd);
-            app.askInstead(question.ref(), changed);
-        }
+    /// Sends the revised question on a new branch, and follows that branch to its end.
+    private void askInstead(Entry question, String changed) {
+        follow.ifPresent(FollowTheEnd::toEnd);
+        app.askInstead(question.ref(), changed);
     }
 
     /// Sends the draft and scrolls the chat to the bottom, where the sent message appears.

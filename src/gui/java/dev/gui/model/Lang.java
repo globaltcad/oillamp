@@ -2092,6 +2092,16 @@ public enum Lang {
             };
         }
 
+        public String SEND_AND_FORK() {
+            return switch (lang) {
+                case ENGLISH -> "Send and fork";
+                case GERMAN -> "Senden & verzweigen";
+                case SPANISH -> "Enviar y bifurcar";
+                case JAPANESE -> "送信して分岐";
+                case CHINESE -> "发送并创建分支";
+            };
+        }
+
         public String ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH() {
             return switch (lang) {
                 case ENGLISH -> "Ask this differently. What followed is kept, as a branch in the genie's conversations.";
@@ -2599,16 +2609,6 @@ public enum Lang {
                 case SPANISH -> "No es una lámpara";
                 case JAPANESE -> "ランプではありません";
                 case CHINESE -> "不是神灯";
-            };
-        }
-
-        public String ASK_DIFFERENTLY(String name) {
-            return switch (lang) {
-                case ENGLISH -> "Ask " + name + " differently";
-                case GERMAN -> name + " anders fragen";
-                case SPANISH -> "Preguntar a " + name + " de otra forma";
-                case JAPANESE -> name + " に聞き直す";
-                case CHINESE -> "换种方式问 " + name;
             };
         }
 
