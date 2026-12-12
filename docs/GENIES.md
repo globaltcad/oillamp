@@ -273,7 +273,9 @@ and goes, so no button needs a listener of its own.
 |---|---|
 | clicks a row | the chat shows the way to that row's last entry, and the next message goes after it. A sleeping genie stays asleep |
 | clicks a row while the genie answers | the chat shows that row; nothing can be sent from there until the answer is done. The conversation being answered keeps growing out of sight, and going back to it shows the answer so far. An answer that ends meanwhile leaves the chat where the user is |
-| presses Edit under a question of theirs | a dialog holds the question; the changed one is asked instead, and what followed the old one stays as a branch |
+| presses Edit under a question of theirs | the bubble becomes a text field with the original Markdown; Return inserts a new line |
+| presses Cancel or Escape while editing | the original question is shown again, with no change to the conversation |
+| presses Send and fork | the revised question starts a new branch; the original question and what followed it remain available |
 | presses ‹ or › beside "2 / 3" under an edited message | the chat shows the previous or next conversation version, up to its most recently written entry, the same as clicking that branch in the tree. Disabled while the genie wakes, and while it answers in that conversation |
 | presses Shift and Return while writing | a new line in the message; Return alone sends it |
 | presses ＋ | the chat empties, and the next message starts a new conversation; the others stay |
