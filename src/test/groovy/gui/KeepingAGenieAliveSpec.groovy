@@ -329,7 +329,8 @@ class KeepingAGenieAliveSpec extends Specification {
             var edit = chatButton(view, '✎  Edit')
             var fork = chatButton(view, 'Send and fork')
             var cancel = descendants(fork.parent).find { it instanceof JButton && it.text == 'Cancel' }
-            var bubble = edit.parent.parent
+            var actionSlot = edit.parent.parent
+            var bubble = actionSlot.parent
 
         when: 'the user opens the editor beneath their first question'
             SwingUtilities.invokeAndWait { edit.doClick(0) }
@@ -337,7 +338,7 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then: 'the bubble holds the original source and an unchanged message cannot be sent'
             field.text == '**Hello**'
-            !edit.parent.visible
+            !actionSlot.visible
             fork.parent.visible
             !fork.enabled
 
@@ -350,7 +351,7 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then: 'the editor is gone, and both the transcript and the composer are untouched'
             descendants(bubble).every { !(it instanceof JTextArea) }
-            edit.parent.visible
+            actionSlot.visible
             !fork.parent.visible
             genie.transcript() == original
             genie.draft() == 'A later question'
@@ -367,7 +368,7 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then: 'returning to the chat shows the unchanged question, not a lingering editor'
             descendants(bubble).every { !(it instanceof JTextArea) }
-            edit.parent.visible
+            actionSlot.visible
             genie.transcript() == original
 
         when: 'the user opens it again and clears the text'
