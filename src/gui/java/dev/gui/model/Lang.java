@@ -2142,6 +2142,16 @@ public enum Lang {
             };
         }
 
+        public String COPY_YOUR_MESSAGE_AS_YOU_WROTE_IT() {
+            return switch (lang) {
+                case ENGLISH -> "Copy your message as you wrote it";
+                case GERMAN -> "Deine Nachricht so kopieren, wie du sie geschrieben hast";
+                case SPANISH -> "Copiar tu mensaje tal como lo escribiste";
+                case JAPANESE -> "自分のメッセージをそのままコピー";
+                case CHINESE -> "按原样复制你的消息";
+            };
+        }
+
         public String COPY_THE_ANSWER_AS_THE_GENIE_WROTE_IT() {
             return switch (lang) {
                 case ENGLISH -> "Copy the answer, as the genie wrote it";

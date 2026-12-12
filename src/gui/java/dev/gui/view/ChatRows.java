@@ -4,6 +4,7 @@ import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.RoundRectangle2D;
@@ -15,6 +16,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -33,9 +35,11 @@ import sprouts.Tuple;
 import sprouts.Val;
 import sprouts.Var;
 import sprouts.Viewable;
+import swingtree.ComponentMouseEventDelegate;
 import swingtree.UI;
 import swingtree.UIForAnySwing;
 import swingtree.UIForBox;
+import swingtree.UIForButton;
 import swingtree.UIForPanel;
 import swingtree.animation.LifeTime;
 import swingtree.api.Configurator;
@@ -43,6 +47,7 @@ import swingtree.components.JBox;
 import swingtree.style.ComponentStyleDelegate;
 import swingtree.style.FontConf;
 import swingtree.style.StyledString;
+import swingtree.style.TextSelectionConf;
 
 import static swingtree.UI.*;
 
@@ -181,73 +186,101 @@ final class ChatRows {
             !changed.isEmpty() && !changed.equals(question.text().strip())
         );
         Val<Boolean> canFork = Viewable.of(Boolean.class, editable, revised, (allowed, changed) -> allowed && changed);
-        Event cancelled = Event.create();
+        MessageActions actions = new MessageActions();
+        Event focusText = Event.create();
         Runnable cancel = () -> {
             cancelEdit();
-            cancelled.fire();
+            focusText.fire();
         };
         return
-            panel("fill, wrap 1, ins 8 60 8 0, gap 2, hidemode 3", "[grow]")
+            panel("fillx, ins 8 60 8 0", "[grow]")
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add("align right, wmin 0, wmax " + YOURS_WIDTH,
-                box("fillx, wrap 1, ins 0, gap 6, hidemode 3", "[grow]").withMinSize(0, 0)
-                .withStyle(palette, (p, it) -> it
-                    .backgroundColor(p.YOURS())
-                    .border(1, ContrastUtil.rim(p.YOURS(), p.NIGHT(), 64))
+                actions.area(box("fillx, wrap 1, ins 0, gap 2, hidemode 3", "[grow]"))
+                .add("align right, wmin 0", questionBubble(entry, editing, draft, cancel, actions, focusText))
+                // Reserve the action strip's space so hovering does not move the chat.
+                .add("align right, wmin 0",
+                    box("ins 0, gap 0, hidemode 0").isVisibleIfNot(editing)
+                    .add(questionActions(entry, editable, noEditor, draft, actions))
+                )
+                .add("align right, wmin 0", forkActions(entry, editing, replacement, canFork, cancel))
+            );
+    }
+
+    private UIForBox<JBox> questionBubble(
+        Var<Entry> entry, Val<Boolean> editing, Var<String> draft, Runnable cancel,
+        MessageActions actions, Event focusText
+    ) {
+        return
+            box("fillx, wrap 1, ins 0, gap 6, hidemode 3", "[grow]").withMinSize(0, 0)
+            .withStyle(Themed.of(actions.focused, theme), (themed, it) -> {
+                Palette p = themed.palette();
+                return it.backgroundColor(p.YOURS())
+                    .border(1, themed.item() ? p.SELECTION_EDGE() : ContrastUtil.rim(p.YOURS(), p.NIGHT(), 64))
                     .borderRadius(16)
-                    .padding(9, 14, 9, 14)
-                )
-                .add("growx, wmin 0", attachmentPreviews(entry))
-                .add("growx, wmin 0", questionText(entry.get()).isVisibleIfNot(editing))
-                .add("growx, wmin 0", editing, open ->
-                    open ? questionEditor(id, draft, cancel) : box().isVisibleIf(false)
-                )
+                    .padding(9, 14, 9, 14);
+            })
+            .onMousePress(it -> {
+                if (!editing.get() && SwingUtilities.isLeftMouseButton(it.getEvent())) focusText.fire();
+            })
+            .add("growx, wmin 0", attachmentPreviews(entry))
+            .add("growx, wmin 0",
+                actions.focusWithin(questionText(entry.get()).isVisibleIfNot(editing))
+                .onView(focusText.observable(), it -> UI.runLater(() -> it.getComponent().requestFocusInWindow()))
             )
-            .add("align right, wmin 0",
-                box("ins 0, gap 0, hidemode 3").isVisibleIfNot(editing)
-                .add(versions(entry))
-                .add(
-                    button(words.viewAsString(it -> "✎  " + it.EDIT())).group(Skin.ICON_BUTTON)
-                    .isVisibleIf(editable)
-                    .isEnabledIf(noEditor)
-                    .withTooltip(words.viewAsString(Lang.Chat::ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH))
-                    .withStyle(theme, (now, it) -> it.componentFont(f -> f
-                        .family(now.fonts().FONT()).size(11).color(now.palette().SUBTEXT())
-                    ))
-                    .onClick(_ -> {
-                        if (!noEditor.get() || !editable.get()) return;
-                        draft.set(From.VIEW, entry.get().text());
-                        editingQuestion.set(From.VIEW, Optional.of(id));
-                    })
-                    .onView(cancelled.observable(), it -> UI.runLater(() -> it.getComponent().requestFocusInWindow()))
-                )
+            .add("growx, wmin 0", editing, open ->
+                open ? questionEditor(entry.get().id(), draft, cancel) : box().isVisibleIf(false)
+            );
+    }
+
+    private UIForBox<JBox> questionActions(
+        Var<Entry> entry, Val<Boolean> editable, Val<Boolean> noEditor, Var<String> draft, MessageActions actions
+    ) {
+        return
+            box("ins 0, gap 0, hidemode 3").isVisibleIf(actions.revealed)
+            .add(versions(entry, actions))
+            .add(actions.focusWithin(copyButton(entry, Lang.Chat::COPY_YOUR_MESSAGE_AS_YOU_WROTE_IT)))
+            .add(actions.focusWithin(
+                iconButton(words.viewAsString(it -> "✎  " + it.EDIT()))
+                .isVisibleIf(editable)
+                .isEnabledIf(noEditor)
+                .withTooltip(words.viewAsString(Lang.Chat::ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH))
+                .onClick(_ -> {
+                    if (!noEditor.get() || !editable.get()) return;
+                    draft.set(From.VIEW, entry.get().text());
+                    editingQuestion.set(From.VIEW, Optional.of(entry.get().id()));
+                })
+            ));
+    }
+
+    private UIForBox<JBox> forkActions(
+        Val<Entry> entry, Val<Boolean> editing, Val<String> replacement, Val<Boolean> canFork, Runnable cancel
+    ) {
+        return
+            box("ins 0, gap 6").isVisibleIf(editing)
+            .add(
+                button(lang.viewAsString(it -> it.DIALOGS().CANCEL())).group(Skin.QUIET_BUTTON)
+                .onClick(_ -> cancel.run())
             )
-            .add("align right, wmin 0",
-                box("ins 0, gap 6").isVisibleIf(editing)
-                .add(
-                    button(lang.viewAsString(it -> it.DIALOGS().CANCEL())).group(Skin.QUIET_BUTTON)
-                    .onClick(_ -> cancel.run())
-                )
-                .add(
-                    button(words.viewAsString(Lang.Chat::SEND_AND_FORK)).group(Skin.FLAME_BUTTON)
-                    .isEnabledIf(canFork)
-                    .withStyle(Themed.of(canFork, theme), (themed, it) -> {
-                        Palette p = themed.palette();
-                        return themed.item()
-                            ? it
-                            : it.backgroundColor(p.RAISED())
-                                .foregroundColor(p.SUBTEXT())
-                                .componentFont(f -> f.color(p.SUBTEXT()))
-                                .cursor(UI.Cursor.DEFAULT);
-                    })
-                    .withTooltip(words.viewAsString(Lang.Chat::ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH))
-                    .onClick(_ -> {
-                        if (!editing.get() || !canFork.get()) return;
-                        String changed = replacement.get();
-                        cancelEdit();
-                        askInstead.accept(entry.get(), changed);
-                    })
-                )
+            .add(
+                button(words.viewAsString(Lang.Chat::SEND_AND_FORK)).group(Skin.FLAME_BUTTON)
+                .isEnabledIf(canFork)
+                .withStyle(Themed.of(canFork, theme), (themed, it) -> {
+                    Palette p = themed.palette();
+                    return themed.item()
+                        ? it
+                        : it.backgroundColor(p.RAISED())
+                            .foregroundColor(p.SUBTEXT())
+                            .componentFont(f -> f.color(p.SUBTEXT()))
+                            .cursor(UI.Cursor.DEFAULT);
+                })
+                .withTooltip(words.viewAsString(Lang.Chat::ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH))
+                .onClick(_ -> {
+                    if (!editing.get() || !canFork.get()) return;
+                    String changed = replacement.get();
+                    cancelEdit();
+                    askInstead.accept(entry.get(), changed);
+                })
             );
     }
 
@@ -272,8 +305,12 @@ final class ChatRows {
                     .text(t -> t
                         .content(made.content())
                         .placement(UI.Placement.TOP_LEFT).wrapLines(true).autoPreferredHeight(true)
+                        .selection(s -> selection(s, themed.palette()))
                     );
-            });
+            })
+            .withTextSelection()
+            .isFocusableIf(true)
+            .onMousePress(ChatRows::focusOnLeftPress);
     }
 
     private UIForAnySwing<?, ?> questionEditor(UUID id, Var<String> draft, Runnable cancel) {
@@ -319,7 +356,7 @@ final class ChatRows {
     /// as clicking that branch in the tree. Hidden for a message that was never edited. Disabled
     /// while the genie wakes, and while it answers in this conversation, because the chat does
     /// not switch then.
-    private UIForAnySwing<?, ?> versions(Var<Entry> entry) {
+    private UIForAnySwing<?, ?> versions(Var<Entry> entry, MessageActions actions) {
         Val<Conversation.Versions> versions = Viewable.of(Conversation.Versions.class, genie, entry, (it, question) ->
             it.conversations().current()
             .map(conversation -> conversation.versionsOf(question.ref()))
@@ -335,18 +372,20 @@ final class ChatRows {
             box("ins 0, gap 0")
             .isVisibleIf(versions.viewAs(Boolean.class, it -> it.leaves().size() > 1))
             .add(
-                button("‹").group(Skin.ICON_BUTTON).isEnabledIf(hasEarlier)
-                .withTooltip(words.viewAsString(Lang.Chat::PREVIOUS_CONVERSATION_VERSION))
-                .onClick(_ -> showLeaf.accept(versions.get().leaves().get(versions.get().at() - 1)))
+                actions.focusWithin(button("‹").group(Skin.ICON_BUTTON).isEnabledIf(hasEarlier)
+                    .withTooltip(words.viewAsString(Lang.Chat::PREVIOUS_CONVERSATION_VERSION))
+                    .onClick(_ -> showLeaf.accept(versions.get().leaves().get(versions.get().at() - 1)))
+                )
             )
             .add(
                 label(versions.viewAsString(it -> (it.at() + 1) + " / " + it.leaves().size()))
                 .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(11).color(now.palette().SUBTEXT())))
             )
             .add(
-                button("›").group(Skin.ICON_BUTTON).isEnabledIf(hasLater)
-                .withTooltip(words.viewAsString(Lang.Chat::NEXT_CONVERSATION_VERSION))
-                .onClick(_ -> showLeaf.accept(versions.get().leaves().get(versions.get().at() + 1)))
+                actions.focusWithin(button("›").group(Skin.ICON_BUTTON).isEnabledIf(hasLater)
+                    .withTooltip(words.viewAsString(Lang.Chat::NEXT_CONVERSATION_VERSION))
+                    .onClick(_ -> showLeaf.accept(versions.get().leaves().get(versions.get().at() + 1)))
+                )
             );
     }
 
@@ -366,6 +405,8 @@ final class ChatRows {
             .viewAs(Tuple.classTyped(MarkdownParsingUtil.Run.class), MarkdownParsingUtil::parse);
         Val<SearchOverlay.Marks> marks = search.marksOf(id);
         Remembered<Shown, Tuple<StyledString>> shown = new Remembered<>();
+        MessageActions actions = new MessageActions();
+        Val<Boolean> showCopy = Viewable.of(Boolean.class, copyable, actions.revealed, (done, open) -> done && open);
         return
             panel("fill, ins 10 0 10 0, gap 12, hidemode 3", "[" + GENIE_SIZE + "!][grow]")
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
@@ -376,8 +417,8 @@ final class ChatRows {
                 )
             )
             .add("growx, wmin 0",
-                box("fill, wrap 1, ins 0, gap 4, hidemode 3", "[grow]")
-                .add("growx, wmin 0",
+                actions.area(box("fill, wrap 1, ins 0, gap 4, hidemode 0", "[grow]"))
+                .add("growx, wmin 0", actions.focusWithin(
                     box().withMinSize(0, 0).peek(it -> showsEntry(it, id))
                     // Restarts on every change: each new piece fades in from its arrival. The theme
                     // and the search's marks are read as the style is gathered, which it is anew
@@ -386,7 +427,7 @@ final class ChatRows {
                     .withStyle(entryMarkdown, FADE, (it, animation, style) -> {
                         Theme now = theme.get();
                         Palette p = now.palette();
-                        return sheet(p, style)
+                        return sheet(p, actions.focused.get(), style)
                             .text(t -> t
                                 .content(shown.of(new Shown(it, now, marks.get(), animation.progress()), from -> {
                                     Palette fp = from.theme().palette();
@@ -396,29 +437,20 @@ final class ChatRows {
                                 .placement(UI.Placement.TOP_LEFT)
                                 .wrapLines(true)
                                 .autoPreferredHeight(true)
-                                .selection(s -> s
-                                    .color(p.SELECTION())
-                                    .border(1, p.SELECTION_EDGE())
-                                    .unfocusedColor(p.SELECTION_ASIDE())
-                                    .unfocusedBorderColor(p.TRANSPARENT())
-                                    .mergeLines(true)
-                                    .convexRadius(5)
-                                    .concaveRadius(4)
-                                )
+                                .selection(s -> selection(s, p))
                             );
                     })
                     // Changes nothing itself: has the style above gathered anew, with the new marks.
                     .withStyle(marks, (_, style) -> style)
-                    // The user drags across the answer to select part of it, and copies it with Ctrl+C.
+                    .withStyle(actions.focused, (_, style) -> style)
                     .withTextSelection()
+                    .isFocusableIf(true)
+                    .onMousePress(ChatRows::focusOnLeftPress)
                     .withTooltip(writtenBy)
-                )
-                .add("left",
-                    button(words.viewAsString(it -> "⧉  " + it.COPY())).group(Skin.ICON_BUTTON).isVisibleIf(copyable)
-                    .withTooltip(words.viewAsString(Lang.Chat::COPY_THE_ANSWER_AS_THE_GENIE_WROTE_IT))
-                    .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(11).color(now.palette().SUBTEXT())))
-                    .onClick(_ -> copy(entry.get().text()))
-                )
+                ))
+                .add("left", actions.focusWithin(
+                    copyButton(entry, Lang.Chat::COPY_THE_ANSWER_AS_THE_GENIE_WROTE_IT).isVisibleIf(showCopy)
+                ))
             );
     }
 
@@ -530,11 +562,14 @@ final class ChatRows {
     /// lit by the lamp. By day, text on the bare page floats, with nothing to say where an answer
     /// begins and ends; so there it is on a sheet of the cards' paper, with a rim as strong as the
     /// sheet lacks contrast with the chat around it.
-    private static ComponentStyleDelegate<JBox> sheet(Palette p, ComponentStyleDelegate<JBox> style) {
-        if (p.isDark()) return style.padding(3, 0, 3, 0);
+    private static ComponentStyleDelegate<JBox> sheet(Palette p, boolean focused, ComponentStyleDelegate<JBox> style) {
+        if (p.isDark()) return style
+            .borderRadius(8)
+            .border(1, focused ? p.SELECTION_EDGE() : p.TRANSPARENT())
+            .padding(2, 0, 2, 0);
         return style
             .backgroundColor(p.CARD())
-            .border(1, ContrastUtil.rim(p.CARD(), p.NIGHT(), 70))
+            .border(1, focused ? p.SELECTION_EDGE() : ContrastUtil.rim(p.CARD(), p.NIGHT(), 70))
             .borderRadius(14)
             .padding(10, 16, 10, 16);
     }
@@ -799,6 +834,58 @@ final class ChatRows {
         for (String line : text.lines().toList())
             widest = Math.max(widest, font.getStringBounds(line, context).getWidth());
         return (int) Math.ceil(widest);
+    }
+
+    private static TextSelectionConf selection(TextSelectionConf selection, Palette p) {
+        return selection
+            .color(p.SELECTION())
+            .border(1, p.SELECTION_EDGE())
+            .unfocusedColor(p.SELECTION_ASIDE())
+            .unfocusedBorderColor(p.TRANSPARENT())
+            .mergeLines(true)
+            .convexRadius(5)
+            .concaveRadius(4);
+    }
+
+    private UIForButton<JButton> iconButton(Val<String> text) {
+        return button(text).group(Skin.ICON_BUTTON)
+            .withStyle(theme, (now, it) -> it.componentFont(f -> f
+                .family(now.fonts().FONT()).size(11).color(now.palette().SUBTEXT())
+            ));
+    }
+
+    private UIForButton<JButton> copyButton(Val<Entry> entry, Function<Lang.Chat, String> tooltip) {
+        return iconButton(words.viewAsString(it -> "⧉  " + it.COPY()))
+            .withTooltip(words.viewAsString(tooltip))
+            .onClick(_ -> copy(entry.get().text()));
+    }
+
+    private static void focusOnLeftPress(ComponentMouseEventDelegate<JBox> press) {
+        if (SwingUtilities.isLeftMouseButton(press.getEvent())) press.getComponent().requestFocusInWindow();
+    }
+
+    /// The pointer can travel from the text to its actions without hiding them. Keyboard focus
+    /// can likewise move from the text to a button without hiding the action strip in between.
+    private static final class MessageActions {
+        private final Var<Boolean> hovered = Var.of(false);
+        private final Var<Boolean> focused = Var.of(false);
+        private final Val<Boolean> revealed = Viewable.of(Boolean.class, hovered, focused, (over, in) -> over || in);
+
+        UIForBox<JBox> area(UIForBox<JBox> box) {
+            return box.isFocusableIf(false)
+                .onMouseEnter(UI.ComponentArea.ALL, _ -> hovered.set(From.VIEW, true))
+                .onMouseExit(UI.ComponentArea.ALL, _ -> hovered.set(From.VIEW, false));
+        }
+
+        <I extends UIForAnySwing<I, C>, C extends JComponent> I focusWithin(I component) {
+            return component.peek(it -> it.putClientProperty(MessageActions.class, this))
+                .onFocusGain(_ -> focused.set(From.VIEW, true))
+                .onFocusLoss(it -> {
+                    var next = ((FocusEvent) it.getEvent()).getOppositeComponent();
+                    if (!(next instanceof JComponent sibling) || sibling.getClientProperty(MessageActions.class) != this)
+                        focused.set(From.VIEW, false);
+                });
+        }
     }
 
     private static void copy(String text) {
