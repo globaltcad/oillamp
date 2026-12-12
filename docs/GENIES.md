@@ -273,6 +273,9 @@ and goes, so no button needs a listener of its own.
 |---|---|
 | clicks a row | the chat shows the way to that row's last entry, and the next message goes after it. A sleeping genie stays asleep |
 | clicks a row while the genie answers | the chat shows that row; nothing can be sent from there until the answer is done. The conversation being answered keeps growing out of sight, and going back to it shows the answer so far. An answer that ends meanwhile leaves the chat where the user is |
+| points at a message or focuses it by clicking or pressing Tab | the actions below it appear without moving the chat. Only focus adds a thin outline |
+| selects part of a message and presses Ctrl+C (Cmd+C on macOS) | copies the selected text as shown, in either a question or an answer |
+| presses Copy under a message | copies the entire message as written, including its Markdown |
 | presses Edit under a question of theirs | the bubble becomes a text field with the original Markdown; Return inserts a new line |
 | presses Cancel or Escape while editing | the original question is shown again, with no change to the conversation |
 | presses Send and fork | the revised question starts a new branch; the original question and what followed it remain available |
