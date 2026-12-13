@@ -122,6 +122,7 @@ public final class GeniesView extends JPanel {
     /// Whether the pulse loops, so that only one loop ever sets it.
     private boolean breathing = false;
     private final ChatRows rows;
+    private final GenieStepGroups stepGroups;
     /// Ctrl+F in the chat: the magnifying glass over it, and the marks in its rows.
     private final SearchOverlay search;
     private final SchedulePage schedulePage;
@@ -195,6 +196,7 @@ public final class GeniesView extends JPanel {
         Viewable.cast(genies).onChange(From.ALL, _ -> {
             if (anyWorksOrWakes()) breathe();
         });
+        stepGroups = new GenieStepGroups(genie, () -> follow.filter(it -> !it.isAtEnd()).isPresent());
         search = new SearchOverlay(theme, lang, entries);
         rows = new ChatRows(
             look,
@@ -1707,7 +1709,7 @@ public final class GeniesView extends JPanel {
         JScrollPanels chat =
             scrollPanels().group(Skin.PAGE_SCROLL).withMinSize(0, 0).withPrefSize(560, 500).withEmptyBorder(0)
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).padding(12, 18, 12, 18))
-            .addAll(entries, rows::row)
+            .addAll(stepGroups.blocks(), (Var<GenieStepGroups.Block> block) -> rows.block(block, stepGroups, entries))
             .onView(Viewable.cast(selected), _ -> follow.ifPresent(FollowTheEnd::toEnd))
             // Branches can share the same rows, so removing rows alone does not close an editor.
             .onView(Viewable.cast(genie.viewAs(Conversations.Here.class, it -> it.conversations().here())), _ -> rows.cancelEdit())
