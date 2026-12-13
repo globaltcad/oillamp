@@ -702,6 +702,22 @@ public record HostAccess(
             return value >= 1024 && value <= 65535 ? Optional.of(value) : Optional.empty();
         }
 
+        /// The address at which a chat app probably reaches the server: this computer for
+        /// [Serving#LOCAL], and the first of [#hosts()] for [Serving#OPEN]. A name with a dot is taken
+        /// for a domain with HTTPS in front, and an IP address, or a name of the local network, for
+        /// this computer itself. Empty when nothing tells. Only a guess, for the user to correct:
+        /// the lamp's file does not say how a reverse proxy passes it on.
+        public String likelyAddress() {
+            return switch (serve) {
+                case OFF -> "";
+                case LOCAL -> "http://127.0.0.1:" + port.strip();
+                case OPEN -> lines(hosts).stream().findFirst().map(host -> {
+                    boolean direct = !host.contains(".") || host.matches("[0-9.]+") || host.endsWith(".local") || host.endsWith(".lan");
+                    return direct ? "http://" + host + ":" + port.strip() : "https://" + host;
+                }).orElse("");
+            };
+        }
+
         /// What keeps this table from being saved, as oillamp would refuse it: nothing while
         /// there is no server, whose values oillamp keeps unchecked; otherwise the port, no
         /// token, an origin, then a host the server answers to with [Serving#OPEN].
@@ -734,6 +750,13 @@ public record HostAccess(
             RANDOM.nextBytes(bytes);
             String token = java.util.HexFormat.of().formatHex(bytes);
             return new AguiToken(token, sha256(token));
+        }
+
+        /// All a chat app needs, in one text to scan or paste: `address`, and the token after
+        /// `#token=`. No browser sends what is after the `#` to a server. Without an address, it is
+        /// the token alone.
+        public String withAddress(String address) {
+            return address.isBlank() ? token : address.strip().replaceFirst("#.*$", "") + "#token=" + token;
         }
 
         /// The SHA-256 of `text`, in UTF-8, as 64 lowercase hexadecimal digits, as oillamp
