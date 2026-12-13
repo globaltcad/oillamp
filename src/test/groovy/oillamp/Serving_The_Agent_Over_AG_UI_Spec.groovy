@@ -88,7 +88,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
             answer.types().last() == 'RUN_FINISHED'
             answer.types().indexOf('TEXT_MESSAGE_START') < answer.types().indexOf('TEXT_MESSAGE_CONTENT')
             answer.types().lastIndexOf('TEXT_MESSAGE_CONTENT') < answer.types().indexOf('TEXT_MESSAGE_END')
-            answer.first('RUN_STARTED') == [type: 'RUN_STARTED', threadId: 'thread-1', runId: 'run-1']
+            answer.first('RUN_STARTED').subMap(['type', 'threadId', 'runId']) == [type: 'RUN_STARTED', threadId: 'thread-1', runId: 'run-1']
             answer.first('RUN_FINISHED') == [type: 'RUN_FINISHED', threadId: 'thread-1', runId: 'run-1']
             answer.first('TEXT_MESSAGE_START').role == 'assistant'
             answer.text() == 'Hello, Ada.'

@@ -55,7 +55,7 @@ public final class AgUiServer implements AutoCloseable {
         HttpServer server = HttpServer.create(address, 0);
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(requests);
-        server.createContext("/", new RunEndpoint(access, connection));
+        server.createContext("/", new Endpoint(access, connection));
         server.start();
         return new AgUiServer(server, requests, connection);
     }

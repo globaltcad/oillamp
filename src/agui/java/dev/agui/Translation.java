@@ -41,6 +41,7 @@ import sprouts.Tuple;
 /// @param calls            the tool calls opened and not closed
 /// @param argumentsSent    the tool calls whose arguments the client was sent in pieces
 /// @param unanswered       the calls of the client's tools the agent has no result of, in order
+/// @param withoutResult    every call the agent made, of any tool, that has no result yet, in order
 /// @param waitingNow       the call the agent waits for now, if any
 /// @param resultsInHand    the client's results that the agent has not waited for yet, by call
 /// @param answeredByClient the calls the client answered, whose results it has already
@@ -51,6 +52,7 @@ record Translation(
     Set<String> calls,
     Set<String> argumentsSent,
     Set<String> unanswered,
+    Set<String> withoutResult,
     Optional<String> waitingNow,
     Map<String, RunInput.Message.ToolResult> resultsInHand,
     Set<String> answeredByClient
@@ -64,13 +66,14 @@ record Translation(
         calls = Set.copyOf(calls);
         argumentsSent = Set.copyOf(argumentsSent);
         unanswered = Collections.unmodifiableSet(new LinkedHashSet<>(unanswered));
+        withoutResult = Collections.unmodifiableSet(new LinkedHashSet<>(withoutResult));
         resultsInHand = Collections.unmodifiableMap(new LinkedHashMap<>(resultsInHand));
         answeredByClient = Set.copyOf(answeredByClient);
     }
 
     /// A lamp run that has not begun, in which the client carries out `clientTools`.
     static Translation of(Set<String> clientTools) {
-        return new Translation(clientTools, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Optional.empty(), Map.of(), Set.of());
+        return new Translation(clientTools, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Optional.empty(), Map.of(), Set.of());
     }
 
     /// What comes after a step.
@@ -82,9 +85,9 @@ record Translation(
         /// and the AG-UI run goes on.
         record Answer(RunInput.Message.ToolResult result) implements Then {}
 
-        /// The agent waits for the client's results of `calls`; the AG-UI run ends, and the lamp
-        /// run goes on with the client's next AG-UI run.
-        record AwaitingClient(List<String> calls) implements Then {}
+        /// The agent waits for the client's results; the AG-UI run ends, and the lamp run goes on
+        /// with the client's next AG-UI run.
+        record AwaitingClient() implements Then {}
 
         /// The lamp run ended, and with it the AG-UI run.
         record RunOver() implements Then {}
@@ -109,7 +112,7 @@ record Translation(
         Map<String, RunInput.Message.ToolResult> inHand = new LinkedHashMap<>(resultsInHand);
         for (RunInput.Message.ToolResult result : results)
             if (unanswered.contains(result.toolCallId())) inHand.put(result.toolCallId(), result);
-        Translation after = new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, waitingNow,
+        Translation after = new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, withoutResult, waitingNow,
                 inHand, answeredByClient);
         if (waitingNow.isEmpty() || !inHand.containsKey(waitingNow.get())) return new Given(after, Optional.empty());
         RunInput.Message.ToolResult now = inHand.get(waitingNow.get());
@@ -121,7 +124,7 @@ record Translation(
         String call = result.toolCallId();
         Map<String, RunInput.Message.ToolResult> inHand = new LinkedHashMap<>(resultsInHand);
         inHand.remove(call);
-        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, minus(unanswered, call), Optional.empty(),
+        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, minus(unanswered, call), minus(withoutResult, call), Optional.empty(),
                 inHand, plus(answeredByClient, call));
     }
 
@@ -149,7 +152,7 @@ record Translation(
             case LampAgentProgress.ToolCallStarted started -> {
                 String id = started.toolCallId().value();
                 Translation after = open(texts, reasonings, plus(calls, id), argumentsSent);
-                if (clientTools.contains(started.toolName())) after = after.withUnanswered(plus(unanswered, id));
+                after = after.withUnanswered(clientTools.contains(started.toolName()) ? plus(unanswered, id) : unanswered, plus(withoutResult, id));
                 yield goOn(after, List.of(new AgUiEvent.ToolCallStart(id, started.toolName(), started.messageId().value())));
             }
             case LampAgentProgress.ToolCallArguments arguments -> arguments.delta().isEmpty() ? unchanged()
@@ -168,15 +171,16 @@ record Translation(
                 if (inHand.isPresent()) yield new Step(handedOver(inHand.get()), List.of(), new Then.Answer(inHand.get()));
                 // AG-UI ends the run here; the client's next run brings the results.
                 Translation after = open(Set.of(), Set.of(), Set.of(), Set.of()).waitingFor(call);
-                List<String> owed = List.copyOf(after.owedByClient());
-                yield new Step(after, append(closeAll(), new AgUiEvent.RunFinished(threadId, runId, owed)), new Then.AwaitingClient(owed));
+                yield new Step(after, append(closeAll(), new AgUiEvent.RunFinished(threadId, runId, List.copyOf(withoutResult))), new Then.AwaitingClient());
             }
             case LampAgentProgress.ToolResult result -> {
                 String call = result.toolCallId().value();
-                Translation after = withUnanswered(minus(unanswered, call));
+                Translation after = withUnanswered(minus(unanswered, call), minus(withoutResult, call));
                 if (waitingNow.filter(call::equals).isPresent()) after = after.waitingFor(Optional.empty());
-                // The client has its own message with its answer; a second one would show twice.
-                yield answeredByClient.contains(call) ? goOn(after, List.of())
+                // The client has its own message with its answer; a second one would show twice. And
+                // when the client did not answer in time, AG-UI leaves the call without a result:
+                // only the client may give one.
+                yield answeredByClient.contains(call) || unanswered.contains(call) ? goOn(after, List.of())
                         : goOn(after, List.of(new AgUiEvent.ToolCallResult(result.messageId().value(), call, result.text())));
             }
             case LampAgentProgress.StateChanged changed -> {
@@ -211,13 +215,14 @@ record Translation(
 
     /// The last events of the AG-UI run, for the lamp run's end.
     private Step ended(LampEvent.RunFinished finished, String threadId, String runId) {
-        Translation over = new Translation(clientTools, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Optional.empty(), Map.of(),
+        Translation over = new Translation(clientTools, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Optional.empty(), Map.of(),
                 answeredByClient);
         return switch (finished.outcome()) {
             case FINISHED -> new Step(over, append(closeAll(), new AgUiEvent.RunFinished(threadId, runId, List.of())), new Then.RunOver());
-            case CANCELLED -> new Step(over, append(closeAll(), new AgUiEvent.RunCancelled(threadId, runId)), new Then.RunOver());
+            // AG-UI counts a limit the server enforces among the reasons a run is stopped.
+            case CANCELLED, TIMED_OUT -> new Step(over, append(closeAll(), new AgUiEvent.RunCancelled(threadId, runId)), new Then.RunOver());
             // RUN_ERROR closes whatever is open.
-            case FAILED, TIMED_OUT, INTERRUPTED, CONFLICT -> new Step(over, List.of(new AgUiEvent.RunError(
+            case FAILED, INTERRUPTED, CONFLICT -> new Step(over, List.of(new AgUiEvent.RunError(
                     finished.answer().isBlank() ? "the run ended " + finished.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' ')
                             : finished.answer(),
                     finished.outcome().name())), new Then.RunOver());
@@ -225,7 +230,7 @@ record Translation(
     }
 
     /// The events that close everything open.
-    private List<AgUiEvent> closeAll() {
+    List<AgUiEvent> closeAll() {
         List<AgUiEvent> events = new ArrayList<>();
         for (String id : reasonings) events.addAll(closeReasoning(id));
         for (String id : texts) events.add(new AgUiEvent.TextMessageEnd(id));
@@ -249,17 +254,17 @@ record Translation(
 
     /// The same translation, with other items open.
     private Translation open(Set<String> texts, Set<String> reasonings, Set<String> calls, Set<String> argumentsSent) {
-        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, waitingNow, resultsInHand, answeredByClient);
+        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, withoutResult, waitingNow, resultsInHand, answeredByClient);
     }
 
-    private Translation withUnanswered(Set<String> changed) {
-        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, changed, waitingNow, resultsInHand, answeredByClient);
+    private Translation withUnanswered(Set<String> unanswered, Set<String> withoutResult) {
+        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, withoutResult, waitingNow, resultsInHand, answeredByClient);
     }
 
     private Translation waitingFor(String call) { return waitingFor(Optional.of(call)); }
 
     private Translation waitingFor(Optional<String> call) {
-        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, call, resultsInHand, answeredByClient);
+        return new Translation(clientTools, texts, reasonings, calls, argumentsSent, unanswered, withoutResult, call, resultsInHand, answeredByClient);
     }
 
     private static List<AgUiEvent> append(List<AgUiEvent> events, AgUiEvent last) {

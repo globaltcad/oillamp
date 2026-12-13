@@ -1,0 +1,397 @@
+package dev.agui;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+
+import dev.lamp.Lamp;
+import dev.cli.LampConversation;
+import dev.lamp.LampFailedException;
+import dev.cli.LampId;
+import dev.cli.LampMessage;
+import dev.cli.LampPrompt;
+
+/// What the server answers, and how.
+///
+/// `POST` with a `RunAgentInput` is a run, answered with the run's events as Server-Sent Events, as
+/// AG-UI's HTTP binding has it. Any path will do, so that a reverse proxy can serve it under a path
+/// of its own, such as `/agent/`, and pass that path on. Three requests of oillamp's own, after any
+/// such prefix, are for a person with several devices ([Request]): the list of threads, opening
+/// one, and stopping its run.
+///
+/// A request that cannot be served is answered with an HTTP error and a line of text that says why,
+/// before any event. Once a run is accepted, the answer is `200` and the events: first
+/// `RUN_STARTED`, at once, even when the run waits behind others; then what the agent does; last
+/// `RUN_FINISHED` or `RUN_ERROR`. While nothing happens, a comment line every few seconds keeps
+/// proxies from closing the connection, and tells the server when the client has gone. A client
+/// that goes away, as a chat's stop button does, stops the run it sent, unless it asked the server
+/// to keep it running. A client that only opened the thread never stops it.
+final class Endpoint implements HttpHandler {
+
+    /// The largest request body taken: a long chat's whole history fits many times.
+    private static final int LARGEST_BODY = 32 * 1024 * 1024;
+    /// How long the stream may be quiet before the server writes a comment line.
+    private static final Duration QUIET = Duration.ofSeconds(10);
+
+    private final Access access;
+    private final LampConnection connection;
+    private final Threads threads = new Threads();
+
+    /// What a request asks, by its method and path.
+    private sealed interface Request {
+        record ListThreads() implements Request {}
+        record OpenThread(String threadId) implements Request {}
+        record StopThread(String threadId) implements Request {}
+        record Run() implements Request {}
+        record Unknown() implements Request {}
+
+        /// @param rawPath the path as the client sent it, with a thread's id percent-encoded
+        static Request of(String method, String rawPath) {
+            List<String> parts = List.of(rawPath.split("/"));
+            int last = parts.size() - 1;
+            if (method.equals("GET")) {
+                if (last >= 1 && parts.get(last - 1).equals("threads")) return new OpenThread(decoded(parts.get(last)));
+                return last >= 0 && parts.get(last).equals("threads") ? new ListThreads() : new Unknown();
+            }
+            if (!method.equals("POST")) return new Unknown();
+            return last >= 2 && parts.get(last).equals("stop") && parts.get(last - 2).equals("threads")
+                    ? new StopThread(decoded(parts.get(last - 1))) : new Run();
+        }
+
+        private static String decoded(String part) {
+            try {
+                // In a path, unlike in a form, a plus sign is a plus sign.
+                return URLDecoder.decode(part.replace("+", "%2B"), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException malformed) {
+                return part;
+            }
+        }
+    }
+
+    Endpoint(Access access, LampConnection connection) {
+        this.access = access;
+        this.connection = connection;
+    }
+
+    @Override
+    public void handle(HttpExchange exchange) {
+        try (exchange) {
+            try {
+                serve(exchange);
+            } catch (IOException failed) {
+                // Before the stream began, the client is told; after, it went away, or the session
+                // did, and there is no one to tell.
+                if (exchange.getResponseCode() == -1) respond(exchange, 503, "the lamp's session could not be reached: " + failed.getMessage(), Optional.empty());
+            }
+        } catch (IOException clientGone) {
+            // There is no one to tell.
+        } catch (InterruptedException closing) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void serve(HttpExchange exchange) throws IOException, InterruptedException {
+        Headers headers = exchange.getRequestHeaders();
+        Optional<String> origin;
+        switch (access.judge(exchange.getRequestMethod(), header(headers, "Host"), header(headers, "Origin"), header(headers, "Authorization"))) {
+            case Access.Verdict.Refuse refuse -> {
+                if (refuse.status() == 401) exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
+                respond(exchange, refuse.status(), refuse.why(), refuse.origin());
+                return;
+            }
+            case Access.Verdict.Preflight preflight -> {
+                Headers response = exchange.getResponseHeaders();
+                allowOrigin(response, Optional.of(preflight.origin()));
+                response.set("Access-Control-Allow-Methods", String.join(", ", Access.ALLOWED_METHODS));
+                response.set("Access-Control-Allow-Headers", String.join(", ", Access.ALLOWED_HEADERS));
+                response.set("Access-Control-Max-Age", "600");
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+            case Access.Verdict.Serve serve -> origin = serve.origin();
+        }
+        Request request = Request.of(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
+        if (request instanceof Request.Unknown) {
+            exchange.getResponseHeaders().set("Allow", "GET, POST");
+            respond(exchange, 405, "send a run with POST, or list the threads with GET /threads", origin);
+            return;
+        }
+        Optional<RunInput> input = Optional.empty();
+        if (request instanceof Request.Run) {
+            input = input(exchange, origin);
+            if (input.isEmpty()) return;
+        }
+        Optional<Lamp> lamp = connection.lamp();
+        if (lamp.isEmpty()) {
+            respond(exchange, 503, "the lamp's session is not running yet, or no longer", origin);
+            return;
+        }
+        switch (request) {
+            case Request.ListThreads _ -> list(exchange, origin, lamp.get());
+            case Request.OpenThread open -> open(exchange, origin, open.threadId(), lamp.get());
+            case Request.StopThread stop -> stop(exchange, origin, stop.threadId(), lamp.get());
+            case Request.Run _ -> run(exchange, origin, input.orElseThrow(), lamp.get());
+            case Request.Unknown _ -> throw new IllegalStateException("answered above");
+        }
+    }
+
+    /// The run a request's body asks for; empty when it was refused.
+    private static Optional<RunInput> input(HttpExchange exchange, Optional<String> origin) throws IOException {
+        byte[] body = exchange.getRequestBody().readNBytes(LARGEST_BODY + 1);
+        if (body.length > LARGEST_BODY) {
+            respond(exchange, 413, "the request body is larger than " + LARGEST_BODY + " bytes", origin);
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(RunInput.read(new String(body, StandardCharsets.UTF_8)));
+        } catch (IllegalArgumentException unusable) {
+            respond(exchange, 400, String.valueOf(unusable.getMessage()), origin);
+            return Optional.empty();
+        }
+    }
+
+    // ─── the threads ──────────────────────────────────────────────────────────────────────
+
+    /// The conversation of a thread: the one with the thread's id as its key, or, for one that began
+    /// elsewhere and has no key, as its own whole id.
+    private static Optional<LampConversation> conversation(Lamp lamp, LampId.ConversationKey thread) {
+        return lamp.conversationWithKey(thread).or(() -> lamp.conversation(new LampId.Conversation.Full(thread.value())));
+    }
+
+    /// The id of a conversation's thread. A thread has one run at a time under this id, also when a
+    /// client named a conversation that has a key by its own id.
+    private static LampId.ConversationKey threadOf(LampConversation conversation) {
+        return conversation.key().orElseGet(() -> new LampId.ConversationKey(conversation.id().value()));
+    }
+
+    private void list(HttpExchange exchange, Optional<String> origin, Lamp lamp) throws IOException {
+        ObjectNode json = AgUiEvent.JSON.createObjectNode();
+        ArrayNode list = json.putArray("threads");
+        for (LampConversation conversation : lamp.conversations()) {
+            LampId.ConversationKey thread = threadOf(conversation);
+            list.addObject().put("threadId", thread.value()).put("title", conversation.title())
+                    .put("updatedAt", conversation.modified().toString()).put("running", threads.run(thread).isPresent());
+        }
+        respond(exchange, 200, "application/json", json.toString(), origin);
+    }
+
+    private void open(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp) throws IOException, InterruptedException {
+        Optional<LampId.ConversationKey> asked = thread(threadId);
+        // The run first: once it is over, the conversation has all of it.
+        Optional<RunFeed> run = asked.flatMap(threads::run);
+        if (run.isPresent() && follow(exchange, origin, run.get())) return;
+        Optional<LampConversation> conversation = asked.flatMap(thread -> conversation(lamp, thread));
+        if (conversation.isEmpty()) {
+            respond(exchange, 404, "the agent has no conversation for the thread " + threadId, origin);
+            return;
+        }
+        Optional<RunFeed> underItsKey = threads.run(threadOf(conversation.get()));
+        if (underItsKey.isPresent() && follow(exchange, origin, underItsKey.get())) return;
+
+        String runId = RunFeed.newRunId();
+        OutputStream out = beginStream(exchange, origin);
+        send(out, new AgUiEvent.RunStarted(threadId, runId));
+        send(out, new AgUiEvent.MessagesSnapshot(conversation.get().transcript().messages().toList(), Optional.empty()));
+        Optional<String> state = conversation.get().leaf().flatMap(conversation.get()::entry).flatMap(LampConversation.Entry::state);
+        Optional<AgUiEvent> stateEvent = RunFeed.stateEvent(state);
+        if (stateEvent.isPresent()) send(out, stateEvent.get());
+        send(out, new AgUiEvent.RunFinished(threadId, runId, List.of()));
+    }
+
+    /// Streams a run to a client that opened its thread.
+    ///
+    /// @return false when the run is over, and nothing was sent
+    private static boolean follow(HttpExchange exchange, Optional<String> origin, RunFeed run) throws IOException, InterruptedException {
+        Optional<RunFeed.Follower> follower = run.open();
+        if (follower.isEmpty()) return false;
+        try {
+            stream(exchange, origin, follower.get());
+        } finally {
+            run.leave(follower.get());
+        }
+        return true;
+    }
+
+    private void stop(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp) throws IOException, InterruptedException {
+        Optional<LampId.ConversationKey> asked = thread(threadId);
+        Optional<RunFeed> run = asked.flatMap(threads::run);
+        if (run.isEmpty()) {
+            Optional<LampConversation> conversation = asked.flatMap(thread -> conversation(lamp, thread));
+            if (conversation.isEmpty()) {
+                respond(exchange, 404, "the agent has no conversation for the thread " + threadId, origin);
+                return;
+            }
+            run = threads.run(threadOf(conversation.get()));
+        }
+        if (run.isPresent()) run.get().stop();
+        allowOrigin(exchange.getResponseHeaders(), origin);
+        exchange.sendResponseHeaders(204, -1);
+    }
+
+    private static Optional<LampId.ConversationKey> thread(String id) {
+        try {
+            return Optional.of(new LampId.ConversationKey(id));
+        } catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
+        }
+    }
+
+    // ─── runs ─────────────────────────────────────────────────────────────────────────────
+
+    /// Runs what the request asks, and streams it.
+    private void run(HttpExchange exchange, Optional<String> origin, RunInput input, Lamp lamp) throws IOException, InterruptedException {
+        // The run first: one that ends in between has left its messages in the conversation.
+        Optional<RunFeed> running = threads.run(input.threadId());
+        Optional<LampConversation> conversation = conversation(lamp, input.threadId());
+        LampId.ConversationKey thread = conversation.map(Endpoint::threadOf).orElse(input.threadId());
+        if (running.isEmpty()) running = threads.run(thread);
+
+        Set<String> owed = running.map(RunFeed::owedByClient).orElse(Set.of());
+        if (running.isPresent() && owed.isEmpty()) {
+            busy(exchange, origin);
+            return;
+        }
+        switch (RunPlan.of(input, conversation, owed)) {
+            case RunPlan.Refuse refuse -> respond(exchange, refuse.status(), refuse.why(), origin);
+            case RunPlan.Answer answer -> {
+                RunFeed feed = running.orElseThrow();
+                Optional<RunFeed.Next> next = answer.next().map(said -> new RunFeed.Next(new LampMessage.ToAgent(new LampId.Message(said.messageId()), said.text()), observer -> {
+                    LampConversation now = conversation(lamp, input.threadId())
+                            .orElseThrow(() -> new IllegalStateException("the thread's conversation is gone"));
+                    return lamp.prompt(RunPlan.prompt(said, input, lamp.conversationHead(now.id())
+                            .orElseThrow(() -> new IllegalStateException("the thread's conversation is empty"))), observer);
+                }));
+                Optional<RunFeed.Follower> follower = feed.resume(input.runId(), answer.results(), next);
+                if (follower.isEmpty()) busy(exchange, origin);
+                else stream(exchange, origin, input, feed, follower.get());
+            }
+            case RunPlan.Prompt plan -> {
+                LampPrompt prompt;
+                try {
+                    prompt = RunPlan.prompt(plan, input, message -> lamp.conversationHead(conversation.orElseThrow().id(), message));
+                } catch (IllegalArgumentException unusable) {
+                    respond(exchange, 400, String.valueOf(unusable.getMessage()), origin);
+                    return;
+                }
+                RunFeed feed = new RunFeed(input.threadId().value(), input.runId(), RunPlan.before(plan, conversation),
+                        plan.messageId().map(id -> new LampMessage.ToAgent(new LampId.Message(id), plan.text())), stateAt(plan, input, conversation),
+                        input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), over -> threads.end(thread, over));
+                if (!threads.begin(thread, feed)) {
+                    busy(exchange, origin);
+                    return;
+                }
+                RunFeed.Follower follower;
+                try {
+                    follower = feed.start(observer -> lamp.prompt(prompt, observer));
+                } catch (LampFailedException refused) {
+                    respond(exchange, statusFor(refused), refused.problem().whatHappened(), origin);
+                    return;
+                }
+                stream(exchange, origin, input, feed, follower);
+            }
+        }
+    }
+
+    private static void busy(HttpExchange exchange, Optional<String> origin) throws IOException {
+        respond(exchange, 409, "the agent is still working in this thread; send the message again when it is done", origin);
+    }
+
+    /// The thread's shared state as the run begins: the client's, or else what the conversation has
+    /// where the message goes.
+    private static Optional<String> stateAt(RunPlan.Prompt plan, RunInput input, Optional<LampConversation> conversation) {
+        if (input.state().isPresent()) return input.state();
+        return plan.where() instanceof RunPlan.Where.After after
+                ? conversation.orElseThrow().entry(after.message()).flatMap(LampConversation.Entry::state) : Optional.empty();
+    }
+
+    /// Streams a run to the client that sent it, which stops it by going away, unless it asked for
+    /// the run to go on.
+    private static void stream(HttpExchange exchange, Optional<String> origin, RunInput input, RunFeed feed, RunFeed.Follower follower)
+            throws IOException, InterruptedException {
+        try {
+            stream(exchange, origin, follower);
+        } catch (IOException clientGone) {
+            if (!input.options().keepRunning()) feed.stop();
+            throw clientGone;
+        } finally {
+            feed.leave(follower);
+        }
+    }
+
+    /// Sends a follower its events, to the last one of its AG-UI run.
+    private static void stream(HttpExchange exchange, Optional<String> origin, RunFeed.Follower follower) throws IOException, InterruptedException {
+        OutputStream out = beginStream(exchange, origin);
+        while (true) {
+            Optional<AgUiEvent> event = follower.next(QUIET);
+            if (event.isEmpty()) {
+                out.write(": the agent is working\n\n".getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                continue;
+            }
+            send(out, event.get());
+            if (event.get().endsTheRun()) return;
+        }
+    }
+
+    private static OutputStream beginStream(HttpExchange exchange, Optional<String> origin) throws IOException {
+        Headers response = exchange.getResponseHeaders();
+        response.set("Content-Type", "text/event-stream");
+        response.set("Cache-Control", "no-cache");
+        // nginx would otherwise hold the events back, and send them in batches.
+        response.set("X-Accel-Buffering", "no");
+        allowOrigin(response, origin);
+        exchange.sendResponseHeaders(200, 0);
+        return exchange.getResponseBody();
+    }
+
+    private static void send(OutputStream out, AgUiEvent event) throws IOException {
+        out.write(("data: " + event.json() + "\n\n").getBytes(StandardCharsets.UTF_8));
+        out.flush();
+    }
+
+    /// The HTTP status for a run the lamp refused: the session is not there, the run disagrees
+    /// with the conversation, or the run is one the agent cannot take.
+    private static int statusFor(LampFailedException refused) {
+        String code = refused.problem().code().value();
+        if (code.startsWith("OIL-SESSION-")) return 503;
+        if (code.startsWith("OIL-CONVERSATION-")) return 409;
+        return 400;
+    }
+
+    private static void respond(HttpExchange exchange, int status, String why, Optional<String> origin) throws IOException {
+        respond(exchange, status, "text/plain; charset=utf-8", why + "\n", origin);
+    }
+
+    private static void respond(HttpExchange exchange, int status, String contentType, String body, Optional<String> origin) throws IOException {
+        byte[] text = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        allowOrigin(exchange.getResponseHeaders(), origin);
+        exchange.sendResponseHeaders(status, text.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(text);
+        }
+    }
+
+    private static void allowOrigin(Headers response, Optional<String> origin) {
+        origin.ifPresent(allowed -> {
+            response.set("Access-Control-Allow-Origin", allowed);
+            response.set("Vary", "Origin");
+        });
+    }
+
+    private static Optional<String> header(Headers headers, String name) {
+        return Optional.ofNullable(headers.getFirst(name));
+    }
+}

@@ -12,7 +12,8 @@ import java.time.Duration
 /**
  * An AG-UI client, as a scenario needs one: it sends a run to a lamp's AG-UI server on this
  * machine, `POST /` with a `RunAgentInput`, and reads the Server-Sent Events the server streams
- * back, as a chat app would.
+ * back, as a chat app would. It also lists, opens and stops threads, with the requests oillamp's
+ * server adds to AG-UI.
  */
 class AgUiClient {
 
@@ -22,7 +23,7 @@ class AgUiClient {
         int status
         /** The response's headers, by lowercase name. */
         Map<String, List<String>> headers
-        /** The text of a refusal; empty for a stream of events. */
+        /** The body of an answer that is not a stream of events, such as a refusal's reason. */
         String text = ''
         /** Every event the server sent, each as the JSON object it wrote, in order. */
         List<Map> events = []
@@ -58,12 +59,44 @@ class AgUiClient {
                 .header('Content-Type', 'application/json')
                 .header('Accept', 'text/event-stream')
         headers.each { name, value -> request.header(name, value) }
-        var response = http.send(request.POST(HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(input))).build(),
-                HttpResponse.BodyHandlers.ofInputStream())
+        exchange(request.POST(HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(input))).build(), goOn)
+    }
+
+    /**
+     * Opens a thread with the client's token, `GET /threads/<threadId>`, and hands each event to
+     * `goOn` as it arrives, until the stream ends or `goOn` returns false; then the client closes
+     * the connection.
+     */
+    Answer open(String threadId, Closure<Boolean> goOn = { true }) { request('GET', "/threads/${threadId}", withToken(), goOn) }
+
+    /** The threads the server lists, `GET /threads`, each as the JSON object it wrote, in order. */
+    List<Map> threads() {
+        var answer = request('GET', '/threads', withToken())
+        assert answer.status == 200 : answer.text
+        (new JsonSlurper().parseText(answer.text) as Map).threads as List<Map>
+    }
+
+    /** Stops the run of a thread, `POST /threads/<threadId>/stop`. */
+    Answer stop(String threadId) { request('POST', "/threads/${threadId}/stop", withToken()) }
+
+    /** A request without a body, with `headers`, and no token unless they hold one. */
+    Answer request(String method, String path, Map<String, String> headers, Closure<Boolean> goOn = { true }) {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}${path}"))
+                .timeout(Duration.ofSeconds(60))
+                .method(method, HttpRequest.BodyPublishers.noBody())
+        headers.each { name, value -> request.header(name, value) }
+        exchange(request.build(), goOn)
+    }
+
+    private Map<String, String> withToken() { ['Authorization': 'Bearer ' + token] }
+
+    /** Sends a request, and reads its answer: a stream of events one by one, anything else whole. */
+    private Answer exchange(HttpRequest request, Closure<Boolean> goOn) {
+        var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
         var answer = new Answer(status: response.statusCode(), headers: response.headers().map())
         var reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))
         try {
-            if (answer.status != 200) {
+            if (answer.headers['content-type'] != ['text/event-stream']) {
                 answer.text = reader.text
                 return answer
             }

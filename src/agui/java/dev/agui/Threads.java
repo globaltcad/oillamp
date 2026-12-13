@@ -5,55 +5,23 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import dev.cli.LampId;
 
-/// What each AG-UI thread is doing on this server. A thread that is in neither state has nothing
-/// going on: its next run starts a new lamp run.
+/// The run each AG-UI thread has on this server. A thread without one has nothing going on: its
+/// next message starts a run.
+///
+/// A thread has at most one run, from before the lamp is given its message until the lamp run
+/// ended, also while no client is connected to it.
 final class Threads {
 
-    /// What one thread is doing.
-    private sealed interface State {
-        /// A client's request streams one of the thread's runs now.
-        record Streaming() implements State {}
+    private final ConcurrentHashMap<LampId.ConversationKey, RunFeed> runs = new ConcurrentHashMap<>();
 
-        /// The agent waits for the client's results of tool calls, in the lamp run `feed`
-        /// follows, and the thread's next run brings them.
-        record AwaitingClient(RunFeed feed) implements State {}
-    }
+    /// The run of `thread`, if it has one.
+    Optional<RunFeed> run(LampId.ConversationKey thread) { return Optional.ofNullable(runs.get(thread)); }
 
-    /// What a request found when it claimed a thread.
-    sealed interface Claim {
-        /// Another request streams one of the thread's runs.
-        record Busy() implements Claim {}
+    /// Makes `run` the run of `thread`, unless the thread has one.
+    ///
+    /// @return whether it is now
+    boolean begin(LampId.ConversationKey thread, RunFeed run) { return runs.putIfAbsent(thread, run) == null; }
 
-        /// The request has the thread to itself until it [releases][#release] it. `awaiting` is
-        /// the lamp run in which the agent waits for the client, if any.
-        record Claimed(Optional<RunFeed> awaiting) implements Claim {}
-    }
-
-    private final ConcurrentHashMap<LampId.ConversationKey, State> states = new ConcurrentHashMap<>();
-
-    Claim claim(LampId.ConversationKey thread) {
-        Claim[] claim = new Claim[1];
-        states.compute(thread, (_, state) -> {
-            claim[0] = switch (state) {
-                case null -> new Claim.Claimed(Optional.empty());
-                case State.Streaming _ -> new Claim.Busy();
-                case State.AwaitingClient awaiting -> new Claim.Claimed(Optional.of(awaiting.feed()));
-            };
-            return claim[0] instanceof Claim.Busy ? state : new State.Streaming();
-        });
-        return claim[0];
-    }
-
-    /// The request that claimed `thread` is done with it. `awaiting` is the lamp run in which the
-    /// agent now waits for the client, if any.
-    void release(LampId.ConversationKey thread, Optional<RunFeed> awaiting) {
-        if (awaiting.isPresent()) states.put(thread, new State.AwaitingClient(awaiting.get()));
-        else states.remove(thread);
-    }
-
-    /// Forgets that the agent waits for the client in `feed`'s lamp run, which ended. Does
-    /// nothing when a request has claimed the thread since.
-    void forget(LampId.ConversationKey thread, RunFeed feed) {
-        states.remove(thread, new State.AwaitingClient(feed));
-    }
+    /// `run` is over.
+    void end(LampId.ConversationKey thread, RunFeed run) { runs.remove(thread, run); }
 }
