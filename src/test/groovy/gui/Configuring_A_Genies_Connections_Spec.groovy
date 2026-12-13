@@ -140,6 +140,35 @@ class Configuring_A_Genies_Connections_Spec extends Specification {
             engine.environment.get('OILLAMP_MCP_TOKEN_WIKI') == 'tok-pasted-7f3a'
     }
 
+    def 'A new AG-UI token and the address of the genie are one link, which a chat app can scan or the user can paste'() {
+        reportInfo """
+            A chat app needs two things to talk to a genie: the address of its AG-UI server, and a
+            token. Typing 64 digits on a phone is a pain, so the access page shows both in one QR
+            code. The code holds a link: the address, then `#token=` and the token. Browsers keep
+            what follows a `#` to themselves, so even a camera app that opens the link in a browser
+            sends the token to nobody.
+
+            The lamp's file does not say how other machines reach the server, so the page suggests
+            an address, and the user can correct it. A domain such as `agent.example.com` is expected
+            to have HTTPS in front of it. An IP address or a name of the local network, such as that of a
+            VPN, leads to the server's own port.
+        """
+        given: 'an AG-UI server as the user set it up on the access page, and a token'
+            var agui = HostAccess.Agui.DEFAULTS.withServe(serving).withHosts(hosts)
+            var token = HostAccess.AguiToken.generate()
+
+        expect: 'the link has the likely address and the token, and is the token alone when no address is known'
+            token.withAddress(agui.likelyAddress()) == link.replace('TOKEN', token.token())
+
+        where:
+            serving                  | hosts                              || link
+            HostAccess.Serving.LOCAL | ''                                 || 'http://127.0.0.1:7700#token=TOKEN'
+            HostAccess.Serving.OPEN  | 'agent.example.com\nother.example' || 'https://agent.example.com#token=TOKEN'
+            HostAccess.Serving.OPEN  | '100.101.102.103'                  || 'http://100.101.102.103:7700#token=TOKEN'
+            HostAccess.Serving.OPEN  | 'homeserver'                       || 'http://homeserver:7700#token=TOKEN'
+            HostAccess.Serving.OPEN  | ''                                 || 'TOKEN'
+    }
+
     def 'A new AG-UI token is shown once: only its SHA-256 goes into the lamp\'s file, and the token itself is written nowhere'() {
         given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the AG-UI part of its access page'
             SwingUtilities.invokeAndWait { app.wake(jafar) }

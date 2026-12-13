@@ -5005,13 +5005,43 @@ public enum Lang {
             };
         }
 
-        public String A_PHONE_CAN_READ_IT_FROM_THIS_CODE() {
+        public String A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN() {
             return switch (lang) {
-                case ENGLISH -> "A phone can read the token from this code.";
-                case GERMAN -> "Ein Handy kann das Token aus diesem Code lesen.";
-                case SPANISH -> "Un móvil puede leer el token de este código.";
-                case JAPANESE -> "スマートフォンでこのコードからトークンを読み取れます。";
-                case CHINESE -> "手机可以从这个码中读取令牌。";
+                case ENGLISH -> "A chat app that scans this code gets the address and the token at once. Correct the address if the app has to use another one.";
+                case GERMAN -> "Eine Chat-App, die diesen Code scannt, hat Adresse und Token auf einmal. Korrigiere die Adresse, wenn die App eine andere braucht.";
+                case SPANISH -> "Una app de chat que escanee este código recibe la dirección y el token a la vez. Corrige la dirección si la app necesita otra.";
+                case JAPANESE -> "このコードを読み取ったチャットアプリは、アドレスとトークンを一度に受け取ります。アプリが別のアドレスを使う場合は直してください。";
+                case CHINESE -> "聊天应用扫描此码即可同时获得地址和令牌。如果应用需要使用其他地址，请更正。";
+            };
+        }
+
+        public String THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY() {
+            return switch (lang) {
+                case ENGLISH -> "This address works on this computer only. For a phone, choose that it is open to other machines.";
+                case GERMAN -> "Diese Adresse funktioniert nur auf diesem Computer. Für ein Handy muss er für andere Geräte offen sein.";
+                case SPANISH -> "Esta dirección solo funciona en este ordenador. Para un móvil, elige que esté abierto a otras máquinas.";
+                case JAPANESE -> "このアドレスはこのコンピューターでのみ使えます。スマートフォンで使うには、他のマシンにも公開してください。";
+                case CHINESE -> "此地址仅在这台计算机上有效。若要在手机上使用，请选择对其他机器开放。";
+            };
+        }
+
+        public String ADDRESS_FOR_THE_CHAT_APP() {
+            return switch (lang) {
+                case ENGLISH -> "Address for the chat app";
+                case GERMAN -> "Adresse für die Chat-App";
+                case SPANISH -> "Dirección para la app de chat";
+                case JAPANESE -> "チャットアプリ用のアドレス";
+                case CHINESE -> "聊天应用使用的地址";
+            };
+        }
+
+        public String COPY_ADDRESS_AND_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Copy address and token";
+                case GERMAN -> "Adresse und Token kopieren";
+                case SPANISH -> "Copiar dirección y token";
+                case JAPANESE -> "アドレスとトークンをコピー";
+                case CHINESE -> "复制地址和令牌";
             };
         }
 

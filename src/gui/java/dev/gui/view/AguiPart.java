@@ -48,7 +48,8 @@ import static swingtree.UI.*;
 ///  │ ┌ a new token ──────────────────────────────────────────────┐│
 ///  │ │ [••••••••••••••••••••••]  Show  Copy                       ││   while one was just made
 ///  │ │ copy it now, as Genies keeps only its hash                 ││
-///  │ │ [QR]  a phone can read it from this code                   ││   while it is on show
+///  │ │ address for the chat app [https://…]                       ││   while it is on show
+///  │ │ [QR]  a code with both, for a phone     Copy both          ││
 ///  │ └───────────────────────────────────────────────────────────┘│
 ///  │                                                   New token  │
 ///  └──────────────────────────────────────────────────────────────┘
@@ -98,6 +99,9 @@ final class AguiPart {
     /// Whether the user asked to see the new token, and its code; and whether they copied it.
     private final Var<Boolean> shown = Var.of(false);
     private final Var<Boolean> copied = Var.of(false);
+    /// The address the code has beside the token: the likely one, until the user corrects it.
+    private final Val<String> likelyAddress;
+    private final Var<String> address;
     private final QrCodeView qr = new QrCodeView();
 
     AguiPart(HostAccessPage page) {
@@ -112,6 +116,8 @@ final class AguiPart {
         rows = page.hostAccess.viewAs(Tuple.classTyped(HashRow.class), it -> it.draft().agui().hashes().mapTo(HashRow.class, hash ->
             new HashRow(hash, it.saved().agui().hashes().contains(hash))
         ));
+        likelyAddress = agui.viewAsString(HostAccess.Agui::likelyAddress);
+        address = Var.of(likelyAddress.get());
         owner = page.state.get().selected();
         // Forget the plaintext when its hash is saved, undone, or its genie removed.
         Viewable.cast(page.state).onChange(From.ALL, _ -> {
@@ -125,13 +131,16 @@ final class AguiPart {
             if (!owner.equals(selected)) {
                 owner = selected;
                 forgetDisplay();
+                address.set(From.VIEW, state.find(selected).map(it -> it.hostAccess().draft().agui().likelyAddress()).orElse(""));
                 var token = pending.get(selected);
                 if (token != null) display(token);
             } else if (!freshHash.get().isEmpty() && !pending.containsKey(selected)) {
                 forgetDisplay();
             }
         });
-        Viewable.cast(shown).onChange(From.ALL, _ -> qr.show(shown.get() ? fresh.get() : ""));
+        Viewable.cast(likelyAddress).onChange(From.ALL, _ -> address.set(From.VIEW, likelyAddress.get()));
+        Viewable.cast(shown).onChange(From.ALL, _ -> showCode());
+        Viewable.cast(address).onChange(From.ALL, _ -> showCode());
     }
 
     /// One token's row: its hash, and whether the lamp's file has it yet.
@@ -139,6 +148,13 @@ final class AguiPart {
 
     /// Mask it on navigation, but do not lose a token that has not yet been saved.
     void mask() { shown.set(From.VIEW, false); }
+
+    private void showCode() { qr.show(shown.get() ? addressAndToken() : ""); }
+
+    private String addressAndToken() {
+        var token = pending.get(owner);
+        return token == null ? "" : token.withAddress(address.get());
+    }
 
     private void forgetDisplay() {
         mask();
@@ -310,21 +326,44 @@ final class AguiPart {
             )
             .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::COPY_IT_NOW_GENIES_KEEPS_ONLY_ITS_HASH), Palette::BRASS, Val.of(true)))
             .add("growx, wmin 0",
+                box("ins 0, fillx, wrap 1, gap 4", "[grow]")
+                .isVisibleIf(shown)
+                .add(
+                    label(words.viewAsString(Lang.HostAccessPage::ADDRESS_FOR_THE_CHAT_APP))
+                    .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT())))
+                )
+                .add("growx, wmin 0",
+                    textField(address).group(Skin.INPUT)
+                    .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
+                )
+            )
+            .add("growx, wmin 0",
                 box().withLayout(qrBeside.viewAs(Layout.class, it -> it ? QR_BESIDE : QR_ABOVE))
                 .isVisibleIf(shown)
                 .add(UI.of(qr))
-                .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_PHONE_CAN_READ_IT_FROM_THIS_CODE), Val.of(true)))
+                .add(
+                    box("ins 0, fillx, wrap 1, gap 8", "[grow]")
+                    .add("growx, wmin 0", ViewPartsUtil.note(theme, Viewable.of(String.class, address, words, (it, w) -> leadsHereOnly(it)
+                        ? w.THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY() : w.A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN()), Val.of(true)))
+                    .add("left", button(words.viewAsString(Lang.HostAccessPage::COPY_ADDRESS_AND_TOKEN)).group(Skin.QUIET_BUTTON)
+                        .onClick(_ -> toClipboard(addressAndToken())))
+                )
             );
     }
 
     private UIForButton<JButton> copy() {
         return
             button(Viewable.of(String.class, copied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
-            .onClick(_ -> {
-                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(fresh.get()), null);
-                copied.set(From.VIEW, true);
-            });
+            .onClick(_ -> toClipboard(fresh.get()));
     }
+
+    /// Copies `text`, which has the token in it, so the user has it now.
+    private void toClipboard(String text) {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+        copied.set(From.VIEW, true);
+    }
+
+    private static boolean leadsHereOnly(String address) { return address.matches("https?://(127\\.0\\.0\\.1|localhost)([:/].*)?"); }
 
     // ─── web pages and names ───────────────────────────────────────────────────────────────
 
