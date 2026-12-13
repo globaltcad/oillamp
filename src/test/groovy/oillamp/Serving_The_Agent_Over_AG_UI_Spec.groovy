@@ -390,8 +390,9 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
                     [id: 'edited-1', role: 'assistant', content: 'Five.'],
                     [id: 'user-2', role: 'user', content: 'Are you sure?']]])
 
-        then: 'the server answers `409`, names `edited-1`, and the agent received nothing'
+        then: 'the server answers `409` with the reason `different-history`, names `edited-1`, and the agent received nothing'
             answer.status == 409
+            answer.headers['oillamp-refusal'] == ['different-history']
             answer.text.contains('edited-1')
             prompts.isEmpty()
 

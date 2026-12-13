@@ -264,7 +264,8 @@ final class Endpoint implements HttpHandler {
             return;
         }
         switch (RunPlan.of(input, conversation, owed)) {
-            case RunPlan.Refuse refuse -> respond(exchange, refuse.status(), refuse.why(), origin);
+            case RunPlan.Unusable unusable -> respond(exchange, 400, unusable.why(), origin);
+            case RunPlan.Conflict conflict -> refuse(exchange, conflict.reason(), conflict.why(), origin);
             case RunPlan.Answer answer -> {
                 RunFeed feed = running.orElseThrow();
                 Optional<RunFeed.Next> next = answer.next().map(said -> new RunFeed.Next(new LampMessage.ToAgent(new LampId.Message(said.messageId()), said.text()), observer -> {
@@ -305,7 +306,7 @@ final class Endpoint implements HttpHandler {
     }
 
     private static void busy(HttpExchange exchange, Optional<String> origin) throws IOException {
-        respond(exchange, 409, "the agent is still working in this thread; send the message again when it is done", origin);
+        refuse(exchange, Refusal.BUSY, "the agent is still working in this thread; send the message again when it is done", origin);
     }
 
     /// The thread's shared state as the run begins: the client's, or else what the conversation has
@@ -368,6 +369,13 @@ final class Endpoint implements HttpHandler {
         if (code.startsWith("OIL-SESSION-")) return 503;
         if (code.startsWith("OIL-CONVERSATION-")) return 409;
         return 400;
+    }
+
+    private static void refuse(HttpExchange exchange, Refusal reason, String why, Optional<String> origin) throws IOException {
+        exchange.getResponseHeaders().set(Refusal.HEADER, reason.code());
+        // Without this, a browser hides the header from a page of another origin.
+        exchange.getResponseHeaders().set("Access-Control-Expose-Headers", Refusal.HEADER);
+        respond(exchange, 409, why, origin);
     }
 
     private static void respond(HttpExchange exchange, int status, String why, Optional<String> origin) throws IOException {

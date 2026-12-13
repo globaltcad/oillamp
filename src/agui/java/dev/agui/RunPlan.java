@@ -77,7 +77,15 @@ sealed interface RunPlan {
     record Prompt(String text, Optional<String> messageId, Where where) implements RunPlan {}
 
     /// The run is refused before it starts, with an HTTP status and why, for the client.
-    record Refuse(int status, String why) implements RunPlan {}
+    sealed interface Refuse extends RunPlan {
+        String why();
+    }
+
+    /// The run itself is unusable.
+    record Unusable(String why) implements Refuse {}
+
+    /// The run does not fit the thread as it is now.
+    record Conflict(Refusal reason, String why) implements Refuse {}
 
     /// Where in the agent's conversations a new message goes.
     sealed interface Where {
@@ -94,18 +102,18 @@ sealed interface RunPlan {
     /// @param waitingFor the calls of the client's tools the agent waits for in this thread
     static RunPlan of(RunInput input, Optional<LampConversation> conversation, Set<String> waitingFor) {
         List<RunInput.Message> messages = input.messages().toList();
-        if (messages.isEmpty()) return new Refuse(400, "the run has no messages");
+        if (messages.isEmpty()) return new Unusable("the run has no messages");
         if (!waitingFor.isEmpty()) return answer(messages, waitingFor);
 
         RunInput.Message newest = messages.getLast();
         List<RunInput.Message> history = messages.subList(0, messages.size() - 1);
         return switch (newest) {
             case RunInput.Message.Assistant _ ->
-                new Refuse(400, "the newest message is the agent's; send a user message, or the results of its tool calls");
+                new Unusable("the newest message is the agent's; send a user message, or the results of its tool calls");
             case RunInput.Message.User user -> conversation.isPresent() ? placed(user, history, conversation.get(), input.options())
                     : beginning(user, history);
             case RunInput.Message.ToolResult _ -> conversation.isPresent() ? late(messages, conversation.get())
-                    : new Refuse(400, "the thread is new to the agent, so it called no tools; a new thread begins with a user message");
+                    : new Unusable("the thread is new to the agent, so it called no tools; a new thread begins with a user message");
         };
     }
 
@@ -122,7 +130,7 @@ sealed interface RunPlan {
             }
         Optional<Said> next = Said.all(messages.subList(last + 1, messages.size()));
         if (answers.isEmpty() || (next.isPresent() && !missing.isEmpty()))
-            return new Refuse(409, "the agent waits for the result of the tool call " + String.join(", ", missing)
+            return new Conflict(Refusal.WAITING_FOR_TOOL, "the agent waits for the result of the tool call " + String.join(", ", missing)
                     + "; send it as a tool message first");
         return new Answer(answers, next);
     }
@@ -132,7 +140,7 @@ sealed interface RunPlan {
         try {
             return new Prompt(newest.text(), Optional.of(newest.id()), new Where.NewConversation(Optional.of(transcript(history))));
         } catch (IllegalArgumentException unusable) {
-            return new Refuse(400, "the thread's history cannot be the start of a conversation: " + unusable.getMessage());
+            return new Unusable("the thread's history cannot be the start of a conversation: " + unusable.getMessage());
         }
     }
 
@@ -143,9 +151,9 @@ sealed interface RunPlan {
             // When no client answered in time, the conversation has a failed result.
             if (conversation.entries().stream().anyMatch(entry -> entry.message() instanceof LampMessage.ToolResult stored
                     && stored.toolCallId().value().equals(result.toolCallId()) && !stored.failed()))
-                return new Refuse(409, "the tool call " + result.toolCallId() + " has been answered already");
+                return new Conflict(Refusal.ALREADY_ANSWERED, "the tool call " + result.toolCallId() + " has been answered already");
         return switch (place(messages, conversation)) {
-            case Place.Refused refused -> new Refuse(409, refused.why());
+            case Place.Refused refused -> new Conflict(Refusal.DIFFERENT_HISTORY, refused.why());
             case Place.Found found -> new Prompt(tooLate(results), Optional.empty(), found.where());
         };
     }
@@ -154,10 +162,10 @@ sealed interface RunPlan {
     /// stands in `conversation`.
     private static RunPlan placed(RunInput.Message.User newest, List<RunInput.Message> history, LampConversation conversation, RunInput.Options options) {
         return switch (place(history, conversation)) {
-            case Place.Refused refused -> new Refuse(409, refused.why());
+            case Place.Refused refused -> new Conflict(Refusal.DIFFERENT_HISTORY, refused.why());
             case Place.Found found -> {
                 if (options.refuseOutdated() && !(found.where() instanceof Where.After(var _, var atTheEnd) && atTheEnd))
-                    yield new Refuse(409, "the thread has messages this history does not have; open the thread, and send the message again");
+                    yield new Conflict(Refusal.OUTDATED, "the thread has messages this history does not have; open the thread, and send the message again");
                 List<RunInput.Message> unreceived = new ArrayList<>(found.unreceived());
                 unreceived.add(newest);
                 boolean sentBefore = asMessageId(newest.id()).flatMap(conversation::entry).isPresent();

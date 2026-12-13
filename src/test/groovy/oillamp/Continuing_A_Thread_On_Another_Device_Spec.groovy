@@ -271,8 +271,9 @@ class Continuing_A_Thread_On_Another_Device_Spec extends Specification {
             var tooLate = laptop.run([threadId: 'thread-1', runId: 'run-3', tools: [pickDate],
                                       messages: history + [[id: 'tool-laptop', role: 'tool', toolCallId: call.toolCallId, content: '2026-06-20']]])
 
-        then: 'the server refuses the run with `409`, and the conversation ends with the booking for the phone\'s date'
+        then: 'the server refuses the run with `409` and the reason `already-answered`, and the conversation ends with the booking for the phone\'s date'
             tooLate.status == 409
+            tooLate.headers['oillamp-refusal'] == ['already-answered']
             var conversation = lamp.conversationWithKey(new LampId.ConversationKey('thread-1')).orElseThrow()
             conversation.transcript().messages().last().text() == 'Booked for 2026-06-14.'
             conversation.entries().every { conversation.children(it.id()).size() <= 1 }
@@ -558,8 +559,9 @@ class Continuing_A_Thread_On_Another_Device_Spec extends Specification {
             var refused = laptop.run([threadId: 'thread-1', runId: 'run-2', messages: [
                     [id: 'user-1', role: 'user', content: 'Sort my photos'], [id: 'user-2', role: 'user', content: 'And my videos']]])
 
-        then: 'the server refuses the run with `409`'
+        then: 'the server refuses the run with `409`, and gives the reason `busy` in the header `Oillamp-Refusal`'
             refused.status == 409
+            refused.headers['oillamp-refusal'] == ['busy']
 
         when: 'the agent finishes the phone\'s run'
             mayFinish.countDown()
@@ -768,8 +770,9 @@ class Continuing_A_Thread_On_Another_Device_Spec extends Specification {
             var question = [id: 'user-3', role: 'user', content: 'Who is coming?']
             var refused = phone.run([threadId: 'thread-1', runId: 'run-3', forwardedProps: [oillamp: [refuseOutdated: true]], messages: knownToPhone + [question]])
 
-        then: 'the server refuses the run with `409`, and the agent does not receive the message'
+        then: 'the server refuses the run with `409` and the reason `outdated`, and the agent does not receive the message'
             refused.status == 409
+            refused.headers['oillamp-refusal'] == ['outdated']
             before.isEmpty()
 
         when: 'the phone opens the thread, and sends the message again after the messages it received'

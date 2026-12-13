@@ -103,6 +103,8 @@ hosts = []             # serve = "open": the host names the server answers to be
   `WWW-Authenticate: Bearer`), `403` (origin), `421` (host), `400` (the input), `409` (a history the
   conversation does not have, a thread the agent works in already, the agent waiting for a tool's result,
   or a conflict the lamp reports), `503` (the session is not running).
+- **The reason for a `409`** is in the header `Oillamp-Refusal`, for programs: `busy`, `outdated`,
+  `waiting-for-tool`, `already-answered` or `different-history` (`Refusal`). The text is for people.
 - **The client's history** is mapped to the conversation by message id; a client's `tool` message
   for a call of its own tools is found by its `toolCallId`, since the conversation keeps the result
   under an id of its own. The agent's messages in the history must be on the conversation's line to
