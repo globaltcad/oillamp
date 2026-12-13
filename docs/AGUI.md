@@ -131,6 +131,125 @@ Known limits:
   whose conversation has no result for those calls (such as after the session stopped mid-wait),
   is refused with `409`.
 
+## Several devices in one conversation
+
+Agreed (2026-12-13), not built yet. `Continuing_A_Thread_On_Another_Device_Spec` describes it.
+
+A person talks to one agent from a laptop and a phone. AG-UI 1.0 has no request that lists threads,
+none that fetches a thread's messages, and no way to resume a broken stream; it leaves them to the
+application. So the server gets three requests of its own, which answer with AG-UI's events wherever
+they carry a conversation. The access checks (`Access`) are the same as for a run, and a reverse
+proxy may put its prefix before each path.
+
+| Request | Answer |
+|---|---|
+| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running"}]}`, the thread written to last first |
+| `GET …/threads/<threadId>` | the thread's messages and state, and the run the agent works on, as Server-Sent Events |
+| `POST …/threads/<threadId>/stop` | `204`; stops the thread's run, if there is one |
+
+A `POST` to any other path is a run, as before. A `threadId` the agent has no conversation for is
+answered with `404`.
+
+**Thread ids.** A conversation's `threadId` is its key when it has one, and otherwise its whole
+conversation id, so that conversations begun in another application, or by a job, can be opened and
+continued too. A run's `threadId` is looked up the same way: as a key first, then as a whole
+conversation id, never as the beginning of one. In a path, a client writes it percent-encoded, as one
+segment.
+
+**Opening a thread.** The stream is one run:
+
+1. `RUN_STARTED`, with the `runId` of the run the agent works on, or a new one the server makes up
+   when the agent does nothing in this thread;
+2. `MESSAGES_SNAPSHOT` with every finished message of the conversation's line, also those of the
+   current run, and `STATE_SNAPSHOT` with the state as it is now, when the thread has one;
+3. the events of the messages that are not finished, each from its beginning, and then every new
+   event as it happens;
+4. the current run's own last event, or `RUN_FINISHED` right after the snapshots when there is none.
+
+A message of the agent's is finished when it has ended and each tool it calls has its result. AG-UI
+has history restated as a snapshot, and only new material streamed, so a message is in one or the
+other, never in both. A client that lost its connection in the middle of a message drops its partial
+text, because the snapshot does not have that message, and receives it again whole. Reasoning needs
+more: AG-UI clients keep reasoning messages a snapshot does not mention, and would append the whole
+text to their partial copy. So when reasoning is still open, the snapshot ends with that reasoning
+message, with an empty text, which replaces the partial copy. Changes of the state before the
+snapshot are not sent again; they would take the state back for a moment.
+
+While the agent waits for a client to carry out a tool, the message that calls it is not finished.
+Opening the thread then streams that call, and ends with `RUN_FINISHED` and the call in
+`pendingToolCallIds`, so that this device can answer it too. The list says `running` for such a
+thread, and stopping it works. The first answer counts: a second client's answer to the same call is
+refused with `409`.
+
+Any number of clients can have a thread open; closing one of these streams never stops the run.
+
+**Two choices a run can make.** Both are in the run's `forwardedProps`, under `oillamp`, and both are
+`false` unless the client sets them, so that other AG-UI clients see no difference:
+
+- `keepRunning`: the run goes on when the connection that started it closes. AG-UI clients stop a run
+  by closing the connection, so without it a closed connection cancels the run, as before. A client
+  that sets it stops the run with `POST …/threads/<threadId>/stop`: the official clients' own stop,
+  such as `abortRun()`, only closes the connection.
+- `refuseOutdated`: the run is refused with `409` when its history does not reach the conversation's
+  last message. A history that ends earlier otherwise means that the person went back, and starts a
+  second line there. A device that has not seen another device's messages sends the same history, so
+  only the client can tell the two apart: it sets this for a new message at the end of the chat, and
+  leaves it out when the person edits an earlier one.
+
+**One run at a time.** While the agent works in a thread, another run in it is refused with `409`,
+also when no client is connected to the first.
+
+Limits of this design:
+
+- A stream ends with its run. A client that has a thread open learns of a run another device starts
+  later only by opening the thread again, or from the list.
+- Runs that did not start over AG-UI, such as a job's, are in the messages once they have ended, but
+  are not streamed while they go on.
+- The events of a run's unfinished messages are kept in memory, for clients that open the thread.
+- A client that sets neither option behaves as AG-UI says. When it started the run, closing it stops
+  the run for every device. When it has not seen another device's messages, its next message starts a
+  second line. Nothing is lost, but a thread opens on the line written to last.
+- A client sends the thread's whole state with each run, and the agent takes it. So a device with an
+  old state overwrites another device's change.
+
+AG-UI 1.0 has no standard for any of these requests. CopilotKit's own runtime opens a thread with
+`POST …/agent/<agent>/connect` and stops it with `POST …/agent/<agent>/stop/<threadId>`, but only
+together with other requests of that runtime, so serving those two alone would let no more clients in.
+
+## Any AG-UI client
+
+Agreed (2026-12-13), not built yet. `Working_With_Any_AG_UI_Client_Spec` describes it. A review of
+the server against AG-UI 1.0 and its TypeScript, Kotlin and Dart clients found where it is stricter
+than the protocol, or departs from it.
+
+- **Version.** `RUN_STARTED` has `protocolVersion: "1.0"`. The client's own version is not checked,
+  except that a run may be refused for another major version.
+- **What the agent cannot use.** A message part that is not text, and a message with an unknown role,
+  do not fail the run. The agent is told in the message's place in the text that a part was left out,
+  so that a message with only an image still says something. A tool or context entry without a
+  description is accepted.
+- **History.** The server looks for the last message of the history that the conversation has, and
+  puts the run after it. User messages after that one, which the conversation does not have, such as
+  one refused with `409` while the agent worked, reach the agent together with the new message.
+  Unknown user messages before it are ignored. A message of the agent's that the conversation does
+  not have is still refused with `409`, because the client changed what the agent said.
+- **The same message again.** A client whose connection dropped may send its newest message again
+  under the same id, in a new run. The agent answers it again, on a new line.
+- **Tool results before a message.** The results of a client's tools may be followed by a user
+  message. The waiting agent receives the results, and then the message, and one stream carries both.
+- **A run the server stops at its time limit** ends as `cancelled`, not as `RUN_ERROR`: AG-UI counts
+  a limit the server enforces as a run that was stopped.
+
+Without a scenario so far:
+
+- When the time to answer a client's tool runs out (`RunPlan.ANSWER_WITHIN`), the agent is told so,
+  but no `TOOL_CALL_RESULT` goes to clients: AG-UI leaves the result of such a call to the client.
+  Ten minutes is not a setting, so a scenario cannot wait for it yet.
+- When one message calls a client's tool and a tool of the agent's own, `pendingToolCallIds` must
+  list every call without a result. The stand-in pi cannot call both in one message yet.
+- Whether the real pi keeps the part of an answer it had written when it was stopped. If it does not,
+  the client's next history has a message the conversation lacks, and must not be refused for it.
+
 ## Left out for now
 
 HTTPS inside oillamp, rate limiting, showing the server in Genies.
