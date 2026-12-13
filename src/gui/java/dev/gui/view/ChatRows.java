@@ -120,25 +120,56 @@ final class ChatRows {
         this.search = search;
     }
 
-    /// Built later than the window, whenever the conversation changes, so it enters the style
-    /// sheet again.
-    UIForAnySwing<?, ?> row(Var<Entry> entry) {
+    /// One block of the chat: a message, or a group of steps. Blocks and their rows are built
+    /// as the conversation changes, so they enter the style sheet again.
+    UIForAnySwing<?, ?> block(Var<GenieStepGroups.Block> block, GenieStepGroups stepGroups, Var<Tuple<Entry>> transcript) {
+        return UI.of(UI.use(look, () -> {
+            GenieStepGroups.Block initial = block.get();
+            UIForAnySwing<?, ?> content;
+            if (initial.hasSteps()) {
+                Val<Tuple<Entry>> members = block.viewAs(Tuple.classTyped(Entry.class), GenieStepGroups.Block::entries);
+                content = new GenieStepGroupView(
+                    block, stepGroups.open(initial.id()), open -> stepGroups.choose(initial.id(), open)
+                ).view(words, theme, GENIE_SIZE + 8,
+                    box("fillx, wrap 1, ins 0, gap 0", "[grow]").addAll("growx, wmin 0", members,
+                        entry -> stepRow(members, entry, transcript))
+                );
+            } else {
+                content = message(block.viewAs(Entry.class, it -> it.entries().first()));
+            }
+            return panel("fill, ins 0", "[grow, center]")
+                .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+                .add("growx, wmin 0, wmax " + COLUMN, content)
+                .get(JPanel.class);
+        }));
+    }
+
+    private UIForAnySwing<?, ?> stepRow(Val<Tuple<Entry>> members, Entry initial, Var<Tuple<Entry>> transcript) {
+        UUID id = initial.id();
+        Val<Entry> entry = members.viewAs(Entry.class, it -> {
+            for (Entry member : it) if (member.id().equals(id)) return member;
+            return initial;
+        });
+        // Only the transcript owns individual row state. The projection will update the row.
+        Runnable toggle = () -> transcript.update(From.VIEW, entries -> {
+            for (int at = 0; at < entries.size(); at++) {
+                Entry current = entries.get(at);
+                if (current.id().equals(id)) return entries.setAt(at, current.withExpanded(!current.expanded()));
+            }
+            return entries;
+        });
         return UI.of(UI.use(look, () ->
-            panel("fill, ins 0", "[grow, center]")
-            .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
-            .add("growx, wmin 0, wmax " + COLUMN, body(entry))
-            .get(JPanel.class)
+            (initial.kind() == Entry.Kind.THINKING ? thought(entry, toggle) : tool(entry, toggle)).get(JPanel.class)
         ));
     }
 
-    private UIForAnySwing<?, ?> body(Var<Entry> entry) {
+    private UIForAnySwing<?, ?> message(Val<Entry> entry) {
         return switch (entry.get().kind()) {
             case YOU -> yours(entry);
             case GENIE -> answer(entry);
-            case THINKING -> thought(entry);
-            case TOOL -> tool(entry);
             case FILE -> file(entry);
             case NOTICE -> notice(entry);
+            case THINKING, TOOL -> throw new IllegalArgumentException("A step needs its own row");
         };
     }
 
@@ -175,7 +206,7 @@ final class ChatRows {
     /// A bubble on the right, with a text editor in place of its Markdown while editing.
     /// The draft is local to the row: neither the transcript nor the composer changes as the
     /// user types. Only sending it starts another branch.
-    private UIForAnySwing<?, ?> yours(Var<Entry> entry) {
+    private UIForAnySwing<?, ?> yours(Val<Entry> entry) {
         UUID id = entry.get().id();
         Val<Boolean> editable = Viewable.of(Boolean.class, genie, entry, Genie::canAskInstead);
         Val<Boolean> editing = editingQuestion.viewAs(Boolean.class, current -> current.filter(id::equals).isPresent());
@@ -208,7 +239,7 @@ final class ChatRows {
     }
 
     private UIForBox<JBox> questionBubble(
-        Var<Entry> entry, Val<Boolean> editing, Var<String> draft, Runnable cancel,
+        Val<Entry> entry, Val<Boolean> editing, Var<String> draft, Runnable cancel,
         MessageActions actions, Event focusText
     ) {
         return
@@ -234,7 +265,7 @@ final class ChatRows {
     }
 
     private UIForBox<JBox> questionActions(
-        Var<Entry> entry, Val<Boolean> editable, Val<Boolean> noEditor, Var<String> draft, MessageActions actions
+        Val<Entry> entry, Val<Boolean> editable, Val<Boolean> noEditor, Var<String> draft, MessageActions actions
     ) {
         return
             box("ins 0, gap 0, hidemode 3").isVisibleIf(actions.revealed)
@@ -356,7 +387,7 @@ final class ChatRows {
     /// as clicking that branch in the tree. Hidden for a message that was never edited. Disabled
     /// while the genie wakes, and while it answers in this conversation, because the chat does
     /// not switch then.
-    private UIForAnySwing<?, ?> versions(Var<Entry> entry, MessageActions actions) {
+    private UIForAnySwing<?, ?> versions(Val<Entry> entry, MessageActions actions) {
         Val<Conversation.Versions> versions = Viewable.of(Conversation.Versions.class, genie, entry, (it, question) ->
             it.conversations().current()
             .map(conversation -> conversation.versionsOf(question.ref()))
@@ -396,7 +427,7 @@ final class ChatRows {
     ///
     /// Which model wrote it shows only when the user points at the answer, so the chat stays as
     /// plain as a chat between two people.
-    private UIForAnySwing<?, ?> answer(Var<Entry> entry) {
+    private UIForAnySwing<?, ?> answer(Val<Entry> entry) {
         Val<Boolean> copyable = entry.viewAs(Boolean.class, it -> !it.isWriting());
         Val<String> writtenBy = Viewable.of(String.class, entry, lang, Entry::writtenBy);
         UUID id = entry.get().id();
@@ -458,7 +489,7 @@ final class ChatRows {
 
     /// The genie's thoughts, when its model shares them: a bar like a tool's, moving while it
     /// thinks. Click it to watch the thoughts as they come, or to read them afterwards.
-    private UIForAnySwing<?, ?> thought(Var<Entry> entry) {
+    private UIForPanel<JPanel> thought(Val<Entry> entry, Runnable toggle) {
         UUID id = entry.get().id();
         Val<SearchOverlay.Marks> marks = search.marksOf(id);
         Val<Boolean> writing = entry.viewAs(Boolean.class, Entry::isWriting);
@@ -497,7 +528,7 @@ final class ChatRows {
             .withTooltip(Viewable.of(String.class, entry, words, (it, chat) ->
                 it.expanded() ? chat.CLICK_TO_FOLD_THE_THOUGHTS_AWAY() : chat.CLICK_TO_SEE_WHAT_THE_GENIE_THINKS()
             ))
-            .onMouseClick(_ -> entry.update(From.VIEW, e -> e.withExpanded(!e.expanded())));
+            .onMouseClick(_ -> toggle.run());
     }
 
     /// A bar that says what the user waits for while nothing of the answer has come yet: the
@@ -663,7 +694,7 @@ final class ChatRows {
     /// printed, right there in the conversation. A fine line then separates the two: click it
     /// to read all of what the tool does, such as a command too long for its line, and click it
     /// again to cut it short.
-    private UIForAnySwing<?, ?> tool(Var<Entry> entry) {
+    private UIForPanel<JPanel> tool(Val<Entry> entry, Runnable toggle) {
         UUID id = entry.get().id();
         Val<SearchOverlay.Marks> marks = search.marksOf(id);
         Val<Boolean> expanded = entry.viewAs(Boolean.class, it -> it.expanded() && !it.detail().isBlank());
@@ -761,12 +792,12 @@ final class ChatRows {
             .withTooltip(Viewable.of(String.class, entry, words, (it, chat) ->
                 it.detail().isBlank() ? it.title() + ": " + it.text() : chat.CLICK_TO_SEE_WHAT_IT_PRINTED()
             ))
-            .onMouseClick(_ -> entry.update(From.VIEW, e -> e.withExpanded(!e.expanded())));
+            .onMouseClick(_ -> toggle.run());
     }
 
     // ─── a file ────────────────────────────────────────────────────────────────────────────
 
-    private UIForAnySwing<?, ?> file(Var<Entry> entry) {
+    private UIForAnySwing<?, ?> file(Val<Entry> entry) {
         boolean handed = entry.get().notice().filter(Notice.HandedOver.class::isInstance).isPresent();
         return
             panel("fill, ins 6 38 6 0", "[grow]")
@@ -794,7 +825,7 @@ final class ChatRows {
     // ─── what the app says ─────────────────────────────────────────────────────────────────
 
     /// What the app says, in grey; or a problem, in red, beside the dizzy genie.
-    private UIForAnySwing<?, ?> notice(Var<Entry> entry) {
+    private UIForAnySwing<?, ?> notice(Val<Entry> entry) {
         boolean failed = entry.get().isFailed();
         UUID id = entry.get().id();
         Val<Marked> text = Viewable.of(Marked.class, lang.viewAsString(it -> entry.get().words(it)), search.marksOf(id), Marked::new);
