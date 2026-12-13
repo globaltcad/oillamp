@@ -469,10 +469,17 @@ final class SearchOverlay {
     private void reveal() {
         search.get().focused().ifPresent(match -> chat.ifPresent(pane -> follow.ifPresent(scroll -> {
             if (!(pane.getViewport().getView() instanceof JComponent view)) return;
-            textsShown(view).stream()
+            entryTexts(view, true).stream()
                 .filter(it -> match.entry().equals(it.getClientProperty(SHOWS_ENTRY)))
                 .findFirst()
                 .ifPresent(text -> {
+                    for (Container parent = text.getParent(); parent instanceof JComponent component; parent = parent.getParent()) {
+                        if (component.getClientProperty(GenieStepGroupView.REVEAL) instanceof Runnable unfold) {
+                            unfold.run();
+                            pane.validate();
+                            break;
+                        }
+                    }
                     Shown entry = shown.get(match.entry());
                     int length = Math.max(1, entry == null ? 1 : entry.text().length());
                     double along = Math.min(1, (match.start() + match.end()) / 2.0 / length);
@@ -495,7 +502,7 @@ final class SearchOverlay {
             Rectangle visible = pane.getViewport().getViewRect();
             Optional<JComponent> first = Optional.empty();
             Rectangle firstBounds = new Rectangle();
-            for (JComponent text : textsShown(view)) {
+            for (JComponent text : entryTexts(view, false)) {
                 Rectangle bounds = SwingUtilities.convertRectangle(text.getParent(), text.getBounds(), view);
                 if (bounds.y + bounds.height <= visible.y) continue;
                 if (first.isEmpty() || bounds.y < firstBounds.y) {
@@ -514,15 +521,21 @@ final class SearchOverlay {
         }).orElse(ChatSearch.START);
     }
 
-    /// The components in `view` that show an entry's text, and are shown.
-    private static List<JComponent> textsShown(Container view) {
+    /// Entry texts with their own detail open. Search navigation can also look inside folded
+    /// groups; the viewport's starting position must only consider what can be seen.
+    private static List<JComponent> entryTexts(Container view, boolean includeFoldedGroups) {
         List<JComponent> found = new ArrayList<>();
-        for (Component child : view.getComponents()) {
-            if (!child.isVisible() || !(child instanceof JComponent component)) continue;
-            if (component.getClientProperty(SHOWS_ENTRY) instanceof UUID) found.add(component);
-            else found.addAll(textsShown(component));
-        }
+        collectEntryTexts(view, includeFoldedGroups, found);
         return found;
+    }
+
+    private static void collectEntryTexts(Container view, boolean includeFoldedGroups, List<JComponent> found) {
+        for (Component child : view.getComponents()) {
+            if (!(child instanceof JComponent component)) continue;
+            if (!child.isVisible() && !(includeFoldedGroups && component.getClientProperty(GenieStepGroupView.REVEAL) != null)) continue;
+            if (component.getClientProperty(SHOWS_ENTRY) instanceof UUID) found.add(component);
+            else collectEntryTexts(component, includeFoldedGroups, found);
+        }
     }
 
     // ─── the chat and the bar over it ──────────────────────────────────────────────────────

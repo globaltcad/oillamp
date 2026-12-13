@@ -81,6 +81,9 @@ final class FollowTheEnd {
     /// Attaches to `pane`. The listeners this needs have no SwingTree methods.
     static FollowTheEnd on(JScrollPane pane) { return new FollowTheEnd(pane); }
 
+    /// Whether the chat stays at the bottom as it changes, rather than where the user scrolled to.
+    boolean isAtEnd() { return atBottom; }
+
     /// Scrolls to the bottom and stays there as the chat changes, as after sending a message or
     /// opening another conversation.
     void toEnd() {

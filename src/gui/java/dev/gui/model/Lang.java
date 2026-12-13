@@ -2182,6 +2182,16 @@ public enum Lang {
             };
         }
 
+        public String THOUGHT_ENTRY() {
+            return switch (lang) {
+                case ENGLISH -> "thought";
+                case GERMAN -> "Gedanke";
+                case SPANISH -> "pensamiento";
+                case JAPANESE -> "思考";
+                case CHINESE -> "思考";
+            };
+        }
+
         public String CLICK_TO_FOLD_THE_THOUGHTS_AWAY() {
             return switch (lang) {
                 case ENGLISH -> "Click to fold the thoughts away";

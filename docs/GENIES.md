@@ -327,7 +327,15 @@ schedule runs, that it does that job first, with the job's title and how long it
 sent meanwhile waits for the job, since the lamp runs one thing at a time; a job the genie missed
 while asleep runs as soon as it wakes. The line under the genie's name then says "doing a scheduled
 job". Both come from `Genie.waitingOn` and `Genie.status`, which read `Schedule.running`. A model that shares its thoughts gets a row of its own, which opens to watch them, as
-a tool's row opens to show what the tool printed. The chat's scroll position is set by `FollowTheEnd`.
+a tool's row opens to show what the tool printed. Consecutive calls of the same tool, or
+consecutive thought rows, share a compact group. The current group grows open and folds into a
+count when another kind of row arrives or the run ends. It stays open if one of its rows is
+expanded then, or if the user has scrolled back in the chat. `GenieStepGroups` decides which groups are
+open. A single row has no group control.
+Open a folded group to see the same rows, with their individual details as you left them.
+Chat search opens a group when you navigate to a match in one of those details.
+
+The chat's scroll position is set by `FollowTheEnd`.
 Only the user's input changes it: the mouse wheel or touchpad over the chat, and the scroll bar.
 Scrolling up by any amount stops following the bottom; scrolling down to within 48 units of the
 bottom follows it again. After any other change to the chat's content or visible height, such as
@@ -828,6 +836,7 @@ it, so `apt` installs it along.
 | `FollowingAConversationSpec` | how events become the chat, editing a message, and switching conversation versions reusing the entries above the edited message |
 | `BranchingAConversationSpec` | how pi's entries become the tree of conversations and branches, and the conversation versions at an edited message |
 | `FollowingTheEndOfAChatSpec` | the chat scrolling to the bottom as it changes while the user is there, and never moving after the user scrolled up |
+| `Grouping_What_A_Genie_Does_Spec` | consecutive tool calls sharing a group, which is open while it grows, then folds, and stays open while the user reads in it |
 | `ReadingAGeniesMarkdownSpec` | Markdown as models write it, and the fade of a streaming answer |
 | `DrawingAGenieSpec` | a genie's appearance from its id, its pose from its phase, that every appearance, pose and frame can be drawn, and the welcome's picture at moments of its play |
 | `ZoomingIntoAGeniesDesktopSpec` | the panel's size as the default, and the zoom steps |
