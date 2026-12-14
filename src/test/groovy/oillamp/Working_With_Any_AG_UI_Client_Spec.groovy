@@ -366,6 +366,75 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             lamp?.close()
     }
 
+    def 'A client whose connection dropped before the answer sends a new message, and the agent knows both'() {
+        reportInfo '''
+            A phone's system ends a chat app whenever the person leaves it, also while the agent
+            answers. Unless the app asked for `keepRunning`, the lamp then stops the agent's run. The
+            app keeps the person's message, but has no answer to it.
+
+            Let's consider a person who asks for a cake recipe, closes the app before the agent
+            answers, opens it again, and writes "For six people". The history of this run has two
+            user messages in a row, and the agent's conversation has the first one already. The
+            server must accept the run: otherwise it would refuse every later message as well, as the
+            app sends the same history each time, and the person could never use the thread again.
+        '''
+        given: 'a lamp that serves AG-UI on this machine, whose agent never finishes its first run, and answers every later one'
+            var host = new ScenarioHost(tmp)
+            var firstStarted = new CountDownLatch(1)
+            var received = new LinkedBlockingQueue<String>()
+            host.machine { it.reallyRuns('ssh-keygen').agentAtWork { String prompt, agent ->
+                if (firstStarted.count > 0) {
+                    firstStarted.countDown()
+                    Thread.sleep(60_000)
+                }
+                received << (agent.priorMessages()*.text() + prompt).findAll().join(' | ')
+                'Noted.'
+            } }
+            var port = new ServerSocket(0).withCloseable { it.localPort }
+            host.givenConfig(host.lampPath(), """
+                schema_version = 1
+
+                [agui]
+                serve = "local"
+                port = ${port}
+                tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
+            """.stripIndent())
+            assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
+
+        and: 'a listener that collects the end of every run'
+            var ends = new LinkedBlockingQueue<LampEvent.RunFinished>()
+            var lamp = host.client.onEvent { LampEvent event -> if (event instanceof LampEvent.RunFinished) ends << event }.at(CliCommand.At.of(host.lampPath()))
+            assert lamp.awaitRunning(Duration.ofSeconds(30))
+            var phone = new AgUiClient(port, 'first-client-token')
+            var cake = [id: 'user-1', role: 'user', content: 'Find a cake recipe']
+            var people = [id: 'user-2', role: 'user', content: 'For six people']
+
+        and: 'the phone\'s run "Find a cake recipe", which ended `CANCELLED` because its connection closed'
+            phone.send([threadId: 'thread-1', runId: 'run-1', messages: [cake]],
+                    ['Authorization': 'Bearer first-client-token']) { Map event -> !firstStarted.await(10, TimeUnit.SECONDS) }
+            assert ends.poll(30, TimeUnit.SECONDS).outcome() == LampRunOutcome.CANCELLED
+
+        when: 'the phone sends "For six people" right after "Find a cake recipe" in its history'
+            var answer = phone.run([threadId: 'thread-1', runId: 'run-2', messages: [cake, people]])
+
+        then: 'the agent answers, and received each of the two messages once, the older one first'
+            answer.status == 200
+            answer.text() == 'Noted.'
+            received.poll(5, TimeUnit.SECONDS) == 'Find a cake recipe | For six people'
+
+        when: 'the phone sends "Thank you", with the two user messages in a row still in its history'
+            var thanks = phone.run([threadId: 'thread-1', runId: 'run-3', messages: [cake, people,
+                    [id: answer.first('TEXT_MESSAGE_START').messageId, role: 'assistant', content: 'Noted.'],
+                    [id: 'user-3', role: 'user', content: 'Thank you']]])
+
+        then: 'the agent receives it after all that was said before'
+            thanks.status == 200
+            received.poll(5, TimeUnit.SECONDS) == 'Find a cake recipe | For six people | Noted. | Thank you'
+
+        cleanup:
+            lamp?.close()
+    }
+
     def 'A client sends a tool\'s result and a new message in one run, and the agent receives both'() {
         reportInfo '''
             A client can carry out tools for the agent. When the agent calls one, the client's run

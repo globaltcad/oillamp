@@ -182,7 +182,7 @@ sealed interface RunPlan {
         return switch (place(history, conversation)) {
             case Place.Refused refused -> new Conflict(Refusal.DIFFERENT_HISTORY, refused.why());
             case Place.Found found -> {
-                if (options.refuseOutdated() && !(found.where() instanceof Where.After(var _, var atTheEnd) && atTheEnd))
+                if (options.refuseOutdated() && !found.hasTheNewest())
                     yield new Conflict(Refusal.OUTDATED, "the thread has messages this history does not have; open the thread, and send the message again");
                 List<RunInput.Message> unreceived = new ArrayList<>(found.unreceived());
                 unreceived.add(newest);
@@ -195,25 +195,32 @@ sealed interface RunPlan {
 
     /// Where a history ends in a conversation.
     sealed interface Place {
-        /// @param unreceived the messages of the history after that, which the conversation lacks
-        record Found(Where where, List<RunInput.Message> unreceived) implements Place {}
+        /// @param unreceived   the messages of the history after that, which the agent has not received,
+        ///                     or was stopped before it said anything to
+        /// @param hasTheNewest whether the history has the message written to the conversation last
+        record Found(Where where, List<RunInput.Message> unreceived, boolean hasTheNewest) implements Place {}
 
         /// The two disagree on what the agent said.
         record Refused(String why) implements Place {}
     }
 
+    /// A message continues after one of the agent's only. So where the history ends with the person's,
+    /// because the client lost its connection during the answer, the place is after what the agent
+    /// said to it until it was stopped.
     private static Place place(List<RunInput.Message> history, LampConversation conversation) {
+        boolean hasTheNewest = history.stream().anyMatch(message -> idInConversation(message, conversation).equals(conversation.leaf()));
         Optional<LampId.Message> last = Optional.empty();
         List<RunInput.Message> unreceived = new ArrayList<>();
         List<LampId.Message> fromAgent = new ArrayList<>();
         for (RunInput.Message message : history) {
             Optional<LampId.Message> found = idInConversation(message, conversation);
-            if (found.isPresent()) {
-                last = found;
+            Optional<LampId.Message> standsAt = message instanceof RunInput.Message.User ? found.flatMap(id -> endOfTheAnswerTo(id, conversation)) : found;
+            if (standsAt.isPresent()) {
+                last = standsAt;
                 unreceived.clear();
             }
             if (message instanceof RunInput.Message.User) {
-                if (found.isEmpty()) unreceived.add(message);
+                if (standsAt.isEmpty()) unreceived.add(message);
             } else if (found.isPresent()) {
                 fromAgent.add(found.get());
             } else {
@@ -222,7 +229,7 @@ sealed interface RunPlan {
         }
         if (last.isEmpty())
             return conversation.roots().stream().filter(entry -> entry.message() instanceof LampMessage.ToAgent).findFirst()
-                    .<Place>map(first -> new Place.Found(new Where.InsteadOfFirst(first.id()), unreceived))
+                    .<Place>map(first -> new Place.Found(new Where.InsteadOfFirst(first.id()), unreceived, hasTheNewest))
                     .orElseGet(() -> new Place.Refused("the agent's conversation for this thread does not begin with a user message"));
 
         LampId.Message end = last.get();
@@ -232,7 +239,19 @@ sealed interface RunPlan {
             if (!line.contains(id))
                 return new Place.Refused("the thread's messages are not in the order of the agent's conversation: " + id
                         + " is not on the way to " + end);
-        return new Place.Found(new Where.After(end, conversation.leaf().filter(end::equals).isPresent()), unreceived);
+        return new Place.Found(new Where.After(end, conversation.leaf().filter(end::equals).isPresent()), unreceived, hasTheNewest);
+    }
+
+    /// The last thing the agent said or did before the person wrote again, on the newest branch after
+    /// the person's `message`. Empty when it was stopped before that.
+    private static Optional<LampId.Message> endOfTheAnswerTo(LampId.Message message, LampConversation conversation) {
+        Optional<LampId.Message> end = Optional.empty();
+        for (Optional<LampId.Message> next = Optional.of(message); next.isPresent(); ) {
+            Tuple<LampConversation.Entry> answers = conversation.children(next.get()).retainIf(entry -> !(entry.message() instanceof LampMessage.ToAgent));
+            next = answers.isEmpty() ? Optional.empty() : Optional.of(answers.last().id());
+            if (next.isPresent()) end = next;
+        }
+        return end;
     }
 
     /// The id the conversation keeps `message` under: its own, or, for a result of a tool the
