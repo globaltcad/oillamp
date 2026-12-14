@@ -194,8 +194,8 @@ refused with `409`.
 Any number of clients can have a thread open; closing one of these streams never stops the run.
 
 **Two choices a run can make.** Both are in the run's `forwardedProps`, under `oillamp`, and both are
-`false` unless the client sets them, so that other AG-UI clients see no difference. (A third,
-`acceptsFiles`, is in "Files" below.)
+`false` unless the client sets them, so that other AG-UI clients see no difference. (Two more are
+`acceptsFiles`, in "Files" below, and `notify`, in "Telling a person whose chat app is not running".)
 
 - `keepRunning`: the run goes on when the connection that started it closes. AG-UI clients stop a run
   by closing the connection, so without it a closed connection cancels the run, as before. A client
@@ -226,6 +226,38 @@ Limits of this design:
 AG-UI 1.0 has no standard for any of these requests. CopilotKit's own runtime opens a thread with
 `POST …/agent/<agent>/connect` and stops it with `POST …/agent/<agent>/stop/<threadId>`, but only
 together with other requests of that runtime, so serving those two alone would let no more clients in.
+
+## Telling a person whose chat app is not running
+
+`Telling_A_Person_Whose_Chat_App_Is_Not_Running_Spec` describes it.
+
+In AG-UI, a client learns of an answer only over the connection of its own request, or when it opens the
+thread again. AG-UI has no way for a server to reach a client that is not connected.
+
+An agent may work for minutes or hours, and the client is often not running by then: a phone freezes or ends
+apps that are not in front, a browser tab is closed, a laptop sleeps. Then nothing on the person's side
+can notice the answer. The only program that is running and knows of it is the AG-UI server.
+
+Phones have push services for this, each with a format and keys of its own. The client knows its service,
+and the server need not: the client says in advance what to post and where, in the `forwardedProps` of the
+run, under `oillamp`. The server posts it when the run is over or asks the person something.
+
+```json
+"notify": {"url": "https://push.example.com/notify", "body": {"to": "device-token", "text": "New message"}}
+```
+
+- `body` is any JSON object of at most 4096 characters. It is posted as `application/json`, and the server adds
+  nothing to it. The service can read it, so the client decides what the service learns.
+- It belongs to the run: a run without `notify` posts nothing, also in a thread where an earlier one had
+  it. A run the person stopped posts nothing either.
+- It is posted also while the client is connected, as a frozen app still looks connected.
+- **Only to `https` addresses on the public internet.** The server runs on the person's computer, outside the
+  sandbox. Without this rule, a client could make it send requests into the home network. So every address the
+  host's name leads to has to be public, and redirects are not followed. The check and the connection
+  look the name up separately; HTTPS covers that gap, because a machine in the home network has no
+  certificate for the name.
+- The client is not told what the service answered. A notice that is refused, or that could not be posted in three
+  tries, leaves a line in oillamp's log, and the answer is in the thread all the same.
 
 ## Renaming and deleting threads
 

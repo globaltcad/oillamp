@@ -144,7 +144,8 @@ record RunInput(
     /// @param keepRunning    the run goes on when the connection that sent it closes
     /// @param refuseOutdated the run is refused when its history does not reach the thread's end
     /// @param acceptsFiles   the client can take files from the agent, so that it may send some
-    record Options(boolean keepRunning, boolean refuseOutdated, boolean acceptsFiles) {}
+    /// @param notice         what to post, and where, once the agent is done or asks something
+    record Options(boolean keepRunning, boolean refuseOutdated, boolean acceptsFiles, Optional<Notice> notice) {}
 
     /// Reads a request's body.
     ///
@@ -197,7 +198,7 @@ record RunInput(
         JsonNode options = input.path("forwardedProps").path("oillamp");
         return new RunInput(threadId, runId, messages, stateJson, tools, context,
                 new Options(options.path("keepRunning").asBoolean(false), options.path("refuseOutdated").asBoolean(false),
-                        options.path("acceptsFiles").asBoolean(false)));
+                        options.path("acceptsFiles").asBoolean(false), Notice.read(options.path("notify"))));
     }
 
     /// A part that is not a text. One the agent cannot use leaves a note in its place: AG-UI asks that

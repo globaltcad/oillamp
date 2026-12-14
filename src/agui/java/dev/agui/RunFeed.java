@@ -89,6 +89,9 @@ final class RunFeed {
     /// The lamp run in progress, once the lamp accepted it.
     private CompletableFuture<LampRunHandle> handle = new CompletableFuture<>();
     private Optional<String> state;
+    /// Has the person told that the agent is done, or asks something, by what the client of the latest
+    /// AG-UI run asked for. Nothing once they stopped the agent themselves.
+    private Runnable tellPerson;
 
     /// A feed whose lamp run [#start] starts.
     ///
@@ -96,13 +99,15 @@ final class RunFeed {
     /// @param message     the message the run answers, when its id is known
     /// @param state       the thread's shared state as the run begins, as JSON text
     /// @param clientTools the names of the tools the client carries out
+    /// @param tellPerson  run when the AG-UI run ends, other than by the person's own doing
     /// @param whenOver    told when the agent is done, before any client is
     RunFeed(String threadId, String runId, Iterable<LampMessage> before, Optional<LampMessage.ToAgent> message,
-            Optional<String> state, Set<String> clientTools, Consumer<RunFeed> whenOver) {
+            Optional<String> state, Set<String> clientTools, Runnable tellPerson, Consumer<RunFeed> whenOver) {
         this.threadId = threadId;
         this.messages = new RunMessages(before, message);
         this.state = state;
         this.translation = Translation.of(clientTools);
+        this.tellPerson = tellPerson;
         this.whenOver = whenOver;
         this.phase = new Phase.Working(runId, Optional.empty());
     }
@@ -169,9 +174,11 @@ final class RunFeed {
     /// Goes on as the AG-UI run `runId`, with a client's results for the calls the agent waits for.
     ///
     /// @param next what the client sent along, for when the agent has finished this lamp run
+    /// @param tellPerson run when this AG-UI run ends, other than by the person's own doing
     /// @return empty when the agent no longer waits, such as because another client answered
-    synchronized Optional<Follower> resume(String runId, Tuple<RunInput.Message.ToolResult> results, Optional<Next> next) {
+    synchronized Optional<Follower> resume(String runId, Tuple<RunInput.Message.ToolResult> results, Optional<Next> next, Runnable tellPerson) {
         if (owedByClient().isEmpty()) return Optional.empty();
+        this.tellPerson = tellPerson;
         phase = new Phase.Working(runId, next);
         Translation.Given given = translation.given(results);
         translation = given.after();
@@ -190,6 +197,7 @@ final class RunFeed {
         CompletableFuture<LampRunHandle> running;
         synchronized (this) {
             if (phase instanceof Phase.Working working) phase = new Phase.Working(working.runId(), Optional.empty());
+            tellPerson = () -> { };
             running = handle;
         }
         try {
@@ -240,6 +248,7 @@ final class RunFeed {
             case Translation.Then.AwaitingClient _ -> {
                 phase = new Phase.AwaitingClient(working.runId(), step.events().getLast());
                 send(step.events());
+                tellPerson.run();
             }
             case Translation.Then.RunOver _ -> {
                 boolean finished = event instanceof LampEvent.RunFinished(var _, var outcome, var _, var _, var _, var _)
@@ -249,6 +258,7 @@ final class RunFeed {
                     goOnWith(working.next().get(), working.runId());
                 } else {
                     end(step.events());
+                    tellPerson.run();
                 }
             }
         }

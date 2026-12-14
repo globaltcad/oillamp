@@ -453,7 +453,7 @@ final class Endpoint implements HttpHandler {
                     return lamp.prompt(RunPlan.prompt(said, input, lamp.conversationHead(now.id())
                             .orElseThrow(() -> new IllegalStateException("the thread's conversation is empty"))), observer);
                 }));
-                Optional<RunFeed.Follower> follower = feed.resume(input.runId(), answer.results(), next);
+                Optional<RunFeed.Follower> follower = feed.resume(input.runId(), answer.results(), next, tellPerson(input));
                 if (follower.isEmpty()) busy(exchange, origin);
                 else stream(exchange, origin, input, feed, follower.get(), here);
             }
@@ -471,7 +471,7 @@ final class Endpoint implements HttpHandler {
             feed = new RunFeed(input.threadId().value(), input.runId(), RunPlan.before(plan, conversation),
                     plan.messageId().map(id -> new LampMessage.ToAgent(new LampId.Message(id), plan.text(), RunPlan.filesOf(plan.files()))),
                     stateAt(plan, input, conversation),
-                    input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), over -> threads.end(thread, over));
+                    input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), tellPerson(input), over -> threads.end(thread, over));
             if (!threads.begin(thread, feed)) {
                 busy(exchange, origin);
                 return;
@@ -486,6 +486,8 @@ final class Endpoint implements HttpHandler {
         }
         stream(exchange, origin, input, feed, follower, here);
     }
+
+    private static Runnable tellPerson(RunInput input) { return () -> input.options().notice().ifPresent(Notice::send); }
 
     private static void busy(HttpExchange exchange, Optional<String> origin) throws IOException {
         refuse(exchange, Refusal.BUSY, "the agent is still working in this thread; send the message again when it is done", origin);
