@@ -1582,9 +1582,9 @@ final class CommandExecutionUtil {
                 context.sink().acceptProblems(problems);
                 return exitStatusFor(problems);
             }
-            context.sink().accept(new LampEvent.RunAccepted(new LampRun(
-                    new dev.cli.LampId.Run(((Result.Ok<Control.Reply>) taken).value().values().get("run").orElse("run")),
-                    Optional.empty(), prompt.text(), resolved.conversation())));
+            var accepted = ((Result.Ok<Control.Reply>) taken).value().values();
+            context.sink().accept(new LampEvent.RunAccepted(new LampRun(new dev.cli.LampId.Run(accepted.get("run").orElse("run")),
+                    Optional.empty(), prompt.text(), resolved.conversation(), AttachmentUtil.filesFromText(accepted.get("files").orElse("")))));
             return LampExitStatus.SUCCESS;
         }
         context.sink().accept(new LampEvent.Info("run", "prompting the agent; its answer comes once it is done, which can take a while"));

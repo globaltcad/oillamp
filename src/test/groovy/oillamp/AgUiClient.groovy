@@ -12,8 +12,8 @@ import java.time.Duration
 /**
  * An AG-UI client, as a scenario needs one: it sends a run to a lamp's AG-UI server on this
  * machine, `POST /` with a `RunAgentInput`, and reads the Server-Sent Events the server streams
- * back, as a chat app would. It also lists, opens and stops threads, with the requests oillamp's
- * server adds to AG-UI.
+ * back, as a chat app would. It also lists, opens, stops, renames and deletes threads, and gets
+ * their files, with the requests oillamp's server adds to AG-UI.
  */
 class AgUiClient {
 
@@ -70,14 +70,44 @@ class AgUiClient {
     Answer open(String threadId, Closure<Boolean> goOn = { true }) { request('GET', "/threads/${threadId}", withToken(), goOn) }
 
     /** The threads the server lists, `GET /threads`, each as the JSON object it wrote, in order. */
-    List<Map> threads() {
+    List<Map> threads() { threadList().threads as List<Map> }
+
+    /** The whole answer to `GET /threads`: the threads, and what a client can do with them. */
+    Map threadList() {
         var answer = request('GET', '/threads', withToken())
         assert answer.status == 200 : answer.text
-        (new JsonSlurper().parseText(answer.text) as Map).threads as List<Map>
+        new JsonSlurper().parseText(answer.text) as Map
     }
+
+    /** Renames a thread, `PATCH /threads/<threadId>` with `body` as JSON, such as `[title: 'Garden']`. */
+    Answer rename(String threadId, Map body) {
+        exchange(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/threads/${threadId}"))
+                .timeout(Duration.ofSeconds(60))
+                .header('Authorization', 'Bearer ' + token).header('Content-Type', 'application/json')
+                .method('PATCH', HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(body))).build()) { true }
+    }
+
+    /** Deletes a thread, `DELETE /threads/<threadId>`. */
+    Answer delete(String threadId) { request('DELETE', "/threads/${threadId}", withToken()) }
 
     /** Stops the run of a thread, `POST /threads/<threadId>/stop`. */
     Answer stop(String threadId) { request('POST', "/threads/${threadId}/stop", withToken()) }
+
+    /** Gets a file from the address the server gave for it, with the client's token and `headers`. */
+    HttpResponse<byte[]> download(String address, Map<String, String> headers = [:]) {
+        http.send(downloadOf(address, headers), HttpResponse.BodyHandlers.ofByteArray())
+    }
+
+    /** Begins to get a file, and hands over the answer with its content still to be read. */
+    HttpResponse<InputStream> beginDownload(String address) {
+        http.send(downloadOf(address, [:]), HttpResponse.BodyHandlers.ofInputStream())
+    }
+
+    private HttpRequest downloadOf(String address, Map<String, String> headers) {
+        var request = HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofSeconds(60)).header('Authorization', 'Bearer ' + token)
+        headers.each { name, value -> request.header(name, value) }
+        request.build()
+    }
 
     /** A request without a body, with `headers`, and no token unless they hold one. */
     Answer request(String method, String path, Map<String, String> headers, Closure<Boolean> goOn = { true }) {

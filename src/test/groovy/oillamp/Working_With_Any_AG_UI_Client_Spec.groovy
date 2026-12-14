@@ -83,11 +83,12 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             'no version'   | [:]
     }
 
-    def 'A message with an image reaches the agent with a note that the image was left out'() {
+    def 'A message with the address of an image reaches the agent with a note that the image was left out'() {
         reportInfo '''
-            An AG-UI message can have several parts, such as a text and an image. This server gives
-            the agent text only. AG-UI requires that a part the agent cannot use does not fail the
-            run.
+            An AG-UI message can have several parts, such as a text and an image. An image's `source`
+            holds either its content or a `url`. This server never fetches a `url`: it could reach
+            addresses in the user's own network that the client cannot. AG-UI requires that a part
+            the agent cannot use does not fail the run.
 
             The agent must not answer as if there had been no image, either. So the server puts a
             note in the message that says that an image was left out. The note also gives the agent
@@ -110,9 +111,9 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
             assert lamp.awaitRunning(Duration.ofSeconds(30))
             var client = new AgUiClient(port, 'first-client-token')
-            var image = [type: 'image', source: [type: 'data', value: 'iVBORw0KGgo=', mimeType: 'image/png']]
+            var image = [type: 'image', source: [type: 'url', value: 'http://127.0.0.1:1/bird.png', mimeType: 'image/png']]
 
-        when: 'the client sends the text "What bird is this?" with an image'
+        when: 'the client sends the text "What bird is this?" with the `url` of an image'
             var withText = client.run([threadId: 'thread-1', runId: 'run-1', messages: [
                     [id: 'user-1', role: 'user', content: [[type: 'text', text: 'What bird is this?'], image]]]])
 
@@ -123,7 +124,7 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             received.contains('What bird is this?')
             received.contains('image')
 
-        when: 'the client sends only an image, in a new thread'
+        when: 'the client sends only the `url` of an image, in a new thread'
             var withoutText = client.run([threadId: 'thread-2', runId: 'run-2', messages: [[id: 'user-2', role: 'user', content: [image]]]])
 
         then: 'the agent receives the note alone'

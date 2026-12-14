@@ -84,6 +84,7 @@ final class ProblemCatalogUtil {
     public static final Code CONVERSATION_KEY_TAKEN = new Code("OIL-CONVERSATION-004");
     public static final Code NO_TOOL_CALL_WAITING  = new Code("OIL-RUN-001");
     public static final Code CLIENT_TOOL_NAME_TAKEN = new Code("OIL-RUN-002");
+    public static final Code FILE_NOT_TAKEN        = new Code("OIL-RUN-003");
     public static final Code LOCK_BUSY             = new Code("OIL-LOCK-001");
     public static final Code LOCK_RECOVERED        = new Code("OIL-LOCK-002");
     public static final Code CONFIG_UNPARSEABLE    = new Code("OIL-CONFIG-001");
@@ -904,6 +905,13 @@ final class ProblemCatalogUtil {
                 "the client offered a tool called '" + name + "', which is the name of one of the agent's own tools",
                 "the question was not asked, as the agent could not tell the two tools apart")
             .withFix(Fix.of("give the client's tool another name"));
+    }
+
+    public static LampProblem fileNotTaken(String name, String why) {
+        return error(FILE_NOT_TAKEN, "A file could not be given to the agent",
+                "the file '" + name + "' that goes with the message could not be copied into the agent's home: " + why,
+                "the question was not asked, as the agent would miss the file")
+            .withFix(Fix.of("attach a plain file of at most 64 MiB that you can read, or ask without it"));
     }
 
     public static LampProblem historyVersionNotWritten(Path file, String reason) {

@@ -493,7 +493,6 @@ is still to be written.
 
 Not covered yet, and needed for AG-UI later:
 
-- images and other attachments in questions;
 - a run-bound id for `HostAccessAsked`, so that a protocol can present it as an interrupt and answer
   it by id, in the same way as a waiting client tool;
 - token usage per message;

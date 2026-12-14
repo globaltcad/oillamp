@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -12,6 +13,9 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.channels.Channels;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
@@ -25,11 +29,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -55,7 +67,8 @@ import sprouts.Tuple;
 /// The third way out is the model relay. The harnesses send their model requests, in plain HTTP,
 /// to a socat relay on `127.0.0.1:3129`, which forwards them to [LampLayout#modelSocket()]. Here
 /// each request gets the real key in place of the placeholder the sandbox holds, and goes on over
-/// HTTPS to [Machine#modelService()], Eden AI's EU endpoint. The key never enters the sandbox.
+/// HTTPS to [Machine#modelService()], Eden AI's EU endpoint. The key never enters the sandbox. Answers
+/// go back as they are, except for Ollama's list of models, see [ModelListUtil].
 ///
 /// The fourth is the MCP relay, for the lamp's `[[network.mcp]]` servers: a socat relay on
 /// `127.0.0.1:3130` forwards the harnesses' requests to [LampLayout#mcpSocket()], and each goes on
@@ -412,7 +425,13 @@ final class Egress implements AutoCloseable {
                         .getBytes(StandardCharsets.ISO_8859_1);
                 upstream.getOutputStream().write(head);
                 upstream.getOutputStream().flush();
-                pipeBothWays(client, in, out, upstream, up, down);
+                Optional<URI> describing = ModelListUtil.describing(model.service())
+                        .filter(_ -> ModelListUtil.asksForTheList(model.service(), request.method(), target.get()));
+                if (describing.isEmpty()) pipeBothWays(client, in, out, upstream, up, down);
+                else {
+                    ModelList list = new ModelList(out, models -> modelsThatSee(describing.get(), models));
+                    pipeBothWays(client, in, list, upstream, up, down, Optional.empty(), list::finish);
+                }
             } finally {
                 live.remove(upstream);
                 closeQuietly(upstream);
@@ -423,6 +442,113 @@ final class Egress implements AutoCloseable {
             }
         } catch (IOException e) {
             noteTrouble(e);
+        }
+    }
+
+    /// The answer to a request for the service's list of models, held back until it is whole, so that
+    /// entries that do not say whether their model sees pictures can be completed ([ModelListUtil]).
+    /// An answer that is no such list, or a very long one, goes on as the service wrote it.
+    private static final class ModelList extends OutputStream {
+
+        private static final int LONGEST = 4 * 1024 * 1024;
+
+        private final OutputStream client;
+        private final Function<List<String>, Set<String>> seeing;
+        private final ByteArrayOutputStream held = new ByteArrayOutputStream();
+        private boolean passingOn;
+
+        /// @param seeing which of the models it is given see pictures
+        ModelList(OutputStream client, Function<List<String>, Set<String>> seeing) {
+            this.client = client;
+            this.seeing = seeing;
+        }
+
+        @Override public void write(int one) throws IOException { write(new byte[] {(byte) one}, 0, 1); }
+
+        @Override public void write(byte[] bytes, int from, int length) throws IOException {
+            if (passingOn) {
+                client.write(bytes, from, length);
+                return;
+            }
+            held.write(bytes, from, length);
+            ModelListUtil.Arrived arrived = held.size() > LONGEST ? ModelListUtil.Arrived.SOMETHING_ELSE : ModelListUtil.arrived(held.toByteArray());
+            switch (arrived) {
+                case A_PART -> { }
+                case ALL -> finish();
+                case SOMETHING_ELSE -> passOn(held.toByteArray());
+            }
+        }
+
+        @Override public void flush() throws IOException { if (passingOn) client.flush(); }
+
+        private void passOn(byte[] answer) throws IOException {
+            passingOn = true;
+            held.reset();
+            client.write(answer);
+            client.flush();
+        }
+
+        /// The service has sent the whole answer.
+        void finish() throws IOException {
+            if (passingOn) return;
+            byte[] answer = held.toByteArray();
+            Optional<ModelListUtil.Answered> list = ModelListUtil.read(answer);
+            Set<String> see = list.map(ModelListUtil.Answered::unclear).filter(unclear -> !unclear.isEmpty()).map(seeing).orElse(Set.of());
+            passOn(see.isEmpty() ? answer : list.orElseThrow().with(see));
+        }
+    }
+
+    /// How long Ollama has to describe all its models. pi waits 15 seconds for the whole list, so that
+    /// a service that does not answer must not use up much of that.
+    private static final Duration DESCRIBING_TIME = Duration.ofSeconds(3);
+    private static final int LONGEST_DESCRIPTION = 4 * 1024 * 1024;
+
+    /// Asks Ollama which of `models` see pictures, the first one alone: when the answer is not Ollama's,
+    /// no more is asked. The requests go without the model key, as `/api/show` is not where the
+    /// harness's requests take it. Models with no answer in time are left out.
+    private Set<String> modelsThatSee(URI describing, List<String> models) {
+        Set<String> seeing = ConcurrentHashMap.newKeySet();
+        long end = System.nanoTime() + DESCRIBING_TIME.toNanos();
+        HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(DESCRIBING_TIME)
+                .followRedirects(HttpClient.Redirect.NEVER).proxy(HttpClient.Builder.NO_PROXY).build();
+        ExecutorService asking = Executors.newFixedThreadPool(8, Thread.ofVirtual().factory());
+        try {
+            List<Callable<Boolean>> questions = new ArrayList<>();
+            for (String model : models)
+                questions.add(() -> {
+                    ModelListUtil.Description description = describe(http, describing, model);
+                    if (description == ModelListUtil.Description.SEES) seeing.add(model);
+                    return description != ModelListUtil.Description.NOT_OLLAMA;
+                });
+            Future<Boolean> first = asking.submit(questions.getFirst());
+            if (first.get(end - System.nanoTime(), TimeUnit.NANOSECONDS))
+                asking.invokeAll(questions.subList(1, questions.size()), end - System.nanoTime(), TimeUnit.NANOSECONDS);
+        } catch (ExecutionException | TimeoutException noAnswer) {
+            LOG.debug("{} did not describe the models", describing, noAnswer);
+        } catch (InterruptedException closing) {
+            Thread.currentThread().interrupt();
+        } finally {
+            asking.shutdownNow();
+            http.shutdownNow();
+        }
+        return Set.copyOf(seeing);
+    }
+
+    private ModelListUtil.Description describe(HttpClient http, URI describing, String model) throws IOException, InterruptedException {
+        Instant started = Instant.now();
+        byte[] question = ModelListUtil.question(model).getBytes(StandardCharsets.UTF_8);
+        byte[] answer = {};
+        try {
+            HttpResponse<InputStream> response = http.send(HttpRequest.newBuilder(describing).timeout(DESCRIBING_TIME)
+                    .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(question)).build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream body = response.body()) {
+                answer = body.readNBytes(LONGEST_DESCRIPTION);
+            }
+            return ModelListUtil.description(new String(answer, StandardCharsets.UTF_8));
+        } finally {
+            record(new Journey(Instant.now(), "model", "POST", describing.getHost(), servicePort(describing), Optional.empty(),
+                    Decision.ALLOW, "model", question.length, answer.length, Duration.between(started, Instant.now())));
         }
     }
 
@@ -645,7 +771,7 @@ final class Egress implements AutoCloseable {
                         .getBytes(StandardCharsets.ISO_8859_1);
                 upstream.getOutputStream().write(head);
                 upstream.getOutputStream().flush();
-                pipeBothWays(client, in, out, upstream, up, down, Optional.of(MCP_CLIENT_GONE));
+                pipeBothWays(client, in, out, upstream, up, down, Optional.of(MCP_CLIENT_GONE), () -> { });
             } finally {
                 live.remove(upstream);
                 closeQuietly(upstream);
@@ -816,8 +942,11 @@ final class Egress implements AutoCloseable {
     private static void pipeBothWays(SocketChannel client, InputStream clientIn, OutputStream clientOut,
                                      Socket upstream, AtomicLong up, AtomicLong down)
             throws IOException {
-        pipeBothWays(client, clientIn, clientOut, upstream, up, down, Optional.empty());
+        pipeBothWays(client, clientIn, clientOut, upstream, up, down, Optional.empty(), () -> { });
     }
+
+    /// What is left to write for the client when the far side has sent everything.
+    private interface AtTheEnd { void finish() throws IOException; }
 
     /// As [#pipeBothWays(SocketChannel, InputStream, OutputStream, Socket, AtomicLong, AtomicLong)],
     /// and when `afterClientEnds` is given, the far side has that long to finish once the client
@@ -826,7 +955,7 @@ final class Egress implements AutoCloseable {
     /// after the client is gone.
     private static void pipeBothWays(SocketChannel client, InputStream clientIn, OutputStream clientOut,
                                      Socket upstream, AtomicLong up, AtomicLong down,
-                                     Optional<Duration> afterClientEnds)
+                                     Optional<Duration> afterClientEnds, AtTheEnd atTheEnd)
             throws IOException {
         CountDownLatch farSideDone = new CountDownLatch(1);
         Thread outbound = Thread.ofVirtual().start(() -> {
@@ -850,6 +979,7 @@ final class Egress implements AutoCloseable {
         copy(inputOf(upstream), clientOut, down);
         farSideDone.countDown();
         try {
+            atTheEnd.finish();
             client.shutdownOutput();
         } catch (IOException ignored) {
             // The client is gone already; there is nobody left to tell.

@@ -1,5 +1,6 @@
 package dev.agui;
 
+import java.io.IOException;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,7 +21,21 @@ final class Threads {
     /// Makes `run` the run of `thread`, unless the thread has one.
     ///
     /// @return whether it is now
-    boolean begin(LampId.ConversationKey thread, RunFeed run) { return runs.putIfAbsent(thread, run) == null; }
+    synchronized boolean begin(LampId.ConversationKey thread, RunFeed run) { return runs.putIfAbsent(thread, run) == null; }
+
+    /// Something done to a thread that has no run.
+    interface Change {
+        void make() throws IOException;
+    }
+
+    /// Makes `change` if `thread` has no run, and lets none begin meanwhile.
+    ///
+    /// @return whether it was made
+    synchronized boolean whileFree(LampId.ConversationKey thread, Change change) throws IOException {
+        if (runs.containsKey(thread)) return false;
+        change.make();
+        return true;
+    }
 
     /// `run` is over.
     void end(LampId.ConversationKey thread, RunFeed run) { runs.remove(thread, run); }

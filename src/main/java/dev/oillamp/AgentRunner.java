@@ -161,9 +161,12 @@ final class AgentRunner {
     /// @return the queued run; an error when the session is ending
     Result<Queued> queue(PromptCheckUtil.Resolved prompt) {
         if (stopping) return Result.err(ProblemCatalogUtil.runRefused("the session is ending"));
+        // Now, rather than when the run's turn comes: the program that sent it may delete its files.
+        Result<AttachmentUtil.Stored> copied = AttachmentUtil.stored(layout, prompt.prompt());
+        if (!(copied instanceof Result.Ok<AttachmentUtil.Stored>(AttachmentUtil.Stored stored, var _))) return Result.err(copied.problems());
         CompletableFuture<LampEvent.RunFinished> done = new CompletableFuture<>();
-        LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.prompt().text().strip(), prompt.conversation());
-        enqueue(new Pending(run, Optional.empty(), Optional.of(prompt.prompt()), done));
+        LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.prompt().text().strip(), prompt.conversation(), stored.files());
+        enqueue(new Pending(run, Optional.empty(), Optional.of(stored.prompt()), done));
         return Result.ok(new Queued(run, done));
     }
 
@@ -483,7 +486,9 @@ final class AgentRunner {
         pending.job().ifPresent(job -> startedJob(job, started, zone));
         if (isAgents(pending)) listAgentRun(run.id().value(), started);
         sink.accept(new LampEvent.RunStarted(run));
-        post.accept(new SessionEvent.RunBegan(run.id().value(), run.prompt()));
+        // Without the names of its files, which may be a stranger's words and not the person's: the
+        // host-access checker takes this for what the person asked.
+        post.accept(new SessionEvent.RunBegan(run.id().value(), run.prompt().isBlank() ? "(a message with files and no text)" : run.prompt()));
 
         History history = new History(layout, historyPolicy, sink);
         try {
@@ -513,7 +518,8 @@ final class AgentRunner {
         // A job wakes an agent that knows nothing of why, so its prompt carries the agent's notes
         // and recent runs. What a person asks goes as they wrote it: it is what a chat shows as
         // their message, and AGENTS.md already tells the agent to read its notes.
-        String prompt = pending.job().isPresent() ? wakePrompt(pending, history, started, zone) : run.prompt();
+        String prompt = pending.job().isPresent() ? wakePrompt(pending, history, started, zone)
+                                                  : AttachmentUtil.withFiles(run.prompt(), run.files());
         // A job's conversation is named after its run; a question someone asked is known by itself.
         // LampConversation#job reads the job back from this name, so the two change together.
         Optional<String> name = run.job().map(job -> run.id() + " (" + job + ")");
@@ -585,7 +591,8 @@ final class AgentRunner {
         };
         Optional<dev.cli.LampTranscript> history = prompt.placement() instanceof LampPrompt.Placement.Importing importing
                 ? Optional.of(importing.history()) : Optional.empty();
-        return new Harness.Extras(prompt.messageId(), state, prompt.context(), prompt.clientTools(), key, history);
+        return new Harness.Extras(prompt.messageId(), state, prompt.context(), prompt.clientTools(), key, history,
+                pending.run().prompt(), pending.run().files(), prompt.acceptsFiles());
     }
 
     /// Puts what the run did on the session's queue first, and only then tells the application:

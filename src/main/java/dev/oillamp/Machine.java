@@ -255,6 +255,20 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         /// @throws InterruptedException when the run is stopped while it waits
         java.util.List<ClientAnswer> callClientTools(java.util.Map<String, String> argumentsByTool) throws InterruptedException;
 
+        /// Sends the file at `path` in the sandbox, such as `/home/agent/workspace/report.pdf`, with
+        /// the tool `send_file`, as oillamp's extension in pi does: a message of the agent's that calls
+        /// it, and the tool's result. `path` has to be in the agent's home.
+        ///
+        /// @return the tool's result, which is an error's text when the file cannot be sent
+        /// @throws IllegalStateException when the agent does not have the tool in this run
+        String sendFile(String path);
+
+        /// Whether the agent has the tool `send_file` in this run.
+        boolean canSendFiles();
+
+        /// The pictures pi was given with the run's question, each as its media type.
+        java.util.List<String> picturesGiven();
+
         /// The tools the client provides for this run.
         java.util.List<dev.cli.LampClientTool> clientTools();
 

@@ -29,6 +29,12 @@
 //   for input titled `oillamp-client-tool:{"toolCallId":…,"toolName":…}`; the session answers
 //   with `{"text":…,"failed":…}`, once a client did, and with no value when the run stops. They
 //   run one after another, never at once, so that the session waits for one call at a time.
+// - `questionText` and `questionFiles`, for a question with files: its text as the person wrote it,
+//   and the files, as a list of `{"id", "mediaType"}`. They are saved with the question as
+//   `oillampText` and `oillampFiles`. What pi is given, and saves as the question's content, also lists
+//   the files for the model, and pi adds what it has to say about pictures.
+// - `acceptsFiles`: whether the client can take files from the agent. The agent then has the tool
+//   `send_file` during this run.
 //
 // What `/oillamp-begin` prepares lasts until pi has settled: also through the turns pi adds after
 // the agent ended, such as when it tries a failed request to the model again.
@@ -37,13 +43,95 @@
 //
 // The agent changes the shared state with the tool `replace_shared_state`, which saves an
 // `oillamp-state` entry; the model sees the state as it is in the system prompt of each run.
+//
+// The agent puts a file into the conversation with the tool `send_file`, which copies it to
+// `~/.oillamp/files/<hash>/<name>`, where the files of questions are too. The session and the
+// conversation take the file from the result's details, `oillampFile`, which is saved with the result's
+// message as `oillampFiles`. This has nothing to do with `lamp show`, with which the agent asks the
+// person to look at its desktop.
 
+import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { chmod, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { Type } from "typebox";
 
 const STATE = "oillamp-state";
 const KEY = "oillamp-key";
 const CLIENT_TOOL = "oillamp-client-tool:";
 const ROLES = new Set(["user", "assistant", "toolResult"]);
+const SEND_FILE = "send_file";
+const LARGEST_FILE = 64 * 1024 * 1024;
+const MEDIA_TYPES = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml",
+    pdf: "application/pdf", txt: "text/plain", log: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html",
+    json: "application/json", xml: "application/xml", zip: "application/zip",
+    mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4",
+    mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+
+// A plain file name, by the rules of oillamp's `InternalFileNameUtil`, which refuses any other.
+function safeName(name) {
+    const last = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1)
+        .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "").trim();
+    const dot = last.lastIndexOf(".");
+    const extension = dot > 0 && last.length - dot <= 20 ? last.slice(dot) : "";
+    let stem = [...last.slice(0, last.length - extension.length)];
+    const room = 200 - Buffer.byteLength(extension);
+    while (Buffer.byteLength(stem.join("")) > room) stem = [...stem.slice(0, -1).join("").trim()];
+    const safe = stem.join("") + extension;
+    return safe === "" || safe === "." || safe === ".." ? "file" : safe;
+}
+
+// Reads the file once it is known to be a plain one of a size that can be sent, through one open handle.
+async function contentOf(path, given) {
+    let file;
+    try {
+        // Not blocking, as opening a named pipe would otherwise wait for someone to write into it.
+        file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    } catch (failed) {
+        if (failed.code === "ENOENT" || failed.code === "ENOTDIR") throw new Error("There is no file " + given + ".");
+        throw new Error("The file " + given + " cannot be read: " + failed.message);
+    }
+    try {
+        const found = await file.stat();
+        if (found.isDirectory()) throw new Error(given + " is a directory. Send a file, such as a zip archive of it.");
+        if (!found.isFile()) throw new Error(given + " is not a plain file.");
+        if (found.size > LARGEST_FILE) throw new Error(given + " is too large to send: it has " + found.size + " bytes, and 64 MiB is the most.");
+        return await file.readFile();
+    } finally {
+        await file.close();
+    }
+}
+
+async function sendFile(params, cwd) {
+    const given = params.path;
+    const path = given === "~" || given.startsWith("~/") ? join(homedir(), given.slice(1)) : isAbsolute(given) ? given : resolve(cwd, given);
+    const content = await contentOf(path, given);
+    const name = safeName(basename(path));
+    const hash = createHash("sha256").update(content).digest("hex").slice(0, 32);
+    const folder = join(homedir(), ".oillamp", "files", hash);
+    await mkdir(folder, { recursive: true });
+    const temporary = join(folder, ".oillamp-" + randomUUID() + ".tmp");
+    try {
+        await writeFile(temporary, content, { flag: "wx" });
+        await chmod(temporary, 0o444);
+        await rename(temporary, join(folder, name));
+    } finally {
+        await rm(temporary, { force: true });
+    }
+    const ending = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+    const mediaType = Object.hasOwn(MEDIA_TYPES, ending) ? MEDIA_TYPES[ending] : "application/octet-stream";
+    const title = typeof params.title === "string" && params.title.trim() !== "" ? " (" + params.title.trim() + ")" : "";
+    return {
+        content: [{ type: "text", text: "A copy of " + name + title + " is in the conversation now, where the person can open and save it." }],
+        details: { oillampFile: { id: hash + "/" + name, mediaType } },
+    };
+}
 
 export default function (pi) {
     // The run the session began: its ids, its context and its client tools. Gone when it ends.
@@ -87,6 +175,8 @@ export default function (pi) {
                 const begin = JSON.parse(args);
                 const tools = Array.isArray(begin.clientTools) ? begin.clientTools : [];
                 const theirs = new Set(pi.getAllTools().map((tool) => tool.name ?? tool));
+                if (begin.acceptsFiles === true && tools.some((tool) => tool.name === SEND_FILE))
+                    throw new Error("the agent has a tool called " + SEND_FILE + " already");
                 for (const tool of tools)
                     if (theirs.has(tool.name) && !registered.has(tool.name))
                         throw new Error("the agent has a tool called " + tool.name + " already");
@@ -111,14 +201,37 @@ export default function (pi) {
                     });
                     registered.add(tool.name);
                 }
+                if (begin.acceptsFiles === true) {
+                    // Registered for each such run, as a client's tool may have had the name in between.
+                    pi.registerTool({
+                        name: SEND_FILE,
+                        label: "Send a file",
+                        description: "Put a copy of a file into this conversation, where the person can open and save it. "
+                            + "Use it to give the person a file you made or found, such as a report, a picture or an archive. "
+                            + "It does not open anything on your desktop: to have the person look at something that runs or is "
+                            + "visible there, run `lamp show` instead.",
+                        promptSnippet: "Put a copy of a file into this conversation, for the person to open and save",
+                        parameters: Type.Object({
+                            path: Type.String({ description: "the file, such as ~/workspace/report.pdf; a relative path starts at the working directory" }),
+                            title: Type.Optional(Type.String({ description: "what the file is, in a few words" })),
+                        }),
+                        async execute(toolCallId, params, signal, onUpdate, toolCtx) { return sendFile(params, toolCtx.cwd); },
+                    });
+                    registered.add(SEND_FILE);
+                }
                 const active = pi.getActiveTools().filter((name) => !registered.has(name));
                 offered = tools.map((tool) => tool.name);
+                if (begin.acceptsFiles === true) offered.push(SEND_FILE);
                 pi.setActiveTools([...new Set([...active, ...offered])]);
                 run = {
                     prefix: String(begin.prefix),
                     questionId: typeof begin.questionId === "string" ? begin.questionId : null,
                     count: 0,
                     current: null,
+                    isQuestion: false,
+                    question: Array.isArray(begin.questionFiles)
+                        ? { oillampText: String(begin.questionText ?? ""), oillampFiles: begin.questionFiles } : {},
+                    sends: begin.acceptsFiles === true,
                     context: Array.isArray(begin.context) ? begin.context : [],
                 };
                 ctx.ui.notify("oillamp: began", "info");
@@ -157,12 +270,15 @@ export default function (pi) {
     pi.on("message_start", async (event) => {
         if (!run || !ROLES.has(event.message?.role)) return;
         run.count++;
-        run.current = run.count === 1 && event.message.role === "user" && run.questionId ? run.questionId : run.prefix + "-" + run.count;
+        run.isQuestion = run.count === 1 && event.message.role === "user";
+        run.current = run.isQuestion && run.questionId ? run.questionId : run.prefix + "-" + run.count;
     });
 
     pi.on("message_end", async (event) => {
         if (!run || !run.current || !ROLES.has(event.message?.role)) return;
-        return { message: { ...event.message, oillampId: run.current } };
+        const sent = run.sends && event.message.role === "toolResult" && event.message.toolName === SEND_FILE && !event.message.isError
+            ? event.message.details?.oillampFile : undefined;
+        return { message: { ...event.message, oillampId: run.current, ...(run.isQuestion ? run.question : {}), ...(sent ? { oillampFiles: [sent] } : {}) } };
     });
 
     pi.on("agent_settled", async () => {

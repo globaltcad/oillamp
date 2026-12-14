@@ -706,6 +706,8 @@ final class Supervisor {
             Relay<OnUnixSocket> extras = ((Result.Ok<Relay<OnUnixSocket>>) extraRelay).value();
             opened = opened.add(extras::close);
 
+            // Before anyone can send a prompt: what a program that died had not cleared away.
+            FilesystemUtil.deleteTree(layout.handoverDir());
             Result<Control.Server> server = Control.Server.open(layout.controlSocket(), this::answer);
             if (server instanceof Result.Err<Control.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
             Control.Server control = ((Result.Ok<Control.Server>) server).value();
@@ -1586,7 +1588,8 @@ final class Supervisor {
                 if (!(queued instanceof Result.Ok<AgentRunner.Queued>(AgentRunner.Queued taken, var _)))
                     yield Control.Reply.refused(queued.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.
-                if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id().value());
+                if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id().value())
+                        .with("files", AttachmentUtil.filesAsText(taken.run().files()));
                 try {
                     LampEvent.RunFinished finished = taken.done().get();
                     String answer = finished.answer();

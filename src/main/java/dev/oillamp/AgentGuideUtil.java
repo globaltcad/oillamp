@@ -171,6 +171,11 @@ final class AgentGuideUtil {
             whether they look is up to them. Fullscreen shows it best: `firefox --kiosk <url>`,
             or the application's own fullscreen.
 
+            `lamp show` is about your desktop only: it puts nothing into the conversation. To
+            give the human a file, use the tool `send_file`, if you have it: it puts a copy into
+            the conversation, and opens nothing on your desktop. You have it when the human's
+            app can receive files.
+
             ### Buttons on the dock
 
             The bar at the bottom of the desktop is the dock. Its own buttons open a terminal

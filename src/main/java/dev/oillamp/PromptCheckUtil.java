@@ -21,13 +21,15 @@ final class PromptCheckUtil {
     /// The tools the agent has whatever the lamp: pi's own, and those oillamp's extensions add.
     static final Set<String> AGENT_TOOLS = Set.of("read", "bash", "edit", "write", "grep", "find", "ls",
             "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state");
+    /// The tool the agent has in a run whose client accepts files, see [LampPrompt#acceptingFiles].
+    static final String SEND_FILE = "send_file";
 
     private PromptCheckUtil() {}
 
     /// Why `prompt` cannot be sent now; empty when it can.
     static Optional<LampProblem> problem(LampLayout layout, LampPrompt prompt) {
         for (LampClientTool tool : prompt.clientTools().map(LampPrompt.ClientTools::tools).orElse(sprouts.Tuple.of(LampClientTool.class)))
-            if (AGENT_TOOLS.contains(tool.name()) || tool.name().startsWith("host_") || tool.name().startsWith("oillamp"))
+            if (AGENT_TOOLS.contains(tool.name()) || (prompt.acceptsFiles() && tool.name().equals(SEND_FILE)) || tool.name().startsWith("host_") || tool.name().startsWith("oillamp"))
                 return Optional.of(ProblemCatalogUtil.clientToolNameTaken(tool.name()));
         return switch (prompt.placement()) {
             case Placement.Fresh fresh -> keyTaken(layout, fresh.key());
@@ -71,7 +73,8 @@ final class PromptCheckUtil {
             case Placement.In(LampId.Conversation.Full whole) -> Result.ok(new Resolved(prompt, Optional.of(whole)));
             case Placement.In(LampId.Conversation.Partial beginning) -> Lamp.conversation(layout.root(), beginning)
                     .map(found -> Result.ok(new Resolved(new LampPrompt(prompt.text(), new Placement.In(found.id()), prompt.state(),
-                            prompt.messageId(), prompt.context(), prompt.clientTools()), Optional.of(found.id()))))
+                            prompt.messageId(), prompt.context(), prompt.clientTools(), prompt.attachments(), prompt.historyFiles(),
+                            prompt.acceptsFiles()), Optional.of(found.id()))))
                     .orElseGet(() -> Result.err(ProblemCatalogUtil.noSuchConversation(beginning.value(), layout.root())));
             case Placement.ContinueFrom from -> Result.ok(new Resolved(prompt, Optional.of(from.head().conversationId())));
             case Placement.ForkFrom from -> Result.ok(new Resolved(prompt, Optional.of(from.head().conversationId())));

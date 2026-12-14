@@ -2,6 +2,7 @@ package dev.lamp;
 
 import dev.cli.LampAgentProgress;
 import dev.cli.LampConversation;
+import dev.cli.LampFile;
 import dev.cli.LampMessage;
 import dev.cli.LampToolCall;
 
@@ -11,15 +12,18 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import sprouts.Tuple;
 
@@ -37,13 +41,25 @@ import sprouts.Tuple;
 ///
 /// - each message's id as `oillampId` in the message. A message without one, such as in a
 ///   conversation from before, has pi's entry id;
+/// - the files of a message as `oillampFiles` in the message, a list of `{"id", "mediaType"}`: those
+///   attached to a message to the agent, or sent with the agent's tool `send_file`, in its result;
+/// - the text of a message with files as `oillampText`, as the person wrote it. The text pi keeps also
+///   lists the files for the agent, and what pi has to say about pictures;
 /// - a `custom` entry `oillamp-state` with `data.state`, the shared state as JSON text, for each
 ///   change, on the line where it happened;
 /// - a `custom` entry `oillamp-key` with `data.key`, the key a client gave the conversation.
 ///
+/// pi keeps a conversation's name as a `session_info` entry, and the last one counts.
+/// [Lamp#renameConversation] adds one ([#nameEntry]) while pi may be writing to the same file.
+/// pi does not hear of it, so the messages that follow may go on from the entry before the name,
+/// which then has nothing after it.
+///
 /// The agent writes these files, so they are read as the agent's work: a line that is not an entry
 /// is passed over, and so is a message that could not be a [LampMessage], or that has the id of
 /// one before it.
+///
+/// pi keeps the pictures of a message in its file too. They are passed over, as the conversation has
+/// them as files.
 ///
 /// Pure: it is given the lines, and [Lamp] reads the files.
 final class InternalPiSessionFileUtil {
@@ -53,6 +69,12 @@ final class InternalPiSessionFileUtil {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String STATE = "oillamp-state";
     private static final String KEY = "oillamp-key";
+    private static final String FILES = "oillampFiles";
+    private static final String TEXT = "oillampText";
+    /// How pi writes the role of a message of the agent's into its file.
+    private static final String FROM_AGENT = "\"role\":\"assistant\"";
+    /// How pi writes a picture into its file, up to the data.
+    private static final String PICTURE = "\"type\":\"image\",\"data\":\"";
 
     /// One line of the file that is an entry.
     private record Line(String id, Optional<String> parent, JsonNode record) {
@@ -67,15 +89,18 @@ final class InternalPiSessionFileUtil {
     ///
     /// @param file where the file is, relative to the agent's home
     /// @return the conversation, or empty when the lines have no header
-    static Optional<LampConversation> parse(String file, Iterable<String> lines) {
+    static Optional<LampConversation> parse(String file, Iterator<String> lines) {
         String id = "";
-        String name = "";
+        // The name from before the first message is the engine's, which says the job.
+        Optional<String> nameAtTheStart = Optional.empty();
+        Optional<String> newName = Optional.empty();
+        boolean begun = false;
         Optional<LampId.ConversationKey> key = Optional.empty();
         Instant started = Instant.EPOCH;
         Instant modified = Instant.EPOCH;
         List<Line> entries = new ArrayList<>();
-        for (String text : lines) {
-            Optional<JsonNode> read = readLine(text);
+        while (lines.hasNext()) {
+            Optional<JsonNode> read = readLine(lines.next());
             if (read.isEmpty()) continue;
             JsonNode record = read.get();
             String type = record.path("type").asText();
@@ -88,15 +113,58 @@ final class InternalPiSessionFileUtil {
                 continue;
             }
             if (!record.path("id").isTextual()) continue;
-            if (type.equals("session_info")) name = record.path("name").asText("");
+            begun |= type.equals("message") && record.path("message").path("role").asText().equals("user");
+            boolean names = type.equals("session_info");
+            if (names && begun) newName = Optional.of(record.path("name").asText(""));
+            else if (names) nameAtTheStart = Optional.of(record.path("name").asText(""));
             if (key.isEmpty() && type.equals("custom") && record.path("customType").asText().equals(KEY) && record.path("data").path("key").isTextual())
                 key = keyOf(record.path("data").path("key").asText());
-            modified = at.isAfter(modified) ? at : modified;
+            // Giving a conversation another name does not add to what was said in it.
+            if (!names) modified = at.isAfter(modified) ? at : modified;
             entries.add(new Line(record.path("id").asText(),
                     record.path("parentId").isTextual() ? Optional.of(record.path("parentId").asText()) : Optional.empty(), record));
         }
         if (!isId(id)) return Optional.empty();
-        return Optional.of(new LampConversation(new LampId.Conversation.Full(id), name, file, started, modified, key, messages(entries)));
+        LampConversation conversation = new LampConversation(new LampId.Conversation.Full(id), nameAtTheStart.orElse(""), file,
+                started, modified, key, messages(entries));
+        return Optional.of(newName.map(conversation::withName).orElse(conversation));
+    }
+
+    /// The id of the entry written last among `lines`, where pi goes on when it opens the file.
+    static Optional<String> lastEntry(Iterator<String> lines) {
+        Optional<String> last = Optional.empty();
+        while (lines.hasNext()) last = entryId(lines.next()).or(optional(last));
+        return last;
+    }
+
+    /// The id of the entry written last before the entry `id`, or the last of all when there is no
+    /// such entry.
+    static Optional<String> entryBefore(String id, Iterator<String> lines) {
+        Optional<String> last = Optional.empty();
+        while (lines.hasNext()) {
+            Optional<String> entry = entryId(lines.next());
+            if (entry.filter(id::equals).isPresent()) return last;
+            last = entry.or(optional(last));
+        }
+        return last;
+    }
+
+    private static Optional<String> entryId(String line) {
+        return readLine(line).filter(record -> !record.path("type").asText().equals("session") && record.path("id").isTextual())
+                             .map(record -> record.path("id").asText());
+    }
+
+    private static <T> Supplier<Optional<T>> optional(Optional<T> value) { return () -> value; }
+
+    /// The line that names a conversation `name`, as pi writes one.
+    ///
+    /// @param id     the new entry's id
+    /// @param parent the entry before it. pi goes on from the entry written last when it opens the
+    ///               file, so without the right one it would lose what was said before
+    static String nameEntry(String id, Optional<String> parent, Instant at, String name) {
+        ObjectNode entry = JSON.createObjectNode().put("type", "session_info").put("id", id);
+        if (parent.isPresent()) entry.put("parentId", parent.get()); else entry.putNull("parentId");
+        return entry.put("timestamp", at.toString()).put("name", name).toString();
     }
 
     /// The messages among `lines`, each under the message before it, with the shared state there.
@@ -135,18 +203,30 @@ final class InternalPiSessionFileUtil {
     }
 
     /// A change of the state after `line` that still belongs to it: on the single way on from it,
-    /// up to the next message or fork.
+    /// up to the next message or fork. A name with nothing after it is no fork.
     private static Optional<String> trailingState(Line line, Map<String, List<Line>> children) {
         Optional<String> trailing = Optional.empty();
         Set<String> seen = new HashSet<>();
         Line at = line;
         while (seen.add(at.id())) {
-            List<Line> next = children.getOrDefault(at.id(), List.of());
+            List<Line> next = children.getOrDefault(at.id(), List.of()).stream().filter(child -> !isOnlyNames(child, children)).toList();
             if (next.size() != 1 || next.getFirst().type().equals("message")) return next.isEmpty() ? trailing : Optional.empty();
             at = next.getFirst();
             if (at.state().isPresent()) trailing = at.state();
         }
         return Optional.empty();
+    }
+
+    /// Whether `line` names the conversation, and nothing but other names comes after it.
+    private static boolean isOnlyNames(Line line, Map<String, List<Line>> children) {
+        Set<String> seen = new HashSet<>();
+        List<Line> left = new ArrayList<>(List.of(line));
+        while (!left.isEmpty()) {
+            Line at = left.removeLast();
+            if (!at.type().equals("session_info")) return false;
+            if (seen.add(at.id())) left.addAll(children.getOrDefault(at.id(), List.of()));
+        }
+        return true;
     }
 
     /// The message an entry holds; empty for any other entry, and for a message that could not be
@@ -159,16 +239,29 @@ final class InternalPiSessionFileUtil {
         try {
             LampId.Message id = new LampId.Message(given.isTextual() && isId(given.asText()) ? given.asText() : line.id());
             return switch (message.path("role").asText()) {
-                case "user" -> Optional.of(new LampMessage.ToAgent(id, text(content)));
+                case "user" -> Optional.of(new LampMessage.ToAgent(id, message.path(TEXT).isTextual() ? message.path(TEXT).asText() : text(content), files(message)));
                 case "assistant" -> Optional.of(new LampMessage.FromAgent(id, text(content), thinking(content), calls(content),
                         modelOf(message), failureOf(message)));
                 case "toolResult" -> Optional.of(new LampMessage.ToolResult(id, new LampId.ToolCall(message.path("toolCallId").asText("")),
-                        text(content), message.path("isError").asBoolean(false)));
+                        text(content), message.path("isError").asBoolean(false), files(message)));
                 default -> Optional.empty();
             };
         } catch (IllegalArgumentException unusable) {
             return Optional.empty();
         }
+    }
+
+    /// The files of a message. The agent can write anything here, so what could not be a file is left out.
+    private static Tuple<LampFile> files(JsonNode message) {
+        Tuple<LampFile> files = Tuple.of(LampFile.class);
+        for (JsonNode file : message.path(FILES)) {
+            try {
+                files = files.add(new LampFile(new LampId.File(file.path("id").asText("")), file.path("mediaType").asText("")));
+            } catch (IllegalArgumentException notAFile) {
+                // Passed over, as a line that is no entry is.
+            }
+        }
+        return files;
     }
 
     private static Optional<LampId.ConversationKey> keyOf(String text) {
@@ -205,10 +298,32 @@ final class InternalPiSessionFileUtil {
     private static Optional<JsonNode> readLine(String line) {
         if (line.isBlank()) return Optional.empty();
         try {
-            return Optional.ofNullable(JSON.readTree(line)).filter(JsonNode::isObject);
+            return Optional.ofNullable(JSON.readTree(withoutPictures(line))).filter(JsonNode::isObject);
         } catch (JacksonException notJson) {
             return Optional.empty();
         }
+    }
+
+    /// `line` without the data of its pictures, which can be megabytes. A quotation mark inside a text
+    /// is written `\"`, so what is cut out is never part of what someone wrote.
+    ///
+    /// A message of the agent's is left whole: it has no pictures in its content, and the arguments of
+    /// a tool it calls can look like one. A message to the agent and a tool's result have no
+    /// arguments, and nothing that is read from them but the texts of their content.
+    private static String withoutPictures(String line) {
+        int at = line.indexOf(PICTURE);
+        if (at < 0 || line.contains(FROM_AGENT)) return line;
+        StringBuilder rest = new StringBuilder();
+        int kept = 0;
+        while (at >= 0) {
+            int data = at + PICTURE.length();
+            int end = line.indexOf('"', data);
+            if (end < 0) break;
+            rest.append(line, kept, data);
+            kept = end;
+            at = line.indexOf(PICTURE, end);
+        }
+        return rest.append(line, kept, line.length()).toString();
     }
 
     private static Instant time(String text, Instant fallback) {

@@ -7,8 +7,10 @@ import dev.cli.LampConversation;
 import dev.cli.LampConversationHead;
 import dev.cli.LampEvent;
 import dev.cli.LampExitStatus;
+import dev.cli.LampFile;
 import dev.cli.LampHostAccess;
 import dev.cli.LampHostAccessGuards;
+import dev.cli.LampMessage;
 import dev.cli.LampProblem;
 import dev.cli.LampPrompt;
 import dev.cli.LampRun;
@@ -24,21 +26,29 @@ import org.slf4j.LoggerFactory;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import sprouts.Tuple;
 import sprouts.ValueSet;
@@ -95,13 +105,16 @@ public final class Lamp implements AutoCloseable {
     static final String LEAVE_RUNNING = "leave-running";
     /// Where pi keeps conversations, relative to the agent's home.
     static final String SESSIONS = ".pi/agent/sessions";
+    /// How often [#renameConversation] writes the name again when pi wrote at the same moment.
+    private static final int MOST_RENAMES = 20;
     /// Session files larger than this are left out. A long conversation with much tool output is
-    /// a few megabytes.
-    static final long LARGEST_CONVERSATION = 64L * 1024 * 1024;
+    /// a few megabytes, and pi adds up to five for each picture.
+    static final long LARGEST_CONVERSATION = 512L * 1024 * 1024;
     /// The prefix of the agent directory's name in a lamp. Written out, because this package must
     /// not depend on the engine, whose layout says the same.
     static final String AGENT_DIR_PREFIX = "agent-lamp-";
-
+    /// The conversations read so far, of every lamp this program asks about.
+    private static final InternalConversationCache CONVERSATIONS = new InternalConversationCache();
 
     private final Path directory;
     private final LampLauncher launcher;
@@ -111,6 +124,8 @@ public final class Lamp implements AutoCloseable {
     private final InternalLampUtil.ErrorOutput errors;
     /// Whether the engine reported a [LampEvent.Failure], which then says why it ended.
     private volatile boolean failureReported;
+    /// The files of the runs that have not ended, by run.
+    private final Map<LampId.Run, List<LampFile>> filesOfRuns = new ConcurrentHashMap<>();
     /// The runs [#prompt] handed over whose observers wait for their events.
     private final List<InternalRunBinding> bindings = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final CountDownLatch runningOrEnded = new CountDownLatch(1);
@@ -182,33 +197,29 @@ public final class Lamp implements AutoCloseable {
     // ─── conversations ─────────────────────────────────────────────────────────────────────
 
     /// Every conversation the agent had in the lamp at `directory`, the most recent first. Works
-    /// whether or not the lamp is running, and reads the files directly, so it is quick enough
-    /// to call whenever something may have changed.
+    /// whether or not the lamp is running, and reads the files directly. A file that has not changed
+    /// since this program last read it is not read again, so this is quick enough to call whenever
+    /// something may have changed.
     ///
     /// The agent writes these files, so they are read as the agent's work: no link is followed,
     /// not even a directory on the way, and a file that is not a conversation is left out.
     public static List<LampConversation> conversations(Path directory) {
-        Optional<Path> sessions = agentHome(directory).flatMap(home -> directoryWithoutLinks(home, SESSIONS));
-        if (sessions.isEmpty()) return List.of();
-        List<LampConversation> found = new ArrayList<>();
-        for (Path folder : listed(sessions.get())) {
-            if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
-            for (Path file : listed(folder)) {
-                String name = file.getFileName().toString();
-                if (!name.endsWith(".jsonl") || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
-                    continue;
-                try {
-                    if (Files.size(file) > LARGEST_CONVERSATION) continue;
-                    List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-                    InternalPiSessionFileUtil.parse(SESSIONS + "/" + folder.getFileName() + "/" + name, lines).ifPresent(found::add);
-                } catch (IOException | UncheckedIOException unreadable) {
-                    // Being written, or gone since it was listed: left out until the next look.
-                    LOG.debug("Left out the conversation {}, which could not be read", file, unreadable);
-                }
-            }
-        }
+        Optional<Path> home = agentHome(directory).map(in -> in.toAbsolutePath().normalize());
+        if (home.isEmpty()) return List.of();
+        List<LampConversation> found = new ArrayList<>(CONVERSATIONS.all(home.get(), sessionFiles(home.get())));
         found.sort(Comparator.comparing(LampConversation::modified).reversed());
         return List.copyOf(found);
+    }
+
+    /// Every file pi may keep a conversation in, relative to the agent's `home`.
+    private static List<Path> sessionFiles(Path home) {
+        Optional<Path> sessions = directoryWithoutLinks(home, SESSIONS);
+        if (sessions.isEmpty()) return List.of();
+        return listed(sessions.get()).stream()
+                .filter(folder -> Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS))
+                .flatMap(folder -> listed(folder).stream())
+                .filter(file -> file.getFileName().toString().endsWith(".jsonl") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+                .map(home::relativize).toList();
     }
 
     /// The conversation `id` of the lamp at `directory`; empty when it has none such. A
@@ -277,16 +288,112 @@ public final class Lamp implements AutoCloseable {
     /// Deletes the conversation `id` from the lamp at `directory`, for good.
     ///
     /// Deleting the conversation the agent is working in makes that run fail; the next one starts
-    /// afresh.
+    /// afresh. The [files][LampFile] of the conversation are deleted too, except those another
+    /// conversation has as well. The lamp's snapshots still have both.
     ///
     /// @throws IOException when there is no such conversation, or it could not be deleted
     public static void deleteConversation(Path directory, LampId.Conversation id) throws IOException {
+        deleteConversation(directory, id, Set.of());
+    }
+
+    /// @param inUse files to keep even though no conversation may have them yet
+    private static void deleteConversation(Path directory, LampId.Conversation id, Set<LampId.File> inUse) throws IOException {
         LampConversation doomed = conversation(directory, id)
                                 .orElseThrow(() -> new IOException("the lamp has no conversation called '" + id + "'"));
         Path home = agentHome(directory).orElseThrow(() -> new IOException("the lamp has no agent home"));
-        Path file = home.resolve(doomed.file());
-        // Found by listing without following links, so it is a plain file where it should be.
-        Files.delete(file);
+        InternalAgentHomeUtil.delete(home, Path.of(doomed.file()));
+        Set<LampId.File> unused = filesOf(doomed);
+        if (unused.isEmpty()) return;
+        unused.removeAll(inUse);
+        for (LampConversation other : conversations(directory)) unused.removeAll(filesOf(other));
+        for (LampId.File file : unused) {
+            try {
+                Path directoryOfFile = Path.of(".oillamp", "files", file.hash());
+                InternalAgentHomeUtil.delete(home, directoryOfFile.resolve(file.name()));
+                InternalAgentHomeUtil.deleteEmptyDirectory(home, directoryOfFile);
+            } catch (IOException | InvalidPathException notDeleted) {
+                // The agent may have deleted it, or put a link on the way. The conversation is gone.
+                LOG.debug("Could not delete the file {}", file, notDeleted);
+            }
+        }
+    }
+
+    private static Set<LampId.File> filesOf(LampConversation conversation) {
+        return filesIn(conversation).map(LampFile::id).collect(Collectors.toCollection(HashSet::new));
+    }
+
+    private static Stream<LampFile> filesIn(LampConversation conversation) {
+        return conversation.entries().stream().flatMap(entry -> switch (entry.message()) {
+            case LampMessage.ToAgent toAgent -> toAgent.files().stream();
+            case LampMessage.ToolResult result -> result.files().stream();
+            case LampMessage.FromAgent _ -> Stream.empty();
+        });
+    }
+
+    /// Gives the conversation `id` of the lamp at `directory` another name, which is then its
+    /// [title][LampConversation#title()]. Works whether or not the lamp is running, also while the
+    /// agent works in the conversation. A job's conversation still belongs to its
+    /// [job][LampConversation#job()], and the name does not change when the conversation was
+    /// [modified][LampConversation#modified()].
+    ///
+    /// @param name the new name. Line breaks and other control characters in it become spaces
+    /// @throws IllegalArgumentException when `name` is blank, or longer than
+    ///                                  [LampConversation#LONGEST_NAME] characters
+    /// @throws IOException              when there is no such conversation, or its file could not be
+    ///                                  written
+    public static void renameConversation(Path directory, LampId.Conversation id, String name) throws IOException {
+        String plain = name.replaceAll("\\p{Cntrl}+", " ").strip();
+        if (plain.isEmpty()) throw new IllegalArgumentException("a conversation's name cannot be blank");
+        if (plain.length() > LampConversation.LONGEST_NAME)
+            throw new IllegalArgumentException("a conversation's name can be at most " + LampConversation.LONGEST_NAME + " characters long");
+        LampConversation renamed = conversation(directory, id)
+                                .orElseThrow(() -> new IOException("the lamp has no conversation called '" + id + "'"));
+        Path home = agentHome(directory).orElseThrow(() -> new IOException("the lamp has no agent home"));
+        Path file = Path.of(renamed.file());
+        // pi may add an entry between the look at the last one and the new line. The new line would
+        // then be the last in the file without following that entry, and pi, which goes on from the
+        // last line when it opens the file, would not see the entry. Another line puts that right.
+        for (int attempt = 0; attempt < MOST_RENAMES; attempt++) {
+            Optional<String> last = InternalAgentHomeUtil.readLines(home, file, LARGEST_CONVERSATION, InternalPiSessionFileUtil::lastEntry);
+            String entry = java.util.UUID.randomUUID().toString().substring(0, 8);
+            InternalAgentHomeUtil.append(home, file, (InternalAgentHomeUtil.endsWithALineBreak(home, file) ? "" : "\n")
+                    + InternalPiSessionFileUtil.nameEntry(entry, last, Instant.now(), plain) + "\n");
+            Optional<String> before = InternalAgentHomeUtil.readLines(home, file, LARGEST_CONVERSATION,
+                    lines -> InternalPiSessionFileUtil.entryBefore(entry, lines));
+            if (before.equals(last)) return;
+        }
+    }
+
+    /// Opens the file `id` of the lamp at `directory` for reading: one attached to a message of one
+    /// of its conversations, or sent by the agent in one. Works whether or not the lamp is running.
+    ///
+    /// The agent can change anything in its home, where the files are. So this opens only a file that
+    /// a conversation has, only a plain file, and never through a symbolic link, wherever on the way.
+    ///
+    /// @return the file, open; empty when no conversation has it, or it is not there as a plain file
+    public static Optional<LampFileContent> openFile(Path directory, LampId.File id) {
+        return openFile(directory, id, Optional.empty());
+    }
+
+    /// @param known the file, when it is known to be in a conversation already
+    private static Optional<LampFileContent> openFile(Path directory, LampId.File id, Optional<LampFile> known) {
+        Optional<Path> home = agentHome(directory);
+        Optional<LampFile> file = known.or(() -> conversations(directory).stream().flatMap(Lamp::filesIn)
+                .filter(found -> found.id().equals(id)).findFirst());
+        if (home.isEmpty() || file.isEmpty()) return Optional.empty();
+        try {
+            SeekableByteChannel channel = InternalAgentHomeUtil.open(home.get(), Path.of(file.get().pathInAgentHome()));
+            try {
+                long size = channel.size();
+                return Optional.of(new LampFileContent(file.get(), size, new InternalLimitedInputStream(Channels.newInputStream(channel), size)));
+            } catch (IOException unreadable) {
+                channel.close();
+                throw unreadable;
+            }
+        } catch (IOException | InvalidPathException notThere) {
+            LOG.debug("Could not open the file {}", id, notThere);
+            return Optional.empty();
+        }
     }
 
     private static Optional<Path> directoryWithoutLinks(Path from, String relative) {
@@ -362,7 +469,25 @@ public final class Lamp implements AutoCloseable {
     public Optional<LampConversation> conversation(LampId.Conversation id) { return conversation(directory, id); }
 
     /// Deletes a conversation for good. See [#deleteConversation(Path, LampId.Conversation)].
-    public void deleteConversation(LampId.Conversation id) throws IOException { deleteConversation(directory, id); }
+    /// The files of a run that has not ended are kept too.
+    public void deleteConversation(LampId.Conversation id) throws IOException {
+        Set<LampId.File> inUse = new HashSet<>();
+        for (List<LampFile> files : filesOfRuns.values()) files.forEach(file -> inUse.add(file.id()));
+        deleteConversation(directory, id, inUse);
+    }
+
+    /// Opens a file of one of the lamp's conversations for reading. See [#openFile(Path, LampId.File)].
+    ///
+    /// Also opens the files of a run that has not ended, which its conversation may not have yet: those
+    /// attached to a question that waits its turn, and one the agent sent a moment ago. So a
+    /// client can read a file as soon as an event names it.
+    public Optional<LampFileContent> openFile(LampId.File id) {
+        Optional<LampFile> ofARun = filesOfRuns.values().stream().flatMap(List::stream).filter(file -> file.id().equals(id)).findFirst();
+        return openFile(directory, id, ofARun);
+    }
+
+    /// Gives a conversation another name. See [#renameConversation(Path, LampId.Conversation, String)].
+    public void renameConversation(LampId.Conversation id, String name) throws IOException { renameConversation(directory, id, name); }
 
     // ─── runs, and the conversations they write ─────────────────────────────────────────
 
@@ -706,8 +831,21 @@ public final class Lamp implements AutoCloseable {
             runningOrEnded.countDown();
         }
         if (event instanceof LampEvent.Failure) failureReported = true;
+        rememberFiles(event);
         InternalLampUtil.passToListeners(listeners, event);
         for (InternalRunBinding binding : bindings) binding.offer(event);
+    }
+
+    /// Keeps the files of each run until it ends, when its conversation has them.
+    private void rememberFiles(LampEvent event) {
+        switch (event) {
+            case LampEvent.RunQueued(LampRun run, int _) -> filesOfRuns.put(run.id(), run.files().toList());
+            case LampEvent.RunStarted(LampRun run) -> filesOfRuns.put(run.id(), run.files().toList());
+            case LampEvent.RunProgress(LampId.Run run, LampAgentProgress.ToolResult result) when !result.files().isEmpty() ->
+                    filesOfRuns.merge(run, result.files().toList(), (before, more) -> Stream.concat(before.stream(), more.stream()).toList());
+            case LampEvent.RunFinished finished -> filesOfRuns.remove(finished.run().id());
+            default -> { }
+        }
     }
 
     /// Starts the engine with this process's own Java runtime and classpath, so that the

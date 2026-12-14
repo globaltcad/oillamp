@@ -98,6 +98,6 @@ record Access(Set<String> hosts, Set<String> webOrigins, Set<String> tokenHashes
     }
 
     /// The methods and headers a preflight allows.
-    static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "OPTIONS");
-    static final List<String> ALLOWED_HEADERS = List.of("authorization", "content-type", "accept");
+    static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS");
+    static final List<String> ALLOWED_HEADERS = List.of("authorization", "content-type", "accept", "range", "if-range", "if-none-match");
 }

@@ -2,6 +2,7 @@ package dev.agui;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -10,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.Headers;
@@ -19,6 +21,9 @@ import com.sun.net.httpserver.HttpHandler;
 import dev.lamp.Lamp;
 import dev.cli.LampConversation;
 import dev.lamp.LampFailedException;
+import dev.lamp.LampFileContent;
+import dev.cli.LampAttachment;
+import dev.cli.LampFile;
 import dev.cli.LampId;
 import dev.cli.LampMessage;
 import dev.cli.LampPrompt;
@@ -27,9 +32,9 @@ import dev.cli.LampPrompt;
 ///
 /// `POST` with a `RunAgentInput` is a run, answered with the run's events as Server-Sent Events, as
 /// AG-UI's HTTP binding has it. Any path will do, so that a reverse proxy can serve it under a path
-/// of its own, such as `/agent/`, and pass that path on. Three requests of oillamp's own, after any
-/// such prefix, are for a person with several devices ([Request]): the list of threads, opening
-/// one, and stopping its run.
+/// of its own, such as `/agent/`, and pass that path on. After any such prefix come the requests of
+/// oillamp's own ([Request]): the list of threads, opening one, stopping its run, renaming it and
+/// deleting it, and the files of conversations.
 ///
 /// A request that cannot be served is answered with an HTTP error and a line of text that says why,
 /// before any event. Once a run is accepted, the answer is `200` and the events: first
@@ -40,8 +45,16 @@ import dev.cli.LampPrompt;
 /// to keep it running. A client that only opened the thread never stops it.
 final class Endpoint implements HttpHandler {
 
-    /// The largest request body taken: a long chat's whole history fits many times.
-    private static final int LARGEST_BODY = 32 * 1024 * 1024;
+    /// The largest request body taken. Files come in it as base64, a third longer than they are, so
+    /// some 45 MB of them fit, besides a long chat's whole history.
+    private static final int LARGEST_BODY = 64 * 1024 * 1024;
+    /// How much more of a body that is too large is read, and thrown away: a client that is still
+    /// sending would not see the answer.
+    private static final long MOST_THROWN_AWAY = 256L * 1024 * 1024;
+    /// The largest body taken of a request that renames a thread.
+    private static final int LARGEST_RENAMING = 64 * 1024;
+    /// What clients can do with threads here, as the list of them says.
+    private static final List<String> ABILITIES = List.of("rename", "delete");
     /// How long the stream may be quiet before the server writes a comment line.
     private static final Duration QUIET = Duration.ofSeconds(10);
 
@@ -54,6 +67,10 @@ final class Endpoint implements HttpHandler {
         record ListThreads() implements Request {}
         record OpenThread(String threadId) implements Request {}
         record StopThread(String threadId) implements Request {}
+        record RenameThread(String threadId) implements Request {}
+        record DeleteThread(String threadId) implements Request {}
+        /// @param file empty when the path names no file there could be
+        record GetFile(Optional<LampId.File> file) implements Request {}
         record Run() implements Request {}
         record Unknown() implements Request {}
 
@@ -61,14 +78,29 @@ final class Endpoint implements HttpHandler {
         static Request of(String method, String rawPath) {
             List<String> parts = List.of(rawPath.split("/"));
             int last = parts.size() - 1;
-            if (method.equals("GET")) {
-                if (last >= 1 && parts.get(last - 1).equals("threads")) return new OpenThread(decoded(parts.get(last)));
-                return last >= 0 && parts.get(last).equals("threads") ? new ListThreads() : new Unknown();
-            }
-            if (!method.equals("POST")) return new Unknown();
-            return last >= 2 && parts.get(last).equals("stop") && parts.get(last - 2).equals("threads")
-                    ? new StopThread(decoded(parts.get(last - 1))) : new Run();
+            Optional<String> thread = last >= 1 && parts.get(last - 1).equals("threads") ? Optional.of(decoded(parts.get(last))) : Optional.empty();
+            return switch (method) {
+                case "GET" -> last >= 2 && parts.get(last - 2).equals("files") ? new GetFile(ServedAt.fileAt(rawPath)) : thread.<Request>map(OpenThread::new)
+                        .orElseGet(() -> last >= 0 && parts.get(last).equals("threads") ? new ListThreads() : new Unknown());
+                case "PATCH" -> thread.<Request>map(RenameThread::new).orElseGet(Unknown::new);
+                case "DELETE" -> thread.<Request>map(DeleteThread::new).orElseGet(Unknown::new);
+                case "POST" -> last >= 2 && parts.get(last).equals("stop") && parts.get(last - 2).equals("threads")
+                        ? new StopThread(decoded(parts.get(last - 1))) : new Run();
+                default -> new Unknown();
+            };
         }
+
+        /// The part of `rawPath` before this server's own, which a reverse proxy put there.
+        static String prefix(Request request, String rawPath) {
+            return switch (request) {
+                case ListThreads _ -> before(rawPath, "/threads");
+                case OpenThread _, RenameThread _, DeleteThread _, StopThread _ -> before(rawPath, "/threads/");
+                case GetFile _ -> before(rawPath, "/files/");
+                case Run _, Unknown _ -> rawPath;
+            };
+        }
+
+        private static String before(String path, String own) { return path.substring(0, Math.max(0, path.lastIndexOf(own))); }
 
         private static String decoded(String part) {
             try {
@@ -124,8 +156,8 @@ final class Endpoint implements HttpHandler {
         }
         Request request = Request.of(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
         if (request instanceof Request.Unknown) {
-            exchange.getResponseHeaders().set("Allow", "GET, POST");
-            respond(exchange, 405, "send a run with POST, or list the threads with GET /threads", origin);
+            exchange.getResponseHeaders().set("Allow", "GET, POST, PATCH, DELETE");
+            respond(exchange, 405, "send a run with POST, list the threads with GET /threads, get a file with GET /files/<hash>/<name>, or change one with PATCH or DELETE /threads/<threadId>", origin);
             return;
         }
         Optional<RunInput> input = Optional.empty();
@@ -138,24 +170,29 @@ final class Endpoint implements HttpHandler {
             respond(exchange, 503, "the lamp's session is not running yet, or no longer", origin);
             return;
         }
+        ServedAt here = ServedAt.of(header(headers, "Host"), header(headers, "X-Forwarded-Proto"),
+                Request.prefix(request, exchange.getRequestURI().getRawPath()));
         switch (request) {
             case Request.ListThreads _ -> list(exchange, origin, lamp.get());
-            case Request.OpenThread open -> open(exchange, origin, open.threadId(), lamp.get());
+            case Request.OpenThread open -> open(exchange, origin, open.threadId(), lamp.get(), here);
             case Request.StopThread stop -> stop(exchange, origin, stop.threadId(), lamp.get());
-            case Request.Run _ -> run(exchange, origin, input.orElseThrow(), lamp.get());
+            case Request.RenameThread rename -> rename(exchange, origin, rename.threadId(), lamp.get());
+            case Request.DeleteThread delete -> delete(exchange, origin, delete.threadId(), lamp.get());
+            case Request.GetFile get -> file(exchange, origin, get.file(), lamp.get());
+            case Request.Run _ -> run(exchange, origin, input.orElseThrow(), lamp.get(), here);
             case Request.Unknown _ -> throw new IllegalStateException("answered above");
         }
     }
 
     /// The run a request's body asks for; empty when it was refused.
     private static Optional<RunInput> input(HttpExchange exchange, Optional<String> origin) throws IOException {
-        byte[] body = exchange.getRequestBody().readNBytes(LARGEST_BODY + 1);
-        if (body.length > LARGEST_BODY) {
-            respond(exchange, 413, "the request body is larger than " + LARGEST_BODY + " bytes", origin);
-            return Optional.empty();
-        }
+        LimitedBody body = new LimitedBody(exchange.getRequestBody(), LARGEST_BODY);
         try {
-            return Optional.of(RunInput.read(new String(body, StandardCharsets.UTF_8)));
+            return Optional.of(RunInput.read(body));
+        } catch (LimitedBody.TooLarge tooLarge) {
+            body.throwAway(MOST_THROWN_AWAY);
+            respond(exchange, 413, "the request body is larger than " + LARGEST_BODY / (1024 * 1024) + " MiB; send fewer or smaller files", origin);
+            return Optional.empty();
         } catch (IllegalArgumentException unusable) {
             respond(exchange, 400, String.valueOf(unusable.getMessage()), origin);
             return Optional.empty();
@@ -184,40 +221,116 @@ final class Endpoint implements HttpHandler {
             list.addObject().put("threadId", thread.value()).put("title", conversation.title())
                     .put("updatedAt", conversation.modified().toString()).put("running", threads.run(thread).isPresent());
         }
+        ArrayNode can = json.putArray("can");
+        ABILITIES.forEach(can::add);
         respond(exchange, 200, "application/json", json.toString(), origin);
     }
 
-    private void open(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp) throws IOException, InterruptedException {
+    /// Renames a thread. The agent may work in it meanwhile.
+    private static void rename(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp) throws IOException {
+        byte[] body = exchange.getRequestBody().readNBytes(LARGEST_RENAMING + 1);
+        if (body.length > LARGEST_RENAMING) {
+            respond(exchange, 413, "the request body is larger than " + LARGEST_RENAMING + " bytes", origin);
+            return;
+        }
+        Optional<String> title = title(body);
+        if (title.isEmpty()) {
+            respond(exchange, 400, "the request body has to be a JSON object with the thread's new \"title\" as text", origin);
+            return;
+        }
+        Optional<LampConversation> conversation = thread(threadId).flatMap(thread -> conversation(lamp, thread));
+        if (conversation.isEmpty()) {
+            noSuchThread(exchange, origin, threadId);
+            return;
+        }
+        try {
+            lamp.renameConversation(conversation.get().id(), title.get());
+        } catch (IllegalArgumentException notAName) {
+            respond(exchange, 400, String.valueOf(notAName.getMessage()), origin);
+            return;
+        } catch (IOException failed) {
+            respond(exchange, 500, "the thread could not be renamed: " + failed.getMessage(), origin);
+            return;
+        }
+        done(exchange, origin);
+    }
+
+    private static Optional<String> title(byte[] body) {
+        try {
+            return Optional.ofNullable(AgUiEvent.JSON.readTree(body)).map(json -> json.path("title")).filter(JsonNode::isTextual).map(JsonNode::asText);
+        } catch (IOException notJson) {
+            return Optional.empty();
+        }
+    }
+
+    /// Deletes a thread, unless it has a run: over AG-UI, of a job, or from another program.
+    private void delete(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp) throws IOException, InterruptedException {
+        Optional<LampId.ConversationKey> asked = thread(threadId);
+        Optional<LampConversation> conversation = asked.flatMap(thread -> conversation(lamp, thread));
+        if (conversation.isEmpty()) {
+            // Its first message waits behind other runs, and the agent has no conversation for it yet.
+            if (asked.flatMap(threads::run).isPresent()) busyToDelete(exchange, origin);
+            else noSuchThread(exchange, origin, threadId);
+            return;
+        }
+        LampId.Conversation.Full id = conversation.get().id();
+        boolean deleted;
+        try {
+            deleted = !connection.isBusy(id) && threads.whileFree(threadOf(conversation.get()), () -> lamp.deleteConversation(id));
+        } catch (IOException failed) {
+            if (lamp.conversation(id).isEmpty()) noSuchThread(exchange, origin, threadId);
+            else respond(exchange, 500, "the thread could not be deleted: " + failed.getMessage(), origin);
+            return;
+        }
+        if (deleted) done(exchange, origin);
+        else busyToDelete(exchange, origin);
+    }
+
+    private static void busyToDelete(HttpExchange exchange, Optional<String> origin) throws IOException {
+        refuse(exchange, Refusal.BUSY, "the agent is still working in this thread; stop it, or delete the thread when it is done", origin);
+    }
+
+    private static void noSuchThread(HttpExchange exchange, Optional<String> origin, String threadId) throws IOException {
+        respond(exchange, 404, "the agent has no conversation for the thread " + threadId, origin);
+    }
+
+    /// The request was carried out, and there is nothing to say.
+    private static void done(HttpExchange exchange, Optional<String> origin) throws IOException {
+        allowOrigin(exchange.getResponseHeaders(), origin);
+        exchange.sendResponseHeaders(204, -1);
+    }
+
+    private void open(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp, ServedAt here) throws IOException, InterruptedException {
         Optional<LampId.ConversationKey> asked = thread(threadId);
         // The run first: once it is over, the conversation has all of it.
         Optional<RunFeed> run = asked.flatMap(threads::run);
-        if (run.isPresent() && follow(exchange, origin, run.get())) return;
+        if (run.isPresent() && follow(exchange, origin, run.get(), here)) return;
         Optional<LampConversation> conversation = asked.flatMap(thread -> conversation(lamp, thread));
         if (conversation.isEmpty()) {
-            respond(exchange, 404, "the agent has no conversation for the thread " + threadId, origin);
+            noSuchThread(exchange, origin, threadId);
             return;
         }
         Optional<RunFeed> underItsKey = threads.run(threadOf(conversation.get()));
-        if (underItsKey.isPresent() && follow(exchange, origin, underItsKey.get())) return;
+        if (underItsKey.isPresent() && follow(exchange, origin, underItsKey.get(), here)) return;
 
         String runId = RunFeed.newRunId();
         OutputStream out = beginStream(exchange, origin);
-        send(out, new AgUiEvent.RunStarted(threadId, runId));
-        send(out, new AgUiEvent.MessagesSnapshot(conversation.get().transcript().messages().toList(), Optional.empty()));
+        send(out, new AgUiEvent.RunStarted(threadId, runId), here);
+        send(out, new AgUiEvent.MessagesSnapshot(conversation.get().transcript().messages().toList(), Optional.empty()), here);
         Optional<String> state = conversation.get().leaf().flatMap(conversation.get()::entry).flatMap(LampConversation.Entry::state);
         Optional<AgUiEvent> stateEvent = RunFeed.stateEvent(state);
-        if (stateEvent.isPresent()) send(out, stateEvent.get());
-        send(out, new AgUiEvent.RunFinished(threadId, runId, List.of()));
+        if (stateEvent.isPresent()) send(out, stateEvent.get(), here);
+        send(out, new AgUiEvent.RunFinished(threadId, runId, List.of()), here);
     }
 
     /// Streams a run to a client that opened its thread.
     ///
     /// @return false when the run is over, and nothing was sent
-    private static boolean follow(HttpExchange exchange, Optional<String> origin, RunFeed run) throws IOException, InterruptedException {
+    private static boolean follow(HttpExchange exchange, Optional<String> origin, RunFeed run, ServedAt here) throws IOException, InterruptedException {
         Optional<RunFeed.Follower> follower = run.open();
         if (follower.isEmpty()) return false;
         try {
-            stream(exchange, origin, follower.get());
+            stream(exchange, origin, follower.get(), here);
         } finally {
             run.leave(follower.get());
         }
@@ -230,14 +343,13 @@ final class Endpoint implements HttpHandler {
         if (run.isEmpty()) {
             Optional<LampConversation> conversation = asked.flatMap(thread -> conversation(lamp, thread));
             if (conversation.isEmpty()) {
-                respond(exchange, 404, "the agent has no conversation for the thread " + threadId, origin);
+                noSuchThread(exchange, origin, threadId);
                 return;
             }
             run = threads.run(threadOf(conversation.get()));
         }
         if (run.isPresent()) run.get().stop();
-        allowOrigin(exchange.getResponseHeaders(), origin);
-        exchange.sendResponseHeaders(204, -1);
+        done(exchange, origin);
     }
 
     private static Optional<LampId.ConversationKey> thread(String id) {
@@ -248,10 +360,76 @@ final class Endpoint implements HttpHandler {
         }
     }
 
+    // ─── files ────────────────────────────────────────────────────────────────────────────
+
+    /// Answers with a file of a conversation, or the part of it the client asks for. Which files those
+    /// are, and that no other file is read in its place, is [Lamp#openFile]'s to see to.
+    private static void file(HttpExchange exchange, Optional<String> origin, Optional<LampId.File> id, Lamp lamp) throws IOException {
+        Optional<LampFileContent> opened = id.flatMap(lamp::openFile);
+        if (opened.isEmpty()) {
+            respond(exchange, 404, "no conversation has this file", origin);
+            return;
+        }
+        LampFile file;
+        CheckedContent content;
+        try (LampFileContent first = opened.get()) {
+            file = first.file();
+            if (first.size() > LampAttachment.LARGEST) {
+                respond(exchange, 404, "the agent has made this file larger than a conversation's file can be", origin);
+                return;
+            }
+            content = CheckedContent.of(first.content());
+        }
+        Headers response = exchange.getResponseHeaders();
+        FileAnswer.headers(file).forEach(response::set);
+        response.set("Accept-Ranges", "bytes");
+        response.set("ETag", content.etag());
+        response.set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Range, ETag");
+        allowOrigin(response, origin);
+        Headers request = exchange.getRequestHeaders();
+        FileRequest asked = new FileRequest(header(request, "Range"), header(request, "If-Range"),
+                Optional.ofNullable(request.get("If-None-Match")).map(several -> String.join(",", several)));
+        switch (asked.answer(content.size(), content.etag())) {
+            case FileRequest.Answer.Whole _ -> send(exchange, 200, content, 0, content.size(), file.id(), lamp);
+            case FileRequest.Answer.Part(long from, long length) -> {
+                response.set("Content-Range", "bytes " + from + "-" + (from + length - 1) + "/" + content.size());
+                send(exchange, 206, content, from, length, file.id(), lamp);
+            }
+            case FileRequest.Answer.NotModified _ -> exchange.sendResponseHeaders(304, -1);
+            case FileRequest.Answer.Unsatisfiable _ -> {
+                response.set("Content-Range", "bytes */" + content.size());
+                exchange.sendResponseHeaders(416, -1);
+            }
+        }
+    }
+
+    /// Sends a part of a file. When the file is gone or changed by now, the answer breaks off, as with a
+    /// connection that is lost, and the client's next request gets what there is then.
+    private static void send(HttpExchange exchange, int status, CheckedContent content, long from, long length, LampId.File id, Lamp lamp) throws IOException {
+        // The JDK's server takes a length of 0 for one that is not known.
+        exchange.sendResponseHeaders(status, length == 0 ? -1 : length);
+        if (length == 0) return;
+        try (LampFileContent again = lamp.openFile(id).orElseThrow(() -> new IOException("the file is gone"));
+             OutputStream out = exchange.getResponseBody()) {
+            content.write(again.content(), from, length, out);
+        }
+    }
+
+    /// The file `id`, if one of the lamp's conversations has it.
+    private static Optional<LampFile> kept(Lamp lamp, LampId.File id) {
+        return lamp.openFile(id).map(opened -> {
+            try (LampFileContent file = opened) {
+                return file.file();
+            } catch (IOException notClosed) {
+                throw new UncheckedIOException(notClosed);
+            }
+        });
+    }
+
     // ─── runs ─────────────────────────────────────────────────────────────────────────────
 
     /// Runs what the request asks, and streams it.
-    private void run(HttpExchange exchange, Optional<String> origin, RunInput input, Lamp lamp) throws IOException, InterruptedException {
+    private void run(HttpExchange exchange, Optional<String> origin, RunInput input, Lamp lamp, ServedAt here) throws IOException, InterruptedException {
         // The run first: one that ends in between has left its messages in the conversation.
         Optional<RunFeed> running = threads.run(input.threadId());
         Optional<LampConversation> conversation = conversation(lamp, input.threadId());
@@ -263,12 +441,13 @@ final class Endpoint implements HttpHandler {
             busy(exchange, origin);
             return;
         }
-        switch (RunPlan.of(input, conversation, owed)) {
+        switch (RunPlan.of(input, conversation, owed, id -> kept(lamp, id))) {
             case RunPlan.Unusable unusable -> respond(exchange, 400, unusable.why(), origin);
             case RunPlan.Conflict conflict -> refuse(exchange, conflict.reason(), conflict.why(), origin);
             case RunPlan.Answer answer -> {
                 RunFeed feed = running.orElseThrow();
-                Optional<RunFeed.Next> next = answer.next().map(said -> new RunFeed.Next(new LampMessage.ToAgent(new LampId.Message(said.messageId()), said.text()), observer -> {
+                Optional<RunFeed.Next> next = answer.next().map(said -> new RunFeed.Next(new LampMessage.ToAgent(new LampId.Message(said.messageId()), said.text(),
+                        RunPlan.filesOf(said.files())), observer -> {
                     LampConversation now = conversation(lamp, input.threadId())
                             .orElseThrow(() -> new IllegalStateException("the thread's conversation is gone"));
                     return lamp.prompt(RunPlan.prompt(said, input, lamp.conversationHead(now.id())
@@ -276,33 +455,36 @@ final class Endpoint implements HttpHandler {
                 }));
                 Optional<RunFeed.Follower> follower = feed.resume(input.runId(), answer.results(), next);
                 if (follower.isEmpty()) busy(exchange, origin);
-                else stream(exchange, origin, input, feed, follower.get());
+                else stream(exchange, origin, input, feed, follower.get(), here);
             }
-            case RunPlan.Prompt plan -> {
-                LampPrompt prompt;
-                try {
-                    prompt = RunPlan.prompt(plan, input, message -> lamp.conversationHead(conversation.orElseThrow().id(), message));
-                } catch (IllegalArgumentException unusable) {
-                    respond(exchange, 400, String.valueOf(unusable.getMessage()), origin);
-                    return;
-                }
-                RunFeed feed = new RunFeed(input.threadId().value(), input.runId(), RunPlan.before(plan, conversation),
-                        plan.messageId().map(id -> new LampMessage.ToAgent(new LampId.Message(id), plan.text())), stateAt(plan, input, conversation),
-                        input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), over -> threads.end(thread, over));
-                if (!threads.begin(thread, feed)) {
-                    busy(exchange, origin);
-                    return;
-                }
-                RunFeed.Follower follower;
-                try {
-                    follower = feed.start(observer -> lamp.prompt(prompt, observer));
-                } catch (LampFailedException refused) {
-                    respond(exchange, statusFor(refused), refused.problem().whatHappened(), origin);
-                    return;
-                }
-                stream(exchange, origin, input, feed, follower);
-            }
+            case RunPlan.Prompt plan -> begin(exchange, origin, input, plan, conversation, thread, lamp, here);
         }
+    }
+
+    /// Starts the thread's run with a new message, and streams it.
+    private void begin(HttpExchange exchange, Optional<String> origin, RunInput input, RunPlan.Prompt plan, Optional<LampConversation> conversation,
+                       LampId.ConversationKey thread, Lamp lamp, ServedAt here) throws IOException, InterruptedException {
+        RunFeed feed;
+        RunFeed.Follower follower;
+        try {
+            LampPrompt prompt = RunPlan.prompt(plan, input, message -> lamp.conversationHead(conversation.orElseThrow().id(), message));
+            feed = new RunFeed(input.threadId().value(), input.runId(), RunPlan.before(plan, conversation),
+                    plan.messageId().map(id -> new LampMessage.ToAgent(new LampId.Message(id), plan.text(), RunPlan.filesOf(plan.files()))),
+                    stateAt(plan, input, conversation),
+                    input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), over -> threads.end(thread, over));
+            if (!threads.begin(thread, feed)) {
+                busy(exchange, origin);
+                return;
+            }
+            follower = feed.start(observer -> lamp.prompt(prompt, observer));
+        } catch (IllegalArgumentException unusable) {
+            respond(exchange, 400, String.valueOf(unusable.getMessage()), origin);
+            return;
+        } catch (LampFailedException refused) {
+            respond(exchange, statusFor(refused), refused.problem().whatHappened(), origin);
+            return;
+        }
+        stream(exchange, origin, input, feed, follower, here);
     }
 
     private static void busy(HttpExchange exchange, Optional<String> origin) throws IOException {
@@ -319,10 +501,10 @@ final class Endpoint implements HttpHandler {
 
     /// Streams a run to the client that sent it, which stops it by going away, unless it asked for
     /// the run to go on.
-    private static void stream(HttpExchange exchange, Optional<String> origin, RunInput input, RunFeed feed, RunFeed.Follower follower)
+    private static void stream(HttpExchange exchange, Optional<String> origin, RunInput input, RunFeed feed, RunFeed.Follower follower, ServedAt here)
             throws IOException, InterruptedException {
         try {
-            stream(exchange, origin, follower);
+            stream(exchange, origin, follower, here);
         } catch (IOException clientGone) {
             if (!input.options().keepRunning()) feed.stop();
             throw clientGone;
@@ -332,7 +514,7 @@ final class Endpoint implements HttpHandler {
     }
 
     /// Sends a follower its events, to the last one of its AG-UI run.
-    private static void stream(HttpExchange exchange, Optional<String> origin, RunFeed.Follower follower) throws IOException, InterruptedException {
+    private static void stream(HttpExchange exchange, Optional<String> origin, RunFeed.Follower follower, ServedAt here) throws IOException, InterruptedException {
         OutputStream out = beginStream(exchange, origin);
         while (true) {
             Optional<AgUiEvent> event = follower.next(QUIET);
@@ -341,7 +523,7 @@ final class Endpoint implements HttpHandler {
                 out.flush();
                 continue;
             }
-            send(out, event.get());
+            send(out, event.get(), here);
             if (event.get().endsTheRun()) return;
         }
     }
@@ -357,8 +539,8 @@ final class Endpoint implements HttpHandler {
         return exchange.getResponseBody();
     }
 
-    private static void send(OutputStream out, AgUiEvent event) throws IOException {
-        out.write(("data: " + event.json() + "\n\n").getBytes(StandardCharsets.UTF_8));
+    private static void send(OutputStream out, AgUiEvent event, ServedAt here) throws IOException {
+        out.write(("data: " + event.json(here) + "\n\n").getBytes(StandardCharsets.UTF_8));
         out.flush();
     }
 

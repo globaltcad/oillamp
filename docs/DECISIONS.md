@@ -737,6 +737,34 @@ every run is saved before and after.
 *Given up:* the reader depends on pi's session file format (version 3). A change to it in a new pi
 needs a change in `InternalPiSessionFileUtil`. *(added on 2026-09-30)*
 
+A conversation's name is the one thing `Lamp` writes into these files (`Lamp.renameConversation`),
+so that a conversation can be renamed without a session, and while the agent works in it. The name is
+added as an entry of pi's own kind, `session_info`. pi's command for it, `set_session_name`, only
+names the conversation pi has open, and pi is not to be moved to another one in the middle of a run.
+*(added on 2026-12-14)*
+
+### Files in a conversation are kept in the agent's home, and named by their content
+
+A file a person attaches, and one the agent sends, is copied to `~/.oillamp/files/<hash>/<name>` in
+the agent's home. The conversation has only its id and media type. What a program attaches
+(`LampAttachment`, a path on this computer or content in memory) and what it reads back (`LampFile`, an id) are two types.
+
+*Why:* the agent can work with the file, the lamp's snapshots and branches have it together with the
+conversation, and a file sent twice takes its room once. A program never has a path of the agent's to
+open: `Lamp.openFile` checks that a conversation has the file and follows no link, in one place for every
+program. Two types, because one path that is sometimes the user's and sometimes the agent's would
+sooner or later be opened without those checks.
+
+*Given up:* the agent can change or delete the files, as anything in its home. A changed file no longer
+matches its hash. The AG-UI server, whose clients put a file together from parts, therefore makes its
+`ETag` from the content and not from the id. Files of a run that was accepted and never began stay until
+someone deletes them.
+
+The agent has two ways to bring something to a person, and they are kept apart: `send_file` puts
+a file into the conversation, and `lamp show` asks the person to look at the desktop. The agent has `send_file`
+only when the program that asked can take files, as it would otherwise believe the person has a file that
+nobody saw. *(added on 2026-12-14)*
+
 ### Host access is judged on the host by a model with its own prompt
 
 See [HOST-ACCESS.md](HOST-ACCESS.md). The agent gets typed tools whose implementation is on the

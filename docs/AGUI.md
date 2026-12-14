@@ -4,7 +4,8 @@ Agreed design (2026-12-06), built: the `[agui]` section, the server in `src/agui
 starting and stopping it. `Serving_The_Agent_Over_AG_UI_Spec` describes what it does; "As built"
 below says what the design left open. Since 2026-12-13 also: several devices in one conversation
 (`Continuing_A_Thread_On_Another_Device_Spec`), and any AG-UI client
-(`Working_With_Any_AG_UI_Client_Spec`).
+(`Working_With_Any_AG_UI_Client_Spec`). Since 2026-12-14: renaming and deleting threads
+(`Renaming_And_Deleting_Threads_Spec`), and exchanging files (`Exchanging_Files_Over_AG_UI_Spec`).
 
 A lamp can serve its agent over [AG-UI](https://docs.ag-ui.com), so that a chat client anywhere,
 a web page, a phone app, a script, can talk to the agent. The server is part of the lamp's session:
@@ -150,7 +151,7 @@ proxy may put its prefix before each path.
 
 | Request | Answer |
 |---|---|
-| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running"}]}`, the thread written to last first |
+| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running"}], "can": ["rename", "delete"]}`, the thread written to last first; `can` is described below |
 | `GET …/threads/<threadId>` | the thread's messages and state, and the run the agent works on, as Server-Sent Events |
 | `POST …/threads/<threadId>/stop` | `204`; stops the thread's run, if there is one |
 
@@ -193,7 +194,8 @@ refused with `409`.
 Any number of clients can have a thread open; closing one of these streams never stops the run.
 
 **Two choices a run can make.** Both are in the run's `forwardedProps`, under `oillamp`, and both are
-`false` unless the client sets them, so that other AG-UI clients see no difference:
+`false` unless the client sets them, so that other AG-UI clients see no difference. (A third,
+`acceptsFiles`, is in "Files" below.)
 
 - `keepRunning`: the run goes on when the connection that started it closes. AG-UI clients stop a run
   by closing the connection, so without it a closed connection cancels the run, as before. A client
@@ -225,6 +227,115 @@ AG-UI 1.0 has no standard for any of these requests. CopilotKit's own runtime op
 `POST …/agent/<agent>/connect` and stops it with `POST …/agent/<agent>/stop/<threadId>`, but only
 together with other requests of that runtime, so serving those two alone would let no more clients in.
 
+## Renaming and deleting threads
+
+Built (2026-12-14). `Renaming_And_Deleting_Threads_Spec` describes it. Two more requests of the
+server's own, with the same access checks as a run. `can` in the list of threads names what clients
+can do, so that a chat app offers it only where it works.
+
+| Request | Answer |
+|---|---|
+| `PATCH …/threads/<threadId>` with `{"title": "…"}` | `204`; `400` for a title that is blank, missing, not text or longer than 200 characters |
+| `DELETE …/threads/<threadId>` | `204`; `409` with `Oillamp-Refusal: busy` while the thread has a run |
+
+Both answer `404` for a thread the agent has no conversation for.
+
+**Renaming** works at any time, also while the agent works in the thread. It is
+`Lamp.renameConversation`, which adds a `session_info` entry to pi's file, as pi itself would. pi may
+have the file open, so:
+
+- The entry is added in one write, and names the last entry before it as its parent. pi goes on from
+  the last entry when it opens the file, and would lose what was said before otherwise. When pi added
+  an entry at the same moment, the name is written once more.
+- The running pi does not hear of the name. Its next entry follows the one before the name, which
+  leaves the name as a branch of its own with no message on it. Reading the conversation passes over it.
+- `LampConversation.job()` comes from the name the conversation began with, so a job's conversation
+  still belongs to the job, and a name someone gives cannot make a conversation a job's.
+- A new name does not change `updatedAt`.
+
+**Deleting** is refused while the thread has a run: one the agent works on, one that waits for a
+client's tool, or one that waits for its turn. The server knows the runs of other programs and of jobs
+from the session's events. A run another program sends at the very moment of deleting can still find
+its conversation gone, and then ends with the outcome `CONFLICT`. The files of the conversation are
+deleted with it, except those another conversation has too. Snapshots of the lamp keep a deleted
+conversation and its files, and restoring one brings them back.
+
+## Files
+
+Built (2026-12-14). `Exchanging_Files_Over_AG_UI_Spec` describes what goes over the wire, and
+`Exchanging_Files_With_The_Agent_Spec` the `Lamp` API below it. The server has no file access of its
+own to the agent's home: it attaches files with `LampPrompt.withAttachments` and reads them with
+`Lamp.openFile`.
+
+**From the person.** A part of a `user` message whose `type` is `image`, `audio`, `video` or `document`:
+
+```json
+{"type": "document", "source": {"type": "data", "value": "<base64>", "mimeType": "text/plain"},
+ "metadata": {"filename": "plan.txt"}}
+```
+
+The agent is told the name, the media type and the path of each file. PNG, JPEG, GIF and WebP
+pictures are also shown to the model. The `user` messages of a history that begins a new thread keep
+their files too, and so do its `tool` messages.
+
+The `source` may also be a `url` that names a file the lamp has, as a snapshot gives it. So a device
+that has a file only by its address can change the message and send it again, or begin a new thread
+with the messages. The server looks at the end of the address's path, `/files/<hash>/<name>`, and takes
+the file when a conversation has it (`Lamp.openFile`). What comes before does not matter, as each device
+may reach the server by another host and prefix.
+
+Nothing is ever fetched from an address, because the server could reach what the client cannot. A
+part with any other `url`, and one that is not valid base64, is left out, and the agent is told so. The
+result of a client's tool reaches the waiting agent as text only, so files in it are left out too.
+
+**From the agent.** With `forwardedProps.oillamp.acceptsFiles: true` the agent has the tool
+`send_file` in this run, which puts a copy of a file into the conversation. The `content` of its
+`TOOL_CALL_RESULT` is a list then: a text part, and the file, whose `metadata` has
+`"audience": ["user"]`. A call that fails has a plain text. This has nothing to do with `lamp show`, with
+which the agent asks the person to look at its desktop; that does not go over AG-UI.
+
+**In a snapshot**, a `user` or `tool` message with files has a list of parts as its `content`. Each
+file has a `source` of the type `url`. A message without files has a plain text.
+
+| Request | Answer |
+|---|---|
+| `GET …/files/<hash>/<name>` | the file, with `ETag` and `Accept-Ranges: bytes`; `404` unless a conversation has it, or a run that has not ended |
+| … with `Range: bytes=500-`, `500-999` or `-500` | `206` with that part and its `Content-Range`; `416` with `Content-Range: bytes */<size>` when the file ends before it |
+| … with `If-None-Match: <ETag>` | `304` without content when the file has that `ETag` |
+
+It needs the token, like every request, so a web page cannot use the address in an `<img>`: it
+fetches the file with the header. The files are the agent's work or a stranger's, so each comes with
+`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that
+allows nothing, and with `application/octet-stream` in place of any media type a browser might run,
+such as HTML or SVG. The part's `mimeType` still has the type the sender gave.
+
+**Going on with a download** that broke off: the client sends `Range: bytes=<what it has>-`, and the `ETag`
+of the first answer in `If-Range`. It gets the rest with `206`, or, when the content is not the same any more,
+the whole file with `200`. A range that is not well formed, or several at once, also get the whole file.
+
+The agent can write into the files, and their address stays the same then. So the `ETag` is not made
+from the address, nor from the file's times, which the agent can set: the server reads the whole file
+for each request, and the `ETag` is its SHA-256. While it sends, it compares each MiB with what it read
+before. When the agent changes the file in between, the answer breaks off rather than go on with other
+content, and the client's next request gets the new content whole. Reading a file of 64 MiB twice is little
+next to sending it over a network. Web pages of `allowed_web_origins` may send these headers, and read
+`Accept-Ranges`, `Content-Range` and `ETag`.
+
+The address is made for each client, from its request's `Host`, the path before `/threads` or, for a
+run, the whole path it was posted to, and `https` when `X-Forwarded-Proto` says so. So:
+
+- A reverse proxy has to pass on the `Host` the client used, and `X-Forwarded-Proto`.
+- A proxy that removes its prefix from the path, rather than pass it on, makes the addresses wrong. The
+  client then has to put the prefix back.
+
+Limits:
+
+- A request may have 64 MiB, which is some 45 MB of files. A larger one is answered with `413`. The
+  request is read into memory.
+- A file the agent sends may have 64 MiB.
+- The agent can write in the directory its files are in. It cannot make the server return a file from
+  elsewhere, but it can change what one of them contains. One it makes larger than 64 MiB is answered with `404`.
+
 ## Any AG-UI client
 
 Built (2026-12-13). `Working_With_Any_AG_UI_Client_Spec` describes it. A review of
@@ -233,9 +344,9 @@ than the protocol, or departs from it.
 
 - **Version.** `RUN_STARTED` has `protocolVersion: "1.0"`. The client's own version is not checked,
   except that a run may be refused for another major version.
-- **What the agent cannot use.** A message part that is not text, and a message with an unknown role,
-  do not fail the run. The agent is told in the message's place in the text that a part was left out,
-  so that a message with only an image still says something. A tool or context entry without a
+- **What the agent cannot use.** A message part that is neither text nor a file the server takes ("Files"
+  above), and a message with an unknown role, do not fail the run. The agent is told in the part's
+  place in the text that it was left out, so that a message with only such a part still says something. A tool or context entry without a
   description is accepted.
 - **History.** The server looks for the last message of the history that the conversation has, and
   puts the run after it. User messages after that one, which the conversation does not have, such as

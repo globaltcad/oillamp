@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 
+import dev.cli.LampId;
 import dev.lamp.Lamp;
 import dev.lamp.LampClient;
 
@@ -19,6 +20,7 @@ final class LampConnection implements AutoCloseable {
     private final Path directory;
     private Optional<Lamp> lamp = Optional.empty();
     private boolean closed;
+    private BusyConversations busy = new BusyConversations();
 
     LampConnection(LampClient client, Path directory) {
         this.client = client;
@@ -31,7 +33,9 @@ final class LampConnection implements AutoCloseable {
         if (lamp.isPresent() && lamp.get().exitStatus().isEmpty()) return lamp;
         lamp.ifPresent(Lamp::close);
         lamp = Optional.empty();
-        Lamp joined = client.join(directory);
+        BusyConversations heard = new BusyConversations();
+        Lamp joined = client.onEvent(heard).join(directory);
+        busy = heard;
         try {
             if (joined.awaitRunning(JOINING)) lamp = Optional.of(joined);
         } finally {
@@ -40,6 +44,9 @@ final class LampConnection implements AutoCloseable {
         }
         return lamp;
     }
+
+    /// Whether a run of the session, from any program or job, is in `conversation` or waits to be.
+    synchronized boolean isBusy(LampId.Conversation.Full conversation) throws IOException, InterruptedException { return busy.contains(conversation); }
 
     /// Stops following the session, which goes on.
     @Override public synchronized void close() {

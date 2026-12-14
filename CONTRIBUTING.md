@@ -141,10 +141,15 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Updating_The_Agent_Tools_Spec` | `update` and `update --system`: a new image for one lamp, kept only when its build succeeds; the warnings about old images |
 | `The_Shape_Of_The_Code_Spec` | the public types, `dev.lamp` staying apart from the engine, and the deciding/doing split |
 | `Keeping_The_Model_Key_On_The_Host_Spec` | the model relay: the sandbox sends a placeholder, the host adds the real key |
+| `Showing_Pictures_To_Local_Models_Spec` | the model relay completing Ollama's list of models with the ones that see pictures, so that pi gives them pictures |
 | `Reaching_The_Host_Spec` | host access: every request judged by a stand-in checker before it happens; `may`, the read and change allowlists, the guards, the person, the log |
 | `Working_On_The_Host_Spec` | `host_edit_file` and `host_bash` on the host, with `host_access.may` and `guards`, timeouts and cancellation |
 | `Serving_The_Host_Tools_Over_Mcp_Spec` | the host tools as an MCP server: initialize, tools/list, JSON-RPC errors, connections |
 | `Continuing_A_Thread_On_Another_Device_Spec` | the AG-UI server's threads for several devices: listing, opening and stopping them, runs that outlast their connection, and refusing an outdated history |
+| `Renaming_And_Deleting_Threads_Spec` | renaming and deleting conversations, over the AG-UI server and with `Lamp`: while the agent works, for a job's conversation, and when it is refused |
+| `Exchanging_Files_With_The_Agent_Spec` | files in a conversation, with `Lamp`: attaching them, the agent's tool `send_file`, reading them without following links, and keeping them apart from `lamp show` |
+| `Extending_Pi_With_Oillamps_Own_Extension_Spec` | the real `oillamp-conversations.js` under Node.js, in a stand-in for pi: `send_file`, its limits, and what is saved with the messages; skipped without `node` |
+| `Exchanging_Files_Over_AG_UI_Spec` | the same files over the AG-UI server: the parts of messages, the addresses each device gets, the headers they are served with, and the size limit |
 | `Working_With_Any_AG_UI_Client_Spec` | the AG-UI server with clients of other versions, with content the agent cannot use, and with histories that differ from the agent's conversation |
 | `Giving_The_Harnesses_Mcp_Servers_Spec` | `[[network.mcp]]`: the files that give pi and opencode the servers, the MCP relay with its tokens, the merge by name, and adding servers with `--apply-config-toml` |
 | `Showing_The_User_The_Desktop_Spec` | `lamp show` telling the host there is something to look at |

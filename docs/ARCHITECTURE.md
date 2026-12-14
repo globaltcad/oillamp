@@ -174,6 +174,7 @@ known lifetime:
 | `<lamp>/.oillamp/history/` | `History`: saves, branch operations and retention | history commands, the session and git by hand | bounded by the first snapshot's size plus `[history].max_growth_gb`; branch tips and active bases survive |
 | `<lamp>/.oillamp/schedule.json` | `ScheduleBook`, for `oillamp agent <dir> schedule`, for the session as runs start or are missed, for the agent's requests, and for `oillamp history <dir>` `restore`, `switch` and `reset` | `oillamp agent <dir> schedule`, the session every 30 s, every save | until `oillamp remove`; every snapshot holds a copy |
 | `<lamp>/.oillamp/agent-runs` | `AgentRunner`, as a run of the agent's own jobs begins | the session, when one of the agent's jobs comes due | until `oillamp remove`; holds the last 24 hours only; in no snapshot |
+| `<lamp>/.oillamp/handover/` | a program using `dev.lamp`, with what it attaches from memory | the session, as it accepts the prompt | deleted when the engine has answered, and at the next session's start; in no snapshot |
 | `<lamp>/.oillamp/schedule.lock` | `ScheduleBook`; held for the moment one change takes | every other change | the lock ends with the process |
 | `<lamp>/.oillamp/history.lock` | `History`; the kernel holds the lock while one save, restore, switch, reset, or start or deletion of a branch runs | every other one of them, which waits for it | the lock ends with the process |
 | `<lamp>/.oillamp/history-read.lock` | `History`; shared by every read of the history, held alone only while a prune deletes | a prune's sweep, which waits for reads in progress | the lock ends with the process |
@@ -229,6 +230,7 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
 │   ├── history-read.lock        shared while the history is read; alone while a prune deletes
 │   ├── schedule.json            the jobs that wake the agent; never attached; in every snapshot
 │   ├── agent-runs               when the agent's own jobs ran, over the last day; in no snapshot
+│   ├── handover/                what a program attaches from memory, until the session has copied it
 │   └── schedule.lock            locked while the schedule is changed
 └── agent-lamp-<agent id>/       attached read-write at /home/agent
     ├── AGENTS.md                rewritten each session
@@ -1200,9 +1202,34 @@ conversation: a header with its id, then one entry per line, each naming the one
 conversation is a tree, and it stands at the entry written last. `Lamp.conversations` reads them
 straight from the lamp, whether or not it runs, into `LampConversation` values (entries with a
 kind: question, answer, tool output, summary or other), with `InternalPiSessionFileUtil` doing the parsing.
-The agent writes these files, so no link is followed on the way to them, files over 64 MB are
-left out, and lines that are not entries are passed over. `oillamp agent <dir> conversations` shows them, and
-`Lamp.deleteConversation` deletes one.
+The agent writes these files, so no link is followed on the way to them, files over 512 MiB are
+left out, and lines that are not entries are passed over. A file that has not changed is not read
+again by the same process (`InternalConversationCache`): its inode, size, modification time and
+change time tell, and one that changed in the last three seconds is always read, as the file
+system's clock may not tell two changes apart. What is kept is limited to 64 million characters. `oillamp agent <dir> conversations` shows them, and
+`Lamp.deleteConversation` deletes one, and `Lamp.renameConversation` gives one another name.
+
+**Files in a conversation** are in the agent's home at `~/.oillamp/files/<hash>/<name>`, where the hash
+is the beginning of the content's SHA-256. There are two ways in:
+
+- *With a question.* `LampPrompt.withAttachments` takes `LampAttachment`s, each a file on this computer or
+  content in memory. `InternalAttachmentHandoverUtil` writes such content under the lamp's
+  `.oillamp/handover` (mode 0700, not in the sandbox, not in snapshots) while the engine takes the prompt, as
+  a prompt travels as JSON of at most 32 MiB, and deletes it when the engine has answered. The engine clears
+  the directory when a session starts, in case a program died in between. The
+  session copies the files as it accepts the prompt (`AttachmentUtil`), and refuses the prompt with
+  `OIL-RUN-003` when one cannot be read. The text pi gets lists each file's name, media type and path, so
+  that the agent knows them in later runs as well; pictures also go into the `images` of pi's `prompt`.
+  A prompt can also name a file the lamp has already, as a `LampFile`, such as when a person changes an
+  earlier message. It is not copied again.
+- *From the agent.* In a run with `LampPrompt.acceptingFiles` the extension gives the agent the tool
+  `send_file`, which copies a file there.
+
+`oillamp-conversations.js` saves the list of files with the message in pi's session file, as
+`oillampFiles`, and the question as the person wrote it as `oillampText`. `Lamp` reads both back, as
+`LampMessage.ToAgent` and `LampMessage.ToolResult` with their `LampFile`s. `Lamp.openFile` opens
+one: only a file that a conversation or an unfinished run has, and without following a link
+at any level. `Lamp.deleteConversation` also deletes the files no other conversation has.
 
 **The schedule** is read by the `oillamp-schedule` thread every 30 s, and at once after
 `oillamp agent <dir> schedule` or the agent changed it. That thread only runs with `schedule.enabled` on, which
@@ -1397,6 +1424,14 @@ unbuffered, so a harness shows it as it is written.
 `http://127.0.0.1:11434/v1`. The sandbox always asks under `/v3`, and the relay puts the service's
 path in its place: `/v3/chat/completions` becomes `/v1/chat/completions`. A request outside `/v3`
 is answered with 404 then. A service without a path gets the sandbox's path unchanged.
+
+One answer is not passed on as it is: the list of models (`GET …/models`) of a service whose path ends in
+`/v1`. pi gives a model pictures only when its entry has `"image"` in `capabilities.input_modalities`, which
+Eden AI writes and Ollama does not. So the relay asks Ollama's own `POST /api/show` about each model whose
+entry has no `capabilities`, and adds them for a model with `"vision"` (`ModelListUtil` decides,
+`Egress` asks). It asks about the first model alone, and no further when the answer is not Ollama's; it
+waits three seconds in all, sends no key with these questions, and follows no redirect. Whatever goes
+wrong, the sandbox gets the list as the service wrote it. Each question is in the network log.
 
 The key is read from the variable `model.key_env` names, in the environment oillamp was started
 from, when the session starts, and kept only in memory. Only a request for a path (`POST
@@ -1688,7 +1723,9 @@ host with `Control.Server` for as long as it runs. The session takes control cha
 the text, cuts it to 200 characters, and reports `LampEvent.LookAtDesktop`: the terminal of
 `oillamp at` prints it, and an application that shows the desktop can open it. Any other request
 on that socket is refused. A session that could not open the socket starts anyway, with a warning;
-`lamp show` then fails and says the user was not told.
+`lamp show` then fails and says the user was not told. It is about the desktop only: a file for the
+user goes into the conversation with `send_file` (see "Files in a conversation"), which reports no
+`LookAtDesktop`.
 
 The agent's environment points at the display with `WAYLAND_DISPLAY=/run/lamp/wayland-1` and
 `DISPLAY=:0`. `_JAVA_AWT_WM_NONREPARENTING=1` stops Swing drawing a second set of decorations.
@@ -2336,6 +2373,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-CONVERSATION-004` | A new conversation's key already names another conversation. |
 | `OIL-RUN-001` | No client tool call waits for that answer. |
 | `OIL-RUN-002` | A client tool has the name of one of the agent's own tools. |
+| `OIL-RUN-003` | A file that goes with a question could not be read, is not a plain file, is larger than 64 MiB, or is one the lamp no longer has. |
 | `OIL-SCHEDULE-005` | Warning: the agent could not be woken for a run, or pi stopped in the middle of one. |
 | `OIL-SCHEDULE-006` | Warning: the file listing the agent's runs, `.oillamp/agent-runs`, could not be written, so a run without a snapshot after it does not count against `schedule.max_agent_runs_per_day`. |
 | `OIL-MODEL-001` | Warning: pi offers the session's model only under another name, such as `mistral-small-latest` for `mistral/mistral-small-latest`; every run uses pi's name. |

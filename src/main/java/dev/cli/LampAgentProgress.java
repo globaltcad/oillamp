@@ -3,6 +3,8 @@ package dev.cli;
 import java.time.Instant;
 import java.util.Optional;
 
+import sprouts.Tuple;
+
 /// What the agent did during a run, as pi reports it, carried by [LampEvent.RunProgress].
 ///
 /// The events give every message and tool call the id it keeps in the conversation
@@ -33,7 +35,11 @@ public sealed interface LampAgentProgress {
     // ─── the messages, by their ids ──────────────────────────────────────────────────────
 
     /// The agent was given the prompt's message, the [LampMessage.ToAgent] `messageId`.
-    record MessageToAgent(LampId.Message messageId, String text) implements LampAgentProgress {}
+    ///
+    /// @param files the files attached to it
+    record MessageToAgent(LampId.Message messageId, String text, Tuple<LampFile> files) implements LampAgentProgress {
+        public MessageToAgent(LampId.Message messageId, String text) { this(messageId, text, Tuple.of(LampFile.class)); }
+    }
     /// The agent begins a message, the [LampMessage.FromAgent] `messageId`.
     record MessageFromAgentStarted(LampId.Message messageId) implements LampAgentProgress {}
     /// Part of a message's text. The parts, joined, are the message's [LampMessage#text()].
@@ -75,7 +81,13 @@ public sealed interface LampAgentProgress {
     /// @param text       the tool's whole output, also when it is long
     /// @param failed     the tool reported an error, or the client answered that it failed, or did
     ///                   not answer in time
-    record ToolResult(LampId.Message messageId, LampId.ToolCall toolCallId, String text, boolean failed) implements LampAgentProgress {}
+    /// @param files      the files the agent sent with the call, which `Lamp#openFile` reads
+    record ToolResult(LampId.Message messageId, LampId.ToolCall toolCallId, String text, boolean failed,
+                      Tuple<LampFile> files) implements LampAgentProgress {
+        public ToolResult(LampId.Message messageId, LampId.ToolCall toolCallId, String text, boolean failed) {
+            this(messageId, toolCallId, text, failed, Tuple.of(LampFile.class));
+        }
+    }
     /// The agent changed the conversation's shared state.
     ///
     /// @param stateJson the whole state as it is now, as JSON text

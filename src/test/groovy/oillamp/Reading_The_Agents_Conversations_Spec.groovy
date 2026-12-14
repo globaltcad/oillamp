@@ -9,6 +9,7 @@ import dev.cli.LampId
 import dev.cli.LampMessage
 import dev.oillamp.OilLamp
 import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import spock.lang.Narrative
 import spock.lang.Specification
 import spock.lang.Subject
@@ -197,6 +198,30 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             call.summary() == (first + ' | ⏎ ' + second).substring(0, 159) + '…'
     }
 
+    def 'A tool call whose arguments look like a picture is read with its arguments as the agent wrote them'() {
+        reportInfo """
+            pi keeps the pictures of a message in its session file, each as a content block such as
+            `{"type":"image","data":"<base64>","mimeType":"image/png"}`. `Lamp.conversations` leaves out that
+            data when it reads a message to the agent or a tool's result, because it can be megabytes and no
+            `LampMessage` has it. A tool the agent calls may take an argument of the very same shape. That
+            argument is part of what the agent said, so the `LampToolCall` has it whole.
+        """
+        given: 'a message to the agent with a picture, and an answer that gives a picture to the tool `draw`'
+            var picture = [type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png']
+            conversation('01a0ec69-de1c-7234-914c-b970a862c13f', '2026-09-28T10:00:00Z') {
+                entry id: 'q1', parentId: 's0', message: [role: 'user', content: [[type: 'text', text: 'Draw this again'], picture]]
+                entry id: 'a1', parentId: 'q1', message: [role: 'assistant', stopReason: 'toolUse', content: [
+                        [type: 'toolCall', id: 'call-1', name: 'draw', arguments: [source: picture]]]]
+            }
+
+        when: '`Lamp.conversations` reads the two messages'
+            var messages = Lamp.conversations(lamp).first().line()*.message()
+
+        then: 'the message to the agent has its text, and the call has the whole picture among its arguments'
+            messages[0].text() == 'Draw this again'
+            new JsonSlurper().parseText(messages[1].toolCalls().first().argumentsJson()) == [source: picture]
+    }
+
     def '`Lamp.conversations` does not follow links or trust files that the agent left among its conversations'() {
         reportInfo """
             The agent writes these files and can write anything there: a link to a file of the
@@ -227,6 +252,94 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
         then: 'it finds only the real conversation, and reads it'
             found*.id()*.value() == ['01a0ec69-de1c-7234-914c-b970a862c13e']
             found.first().line()*.message()*.text().contains('Hello')
+    }
+
+    def '`Lamp.conversations` does not read an unchanged file again, and shows a change even when the file\'s size and modification time stay the same'() {
+        reportInfo """
+            Let's consider a program that asks for the list of conversations every few seconds. Files
+            with pictures have many megabytes, so `Lamp.conversations` keeps what it has read of a
+            file, and gives the same `LampConversation` again as long as the file has not changed.
+
+            The agent can write into these files with any program, and can give a file its old
+            modification time back. Nothing but the file system can set the time at which a file was last
+            changed in any way, its change time, so `Lamp.conversations` compares that too.
+        """
+        given: 'a conversation with the question "Is it red?", whose file was last written more than three seconds ago'
+            var file = conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
+                question 'q1', 'Is it red?'
+            }
+            Thread.sleep(3_500)
+
+        when: '`Lamp.conversations` is called twice'
+            var first = Lamp.conversations(lamp).first()
+            var second = Lamp.conversations(lamp).first()
+
+        then: 'both calls return the very same `LampConversation`'
+            first.title() == 'Is it red?'
+            second.is(first)
+
+        when: 'the agent writes "tan" in place of "red" into the file, and sets the modification time back'
+            var modified = Files.getLastModifiedTime(file)
+            var size = Files.size(file)
+            Files.writeString(file, Files.readString(file).replace('Is it red?', 'Is it tan?'))
+            Files.setLastModifiedTime(file, modified)
+
+        then: 'the size and the modification time are as before, and `Lamp.conversations` shows the new text'
+            Files.size(file) == size
+            Files.getLastModifiedTime(file) == modified
+            Lamp.conversations(lamp)*.title() == ['Is it tan?']
+    }
+
+    def '`Lamp.conversations` shows each of many changes that follow each other at once and keep the file\'s size'() {
+        reportInfo """
+            The clock of a file system moves in steps, often of some milliseconds. Two changes
+            within one step leave the same times, and when the size stays the same as well, nothing
+            tells the two states of the file apart. So `Lamp.conversations` reads a file again each time
+            until its last change is a few seconds old.
+        """
+        given: 'a conversation with the question "Number 1000"'
+            var file = conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
+                question 'q1', 'Number 1000'
+            }
+            var text = Files.readString(file)
+
+        when: 'the question is changed 300 times, and `Lamp.conversations` is called after each change'
+            var numbers = (1001..1300)
+            var shown = numbers.collect { number ->
+                Files.writeString(file, text.replace('Number 1000', 'Number ' + number))
+                Lamp.conversations(lamp).first().title()
+            }
+
+        then: 'each call shows the change before it'
+            shown == numbers.collect { 'Number ' + it }
+    }
+
+    def '`Lamp.conversations` forgets a conversation it has read when the agent puts a link in the place of its file'() {
+        reportInfo """
+            `Lamp.conversations` keeps what it has read of a file. When the agent replaces the file with
+            a link to a file outside its home, the conversation is gone: neither the old text
+            nor the file the link leads to is shown.
+        """
+        given: 'a conversation that `Lamp.conversations` has read, and keeps'
+            var file = conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
+                question 'q1', 'Hello'
+            }
+            Thread.sleep(3_500)
+            assert Lamp.conversations(lamp).first().is(Lamp.conversations(lamp).first())
+
+        when: 'the agent moves the file out of the way, and puts a link to it in its place'
+            var moved = Files.move(file, tmp.resolve('moved.jsonl'))
+            Files.createSymbolicLink(file, moved)
+
+        then: '`Lamp.conversations` shows no conversation'
+            Lamp.conversations(lamp).empty
+
+        when: 'the agent puts the file itself back'
+            Files.delete(file)
+            Files.move(moved, file)
+
+        then: '`Lamp.conversations` shows the conversation again'
+            Lamp.conversations(lamp)*.title() == ['Hello']
     }
 
     def '`oillamp agent <dir> conversations` lists the conversations, and shows one with the ids that `oillamp agent <dir> prompt` takes'() {

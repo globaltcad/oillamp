@@ -66,7 +66,7 @@ final class RunMessages {
         switch (progress) {
             case LampAgentProgress.MessageToAgent asked -> {
                 waiting = Optional.empty();
-                finished.add(new LampMessage.ToAgent(asked.messageId(), asked.text()));
+                finished.add(new LampMessage.ToAgent(asked.messageId(), asked.text(), asked.files()));
             }
             case LampAgentProgress.MessageFromAgentStarted started -> {
                 finish();
@@ -77,7 +77,7 @@ final class RunMessages {
             case LampAgentProgress.ToolCallEnded ended -> unfinished.ifPresent(message -> message.calls.add(ended.call()));
             case LampAgentProgress.MessageFromAgentEnded _ -> unfinished.ifPresent(message -> message.ended = true);
             case LampAgentProgress.ToolResult result -> unfinished.ifPresent(message -> message.results.put(result.toolCallId(),
-                    new LampMessage.ToolResult(result.messageId(), result.toolCallId(), result.text(), result.failed())));
+                    new LampMessage.ToolResult(result.messageId(), result.toolCallId(), result.text(), result.failed(), result.files())));
             case LampAgentProgress.ConversationOpened _, LampAgentProgress.Retrying _, LampAgentProgress.ToolCallStarted _,
                  LampAgentProgress.ToolCallArguments _, LampAgentProgress.ClientToolWaiting _, LampAgentProgress.StateChanged _ -> { }
         }

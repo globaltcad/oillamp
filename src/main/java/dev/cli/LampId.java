@@ -9,7 +9,8 @@ package dev.cli;
 /// one, which Lamp takes as well.
 public sealed interface LampId {
 
-    /// The id as text: 1 to 256 characters, without spaces or control characters.
+    /// The id as text: 1 to 256 characters, without control characters, and, except for a
+    /// [File]'s, without spaces.
     String value();
 
     /// @throws IllegalArgumentException when `id` is empty, longer than 256 characters, or holds
@@ -147,6 +148,27 @@ public sealed interface LampId {
     /// @throws IllegalArgumentException for a name a branch cannot have
     record Branch(String value) implements LampId {
         public Branch { requireBranchName(value); }
+        @Override public String toString() { return value; }
+    }
+
+    /// The id of a [dev.cli.LampFile]: the beginning of its content's SHA-256, as 32 hexadecimal digits,
+    /// a `/`, and its name, such as `9f86d081884c7d659a2feaa0c55ad015/holiday.jpg`. The same content
+    /// under the same name has the same id, in whatever conversation it is.
+    ///
+    /// @throws IllegalArgumentException for an id a file cannot have
+    record File(String value) implements LampId {
+        static final int HASH_LENGTH = 32;
+
+        public File {
+            if (!value.matches("(?s)[0-9a-f]{" + HASH_LENGTH + "}/.+")
+                    || !InternalFileNameUtil.safe(value.substring(HASH_LENGTH + 1)).equals(value.substring(HASH_LENGTH + 1)))
+                throw new IllegalArgumentException("not an id a file can have: \"" + value + "\"");
+        }
+
+        public String hash() { return value.substring(0, HASH_LENGTH); }
+
+        public String name() { return value.substring(HASH_LENGTH + 1); }
+
         @Override public String toString() { return value; }
     }
 

@@ -181,7 +181,7 @@ record Translation(
                 // when the client did not answer in time, AG-UI leaves the call without a result:
                 // only the client may give one.
                 yield answeredByClient.contains(call) || unanswered.contains(call) ? goOn(after, List.of())
-                        : goOn(after, List.of(new AgUiEvent.ToolCallResult(result.messageId().value(), call, result.text())));
+                        : goOn(after, List.of(new AgUiEvent.ToolCallResult(result.messageId().value(), call, result.text(), result.files())));
             }
             case LampAgentProgress.StateChanged changed -> {
                 try {

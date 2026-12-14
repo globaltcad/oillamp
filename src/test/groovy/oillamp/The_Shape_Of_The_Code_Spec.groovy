@@ -59,7 +59,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
 
     /** What an application that embeds oillamp starts and drives: the behaviour, as thin as it can be. */
     static final Set<String> EMBEDDING_API = [
-            'Lamp', 'LampClient', 'LampLauncher', 'LampRunHandle', 'LampFailedException'
+            'Lamp', 'LampClient', 'LampLauncher', 'LampRunHandle', 'LampFailedException', 'LampFileContent'
     ] as Set
 
     /**
@@ -72,7 +72,8 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
             'LampConversationHead', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
-            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing'
+            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing',
+            'LampAttachment', 'LampFile'
     ] as Set
 
     static final Set<String> PUBLIC_API = ENGINE_API + EMBEDDING_API + VALUE_API
@@ -214,7 +215,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                 type.directDependenciesFromSelf.each { dependency ->
                     var target = dependency.targetClass.array ? dependency.targetClass.baseComponentType : dependency.targetClass
                     var name = target.fullName
-                    boolean allowed = name.startsWith('java.') || name.startsWith('sprouts.') || target.packageName == 'dev.cli'
+                    boolean allowed = name.startsWith('java.') || name.startsWith('sprouts.') || target.packageName == 'dev.cli' || target.primitive
                     if (!allowed) unlisted << "${type.simpleName} -> ${name}"
                 }
             }
@@ -352,6 +353,17 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                            // it runs in the sandbox, and can be replaced. LampClient
                            // starts and joins a session, and finds out whether one runs.
                            'Lamp', 'LampLauncher', 'LampClient',
+                           // Opens, extends and deletes files in the agent's home for `Lamp`, as
+                           // FilesystemUtil does for the engine, without following a link the agent
+                           // may have put there. What is written is InternalPiSessionFileUtil's.
+                           'InternalAgentHomeUtil',
+                           // Writes what a program attaches from memory where the session can take it
+                           // from, and deletes it again.
+                           'InternalAttachmentHandoverUtil',
+                           // Keeps the conversations `Lamp` has read, and looks at pi's files only to
+                           // tell whether they are as they were. Reading one is InternalAgentHomeUtil's,
+                           // and what its lines mean InternalPiSessionFileUtil's.
+                           'InternalConversationCache',
                            // Runs the engine commands of a program inside the session, such as
                            // the AG-UI server, on threads of the session's process, behind
                            // pipes, each against a RedirectedMachine: the session's Machine with

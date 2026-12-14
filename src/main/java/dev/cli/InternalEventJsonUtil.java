@@ -31,7 +31,7 @@ import sprouts.Tuple;
 /// - a `Tuple` becomes an array, an `Optional` its value or nothing, an enum its name;
 /// - a list missing from an object, as from an older engine, reads as empty;
 /// - an id ([LampId]), a `Path` and a `URI` become their text, a `Duration` and an `Instant` their
-///   ISO-8601 text such as `"PT1.5S"`.
+///   ISO-8601 text such as `"PT1.5S"`; the content of a [LampAttachment] becomes base64.
 ///
 /// Reading accepts only the types a [LampEvent] is made of, and anything it does not understand
 /// (for example an event kind from a newer oillamp) is read as nothing rather than as an error.
@@ -43,7 +43,8 @@ final class InternalEventJsonUtil {
     private record MayBeMissing(Class<?> type, String property){}
     private static final Tuple<MayBeMissing> ALLOWED_TO_BE_MISSING = Tuple.of(
             new MayBeMissing(LampWebPort.class, "program"),
-            new MayBeMissing(LampEvent.WebPortAsked.class, "program")
+            new MayBeMissing(LampEvent.WebPortAsked.class, "program"),
+            new MayBeMissing(LampPrompt.class, "acceptsFiles")
     );
 
     private InternalEventJsonUtil() {}
@@ -131,6 +132,7 @@ final class InternalEventJsonUtil {
             case Duration duration    -> quote(duration.toString(), json);
             case Instant instant      -> quote(instant.toString(), json);
             case LampId id            -> quote(id.value(), json);
+            case LampAttachment.Content content -> json.append("{\"type\":\"Content\",\"base64\":\"").append(content.base64()).append("\"}");
             case Tuple<?> tuple       -> {
                 json.append('[');
                 boolean first = true;
@@ -253,6 +255,7 @@ final class InternalEventJsonUtil {
         if (target == Duration.class) return Duration.parse(textOf(node));
         if (target == Instant.class)  return Instant.parse(textOf(node));
         if (target.isEnum())          return enumConstant(target, textOf(node));
+        if (target == LampAttachment.Content.class) return LampAttachment.Content.ofBase64(textOf(property(node, "base64")));
         if (LampId.class.isAssignableFrom(target)) return idOf(target, textOf(node));
         if (target.isSealed())        {
             Object name = property(node, "type");
@@ -280,7 +283,8 @@ final class InternalEventJsonUtil {
             RecordComponent component = components[i];
             types[i] = component.getType();
             Object value = property(node, component.getName());
-            // Older supervisors did not include the listening program in web-port events.
+            // Older supervisors did not include the listening program in web-port events, and older
+            // clients do not say whether they accept files. Read as a boolean, this is `false`.
             if (
                 value == MISSING &&
                 ALLOWED_TO_BE_MISSING.any(it -> it.type == type && component.getName().equals(it.property) )

@@ -794,16 +794,28 @@ final class SimulatedMachine implements Machine {
                     begun = Begun.NONE;
                     Optional<String> question = run.nextId("user");
                     com.fasterxml.jackson.databind.node.ObjectNode asked = message("user", prompt, "stop", "");
-                    question.ifPresent(given -> ((com.fasterxml.jackson.databind.node.ObjectNode) asked.path("message")).put("oillampId", given));
+                    com.fasterxml.jackson.databind.node.ObjectNode body = (com.fasterxml.jackson.databind.node.ObjectNode) asked.path("message");
+                    // pi keeps a question with pictures as a list of blocks, with the pictures in it.
+                    List<String> pictures = new ArrayList<>();
+                    if (!command.path("images").isEmpty()) {
+                        var content = body.putArray("content");
+                        content.addObject().put("type", "text").put("text", prompt);
+                        for (com.fasterxml.jackson.databind.JsonNode image : command.path("images")) {
+                            content.addObject().put("type", "image").put("data", image.path("data").asText()).put("mimeType", image.path("mimeType").asText());
+                            pictures.add(image.path("mimeType").asText());
+                        }
+                    }
+                    question.ifPresent(given -> body.put("oillampId", given));
                     com.fasterxml.jackson.databind.node.ObjectNode started = JSON.createObjectNode().put("type", "message_start");
-                    started.set("message", asked.path("message"));
+                    started.set("message", asked.path("message").deepCopy());
                     say(started);
+                    run.question().ifPresent(body::setAll);
                     write(asked);
                     com.fasterxml.jackson.databind.node.ObjectNode ended = JSON.createObjectNode().put("type", "message_end");
                     ended.set("message", asked.path("message"));
                     say(ended);
                     questionEntry = leaf;
-                    working = Optional.of(Thread.ofVirtual().name("simulated-pi").start(() -> work(prompt, provider, model, run)));
+                    working = Optional.of(Thread.ofVirtual().name("simulated-pi").start(() -> work(prompt, provider, model, run, List.copyOf(pictures))));
                     return;
                 }
                 default -> say(response(id, type, false).put("error", "not simulated: " + type));
@@ -837,17 +849,30 @@ final class SimulatedMachine implements Machine {
             }
             if (given.path("state").isTextual() && !sharedStateHere().equals(Optional.of(given.path("state").asText())))
                 writeState(given.path("state").asText());
+            boolean acceptsFiles = given.path("acceptsFiles").asBoolean(false);
+            if (acceptsFiles && tools.stream().anyMatch(tool -> tool.name().equals("send_file"))) {
+                notify("oillamp: could not begin: the agent has a tool called send_file already");
+                return;
+            }
+            Optional<com.fasterxml.jackson.databind.node.ObjectNode> question = Optional.empty();
+            if (given.path("questionFiles").isArray()) {
+                com.fasterxml.jackson.databind.node.ObjectNode kept = JSON.createObjectNode().put("oillampText", given.path("questionText").asText());
+                kept.set("oillampFiles", given.path("questionFiles"));
+                question = Optional.of(kept);
+            }
             begun = new Begun(given.path("prefix").asText("m"),
                     given.path("questionId").isTextual() ? Optional.of(given.path("questionId").asText()) : Optional.empty(),
-                    List.copyOf(context), List.copyOf(tools), new java.util.concurrent.atomic.AtomicInteger());
+                    List.copyOf(context), List.copyOf(tools), question, acceptsFiles, new java.util.concurrent.atomic.AtomicInteger());
             notify("oillamp: began");
         }
 
         /// The run that `/oillamp-begin` prepared: the ids its messages get, as the extension
-        /// gives them, its context and its client tools.
+        /// gives them, its context and its client tools, what is saved with a question that has files,
+        /// and whether the agent has the tool `send_file`.
         private record Begun(String prefix, Optional<String> questionId, List<dev.cli.LampContext> context,
-                             List<dev.cli.LampClientTool> clientTools, java.util.concurrent.atomic.AtomicInteger count) {
-            static final Begun NONE = new Begun("", Optional.empty(), List.of(), List.of(), new java.util.concurrent.atomic.AtomicInteger());
+                             List<dev.cli.LampClientTool> clientTools, Optional<com.fasterxml.jackson.databind.node.ObjectNode> question,
+                             boolean acceptsFiles, java.util.concurrent.atomic.AtomicInteger count) {
+            static final Begun NONE = new Begun("", Optional.empty(), List.of(), List.of(), Optional.empty(), false, new java.util.concurrent.atomic.AtomicInteger());
 
             /// The id the next message gets; empty when no run was begun, as the extension then gives none.
             Optional<String> nextId(String role) {
@@ -1009,9 +1034,9 @@ final class SimulatedMachine implements Machine {
         /// message is saved in the conversation, with the id oillamp's extension gives it, when the
         /// run was begun with `/oillamp-begin`. The answer is given by the model pi was on when the
         /// prompt came: `answeringProvider` and `answering`.
-        private void work(String prompt, String answeringProvider, String answering, Begun run) {
+        private void work(String prompt, String answeringProvider, String answering, Begun run, List<String> pictures) {
             say(JSON.createObjectNode().put("type", "agent_start"));
-            Writing writing = new Writing(run, answeringProvider, answering);
+            Writing writing = new Writing(run, answeringProvider, answering, pictures);
             String stop = "stop";
             String text = "";
             String error = "";
@@ -1042,13 +1067,15 @@ final class SimulatedMachine implements Machine {
             private final Begun run;
             private final String answeringProvider;
             private final String answering;
+            private final List<String> pictures;
             /// The message of the agent's that is being written, if any: its record, its content
             /// blocks so far, and whether it has thought anything yet.
             private Optional<com.fasterxml.jackson.databind.node.ObjectNode> open = Optional.empty();
             private boolean thought;
 
-            Writing(Begun run, String answeringProvider, String answering) {
+            Writing(Begun run, String answeringProvider, String answering, List<String> pictures) {
                 this.run = run;
+                this.pictures = pictures;
                 this.answeringProvider = answeringProvider;
                 this.answering = answering;
             }
@@ -1122,6 +1149,41 @@ final class SimulatedMachine implements Machine {
 
             @Override public List<dev.cli.LampClientTool> clientTools() { return run.clientTools(); }
 
+            @Override public List<String> picturesGiven() { return pictures; }
+
+            @Override public boolean canSendFiles() { return run.acceptsFiles(); }
+
+            @Override public String sendFile(String path) {
+                if (!run.acceptsFiles()) throw new IllegalStateException("the agent has no tool called send_file in this run");
+                String arguments = JSON.createObjectNode().put("path", path).toString();
+                Path agentHome = home.orElseThrow();
+                Path file = agentHome.resolve(path.substring("/home/agent/".length()));
+                String refused = !Files.exists(file) ? "There is no file " + path + "."
+                        : Files.isDirectory(file) ? path + " is a directory. Send a file, such as a zip archive of it." : "";
+                if (!refused.isEmpty()) {
+                    callFailingTool("send_file", arguments, refused);
+                    return refused;
+                }
+                try {
+                    byte[] content = Files.readAllBytes(file);
+                    dev.cli.LampAttachment named = dev.cli.LampAttachment.of(file);
+                    dev.cli.LampFile kept = dev.cli.LampFile.of(named.name(), named.mediaType(), content);
+                    Path copy = agentHome.resolve(kept.pathInAgentHome());
+                    Files.createDirectories(copy.getParent());
+                    Files.deleteIfExists(copy);
+                    Files.write(copy, content);
+                    String said = "A copy of " + kept.name() + " is in the conversation now, where the person can open and save it.";
+                    String id = "call-" + toolCalls.incrementAndGet();
+                    callingMessage(id, "send_file", arguments);
+                    say(JSON.createObjectNode().put("type", "tool_execution_start").put("toolCallId", id).put("toolName", "send_file")
+                            .set("args", JSON.valueToTree(parsed(arguments))));
+                    result(id, "send_file", said, false, Optional.empty(), Optional.of(JSON.createObjectNode().put("id", kept.id().value()).put("mediaType", kept.mediaType())));
+                    return said;
+                } catch (IOException failed) {
+                    throw new UncheckedIOException(failed);
+                }
+            }
+
             @Override public List<dev.cli.LampContext> context() { return run.context(); }
 
             @Override public Optional<String> sharedState() { return sharedStateHere(); }
@@ -1150,7 +1212,21 @@ final class SimulatedMachine implements Machine {
                 if (before.isEmpty() || lamp.isEmpty()) return List.of();
                 dev.cli.LampId.Message last = new dev.cli.LampId.Message(before.get());
                 return dev.lamp.Lamp.conversation(lamp.get(), new dev.cli.LampId.Conversation.Full(sessionId))
-                        .map(conversation -> conversation.transcriptTo(last).messages().toList()).orElse(List.of());
+                        .map(conversation -> conversation.transcriptTo(last).messages().toList()).orElse(List.of())
+                        .stream().map(message -> asGiven(message, line)).toList();
+            }
+
+            /// `message` with the text pi gives the model. For a question with files this is not what
+            /// the person wrote, which is all the conversation shows, but also lists the files.
+            private static dev.cli.LampMessage asGiven(dev.cli.LampMessage message, List<com.fasterxml.jackson.databind.JsonNode> line) {
+                if (!(message instanceof dev.cli.LampMessage.ToAgent question) || question.files().isEmpty()) return message;
+                for (var entry : line) {
+                    var body = entry.path("message");
+                    if (!body.path("oillampId").asText(entry.path("id").asText()).equals(question.id().value())) continue;
+                    var content = body.path("content");
+                    return new dev.cli.LampMessage.ToAgent(question.id(), content.isTextual() ? content.asText() : content.path(0).path("text").asText(), question.files());
+                }
+                return message;
             }
 
             /// A message of the agent's that calls `tool`, and the tool's result after it.
@@ -1190,6 +1266,13 @@ final class SimulatedMachine implements Machine {
             /// The tool's end, and its result as a message of its own. A change of the shared state
             /// is saved before the result, as the extension's tool saves it.
             private void result(String id, String tool, String output, boolean failed, Optional<String> state) {
+                result(id, tool, output, failed, state, Optional.empty());
+            }
+
+            /// @param sent the file `send_file` copied, for the result's details. The extension saves it with
+            ///             the message, too
+            private void result(String id, String tool, String output, boolean failed, Optional<String> state,
+                                Optional<com.fasterxml.jackson.databind.node.ObjectNode> sent) {
                 state.ifPresent(SimulatedPi.this::writeState);
                 com.fasterxml.jackson.databind.node.ObjectNode end = JSON.createObjectNode()
                         .put("type", "tool_execution_end").put("toolCallId", id).put("toolName", tool).put("isError", failed);
@@ -1200,8 +1283,10 @@ final class SimulatedMachine implements Machine {
                 com.fasterxml.jackson.databind.node.ObjectNode message = JSON.createObjectNode().put("role", "toolResult")
                         .put("toolCallId", id).put("toolName", tool).put("isError", failed);
                 message.putArray("content").addObject().put("type", "text").put("text", output);
+                sent.ifPresent(file -> message.putObject("details").set("oillampFile", file));
                 run.nextId("toolResult").ifPresent(given -> message.put("oillampId", given));
                 say(JSON.createObjectNode().put("type", "message_start").set("message", message));
+                sent.ifPresent(file -> message.putArray("oillampFiles").add(file));
                 com.fasterxml.jackson.databind.node.ObjectNode entry = JSON.createObjectNode().put("type", "message");
                 entry.set("message", message);
                 synchronized (SimulatedPi.this) {

@@ -29,10 +29,13 @@ public sealed interface LampMessage {
     String text();
 
     /// A message to the agent, from a person, a job or a client.
-    /// Its constructor refuses a blank text.
-    record ToAgent(LampId.Message id, String text) implements LampMessage {
+    /// Its constructor refuses a blank text, unless the message has files.
+    ///
+    /// @param files the files a client attached to it
+    record ToAgent(LampId.Message id, String text, Tuple<LampFile> files) implements LampMessage {
+        public ToAgent(LampId.Message id, String text) { this(id, text, Tuple.of(LampFile.class)); }
         public ToAgent {
-            if (text.isBlank()) throw new IllegalArgumentException("a message to the agent needs something to say");
+            if (text.isBlank() && files.isEmpty()) throw new IllegalArgumentException("a message to the agent needs something to say");
         }
     }
 
@@ -57,5 +60,10 @@ public sealed interface LampMessage {
     ///
     /// @param toolCallId the [LampToolCall#id()] it answers
     /// @param failed     the tool reported an error, which is the [#text()]
-    record ToolResult(LampId.Message id, LampId.ToolCall toolCallId, String text, boolean failed) implements LampMessage {}
+    /// @param files      the files the agent sent with the call, for a person to open and save
+    record ToolResult(LampId.Message id, LampId.ToolCall toolCallId, String text, boolean failed, Tuple<LampFile> files) implements LampMessage {
+        public ToolResult(LampId.Message id, LampId.ToolCall toolCallId, String text, boolean failed) {
+            this(id, toolCallId, text, failed, Tuple.of(LampFile.class));
+        }
+    }
 }

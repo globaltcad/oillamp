@@ -72,6 +72,10 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     /// the lamp is brought back to, and whether a snapshot was saved after it or not.
     public Path agentRuns()     { return stateDir().resolve("agent-runs"); }
 
+    /// Where a program puts what it attaches to a prompt from memory, until the session has copied it
+    /// (`InternalAttachmentHandoverUtil` in `dev.lamp`). Never mounted into the container.
+    public Path handoverDir()   { return stateDir().resolve("handover"); }
+
     public Path keysDir()       { return stateDir().resolve("keys"); }
     public Path clientKey()     { return keysDir().resolve("client_ed25519"); }
     public Path clientKeyPub()  { return keysDir().resolve("client_ed25519.pub"); }

@@ -120,6 +120,40 @@ final class FilesystemUtil {
         return read.flatMap(bytes -> bytes);
     }
 
+    /// Reads a file a client of the session gave with a prompt, from anywhere on this computer. One in
+    /// the agent's `home` is read without following a link, which the agent may have put there and
+    /// which could lead to any file of the user's.
+    ///
+    /// @param largest the most bytes the file may have
+    /// @throws IOException when it is not there, is no plain file, is larger, or could not be read
+    static byte[] readGivenFile(Path home, Path file, int largest) throws IOException {
+        Path plain = file.normalize();
+        Path agents = home.toAbsolutePath().normalize();
+        // Also when a link outside the agent's home leads into it.
+        Path real = plain.toRealPath();
+        if (plain.startsWith(agents) || real.startsWith(agents.toRealPath())) {
+            Path relative = plain.startsWith(agents) ? agents.relativize(plain) : agents.toRealPath().relativize(real);
+            return readBytesInAgentHome(home, relative, largest)
+                    .orElseThrow(() -> new IOException(file + " is not there"));
+        }
+        if (!Files.isRegularFile(plain)) throw new IOException(file + " is not a plain file");
+        try (InputStream in = Files.newInputStream(plain)) {
+            byte[] content = in.readNBytes(largest + 1);
+            if (content.length > largest) throw new IOException(file + " is larger than " + largest / (1024 * 1024) + " MiB");
+            return content;
+        }
+    }
+
+    /// Whether `relative` in the agent's `home` is a plain file, with no link on the way to it.
+    static boolean isPlainFileInAgentHome(Path home, String relative) {
+        try {
+            return inDirectoryOf(home, Path.of(relative), false, (directory, name, where) ->
+                    attributesOf(directory, name).filter(BasicFileAttributes::isRegularFile).isPresent()).orElse(false);
+        } catch (IOException | java.nio.file.InvalidPathException notThere) {
+            return false;
+        }
+    }
+
     /// Writes `content` to the file `relative` in the agent's `home`, without following a
     /// symbolic link anywhere below `home`, and makes the directories on the way that are not
     /// there yet.

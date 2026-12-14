@@ -121,8 +121,8 @@ class InternalLampUtil {
         final List<Consumer<LampEvent>> listeners,
         final dev.cli.CliCommand command
     ) throws IOException, InterruptedException {
-        return runToEnd(launcher, listeners, command.environment(), command.standardInput(),
-                command.arguments().stream().toArray(String[]::new));
+        return InternalAttachmentHandoverUtil.with(command, ready -> runToEnd(launcher, listeners, ready.environment(), ready.standardInput(),
+                ready.arguments().stream().toArray(String[]::new)));
     }
 
     /// Like [#runToEnd(LampLauncher , List , String...)], but also sets the environment variables in

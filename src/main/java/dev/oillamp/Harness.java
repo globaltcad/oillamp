@@ -103,12 +103,14 @@ final class Harness implements AutoCloseable {
     /// context, tools the client provides, the key of a new conversation, and the history of an
     /// imported one.
     ///
-    /// @param answerWithin how long the agent waits for a client tool's answer
+    /// @param text         the question as the person wrote it, which its message keeps when it has files
+    /// @param files        the files that go with it, in the agent's home already
+    /// @param acceptsFiles whether the agent has the tool `send_file`
     record Extras(Optional<LampId.Message> messageId, Optional<String> state, sprouts.Tuple<dev.cli.LampContext> context,
                   Optional<dev.cli.LampPrompt.ClientTools> clientTools, Optional<LampId.ConversationKey> key,
-                  Optional<dev.cli.LampTranscript> history) {
+                  Optional<dev.cli.LampTranscript> history, String text, sprouts.Tuple<dev.cli.LampFile> files, boolean acceptsFiles) {
         static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.cli.LampContext.class),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), "", sprouts.Tuple.of(dev.cli.LampFile.class), false);
     }
 
     /// The call of a client's tool the run in progress waits for, if any.
@@ -273,6 +275,7 @@ final class Harness implements AutoCloseable {
             Optional<String> couldNotBegin = begin(agent, prefix, extras);
             if (couldNotBegin.isPresent()) return failed("pi could not begin the run: " + couldNotBegin.get()).in(conversation);
             ObjectNode ask = command("prompt").put("message", prompt);
+            addPictures(ask, extras.files());
             if (!accepted(answer(agent, ask))) return failed("pi did not accept the prompt").in(conversation);
             return follow(agent, machine.now().plus(limit), cancelled, progress, prefix, extras).in(conversation);
         } catch (EOFException ended) {
@@ -285,11 +288,21 @@ final class Harness implements AutoCloseable {
         }
     }
 
+    /// Adds the pictures among `files` to the prompt, for the model to see. pi makes a large picture
+    /// smaller, leaves out one it cannot decode, and tells a model that cannot see pictures that one was
+    /// left out (pi 1.10: `_normalizePromptImages` in `core/agent-session.js`,
+    /// `downgradeUnsupportedImages` in pi-ai's `api/transform-messages.js`).
+    private void addPictures(ObjectNode ask, sprouts.Tuple<dev.cli.LampFile> files) {
+        for (dev.cli.LampFile file : files)
+            AttachmentUtil.picture(layout, file).ifPresent(picture -> ask.withArray("images").addObject()
+                    .put("type", "image").put("data", picture.base64()).put("mimeType", picture.mediaType()));
+    }
+
     /// Reads what pi reports until it has settled: it has finished, including any retries and
     /// follow-ups of its own. Tells it to stop when the time is up or the session is ending.
     private Answer follow(Machine.Conversation agent, Instant deadline, BooleanSupplier cancelled,
                           Consumer<LampAgentProgress> progress, String prefix, Extras extras) throws IOException, InterruptedException {
-        Messages messages = new Messages(prefix, extras.messageId(), progress);
+        Messages messages = new Messages(prefix, extras, progress);
         String said = "";
         String stopReason = "";
         String error = "";
@@ -408,6 +421,11 @@ final class Harness implements AutoCloseable {
         for (dev.cli.LampClientTool tool : extras.clientTools().map(dev.cli.LampPrompt.ClientTools::tools).orElse(sprouts.Tuple.of(dev.cli.LampClientTool.class)))
             tools.addObject().put("name", tool.name()).put("description", tool.description())
                  .set("parameters", JsonUtil.parse(tool.parametersJson()).orElse(JsonUtil.object()));
+        if (!extras.files().isEmpty()) {
+            begin.put("questionText", extras.text());
+            begin.set("questionFiles", PiConversationImportUtil.asJson(extras.files()));
+        }
+        begin.put("acceptsFiles", extras.acceptsFiles());
         return extensionCommand(agent, BEGIN, begin.toString(), BEGAN, COULD_NOT_BEGIN);
     }
 
@@ -461,7 +479,7 @@ final class Harness implements AutoCloseable {
     /// message as pi saves it.
     private static final class Messages {
         private final String prefix;
-        private final Optional<LampId.Message> questionId;
+        private final Extras extras;
         private final Consumer<LampAgentProgress> progress;
         private int count;
         private LampId.Message current = new LampId.Message("none");
@@ -469,9 +487,9 @@ final class Harness implements AutoCloseable {
         private final Map<Integer, LampId.ToolCall> callsByBlock = new java.util.HashMap<>();
         private final Map<LampId.ToolCall, String> toolsByCall = new java.util.HashMap<>();
 
-        Messages(String prefix, Optional<LampId.Message> questionId, Consumer<LampAgentProgress> progress) {
+        Messages(String prefix, Extras extras, Consumer<LampAgentProgress> progress) {
             this.prefix = prefix;
-            this.questionId = questionId;
+            this.extras = extras;
             this.progress = progress;
         }
 
@@ -482,11 +500,15 @@ final class Harness implements AutoCloseable {
                 case "message_start" -> {
                     if (!Set.of("user", "assistant", "toolResult").contains(role)) return;
                     count++;
-                    current = count == 1 && role.equals("user") && questionId.isPresent() ? questionId.get() : new LampId.Message(prefix + "-" + count);
+                    current = count == 1 && role.equals("user") && extras.messageId().isPresent() ? extras.messageId().get() : new LampId.Message(prefix + "-" + count);
                     currentRole = role;
                     callsByBlock.clear();
                     switch (role) {
-                        case "user" -> progress.accept(new LampAgentProgress.MessageToAgent(current, text(message.path("content"))));
+                        // With files, pi's message also lists them for the agent, and says what pi did to
+                        // pictures.
+                        case "user" -> progress.accept(count == 1 && !extras.files().isEmpty()
+                                ? new LampAgentProgress.MessageToAgent(current, extras.text(), extras.files())
+                                : new LampAgentProgress.MessageToAgent(current, text(message.path("content"))));
                         case "assistant" -> progress.accept(new LampAgentProgress.MessageFromAgentStarted(current));
                         default -> { }
                     }
@@ -531,7 +553,7 @@ final class Harness implements AutoCloseable {
                                     Optional.of(message.path("model").asText("")).filter(model -> !model.isBlank())));
                         }
                         case "toolResult" -> progress.accept(new LampAgentProgress.ToolResult(current,
-                                new LampId.ToolCall(message.path("toolCallId").asText()), text(message.path("content")), message.path("isError").asBoolean(false)));
+                                new LampId.ToolCall(message.path("toolCallId").asText()), text(message.path("content")), message.path("isError").asBoolean(false), filesSent(message)));
                         default -> { }
                     }
                     currentRole = "";
@@ -544,6 +566,19 @@ final class Harness implements AutoCloseable {
                 }
                 default -> { }
             }
+        }
+    }
+
+    /// The file the agent sent, in the result of its tool `send_file`, which is the extension's. Another
+    /// tool's result has none, whatever it says.
+    private static sprouts.Tuple<dev.cli.LampFile> filesSent(JsonNode result) {
+        sprouts.Tuple<dev.cli.LampFile> none = sprouts.Tuple.of(dev.cli.LampFile.class);
+        JsonNode file = result.path("details").path("oillampFile");
+        if (!result.path("toolName").asText().equals(PromptCheckUtil.SEND_FILE) || result.path("isError").asBoolean(false) || !file.isObject()) return none;
+        try {
+            return none.add(new dev.cli.LampFile(new LampId.File(file.path("id").asText()), file.path("mediaType").asText("")));
+        } catch (IllegalArgumentException notAFile) {
+            return none;
         }
     }
 

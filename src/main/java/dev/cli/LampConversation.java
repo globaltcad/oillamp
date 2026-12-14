@@ -27,6 +27,8 @@ import sprouts.Tuple;
 /// @param modified when its last entry was written
 /// @param key      the key a client gave it when it started it ([LampPrompt#withConversationKey])
 /// @param entries  every message, in the order pi wrote them
+/// @param job      the job whose run had this conversation, such as `job-3`; empty for one someone
+///                 prompted. It stays when the conversation is given another name
 public record LampConversation(
     LampId.Conversation.Full id,
     String name,
@@ -34,11 +36,35 @@ public record LampConversation(
     Instant started,
     Instant modified,
     Optional<LampId.ConversationKey> key,
-    Tuple<Entry> entries
+    Tuple<Entry> entries,
+    Optional<LampId.Job> job
 ) {
+    /// The longest name a conversation can be given, in characters.
+    public static final int LONGEST_NAME = 200;
+    /// The longest title made from a conversation's first message.
+    private static final int LONGEST_TITLE_FROM_A_MESSAGE = 60;
+
     /// How the engine names a job run's conversation. Written out, because this package must
     /// not depend on the engine.
     private static final Pattern JOB_RUN_NAME = Pattern.compile("run-\\d+ \\((job-\\d+)\\)");
+
+    /// A conversation with the name it began with. The engine names a job's conversation after the
+    /// run and the job, `run-12 (job-3)`, and pi's file keeps nothing else that says so, so `job` is
+    /// read from that name.
+    public LampConversation(LampId.Conversation.Full id, String name, String file, Instant started, Instant modified,
+                            Optional<LampId.ConversationKey> key, Tuple<Entry> entries) {
+        this(id, name, file, started, modified, key, entries, jobIn(name));
+    }
+
+    private static Optional<LampId.Job> jobIn(String name) {
+        Matcher named = JOB_RUN_NAME.matcher(name);
+        return named.matches() ? Optional.of(new LampId.Job(named.group(1))) : Optional.empty();
+    }
+
+    /// This conversation with another name. A job's conversation still belongs to its job.
+    public LampConversation withName(String name) {
+        return new LampConversation(id, name, file, started, modified, key, entries, job);
+    }
 
     /// One message, where it stands in the conversation's tree.
     ///
@@ -55,18 +81,10 @@ public record LampConversation(
 
     /// How the conversation is shown: its name, or its first message to the agent.
     public String title() {
-        if (!name.isBlank()) return oneLine(name);
+        if (!name.isBlank()) return oneLine(name, LONGEST_NAME);
         for (Entry entry : entries)
-            if (entry.message() instanceof LampMessage.ToAgent toAgent) return oneLine(toAgent.text());
+            if (entry.message() instanceof LampMessage.ToAgent toAgent) return oneLine(toAgent.text().isBlank() ? toAgent.files().first().name() : toAgent.text(), LONGEST_TITLE_FROM_A_MESSAGE);
         return "New conversation";
-    }
-
-    /// The job whose run had this conversation, such as `job-3`, or nothing for one someone
-    /// prompted. The engine names a job's conversation after the run and the job, `run-12 (job-3)`,
-    /// and pi's file keeps nothing else that says so.
-    public Optional<LampId.Job> job() {
-        Matcher named = JOB_RUN_NAME.matcher(name);
-        return named.matches() ? Optional.of(new LampId.Job(named.group(1))) : Optional.empty();
     }
 
     /// The message it stands at: the last one written. Empty for a conversation with none.
@@ -137,8 +155,8 @@ public record LampConversation(
     /// pi's ids begin with the time, so a shorter beginning is not always unique.
     public String shortId() { return id.value().substring(0, Math.min(18, id.value().length())); }
 
-    private static String oneLine(String text) {
+    private static String oneLine(String text, int longest) {
         String line = text.strip().replaceAll("\\s+", " ");
-        return line.length() <= 60 ? line : line.substring(0, 59) + "…";
+        return line.length() <= longest ? line : line.substring(0, longest - 1) + "…";
     }
 }

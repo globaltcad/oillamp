@@ -8,10 +8,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
+import dev.cli.LampAttachment;
 import dev.cli.LampClientTool;
 import dev.cli.LampConversation;
 import dev.cli.LampConversationHead;
+import dev.cli.LampFile;
 import dev.cli.LampId;
 import dev.cli.LampMessage;
 import dev.cli.LampPrompt;
@@ -59,12 +62,16 @@ sealed interface RunPlan {
     /// What the person said: one message, or several the agent has not received yet, as one text.
     ///
     /// @param messageId the client's id for the newest of them
-    record Said(String text, String messageId) {
-        private static Optional<Said> all(Iterable<RunInput.Message> messages) {
+    /// @param files     the files of all of them
+    record Said(String text, String messageId, Tuple<MessageFile> files) {
+        private static Optional<Said> all(Iterable<RunInput.Message> messages, Function<LampId.File, Optional<LampFile>> kept) {
             Optional<Said> said = Optional.empty();
             for (RunInput.Message message : messages)
-                if (message instanceof RunInput.Message.User user)
-                    said = Optional.of(new Said(said.map(before -> before.text() + "\n\n").orElse("") + user.text(), user.id()));
+                if (message instanceof RunInput.Message.User user) {
+                    RunInput.Content content = user.content(kept);
+                    said = Optional.of(new Said(said.map(Said::text).filter(before -> !before.isBlank()).map(before -> before + "\n\n").orElse("") + content.text(),
+                            user.id(), said.map(Said::files).orElse(Tuple.of(MessageFile.class)).addAll(content.files())));
+                }
             return said;
         }
     }
@@ -74,7 +81,8 @@ sealed interface RunPlan {
     /// @param messageId the client's id for the message, which the conversation keeps; empty for
     ///                  a message the server writes, about results that came too late, and for one
     ///                  the conversation has already
-    record Prompt(String text, Optional<String> messageId, Where where) implements RunPlan {}
+    /// @param files     the files that go with it
+    record Prompt(String text, Optional<String> messageId, Tuple<MessageFile> files, Where where) implements RunPlan {}
 
     /// The run is refused before it starts, with an HTTP status and why, for the client.
     sealed interface Refuse extends RunPlan {
@@ -90,7 +98,9 @@ sealed interface RunPlan {
     /// Where in the agent's conversations a new message goes.
     sealed interface Where {
         /// In a new conversation for the thread, which begins with `history`, if any.
-        record NewConversation(Optional<LampTranscript> history) implements Where {}
+        ///
+        /// @param historyFiles the files of the history's messages
+        record NewConversation(Optional<LampTranscript> history, Tuple<MessageFile> historyFiles) implements Where {}
 
         /// After `message`, which ends the conversation's line when `atTheEnd`.
         record After(LampId.Message message, boolean atTheEnd) implements Where {}
@@ -100,18 +110,19 @@ sealed interface RunPlan {
     }
 
     /// @param waitingFor the calls of the client's tools the agent waits for in this thread
-    static RunPlan of(RunInput input, Optional<LampConversation> conversation, Set<String> waitingFor) {
+    /// @param kept       the file of an id, if one of the lamp's conversations has it
+    static RunPlan of(RunInput input, Optional<LampConversation> conversation, Set<String> waitingFor, Function<LampId.File, Optional<LampFile>> kept) {
         List<RunInput.Message> messages = input.messages().toList();
         if (messages.isEmpty()) return new Unusable("the run has no messages");
-        if (!waitingFor.isEmpty()) return answer(messages, waitingFor);
+        if (!waitingFor.isEmpty()) return answer(messages, waitingFor, kept);
 
         RunInput.Message newest = messages.getLast();
         List<RunInput.Message> history = messages.subList(0, messages.size() - 1);
         return switch (newest) {
             case RunInput.Message.Assistant _ ->
                 new Unusable("the newest message is the agent's; send a user message, or the results of its tool calls");
-            case RunInput.Message.User user -> conversation.isPresent() ? placed(user, history, conversation.get(), input.options())
-                    : beginning(user, history);
+            case RunInput.Message.User user -> conversation.isPresent() ? placed(user, history, conversation.get(), input.options(), kept)
+                    : beginning(user, history, kept);
             case RunInput.Message.ToolResult _ -> conversation.isPresent() ? late(messages, conversation.get())
                     : new Unusable("the thread is new to the agent, so it called no tools; a new thread begins with a user message");
         };
@@ -119,7 +130,7 @@ sealed interface RunPlan {
 
     /// The answers among `messages` to the calls the agent waits for, and what the person said
     /// after them.
-    private static RunPlan answer(List<RunInput.Message> messages, Set<String> waitingFor) {
+    private static RunPlan answer(List<RunInput.Message> messages, Set<String> waitingFor, Function<LampId.File, Optional<LampFile>> kept) {
         Tuple<RunInput.Message.ToolResult> answers = Tuple.of(RunInput.Message.ToolResult.class);
         Set<String> missing = new LinkedHashSet<>(waitingFor);
         int last = -1;
@@ -128,17 +139,23 @@ sealed interface RunPlan {
                 answers = answers.add(result);
                 last = i;
             }
-        Optional<Said> next = Said.all(messages.subList(last + 1, messages.size()));
+        Optional<Said> next = Said.all(messages.subList(last + 1, messages.size()), kept);
         if (answers.isEmpty() || (next.isPresent() && !missing.isEmpty()))
             return new Conflict(Refusal.WAITING_FOR_TOOL, "the agent waits for the result of the tool call " + String.join(", ", missing)
                     + "; send it as a tool message first");
         return new Answer(answers, next);
     }
 
-    private static RunPlan beginning(RunInput.Message.User newest, List<RunInput.Message> history) {
-        if (history.isEmpty()) return new Prompt(newest.text(), Optional.of(newest.id()), new Where.NewConversation(Optional.empty()));
+    private static RunPlan beginning(RunInput.Message.User newest, List<RunInput.Message> history, Function<LampId.File, Optional<LampFile>> kept) {
+        RunInput.Content content = newest.content(kept);
+        if (history.isEmpty()) return new Prompt(content.text(), Optional.of(newest.id()), content.files(),
+                new Where.NewConversation(Optional.empty(), Tuple.of(MessageFile.class)));
         try {
-            return new Prompt(newest.text(), Optional.of(newest.id()), new Where.NewConversation(Optional.of(transcript(history))));
+            Tuple<RunInput.Content> contents = Tuple.of(RunInput.Message.class, history).mapTo(RunInput.Content.class, message -> message.content(kept));
+            Tuple<MessageFile> files = Tuple.of(MessageFile.class);
+            for (RunInput.Content of : contents) files = files.addAll(of.files());
+            return new Prompt(content.text(), Optional.of(newest.id()), content.files(),
+                    new Where.NewConversation(Optional.of(transcript(history, contents)), files));
         } catch (IllegalArgumentException unusable) {
             return new Unusable("the thread's history cannot be the start of a conversation: " + unusable.getMessage());
         }
@@ -154,13 +171,14 @@ sealed interface RunPlan {
                 return new Conflict(Refusal.ALREADY_ANSWERED, "the tool call " + result.toolCallId() + " has been answered already");
         return switch (place(messages, conversation)) {
             case Place.Refused refused -> new Conflict(Refusal.DIFFERENT_HISTORY, refused.why());
-            case Place.Found found -> new Prompt(tooLate(results), Optional.empty(), found.where());
+            case Place.Found found -> new Prompt(tooLate(results), Optional.empty(), Tuple.of(MessageFile.class), found.where());
         };
     }
 
     /// The new message, with those before it that the agent has not received, where the client
     /// stands in `conversation`.
-    private static RunPlan placed(RunInput.Message.User newest, List<RunInput.Message> history, LampConversation conversation, RunInput.Options options) {
+    private static RunPlan placed(RunInput.Message.User newest, List<RunInput.Message> history, LampConversation conversation, RunInput.Options options,
+                                  Function<LampId.File, Optional<LampFile>> kept) {
         return switch (place(history, conversation)) {
             case Place.Refused refused -> new Conflict(Refusal.DIFFERENT_HISTORY, refused.why());
             case Place.Found found -> {
@@ -169,7 +187,8 @@ sealed interface RunPlan {
                 List<RunInput.Message> unreceived = new ArrayList<>(found.unreceived());
                 unreceived.add(newest);
                 boolean sentBefore = asMessageId(newest.id()).flatMap(conversation::entry).isPresent();
-                yield new Prompt(Said.all(unreceived).orElseThrow().text(), sentBefore ? Optional.empty() : Optional.of(newest.id()), found.where());
+                Said said = Said.all(unreceived, kept).orElseThrow();
+                yield new Prompt(said.text(), sentBefore ? Optional.empty() : Optional.of(newest.id()), said.files(), found.where());
             }
         };
     }
@@ -253,41 +272,62 @@ sealed interface RunPlan {
 
     /// `history` as the messages a new conversation begins with.
     ///
+    /// @param contents what each of them says, in the same order
     /// @throws IllegalArgumentException when a message cannot be one, such as a tool result that
     ///                                  answers no call before it
-    private static LampTranscript transcript(List<RunInput.Message> history) {
-        return new LampTranscript(Tuple.of(RunInput.Message.class, history).mapTo(LampMessage.class, message -> switch (message) {
-            case RunInput.Message.User user -> new LampMessage.ToAgent(new LampId.Message(user.id()), user.text());
-            case RunInput.Message.Assistant assistant -> new LampMessage.FromAgent(new LampId.Message(assistant.id()), assistant.text(), "",
+    private static LampTranscript transcript(List<RunInput.Message> history, Tuple<RunInput.Content> contents) {
+        List<LampMessage> messages = new ArrayList<>();
+        for (int i = 0; i < history.size(); i++) messages.add(message(history.get(i), contents.get(i)));
+        return new LampTranscript(Tuple.of(LampMessage.class, messages));
+    }
+
+    private static LampMessage message(RunInput.Message message, RunInput.Content content) {
+        return switch (message) {
+            case RunInput.Message.User user -> new LampMessage.ToAgent(new LampId.Message(user.id()), content.text(), filesOf(content.files()));
+            case RunInput.Message.Assistant assistant -> new LampMessage.FromAgent(new LampId.Message(assistant.id()), content.text(), "",
                     assistant.toolCalls().mapTo(LampToolCall.class, call ->
                             new LampToolCall(new LampId.ToolCall(call.id()), call.name(), call.argumentsJson())),
                     Optional.empty(), Optional.empty());
             case RunInput.Message.ToolResult result -> new LampMessage.ToolResult(new LampId.Message(result.id()),
-                    new LampId.ToolCall(result.toolCallId()), result.text(), result.failed());
-        }));
+                    new LampId.ToolCall(result.toolCallId()), content.text(), result.failed(), filesOf(content.files()));
+        };
+    }
+
+    /// `files` as the lamp keeps them.
+    static Tuple<LampFile> filesOf(Tuple<MessageFile> files) { return files.mapTo(LampFile.class, MessageFile::file); }
+
+    private static LampPrompt.Attached[] attached(Tuple<MessageFile> files) {
+        return files.stream().map(MessageFile::attached).toArray(LampPrompt.Attached[]::new);
+    }
+
+    /// Those whose content came with the messages. The lamp finds the others by itself.
+    private static LampAttachment[] sent(Tuple<MessageFile> files) {
+        return files.stream().flatMap(file -> file instanceof MessageFile.Sent sent ? Stream.of(sent.attached()) : Stream.empty())
+                .toArray(LampAttachment[]::new);
     }
 
     /// The prompt for `plan`, with what else `input` gives the run: its state, its context and the
     /// client's tools.
     ///
-    /// @param heads  the conversation's head at a message, as [dev.lamp.Lamp#conversationHead] reads it
+    /// @param heads   the conversation's head at a message, as [dev.lamp.Lamp#conversationHead] reads it
     /// @throws IllegalArgumentException when `input` gives something a prompt cannot have, such as
     ///                                  a blank message or a tool without a description, or the
     ///                                  head is gone
     static LampPrompt prompt(Prompt plan, RunInput input, Function<LampId.Message, Optional<LampConversationHead>> heads) {
+        LampPrompt.Attached[] files = attached(plan.files());
         LampPrompt prompt = switch (plan.where()) {
             case Where.NewConversation fresh -> fresh.history()
-                    .map(history -> LampPrompt.importing(history, plan.text()))
-                    .orElseGet(() -> LampPrompt.fresh(plan.text()))
+                    .map(history -> LampPrompt.importing(history, plan.text(), files).withHistoryFiles(sent(fresh.historyFiles())))
+                    .orElseGet(() -> LampPrompt.fresh(plan.text(), files))
                     .withConversationKey(input.threadId());
             case Where.After after -> {
                 LampConversationHead head = heads.apply(after.message())
                         .orElseThrow(() -> new IllegalArgumentException("the message " + after.message() + " is gone from the conversation"));
-                yield after.atTheEnd() ? LampPrompt.continueFrom(head, plan.text()) : LampPrompt.forkFrom(head, plan.text());
+                yield after.atTheEnd() ? LampPrompt.continueFrom(head, plan.text(), files) : LampPrompt.forkFrom(head, plan.text(), files);
             }
             case Where.InsteadOfFirst instead -> LampPrompt.insteadOf(heads.apply(instead.message())
                     .orElseThrow(() -> new IllegalArgumentException("the message " + instead.message() + " is gone from the conversation")),
-                    plan.text());
+                    plan.text(), files);
         };
         if (plan.messageId().isPresent()) prompt = prompt.withMessageId(new LampId.Message(plan.messageId().get()));
         if (input.state().isPresent()) prompt = prompt.withState(input.state().get());
@@ -298,7 +338,7 @@ sealed interface RunPlan {
     ///
     /// @throws IllegalArgumentException as [#prompt(Prompt, RunInput, Function)] does
     static LampPrompt prompt(Said said, RunInput input, LampConversationHead head) {
-        return withWhatTheClientGives(LampPrompt.continueFrom(head, said.text()).withMessageId(new LampId.Message(said.messageId())), input);
+        return withWhatTheClientGives(LampPrompt.continueFrom(head, said.text(), attached(said.files())).withMessageId(new LampId.Message(said.messageId())), input);
     }
 
     /// `prompt`, with the client's context and tools. AG-UI lets a description be empty, and the
@@ -310,7 +350,7 @@ sealed interface RunPlan {
             prompt = prompt.withClientTools(ANSWER_WITHIN, input.tools().stream()
                     .map(tool -> new LampClientTool(tool.name(), tool.description().isBlank() ? tool.name() : tool.description(), tool.parametersJson()))
                     .toArray(LampClientTool[]::new));
-        return prompt;
+        return input.options().acceptsFiles() ? prompt.acceptingFiles() : prompt;
     }
 
     /// The messages before the new one, for clients that open the thread while the agent answers.
