@@ -217,10 +217,61 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
         then: 'the agent is given both'
             answer.status == 200
             tools.poll(5, TimeUnit.SECONDS) == ['ring_bell']
-            facts.poll(5, TimeUnit.SECONDS) == ['It is Sunday']
+            facts.poll(5, TimeUnit.SECONDS).contains('It is Sunday')
 
         cleanup:
             lamp?.close()
+    }
+
+    def 'The agent is told that a message comes from an AG-UI client, and whether it can send files there, when the client #says'() {
+        reportInfo '''
+            The program that opens a lamp can give the agent standing instructions about itself, such
+            as "The user talks to you through our app, and sees your desktop". The same person can
+            also write to the agent from an AG-UI client on their phone. There, such instructions are
+            wrong: the person sees neither the agent's desktop nor the files in the sandbox.
+
+            So with each message from an AG-UI client, the server tells the agent where the message
+            comes from, and how the agent can give the person a file. A client that takes files says
+            so with `acceptsFiles`, and the agent then has the tool `send_file`.
+        '''
+        given: 'a lamp that serves AG-UI on this machine, whose agent notes the context it is given'
+            var host = new ScenarioHost(tmp)
+            var contexts = new LinkedBlockingQueue<String>()
+            host.machine { it.reallyRuns('ssh-keygen').agentAtWork { String prompt, agent ->
+                contexts << agent.context()*.value().join(' ')
+                'Hello.'
+            } }
+            var port = new ServerSocket(0).withCloseable { it.localPort }
+            host.givenConfig(host.lampPath(), """
+                schema_version = 1
+
+                [agui]
+                serve = "local"
+                port = ${port}
+                tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
+            """.stripIndent())
+            assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
+            assert lamp.awaitRunning(Duration.ofSeconds(30))
+            var phone = new AgUiClient(port, 'first-client-token')
+
+        when: 'the phone sends "Say hello" with the `forwardedProps` #forwardedProps'
+            var answer = phone.run([threadId: 'thread-1', runId: 'run-1', forwardedProps: forwardedProps,
+                                    messages: [[id: 'user-1', role: 'user', content: 'Say hello']]])
+
+        then: 'the context names AG-UI, and says whether the agent can send files'
+            answer.status == 200
+            var context = contexts.poll(5, TimeUnit.SECONDS)
+            context.contains('AG-UI')
+            context.contains(aboutFiles)
+
+        cleanup:
+            lamp?.close()
+
+        where:
+            forwardedProps                  | aboutFiles                        || says
+            [oillamp: [acceptsFiles: true]] | 'use your tool `send_file`'       || 'accepts files'
+            [:]                             | 'That app takes no files from you' || 'says nothing about files'
     }
 
     def 'A message refused while the agent worked reaches the agent with the client\'s next message'() {

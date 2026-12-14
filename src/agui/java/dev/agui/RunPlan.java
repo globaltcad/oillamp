@@ -360,9 +360,19 @@ sealed interface RunPlan {
         return withWhatTheClientGives(LampPrompt.continueFrom(head, said.text(), attached(said.files())).withMessageId(new LampId.Message(said.messageId())), input);
     }
 
+    /// Whoever opened the lamp may have told the agent about an app of theirs, which is not the one
+    /// this message comes from.
+    String WHERE_IT_COMES_FROM = """
+            The person writes to you from a chat app that talks to you over the network, with the protocol AG-UI. \
+            It may run on their phone, or on another computer. If you were told that they use another app, \
+            that does not hold for this message. They see what you write, but neither your desktop \
+            nor the files in your sandbox.\s""";
+
     /// `prompt`, with the client's context and tools. AG-UI lets a description be empty, and the
     /// agent needs one.
     private static LampPrompt withWhatTheClientGives(LampPrompt prompt, RunInput input) {
+        prompt = prompt.withContext("where this message comes from", WHERE_IT_COMES_FROM
+                + (input.options().acceptsFiles() ? "To give them a file, use your tool `send_file`." : "That app takes no files from you."));
         for (RunInput.Context context : input.context())
             prompt = prompt.withContext(context.description().isBlank() ? "what the client says" : context.description(), context.value());
         if (!input.tools().isEmpty())

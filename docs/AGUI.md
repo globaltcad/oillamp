@@ -344,6 +344,11 @@ than the protocol, or departs from it.
 
 - **Version.** `RUN_STARTED` has `protocolVersion: "1.0"`. The client's own version is not checked,
   except that a run may be refused for another major version.
+- **Where a message comes from.** The agent is told, as context of each run, that the message comes from an
+  AG-UI client and not from the app of whoever opened the lamp, that the person sees neither its desktop nor its
+  files there, and whether `send_file` works.
+- **A cut-off answer.** A history may end with a user message whose answer the client never got. The new
+  message then goes after what the agent said until it was stopped, or, if it said nothing, both go in one.
 - **What the agent cannot use.** A message part that is neither text nor a file the server takes ("Files"
   above), and a message with an unknown role, do not fail the run. The agent is told in the part's
   place in the text that it was left out, so that a message with only such a part still says something. A tool or context entry without a
