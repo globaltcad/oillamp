@@ -237,6 +237,21 @@ final class HostAccessPage {
         }
     }
 
+    /// From this width of the page, the banner of changes not saved yet has its buttons beside
+    /// its words: Discard and wake and Save and wake are the longest pair, some 300 units in
+    /// German, and the words keep at least as much again.
+    private static final int NOT_SAVED_IN_ONE_ROW_FROM = 760;
+    /// The dot, the words, and the two buttons, in this order.
+    private static final Layout NOT_SAVED_IN_ONE_ROW = notSavedLayout("[][grow][][]", "cell 0 0, aligny top, gaptop 6", "cell 1 0, growx, wmin 0", "cell 2 0, aligny center", "cell 3 0, aligny center");
+    private static final Layout NOT_SAVED_BUTTONS_UNDER = notSavedLayout("[][grow][][]", "cell 0 0, aligny top, gaptop 6", "cell 1 0, span 3, growx, wmin 0", "cell 2 1", "cell 3 1");
+    private static final Layout NOT_SAVED_ONE_UNDER_THE_OTHER = notSavedLayout("[][grow, fill]", "cell 0 0, aligny top, gaptop 6", "cell 1 0, growx, wmin 0", "cell 1 2", "cell 1 1");
+
+    private static Layout notSavedLayout(String columns, String dot, String words, String undo, String save) {
+        return
+            Layout.mig(LayoutConstraint.of("fillx, ins 10 14 10 14, gap 10 8, hidemode 3"), LayoutConstraint.of(columns), LayoutConstraint.of(""))
+            .withChildConstraints(MigAddConstraint.of(dot), MigAddConstraint.of(words), MigAddConstraint.of(undo), MigAddConstraint.of(save));
+    }
+
     private static final int SAVING_IN_ONE_ROW_FROM = 560;
     private static final int BUTTONS_SIDE_BY_SIDE_FROM = 400;
     /// The mistake, Undo changes and Save, in this order.
@@ -593,8 +608,113 @@ final class HostAccessPage {
                     ViewPartsUtil.wrapped(theme, lockedBecause, Palette::TEXT, Val.of(true))
                 )
             )
+            .add("growx, wmin 0", notSaved())
             .add("growx, wmin 0",
                 ViewPartsUtil.wrapped(theme, problem, Palette::TROUBLE, problem.viewAs(Boolean.class, it -> !it.isEmpty()))
+            );
+    }
+
+    // ─── not saved yet ─────────────────────────────────────────────────────────────────────
+
+    /// What the banner of changes not saved yet says, and offers, by where the genie is.
+    private enum Unsaved {
+        /// Nothing to say: the page shows what the lamp has.
+        NONE,
+        /// The genie sleeps: Undo changes, Save.
+        ASLEEP,
+        /// The user asked it to wake: Discard and wake, Save and wake.
+        WAKE_WAITS,
+        /// It is awake, or on its way: Undo changes alone, as nothing can be saved now.
+        AWAKE
+    }
+
+    private static Unsaved unsaved(Genie genie) {
+        HostAccess access = genie.hostAccess();
+        if (access.unsaved().isEmpty()) return Unsaved.NONE;
+        if (!asleep(genie)) return Unsaved.AWAKE;
+        return access.wakeWaits() ? Unsaved.WAKE_WAITS : Unsaved.ASLEEP;
+    }
+
+    /// The parts with changes not saved yet, by the names of their buttons, in a row.
+    private static String unsavedParts(HostAccess access, Lang.HostAccessPage words) {
+        return words.AND(access.unsaved().stream().map(tab -> Part.of(tab).name().apply(words)).toList());
+    }
+
+    /// A banner over every part of the page while any part has changes not saved yet, as loud as
+    /// the one that says why nothing can be changed: the user should not find out by waking the
+    /// genie that their changes were never written. It names the parts, saves them all at once,
+    /// or undoes them; and when the user asked the genie to wake meanwhile, which it waits to do,
+    /// it wakes it with them or without them. Each part's own row of saving stays at its foot.
+    ///
+    /// Its buttons stand beside its words on a wide page, under them on a narrower one, and one
+    /// under the other on a page too narrow for both side by side:
+    ///
+    ///     from NOT_SAVED_IN_ONE_ROW_FROM       [● Not saved yet ………………………  Undo changes  Save]
+    ///     from BUTTONS_SIDE_BY_SIDE_FROM       [● Not saved yet ……………………………………………………]
+    ///                                          [                       Undo changes  Save]
+    ///     narrower still                       [● Not saved yet ……………………………]
+    ///                                          [            Save               ]
+    ///                                          [        Undo changes           ]
+    private UIForPanel<JPanel> notSaved() {
+        Val<Unsaved> shown = genie.viewAs(Unsaved.class, HostAccessPage::unsaved);
+        Val<String> says = Viewable.of(String.class, genie, pageWords, (it, words) -> {
+            String parts = unsavedParts(it.hostAccess(), words);
+            return switch (unsaved(it)) {
+                case NONE -> "";
+                case ASLEEP -> words.YOUR_CHANGES_TO_LIVE_ON_THIS_PAGE_ONLY(parts, it.name());
+                case WAKE_WAITS -> words.IT_WAITS_TO_WAKE_UNTIL_YOU_SAVE_OR_DISCARD(parts, it.name());
+                case AWAKE -> words.IT_WOKE_WITHOUT_YOUR_CHANGES_TO(parts, it.name());
+            };
+        });
+        Val<String> mistake = Viewable.of(String.class, hostAccess, Theme.langOf(state), (it, lang) -> it.unsavedMistake().map(wrong -> wrong.words(lang)).orElse(""));
+        Val<Boolean> canSave = Viewable.of(Boolean.class, changeable, mistake, (can, wrong) -> can && wrong.isEmpty());
+        Val<Boolean> asleepNow = shown.viewAs(Boolean.class, it -> it != Unsaved.AWAKE);
+        Val<Boolean> busy = hostAccess.viewAs(Boolean.class, HostAccess::busy);
+        Val<Layout> layout = state.viewAs(Layout.class, it -> {
+            int width = it.area().width();
+            if (width >= NOT_SAVED_IN_ONE_ROW_FROM) return NOT_SAVED_IN_ONE_ROW;
+            if (width >= BUTTONS_SIDE_BY_SIDE_FROM) return NOT_SAVED_BUTTONS_UNDER;
+            return NOT_SAVED_ONE_UNDER_THE_OTHER;
+        });
+        return
+            panel().withLayout(layout)
+            .isVisibleIf(shown.viewAs(Boolean.class, it -> it != Unsaved.NONE))
+            .withStyle(palette, (p, it) -> it
+                .backgroundColor(p.YOURS())
+                .borderRadius(12)
+                .borderAt(UI.Edge.LEFT, 3, p.FLAME())
+            )
+            .add(ViewPartsUtil.dot(palette.viewAs(Color.class, Palette::FLAME), 8))
+            .add(
+                box("fillx, wrap 1, ins 0, gap 2, hidemode 3", "[grow]")
+                .add("growx, wmin 0", ViewPartsUtil.words(theme, pageWords.viewAsString(Lang.HostAccessPage::NOT_SAVED_YET), 13, 2f, Palette::TEXT))
+                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, says, Palette::TEXT, Val.of(true)))
+                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, mistake, Palette::TROUBLE, Viewable.of(Boolean.class, mistake, asleepNow, (wrong, can) -> can && !wrong.isEmpty())))
+            )
+            .add(
+                button(Viewable.of(String.class, shown, pageWords, (it, words) -> it == Unsaved.WAKE_WAITS ? words.DISCARD_AND_WAKE() : words.UNDO_CHANGES()))
+                .group(Skin.QUIET_BUTTON)
+                .isEnabledIf(hostAccess.viewAs(Boolean.class, it -> !it.busy()))
+                .onClick(_ -> {
+                    closeEditors();
+                    if (unsaved(genie.get()) == Unsaved.WAKE_WAITS) app.discardAndWake(selected());
+                    else hostAccess.update(From.VIEW, HostAccess::withoutChanges);
+                })
+            )
+            .add(
+                button(Viewable.of(String.class, Viewable.of(Unsaved.class, shown, busy, (it, saving) -> saving ? Unsaved.NONE : it), pageWords, (it, words) -> switch (it) {
+                    case NONE -> words.SAVING();
+                    case WAKE_WAITS -> words.SAVE_AND_WAKE();
+                    case ASLEEP, AWAKE -> words.SAVE();
+                }))
+                .group(Skin.FLAME_BUTTON)
+                .isVisibleIf(asleepNow)
+                .isEnabledIf(canSave)
+                .withTooltip(pageWords.viewAsString(Lang.HostAccessPage::SAVE_EVERY_PART_WITH_CHANGES))
+                .withStyle(Themed.of(canSave, theme), (themed, it) -> themed.item() ? it
+                    : it.backgroundColor(themed.palette().RAISED()).foregroundColor(themed.palette().SUBTEXT())
+                        .componentFont(f -> f.color(themed.palette().SUBTEXT())).cursor(UI.Cursor.DEFAULT))
+                .onClick(_ -> app.saveAllAccess(selected()))
             );
     }
 

@@ -33,6 +33,9 @@ import sprouts.Tuple;
 ///                  the lamp's session said last; none while the lamp is out
 /// @param userWideMcp the MCP servers `~/.config/oillamp/config.toml` lists for every lamp of
 ///                  the user, which Genies shows and does not change
+/// @param wakeWaits whether the user asked the genie to wake while the page had changes that
+///                  are not saved, and it waits until they save or discard them. Never while
+///                  there are none
 public record HostAccess(
     boolean read,
     boolean lamp,
@@ -41,8 +44,13 @@ public record HostAccess(
     boolean busy,
     Optional<Problem> problem,
     Tuple<WebPort> webPorts,
-    Tuple<McpServer> userWideMcp
+    Tuple<McpServer> userWideMcp,
+    boolean wakeWaits
 ) {
+
+    public HostAccess {
+        wakeWaits = wakeWaits && !saved.equals(draft);
+    }
 
     /// What failed last, which the page says until the next save. Each says why in `reason`, in
     /// the words of the lamp, which stay as oillamp put them; what failed is said in the language
@@ -66,7 +74,7 @@ public record HostAccess(
         }
     }
 
-    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class));
+    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), false);
 
     /// What the agent may do on this computer: `may` in the lamp's file. A ladder: each step
     /// allows everything the one before it does, and more.
@@ -308,18 +316,47 @@ public record HostAccess(
         }
     }
 
-    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
+    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
     /// With `saved` as what the lamp's file has, and the page still showing its draft.
-    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
-    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
-    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp); }
-    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp); }
-    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp); }
+    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
+    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
+    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, wakeWaits); }
+    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, wakeWaits); }
+    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
+    /// With the genie waiting, or not, to wake until the changes on the page are saved or
+    /// discarded. It cannot wait while there are none.
+    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, waits); }
 
     /// Read from the lamp, or saved to it: what the page shows is what the file has.
     public HostAccess readAs(boolean lamp, Rules rules) {
-        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp);
+        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, false);
     }
+
+    /// The parts of the page whose changes are not saved yet, in the order of their buttons:
+    /// [GeniesState.AccessTab#HOST], [GeniesState.AccessTab#WEB], [GeniesState.AccessTab#MCP] and
+    /// [GeniesState.AccessTab#AGUI]. Empty when the page shows what the lamp has.
+    public Tuple<GeniesState.AccessTab> unsaved() {
+        var parts = Tuple.of(GeniesState.AccessTab.class);
+        if (hostAccessChanged()) parts = parts.add(GeniesState.AccessTab.HOST);
+        if (webChanged()) parts = parts.add(GeniesState.AccessTab.WEB);
+        if (mcpChanged()) parts = parts.add(GeniesState.AccessTab.MCP);
+        if (aguiChanged()) parts = parts.add(GeniesState.AccessTab.AGUI);
+        return parts;
+    }
+
+    /// What keeps the changes of all the [#unsaved()] parts from being saved together: the first
+    /// mistake of one of them, in their order.
+    public Optional<Mistake> unsavedMistake() {
+        if (hostAccessChanged() && draft.hostAccessMistake().isPresent()) return draft.hostAccessMistake();
+        if (webChanged() && draft.webMistake().isPresent()) return draft.webMistake();
+        if (mcpChanged() && draft.mcpMistake().isPresent()) return draft.mcpMistake();
+        if (aguiChanged() && draft.aguiMistake().isPresent()) return draft.aguiMistake();
+        return Optional.empty();
+    }
+
+    /// With every part on the page as the lamp's file has it: the user's changes discarded, and
+    /// so nothing for a wake to wait for.
+    public HostAccess withoutChanges() { return withDraft(saved); }
 
     /// Whether the page shows an `[agui]` table the lamp's file does not have yet: the AG-UI part.
     public boolean aguiChanged() { return !draft.agui().equals(saved.agui()); }
@@ -329,7 +366,7 @@ public record HostAccess(
     public HostAccess withoutAguiChanges() { return withDraft(draft.withAgui(saved.agui())); }
 
     /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
-    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers); }
+    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, wakeWaits); }
 
     /// Whether the page shows MCP servers, or tokens for them, that the lamp and Genies do not
     /// keep yet: the MCP part.
@@ -772,4 +809,5 @@ public record HostAccess(
 
         @Override public String toString() { return "AguiToken[sha256=" + sha256 + "]"; }
     }
+
 }
