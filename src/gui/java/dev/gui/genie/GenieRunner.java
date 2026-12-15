@@ -41,6 +41,7 @@ import dev.lamp.Lamp;
 import dev.cli.LampEvent;
 import dev.cli.LampAgentProgress;
 import dev.cli.LampConversation;
+import dev.cli.LampConversationTags;
 import dev.cli.LampConversationHead;
 import dev.lamp.LampClient;
 import dev.cli.CliCommand;
@@ -684,8 +685,12 @@ public final class GenieRunner {
         return questionAt(here, conversationIn(here.file()), text);
     }
 
+    private static final LampConversationTags A_CHAT_IN_GENIES = LampConversationTags.none()
+        .with(LampConversationTags.SOURCE, LampConversationTags.SOURCE_CHAT).with(LampConversationTags.CLIENT, "genies");
+
     private LampPrompt questionAt(Conversations.Here here, Optional<LampConversation> conversation, String text) {
-        if (conversation.isEmpty()) return LampPrompt.fresh(text);
+        // Tells AG-UI clients, such as a phone's chat app, that the person chats here, so they list it with their own chats.
+        if (conversation.isEmpty()) return LampPrompt.fresh(text).withConversationTags(A_CHAT_IN_GENIES);
         LampId.Conversation id = conversation.get().id();
         if (here.leaf().isEmpty() || conversation.get().leaf().map(LampId.Message::value).filter(here.leaf()::equals).isPresent())
             return LampPrompt.in(id, text);
