@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -35,9 +34,6 @@ import swingtree.UIForBox;
 import swingtree.UIForButton;
 import swingtree.UIForPanel;
 import swingtree.components.JBox;
-import swingtree.animation.Animation;
-import swingtree.animation.AnimationStatus;
-import swingtree.animation.LifeTime;
 import swingtree.api.Layout;
 import swingtree.layout.FlowCell;
 import swingtree.layout.LayoutConstraint;
@@ -205,8 +201,7 @@ final class HostAccessPage {
     private static final int PAGE_GAP = 18;
     private static final int PAGE_LEFT = 4 - Look.CANAL;
     private static final int PAGE_RIGHT = 4;
-    private static final int TITLE_HELP_GAP = 10;
-    private static final int HELP_SIZE = 22;
+    private static final int TITLE_HELP_GAP = Explanation.GAP;
     private static final int HEADER_GAP = 16;
     private static final int SCROLLBAR_ALLOWANCE = 16;
 
@@ -229,7 +224,7 @@ final class HostAccessPage {
             Font heading = new Font(family, Font.BOLD, Look.PAGE_TITLE_FONT_SIZE);
             int title = 0;
             for (Part part : Part.ALL) {
-                int help = part.tab() == GeniesState.AccessTab.HOST ? TITLE_HELP_GAP + HELP_SIZE : 0;
+                int help = part.tab() == GeniesState.AccessTab.HOST ? TITLE_HELP_GAP + Explanation.SIZE : 0;
                 title = Math.max(title, ViewPartsUtil.textWidth(heading, part.title().apply(words)) + help);
             }
             List<String> labels = Part.ALL.stream().map(part -> part.name().apply(words)).toList();
@@ -325,10 +320,8 @@ final class HostAccessPage {
     private final Val<UUID> selectedGenie;
     private final Val<GeniesState.Page> selectedPage;
     private final Var<String> newPort = Var.of("");
-    /// Whether the user wants the explanation unfolded, and how far it has unfolded on its way there.
-    private final Var<Boolean> explained = Var.of(false);
-    private final Var<Unfolding> unfolding = Var.of(Unfolding.FOLDED);
-    private boolean unfoldingPlays;
+    /// How host access works, which the `?` beside its title unfolds.
+    private final Explanation howHostAccessWorks;
 
     HostAccessPage(Var<GeniesState> state, Genies app, Look look) {
         this.state = state;
@@ -361,6 +354,8 @@ final class HostAccessPage {
         tab = state.viewAs(GeniesState.AccessTab.class, it ->
             it.accessTab() == GeniesState.AccessTab.MODEL && it.genie().fromElsewhere() ? GeniesState.AccessTab.HOST : it.accessTab()
         );
+        howHostAccessWorks = new Explanation(theme, palette,
+            pageWords.viewAsString(Lang.HostAccessPage::HOW_HOST_ACCESS_WORKS), pageWords.viewAsString(Lang.HostAccessPage::FOLD_THE_EXPLANATION_AWAY));
         network = new NetworkPart(this);
         mcp = new McpPart(this);
         agui = new AguiPart(this);
@@ -571,7 +566,7 @@ final class HostAccessPage {
                     .add(
                         box("ins 0, gap " + TITLE_HELP_GAP + ", hidemode 3")
                         .add(label(Viewable.of(String.class, tab, pageWords, (it, page) -> Part.of(it).title().apply(page))).group(Skin.EMPTY_TITLE))
-                        .add("aligny center", whatItMeans().isVisibleIf(onHost))
+                        .add("aligny center", howHostAccessWorks.button().isVisibleIf(onHost))
                     )
                     .add(tabs(headerFit.viewAs(Boolean.class, fit -> fit == HeaderFit.LABELLED)))
                 )
@@ -675,118 +670,18 @@ final class HostAccessPage {
 
     // ─── what it all means ─────────────────────────────────────────────────────────────────
 
-    /// The `?` beside the title, which unfolds the explanation, and folds it away again. Lit
-    /// while it is unfolded.
-    private UIForButton<JButton> whatItMeans() {
-        return
-            button("?").group(Skin.ICON_BUTTON)
-            .withTooltip(Viewable.of(String.class, explained, pageWords, (open, page) -> open ? page.FOLD_THE_EXPLANATION_AWAY() : page.HOW_HOST_ACCESS_WORKS()))
-            .withStyle(Themed.of(explained, theme), (themed, it) -> {
-                boolean open = themed.item();
-                Palette p = themed.palette();
-                return it
-                    .prefSize(HELP_SIZE, HELP_SIZE).minSize(HELP_SIZE, HELP_SIZE).maxSize(HELP_SIZE, HELP_SIZE)
-                    .padding(0)
-                    .borderRadius(11)
-                    .border(1, open ? p.BRASS() : p.BORDER())
-                    .backgroundColor(open ? p.RAISED() : p.TRANSPARENT())
-                    .cursor(UI.Cursor.HAND)
-                    .componentFont(f -> f.family(themed.fonts().FONT()).size(12).weight(2f).color(open ? p.BRASS() : p.SUBTEXT()));
-            })
-            .onClick(_ -> {
-                explained.update(From.VIEW, open -> !open);
-                unfold();
-            });
-    }
-
-    /// The explanation, in a panel that opens as tall as its words, as far as it has unfolded;
-    /// the words are laid out as tall as they are all along, and the panel shows as much of
-    /// them as it is tall. It follows a request along the chain of guards, in their order.
+    /// How a request goes from the genie to this computer, along the chain of guards, in their
+    /// order: the explanation the `?` beside the host access's title unfolds.
     private UIForBox<JBox> explanation() {
         return
-            // The gap above the panel opens with it, so that it does not come at once either.
-            box().withLayout(unfolding.viewAs(Layout.class, it -> belowTheTitle(it.height())))
-            .add(
-                // Laid out while folded too, then no taller than nothing, so that its words
-                // have their width before it opens. How tall it opens to, its layout asks its
-                // words, at the width they have, on every pass: see UnfoldingLayout.
-                box().withLayout(unfolding.viewAs(Layout.class, it -> new UnfoldingLayout(it.height())))
-                .withStyle(palette, (p, it) -> it.backgroundColor(p.SMOKE()).borderRadius(12))
-                .add(
-                    box("fillx, wrap 1, ins 14 16 16 16, gap 10", "[grow]")
-                    .add("growx, wmin 0", faded(pageWords.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS), 11, 2f, Palette::SUBTEXT))
-                    .add("growx, wmin 0",
-                        faded(pageWords.viewAsString(Lang.HostAccessPage::A_REQUEST_THE_ALLOWLISTS_THE_CHECKER_YOU_WHERE_ASKED_IT_HAPPENS), 12, 2f, Palette::BRASS)
-                    )
-                    .add("growx, wmin 0", faded(pageWords.viewAsString(Lang.HostAccessPage::THE_ALLOWLISTS_ARE_CHECKED_BY_OILLAMP_ITSELF), 12, 1f, Palette::TEXT))
-                    .add("growx, wmin 0",
-                        faded(
-                            Viewable.of(String.class, pageWords, genieName, Lang.HostAccessPage::THE_CHECKER_IS_ANOTHER_AI_MODEL_IT_SEES_YOUR_INSTRUCTIONS_AND_WHAT_THE_GENIE_DOES),
-                            12, 1f, Palette::TEXT
-                        )
-                    )
-                    .add("growx, wmin 0",
-                        faded(pageWords.viewAsString(Lang.HostAccessPage::WHEN_YOU_ARE_ASKED_THE_QUESTION_APPEARS_AT_THE_TOP_OF_THE_GENIES_PAGES), 12, 1f, Palette::TEXT)
-                    )
-                    .add("growx, wmin 0",
-                        faded(pageWords.viewAsString(Lang.HostAccessPage::A_COMMAND_ONCE_ALLOWED_IS_NOT_FENCED_BY_THE_ALLOWLISTS_BEYOND_WHERE_IT_STARTS), 12, 1f, Palette::TEXT)
-                    )
-                )
-            );
-    }
-
-    /// The room of the explanation under the title: as far below the title as it has opened.
-    private static Layout belowTheTitle(double part) {
-        return
-            Layout.mig(
-                LayoutConstraint.of("fillx, ins " + Math.round(part * 8) + " 0 0 0, gap 0"),
-                LayoutConstraint.of("[grow, fill]"),
-                LayoutConstraint.of("")
-            )
-            .withChildConstraints(MigAddConstraint.of("growx, wmin 0"));
-    }
-
-    /// Words of the explanation, as faded in as it has unfolded, wrapped to the width they get.
-    /// A text area that cannot be typed in, rather than words painted by the style engine:
-    /// it knows how tall its words are from its width alone, before they were ever painted,
-    /// and so the panel knows from the start how far to open.
-    private UIForAnySwing<?, ?> faded(Val<String> text, int size, float weight, Function<Palette, Color> colour) {
-        return
-            textArea(text).peek(ViewPartsUtil::softWrap)
-            .isEditableIf(false)
-            .isFocusableIf(false)
-            .withStyle(Themed.of(unfolding, theme), (themed, it) -> {
-                Color shade = ViewPartsUtil.withAlpha(colour.apply(themed.palette()), (int) Math.round(255 * themed.item().words()));
-                return it
-                    .backgroundColor(themed.palette().TRANSPARENT())
-                    .border(0, themed.palette().TRANSPARENT())
-                    .padding(0)
-                    .cursor(UI.Cursor.DEFAULT)
-                    .componentFont(f -> f.family(themed.fonts().FONT()).size(size).weight(weight).color(shade));
-            });
-    }
-
-    /// Unfolds the explanation, or folds it away, one frame after the other, until it arrived
-    /// where the user wants it. The user may change their mind on the way: it turns back from
-    /// where it is.
-    private void unfold() {
-        if (unfoldingPlays || unfolding.get().arrived(explained.get())) return;
-        unfoldingPlays = true;
-        UI.animateFor(LifeTime.of(1, TimeUnit.SECONDS)).asLongAs(_ -> !unfolding.get().arrived(explained.get())).go(new Animation() {
-            private double previous;
-
-            @Override public void run(AnimationStatus status) {
-                double elapsed = status.repeats() + status.progress();
-                unfolding.update(From.VIEW, it -> it.toward(explained.get(), elapsed - previous));
-                previous = elapsed;
-            }
-
-            @Override public void finish(AnimationStatus status) {
-                unfoldingPlays = false;
-                // The user may have changed their mind between the last frame and this callback.
-                unfold();
-            }
-        });
+            howHostAccessWorks.panel(List.of(
+                Explanation.Paragraph.heading(pageWords.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
+                Explanation.Paragraph.strong(pageWords.viewAsString(Lang.HostAccessPage::A_REQUEST_THE_ALLOWLISTS_THE_CHECKER_YOU_WHERE_ASKED_IT_HAPPENS)),
+                Explanation.Paragraph.plain(pageWords.viewAsString(Lang.HostAccessPage::THE_ALLOWLISTS_ARE_CHECKED_BY_OILLAMP_ITSELF)),
+                Explanation.Paragraph.plain(Viewable.of(String.class, pageWords, genieName, Lang.HostAccessPage::THE_CHECKER_IS_ANOTHER_AI_MODEL_IT_SEES_YOUR_INSTRUCTIONS_AND_WHAT_THE_GENIE_DOES)),
+                Explanation.Paragraph.plain(pageWords.viewAsString(Lang.HostAccessPage::WHEN_YOU_ARE_ASKED_THE_QUESTION_APPEARS_AT_THE_TOP_OF_THE_GENIES_PAGES)),
+                Explanation.Paragraph.plain(pageWords.viewAsString(Lang.HostAccessPage::A_COMMAND_ONCE_ALLOWED_IS_NOT_FENCED_BY_THE_ALLOWLISTS_BEYOND_WHERE_IT_STARTS))
+            ));
     }
 
     // ─── what it may do, and what guards it ────────────────────────────────────────────────
