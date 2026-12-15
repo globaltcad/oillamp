@@ -756,13 +756,25 @@ public final class GenieRunner {
         forgetLamp(LampLighter.Lit::leaveRunning);
     }
 
+    /// The state and its sentence of the last [LampEvent.SessionStateChanged] logged.
+    private volatile String sessionStateSaid = "";
+
     /// `event` in the [AppLog], as a line from this genie's lamp: its warnings and failures as
     /// such, its notes as information, and everything else as detail.
+    ///
+    /// The session reports its state again whenever anything in it changes, such as who used its
+    /// AG-UI server; only a change of the state itself, or of its sentence, is information.
     private void logged(LampEvent event) {
         AppLog.Level level = switch (event) {
             case LampEvent.Failure _ -> AppLog.Level.ERROR;
             case LampEvent.Warning _ -> AppLog.Level.WARN;
-            case LampEvent.Info _, LampEvent.Ok _, LampEvent.StepStarted _, LampEvent.SessionStateChanged _ -> AppLog.Level.INFO;
+            case LampEvent.SessionStateChanged changed -> {
+                String said = changed.status().state() + " — " + changed.status().detail();
+                boolean news = !said.equals(sessionStateSaid);
+                sessionStateSaid = said;
+                yield news ? AppLog.Level.INFO : AppLog.Level.DEBUG;
+            }
+            case LampEvent.Info _, LampEvent.Ok _, LampEvent.StepStarted _ -> AppLog.Level.INFO;
             default -> AppLog.Level.DEBUG;
         };
         AppLog log = AppLog.shared();
