@@ -6,6 +6,8 @@ plugins {
     id 'application'
     // For static null checking:
     id "net.ltgt.errorprone" version "4.2.0"
+    // Opt-in coverage of the scenarios: the `coverage` task, below. `build` never runs it.
+    id 'jacoco'
 }
 
 group = 'dev.oillamp'
@@ -150,6 +152,39 @@ test {
     testLogging {
         events "failed"
         exceptionFormat "full"
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Coverage of the scenarios, on request only (CONTRIBUTING.md, "Measuring the tests").
+//
+// `./gradlew coverage` runs `test` with the JaCoCo agent and writes build/reports/jacoco/coverage/.
+// Without it, `test` runs without the agent, so `build` and `test` stay as fast as before.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+jacoco {
+    toolVersion = '0.8.16'
+}
+test {
+    jacoco {
+        enabled = false
+        includes = ['dev.oillamp.*', 'dev.lamp.*', 'dev.cli.*', 'dev.agui.*']
+    }
+}
+def coverage = tasks.register('coverage', JacocoReport) {
+    group = 'verification'
+    description = 'Runs the scenarios with JaCoCo and reports the coverage of the engine and the AG-UI server.'
+    dependsOn(tasks.named('test'))
+    executionData(layout.buildDirectory.file('jacoco/test.exec'))
+    sourceSets(sourceSets.main, sourceSets.agui)
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(coverage.get()) || graph.hasTask(tasks.named('jacocoTestReport').get())) {
+        tasks.named('test').get().jacoco.enabled = true
     }
 }
 

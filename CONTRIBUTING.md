@@ -37,6 +37,19 @@ After changing anything under `src/main/resources/image/`, rebuild with `install
 new image automatically, but only if you run the new build of oillamp. Old images are not removed;
 clear them now and then with `podman images localhost/oillamp/sandbox` and `podman rmi`.
 
+### Measuring the tests
+
+`./gradlew coverage` runs `test` with JaCoCo and reports which lines and branches of the engine
+and the AG-UI server the scenarios reach, in build/reports/jacoco/coverage/index.html. `build`
+and `test` never run it. With `--tests` it reports what some specs reach:
+
+```sh
+./gradlew coverage --tests 'oillamp.Serving_The_Agent_Over_AG_UI_Spec'
+```
+
+A line that is reached is not yet checked. A missed line is a question worth asking: which
+behaviour, that a person or a client would notice, does no scenario describe?
+
 ## Getting to know the code
 
 1. **Run it with `--dry-run`.** `oillamp at /tmp/x --dry-run --verbose` prints everything a real
