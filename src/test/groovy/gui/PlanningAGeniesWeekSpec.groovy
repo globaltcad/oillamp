@@ -11,6 +11,7 @@ import sprouts.Tuple
 
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -104,6 +105,57 @@ class PlanningAGeniesWeekSpec extends Specification {
                 summary(NOW, Lang.ENGLISH) == 'Every Monday and Thursday at 08:30, first on Thursday 1 October at 08:30, until Monday 19 October.'
                 ends() == Optional.of(LocalDateTime.of(2026, 10, 20, 0, 0))
             }
+    }
+
+    def 'A repeating job whose last day comes before its first time says it will not run, and one whose last day has passed cannot be added'() {
+        reportInfo """
+            The user may give a repeating job a last day, after which oillamp takes it off the
+            schedule. A last day can be picked that comes before the job's first time: a job
+            every Monday, ending on Sunday, never runs. The editor does not refuse it, as the
+            user may still move the day, but its summary says the job will not run before its
+            last day, rather than naming a first time. A last day that has already passed is
+            something that stands in the way: the editor says so, and the job cannot be added.
+        """
+        given: 'on Tuesday 29 September, a job every Monday at 08:30'
+            var monday = JobDraft.fresh(NOW).withPrompt('Plan the week').withRepeats(true)
+                    .withRepeat(JobDraft.Repeat.WEEKLY).withDays(Tuple.of(DayOfWeek, DayOfWeek.MONDAY)).withTime('8:30')
+
+        when: 'the user makes Sunday 4 October its last day, the day before its first Monday'
+            var endsSunday = monday.withEndsOn(Optional.of(LocalDate.of(2026, 10, 4)))
+
+        then: 'nothing stands in the way, and the summary says that it will not run before its last day'
+            endsSunday.problem(NOW, Lang.ENGLISH).isEmpty()
+            endsSunday.summary(NOW, Lang.ENGLISH) == 'Every Monday at 08:30, but not before its last day, until Sunday 4 October.'
+
+        when: 'the user makes yesterday its last day'
+            var endedYesterday = monday.withEndsOn(Optional.of(NOW.toLocalDate().minusDays(1)))
+
+        then: 'the editor says the last day has passed, and the job is not ready to be added'
+            endedYesterday.problem(NOW, Lang.ENGLISH) == Optional.of('The last day has passed.')
+            !endedYesterday.ready(NOW)
+            endedYesterday.summary(NOW, Lang.ENGLISH) == ''
+    }
+
+    def 'A job with a cron expression of the user\'s own names no first time, and says that oillamp reads the expression'() {
+        reportInfo """
+            Genies works out a job's first time only for the ways of repeating the schedule page
+            offers. An expression the user writes themselves, such as `0 9 1 * *` for nine on the
+            first of each month, is read by oillamp when the job is saved, and refused there if
+            it cannot be read. So the editor's summary says the expression in words as far as it
+            can, names no first time, and tells the user that oillamp reads the expression on
+            saving. Only an empty expression stands in the way.
+        """
+        given: 'a job repeating by an expression of the user\'s own'
+            var custom = JobDraft.fresh(NOW).withPrompt('Pay the rent').withRepeats(true).withRepeat(JobDraft.Repeat.CUSTOM)
+
+        expect: 'with nine on the first of each month, the summary has no first time'
+            with(custom.withCron('0 9 1 * *')) {
+                problem(NOW, Lang.ENGLISH).isEmpty()
+                summary(NOW, Lang.ENGLISH) == 'On the cron schedule “0 9 1 * *”. oillamp reads the expression when you save the job.'
+            }
+
+        and: 'with no expression, the editor asks for one'
+            custom.withCron('  ').problem(NOW, Lang.ENGLISH) == Optional.of('Write a cron expression, such as 0 9 * * 1-5.')
     }
 
     def 'Changing a job opens the editor with the job as it was'() {
