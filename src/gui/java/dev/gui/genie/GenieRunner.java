@@ -610,7 +610,9 @@ public final class GenieRunner {
     /// in the conversation, as a branch of their own.
     public void askInstead(String id, String text) {
         var done = new CompletableFuture<Void>();
-        trackChatTurn(done);
+        // Later messages wait for this one. It waits for none: it names the question it replaces,
+        // so it does not depend on where the chat is once an earlier run ends.
+        var _ = trackChatTurn(done);
         conversationReader.execute(() -> sendQuestion(() -> {
             var head = conversationIn(where.file()).flatMap(conversation -> LampApiConversionUtil.entryNamed(conversation, id)
                 .flatMap(question -> Lamp.conversationHead(directory, conversation.id(), question.id())));
@@ -789,7 +791,7 @@ public final class GenieRunner {
         if (answering.isPresent()) {
             var done = new CompletableFuture<Void>();
             runsOfThisChat.put(answering.get().id(), done);
-            trackChatTurn(done);
+            var _ = trackChatTurn(done);
             showAnswering(answering.get());
         } else {
             showConversation(fileOrMostRecent(rejoinAt.file()), rejoinAt.leaf());

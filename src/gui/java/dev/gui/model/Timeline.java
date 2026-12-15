@@ -130,7 +130,7 @@ public record Timeline(Tuple<Day> days, int hiddenRuns) {
             }
         }
 
-        placed.sort(Comparator.comparing(Placed::at).thenComparing(Placed::rank));
+        placed.sort(Comparator.comparing(Placed::at).thenComparingInt(Placed::rank));
         Map<LocalDate, Tuple<Moment>> days = new TreeMap<>();
         for (Placed each : placed)
             days.merge(each.at().toLocalDate(), Tuple.of(Moment.class, each.moment()), Tuple::addAll);
