@@ -65,6 +65,10 @@ public interface Genies {
 
     /// Wakes the genie. One whose lamp is from elsewhere, and no longer where it was, stays as
     /// it is, and says that its lamp is gone.
+    ///
+    /// While its access page has changes that are not saved, the genie does not wake yet: it
+    /// would wake with what its lamp has, not with them. The page is shown, and says so, until
+    /// the user saves them, [#saveAllAccess], or discards them, [#discardAndWake].
     void wake(UUID genie);
 
     void sleep(UUID genie);
@@ -217,6 +221,16 @@ public interface Genies {
     /// them, and on the page as the user left them. Only while it sleeps, and only without a
     /// [dev.gui.model.HostAccess.Rules#aguiMistake()].
     void saveAgui(UUID genie);
+
+    /// Writes every part of the genie's access page that has changes into its lamp at once, as
+    /// each part's own save would. Only while it sleeps, and only without a
+    /// [dev.gui.model.HostAccess#unsavedMistake()]. A wake that waited for the changes follows
+    /// once they are saved.
+    void saveAllAccess(UUID genie);
+
+    /// Discards the changes on the genie's access page, and wakes the genie, which waited for
+    /// them to be saved or discarded: see [#wake].
+    void discardAndWake(UUID genie);
 
     /// The user allows or refuses a request the genie's lamp asked them about, named by the id
     /// the lamp gave the question.

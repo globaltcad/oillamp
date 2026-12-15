@@ -315,6 +315,14 @@ public final class GeniesBackend implements Genies {
     @Override public void wake(UUID id) {
         lookForTheLampOf(id);
         if (state.get().find(id).map(it -> it.lampGone() || it.hostAccess().busy()).orElse(false)) return;
+        // It would wake with what its lamp has, not with what its access page shows: the page
+        // says so, and the user saves or discards the changes first.
+        var unsaved = state.get().find(id).filter(it -> asleep(id) && it.hostAccess().lamp()).map(it -> it.hostAccess().unsaved()).orElse(Tuple.of(GeniesState.AccessTab.class));
+        if (!unsaved.isEmpty()) {
+            state.update(From.VIEW, it -> it.update(id, genie -> genie.withHostAccess(genie.hostAccess().withWakeWaiting(true)))
+                .select(id).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(unsaved.first()));
+            return;
+        }
         GeniesState now = state.get();
         // The model the genie uses: its own, or the one every genie shares.
         Settings settings = now.settingsFor(id);
@@ -817,10 +825,31 @@ public final class GeniesBackend implements Genies {
             saveAccess(id, access, access.saved().withAgui(access.draft().agui()));
     }
 
+    /// Every part at once. A wake that waited for the changes follows once they are saved.
+    @Override public void saveAllAccess(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (!canSaveAccess(id, access) || access.unsavedMistake().isPresent()) return;
+        boolean wakeAfter = access.wakeWaits();
+        if (access.saved().equals(access.draft())) return;
+        state.update(From.VIEW, it -> it.update(id, genie -> genie.withHostAccess(genie.hostAccess().withBusy(true).noProblem())));
+        runner(id).hostAccess().save(access.saved(), access.draft(), saved -> {
+            if (saved && wakeAfter) SwingUtilities.invokeLater(() -> wake(id));
+        });
+    }
+
+    @Override public void discardAndWake(UUID id) {
+        state.update(From.VIEW, it -> it.update(id, genie -> genie.withHostAccess(genie.hostAccess().withoutChanges())));
+        wake(id);
+    }
+
+    /// One part. A wake that waited follows if this saves the last of the changes.
     private void saveAccess(UUID id, HostAccess access, HostAccess.Rules wanted) {
         if (access.saved().equals(wanted)) return;
+        boolean wakeAfter = access.wakeWaits() && wanted.equals(access.draft());
         state.update(From.VIEW, it -> it.update(id, genie -> genie.withHostAccess(genie.hostAccess().withBusy(true).noProblem())));
-        runner(id).hostAccess().save(access.saved(), wanted);
+        runner(id).hostAccess().save(access.saved(), wanted, saved -> {
+            if (saved && wakeAfter) SwingUtilities.invokeLater(() -> wake(id));
+        });
     }
 
     @Override public void decidePermission(UUID id, String question, boolean allowed) { runner(id).decidePermission(question, allowed); }
