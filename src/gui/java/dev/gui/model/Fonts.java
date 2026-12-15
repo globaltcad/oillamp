@@ -12,7 +12,7 @@ public record Fonts(
     String MONO
 ) {
 
-    /// The fonts Genies brings along, installed before any is named.
+    // The fonts Genies brings along, installed before any is named.
     static {
         com.formdev.flatlaf.fonts.inter.FlatInterFont.install();
         com.formdev.flatlaf.fonts.jetbrains_mono.FlatJetBrainsMonoFont.install();

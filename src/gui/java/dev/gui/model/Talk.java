@@ -11,7 +11,7 @@ import sprouts.Tuple;
 /// [Branch#forks()] are the alternatives where it ends.
 ///
 /// Every row is made from a [Conversation] and where the genie is in it, by
-/// [Conversation#talk(Conversations.Here)]; nothing here is kept on its own.
+/// [Conversation#talk(Conversations.Here, Lang)]; nothing here is kept on its own.
 public sealed interface Talk extends HasId<String> {
 
     /// What the row reads.
