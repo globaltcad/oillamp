@@ -36,6 +36,7 @@ refuses the file, with a problem code for the kind of mistake:
 
 - `OIL-CONFIG-001`: the file is not valid TOML;
 - `OIL-CONFIG-002`: a key that oillamp does not know;
+- `OIL-CONFIG-003`: a value of the wrong type, such as a text where a number belongs;
 - `OIL-CONFIG-004`: a value that is not allowed for its key.
 
 `oillamp config <dir> check` checks the settings without starting anything, and
@@ -182,6 +183,47 @@ class Configuring_A_Lamp_Spec extends Specification {
         then: 'it reports `OIL-CONFIG-004`, and not `OIL-INTERNAL-001`'
             outcome.reported('OIL-CONFIG-004')
             !outcome.reported('OIL-INTERNAL-001')
+    }
+
+    def '`oillamp config check` refuses #mistake with `#code`, and names `#key`'() {
+        reportInfo '''
+            Each setting allows only some values: a desktop scale from 0.5 to 4.0, a forward on a
+            port from 1024 up, a network rule with a label that the log can quote. oillamp refuses
+            any other value rather than run the sandbox differently from what the file says. It
+            names the key, down to the element of an array of tables such as `network.forwards[0]`,
+            so that the user knows which line to fix: `OIL-CONFIG-003` for a value of the wrong
+            type, such as a text where a number belongs, and `OIL-CONFIG-004` for any other value
+            the key does not allow.
+        '''
+        given: 'an `oillamp.toml` with #mistake'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, toml)
+
+        when: '`oillamp config <dir> check` runs'
+            var outcome = host.oillamp.run('config', lamp.toString(), 'check')
+
+        then: 'it exits with the usage status, with one error, `#code`, that names `#key`'
+            outcome.status() == LampExitStatus.USAGE
+            outcome.errors().size() == 1
+            outcome.reported(code)
+            outcome.console().contains(key)
+
+        where:
+            mistake                                                   | toml                                                                                                   || code             | key
+            'a `schema_version` that is a text'                       | 'schema_version = "1"\n'                                                                               || 'OIL-CONFIG-003' | 'schema_version'
+            'a `schema_version` newer than this oillamp understands'  | 'schema_version = 2\n'                                                                                 || 'OIL-CONFIG-004' | 'schema_version'
+            'a desktop scale of 5'                                    | 'schema_version = 1\n[display]\nscale = 5.0\n'                                                         || 'OIL-CONFIG-004' | 'display.scale'
+            'a terminal profile oillamp does not know'                | 'schema_version = 1\n[terminal]\nprofile = "teletype"\n'                                               || 'OIL-CONFIG-004' | 'terminal.profile'
+            'a terminal command without `{cmd}`'                      | 'schema_version = 1\n[terminal]\ncommand = ["xterm"]\n'                                                || 'OIL-CONFIG-004' | 'terminal.command'
+            'a memory limit that is no size'                          | 'schema_version = 1\n[limits]\nmemory = "lots"\n'                                                      || 'OIL-CONFIG-004' | 'limits.memory'
+            'a network rule without a label'                          | 'schema_version = 1\n[[network.rules]]\naction = "deny"\nhosts = ["example.com"]\n'                    || 'OIL-CONFIG-004' | 'network.rules[0].label'
+            'a network rule for the hosts `*.*.example.com`'          | 'schema_version = 1\n[[network.rules]]\nlabel = "x"\naction = "deny"\nhosts = ["*.*.example.com"]\n'   || 'OIL-CONFIG-004' | 'network.rules[0].hosts'
+            'a network rule for the port `http`'                      | 'schema_version = 1\n[[network.rules]]\nlabel = "x"\naction = "deny"\nports = ["http"]\n'              || 'OIL-CONFIG-004' | 'network.rules[0].ports'
+            'a forward named in capitals'                             | 'schema_version = 1\n[[network.forwards]]\nname = "LLM"\nport = 8000\ntarget = "llm.example.com:8000"\n' || 'OIL-CONFIG-004' | 'network.forwards[0].name'
+            'a forward on port 80'                                    | 'schema_version = 1\n[[network.forwards]]\nname = "llm"\nport = 80\ntarget = "llm.example.com:8000"\n'   || 'OIL-CONFIG-004' | 'network.forwards[0].port'
+            'a forward whose target has no port'                      | 'schema_version = 1\n[[network.forwards]]\nname = "llm"\nport = 8000\ntarget = "llm.example.com"\n'      || 'OIL-CONFIG-004' | 'network.forwards[0].target'
+            'an MCP server without a name'                            | 'schema_version = 1\n[[network.mcp]]\nurl = "https://mcp.example.com/mcp"\n'                           || 'OIL-CONFIG-004' | 'network.mcp[0].name'
+            'a history budget below 0 GB'                             | 'schema_version = 1\n[history]\nmax_growth_gb = -1\n'                                                  || 'OIL-CONFIG-004' | 'history.max_growth_gb'
     }
 
     def '`oillamp config check` refuses a forward on port #port, which the sandbox already uses'() {
