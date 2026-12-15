@@ -170,7 +170,6 @@ final class HostAccessPage {
      *  The widths are the page's, as the state has them: [GeniesState#area].
      */
     private static final int REFERENCE = 1100;
-    private static final FlowCell LIST = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(6).large(6).veryLarge(6).oversize(6));
 
     private static final FlowCell WHOLE = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12));
     private static final FlowCell ALLOWLIST = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(6).large(4).veryLarge(4).oversize(4));
@@ -517,11 +516,10 @@ final class HostAccessPage {
     }
 
     /// Whether other chat apps may talk to the genie, the part [GeniesState.AccessTab#AGUI],
-    /// added to `page` under its top, and shown while `shown` holds: what AG-UI is, who may talk
-    /// to it, the port, the tokens, the web pages and the names, and the row that saves them
-    /// into the `[agui]` table. The two texts stand side by side, as the allowlists do.
+    /// added to `page` under its top, and shown while `shown` holds: whether its server runs now,
+    /// what AG-UI is, who may talk to it, the port, the tokens, the web pages and the names
+    /// folded away under Advanced, and the row that saves them into the `[agui]` table.
     private UIForPanel<JPanel> agui(UIForPanel<JPanel> page, Val<Boolean> shown) {
-        Val<Boolean> hosts = Viewable.of(Boolean.class, shown, agui.open(), (a, b) -> a && b);
         return
             page
             .add(WHOLE, agui.whatRunsNow().isVisibleIf(shown))
@@ -532,8 +530,7 @@ final class HostAccessPage {
                 .add(agui.whoMayTalkToIt())
                 .add(agui.port()))
             .add(WHOLE, agui.tokens().isVisibleIf(shown))
-            .add(LIST, agui.origins().isVisibleIf(shown))
-            .add(LIST, agui.hosts().isVisibleIf(hosts))
+            .add(WHOLE, agui.advanced().isVisibleIf(shown))
             .add(WHOLE, saving(Part.of(GeniesState.AccessTab.AGUI)).isVisibleIf(shown));
     }
 
@@ -898,10 +895,16 @@ final class HostAccessPage {
     /// under the other. The parts stand in a row on a page at least `inARowFrom` wide, and one
     /// under the other, as wide as the page, on a narrower one.
     <T> UIForBox<JBox> choice(Val<String> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
+        return choice(section(heading, Val.of(true)), choices, chosen, inARowFrom, meaning);
+    }
+
+    /// A choice as [#choice(Val, List, Var, int, Val)], under a `heading` of its own, such as one
+    /// with a `?` that explains it.
+    <T> UIForBox<JBox> choice(UIForAnySwing<?, ?> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
         Val<Boolean> inARow = state.viewAs(Boolean.class, it -> it.area().width() >= inARowFrom);
         return
             box().withLayout(inARow.viewAs(Layout.class, it -> it ? PARTS_IN_A_ROW : PARTS_ONE_UNDER_THE_OTHER))
-            .add(section(heading, Val.of(true)))
+            .add(heading)
             .add(ViewPartsUtil.oneOf(theme, choices, chosen, changeable, inARow, it -> chosen.set(From.VIEW, it)))
             .add(ViewPartsUtil.note(theme, meaning, Val.of(true)));
     }
@@ -1221,7 +1224,7 @@ final class HostAccessPage {
                 return it
                     .padding(1, 0, 1, 0)
                     .text(t ->
-                        t.content(StyledString.of(f -> f.family(themed.fonts().FONT()).size(11).weight(2f).spacing(0.14f).color(colour), now.text()))
+                        t.content(StyledString.of(f -> f.family(themed.fonts().FONT()).size(Explanation.HEADING_SIZE).weight(2f).spacing(Explanation.HEADING_SPACING).color(colour), now.text()))
                         .placement(UI.Placement.BOTTOM_LEFT)
                         .wrapLines(true)
                         .autoPreferredHeight(true)
@@ -1239,10 +1242,16 @@ final class HostAccessPage {
     /// cannot be changed, the text sinks into the page, greyed, and cannot be typed in; while what
     /// it says is not `used`, it sinks in too and its words are dimmed, but it can be typed in.
     UIForBox<JBox> text(Val<String> heading, Var<String> text, Val<String> note, Val<Boolean> used, int height) {
+        return text(section(heading, used), text, note, used, height);
+    }
+
+    /// One of the texts as [#text(Val, Var, Val, Val, int)], under a `heading` of its own, such
+    /// as one with a `?` that explains it.
+    UIForBox<JBox> text(UIForAnySwing<?, ?> heading, Var<String> text, Val<String> note, Val<Boolean> used, int height) {
         Val<Field> looks = Viewable.of(Field.class, changeable, used, Field::new);
         return
             box("fillx, wrap 1, ins 0, gap 8", "[grow]")
-            .add("growx, wmin 0", section(heading, used))
+            .add("growx, wmin 0", heading)
             .add("growx, wmin 0, h " + height + "!",
                 scrollPane().withEmptyBorder(0)
                 .withHorizontalScrollBarPolicy(UI.Active.NEVER)

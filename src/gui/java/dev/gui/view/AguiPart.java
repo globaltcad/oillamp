@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import javax.swing.JButton;
 import javax.swing.JPanel;
@@ -83,6 +85,12 @@ final class AguiPart {
     private static final int LIST_HEIGHT = 96;
     /// From this width up, the QR code stands beside what it says; on a narrower page, above it.
     private static final int QR_BESIDE_ITS_WORDS_FROM = 460;
+    /// From this width up, the web pages and the names stand side by side under Advanced.
+    private static final int TEXTS_SIDE_BY_SIDE_FROM = 760;
+    private static final Layout TEXTS_SIDE_BY_SIDE = Layout.mig(LayoutConstraint.of("fillx, ins 0, gap 24 0, hidemode 3"), LayoutConstraint.of("[grow, fill, 0::, sg texts][grow, fill, 0::, sg texts]"), LayoutConstraint.of(""))
+        .withChildConstraints(MigAddConstraint.of("growx, wmin 0, aligny top"), MigAddConstraint.of("growx, wmin 0, aligny top"));
+    private static final Layout TEXTS_ONE_UNDER_THE_OTHER = Layout.mig(LayoutConstraint.of("fillx, wrap 1, ins 0, gap 0 20, hidemode 3"), LayoutConstraint.of("[grow, fill]"), LayoutConstraint.of(""))
+        .withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
     /// From this width up, a chat app's row is one line.
     private static final int CLIENT_IN_ONE_LINE_FROM = 720;
     /// The dot, the name, what the server did, and when, in this order.
@@ -126,6 +134,13 @@ final class AguiPart {
     private final Val<String> likelyAddress;
     private final Var<String> address;
     private final QrCodeView qr = new QrCodeView();
+    /// What the `?` beside who may talk to it, the web pages and the names unfold.
+    private final Explanation howChatAppsReachIt;
+    private final Explanation whatAnOriginIs;
+    private final Explanation whatTheseNamesAreFor;
+    /// The web pages and the names, which most chat apps need neither of, folded away until the
+    /// user asks for them, or one of them has something in it.
+    private final Folding advanced = new Folding();
 
     AguiPart(HostAccessPage page) {
         this.page = page;
@@ -142,6 +157,10 @@ final class AguiPart {
         likelyAddress = agui.viewAsString(HostAccess.Agui::likelyAddress);
         address = Var.of(likelyAddress.get());
         owner = page.state.get().selected();
+        Val<String> foldItAway = words.viewAsString(Lang.HostAccessPage::FOLD_THE_EXPLANATION_AWAY);
+        howChatAppsReachIt = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::HOW_CHAT_APPS_REACH_IT), foldItAway);
+        whatAnOriginIs = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_A_WEB_PAGES_ORIGIN_IS), foldItAway);
+        whatTheseNamesAreFor = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_THESE_NAMES_ARE_FOR), foldItAway);
         // Forget the plaintext when its hash is saved, undone, or its genie removed.
         Viewable.cast(page.state).onChange(From.ALL, _ -> {
             var state = page.state.get();
@@ -153,6 +172,7 @@ final class AguiPart {
             UUID selected = state.selected();
             if (!owner.equals(selected)) {
                 owner = selected;
+                foldAdvancedAsUsed(state.find(selected));
                 forgetDisplay();
                 address.set(From.VIEW, state.find(selected).map(it -> it.hostAccess().draft().agui().likelyAddress()).orElse(""));
                 var token = pending.get(selected);
@@ -161,6 +181,7 @@ final class AguiPart {
                 forgetDisplay();
             }
         });
+        foldAdvancedAsUsed(page.state.get().find(owner));
         Viewable.cast(likelyAddress).onChange(From.ALL, _ -> address.set(From.VIEW, likelyAddress.get()));
         Viewable.cast(shown).onChange(From.ALL, _ -> showCode());
         Viewable.cast(address).onChange(From.ALL, _ -> showCode());
@@ -216,8 +237,17 @@ final class AguiPart {
     /// Whether other chat apps may talk to it, and from where: a switch of the three, each
     /// explained under it as it is chosen.
     UIForBox<JBox> whoMayTalkToIt() {
+        Val<String> heading = words.viewAsString(Lang.HostAccessPage::WHO_MAY_TALK_TO_IT);
+        Val<String> genie = page.genieName;
         return page.choice(
-            words.viewAsString(Lang.HostAccessPage::WHO_MAY_TALK_TO_IT),
+            howChatAppsReachIt.headed(page.section(heading, Val.of(true)), heading, List.of(
+                Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
+                Explanation.Paragraph.strong(Viewable.of(String.class, words, genie, Lang.HostAccessPage::A_CHAT_APP_THE_ADDRESS_A_TOKEN_IT_ANSWERS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::ON_THIS_COMPUTER_IT_LISTENS_ON_127_0_0_1)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::OPEN_IT_LISTENS_ON_EVERY_ADDRESS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::IT_SPEAKS_PLAIN_HTTP_NOT_HTTPS)),
+                Explanation.Paragraph.plain(Viewable.of(String.class, words, genie, Lang.HostAccessPage::EVERY_REQUEST_NEEDS_ONE_OF_THE_TOKENS))
+            )),
             Arrays.stream(HostAccess.Serving.values())
                 .map(it -> ViewPartsUtil.Choice.of(it, words.viewAsString(w -> name(it, w))))
                 .toList(),
@@ -566,17 +596,70 @@ final class AguiPart {
 
     // ─── web pages and names ───────────────────────────────────────────────────────────────
 
-    /// The web pages that may use the server: a text, one per line.
-    UIForBox<JBox> origins() {
-        return page.text(words.viewAsString(Lang.HostAccessPage::WEB_PAGES_THAT_MAY_USE_IT), origins,
-                words.viewAsString(Lang.HostAccessPage::ONE_PER_LINE_SUCH_AS_HTTPS_CHAT_EXAMPLE_COM), Val.of(true), LIST_HEIGHT);
+    /// The settings few chat apps need, folded away under Advanced: the web pages that may use
+    /// the server, and, while it is open to other machines, the names it answers to. Unfolded
+    /// from the start for a genie whose page has some, saved or not, so that none is out of sight.
+    /// The two texts stand side by side, as the allowlists do, from [#TEXTS_SIDE_BY_SIDE_FROM];
+    /// the web pages alone are as wide as the page.
+    UIForBox<JBox> advanced() {
+        Val<Boolean> sideBySide = page.state.viewAs(Boolean.class, it -> it.area().width() >= TEXTS_SIDE_BY_SIDE_FROM);
+        return
+            box("fillx, wrap 1, ins 0, gap 0, hidemode 3", "[grow]")
+            .add("growx, wmin 0",
+                box("ins 0, gap 10, fillx", "[][grow]")
+                .add("aligny center",
+                    button(Viewable.of(String.class, advanced.open(), words, (open, w) -> (open ? "▾  " : "▸  ") + w.ADVANCED())).group(Skin.QUIET_BUTTON)
+                    .onClick(_ -> advanced.toggle())
+                )
+                .add("growx, wmin 0, aligny center", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::WEB_PAGES_AND_NAMES_ONLY_FOR_BROWSERS_AND_PROXIES), Val.of(true)))
+            )
+            .add("growx, wmin 0",
+                advanced.around(
+                    box().withLayout(Viewable.of(Layout.class, sideBySide, open(), (wide, both) -> wide && both ? TEXTS_SIDE_BY_SIDE : TEXTS_ONE_UNDER_THE_OTHER))
+                    .add(origins())
+                    .add(hosts().isVisibleIf(open())),
+                    16,
+                    it -> it
+                )
+            );
+    }
+
+    /// Advanced open, at once, if the page has web pages or names for it, saved or not, so that
+    /// none is out of sight, and folded otherwise; for the genie the page shows now.
+    private void foldAdvancedAsUsed(Optional<Genie> shown) {
+        boolean used = shown.map(it -> it.hostAccess().draft().agui()).map(it -> !it.origins().isBlank() || !it.hosts().isBlank()).orElse(false);
+        advanced.be(used);
+    }
+
+    /// The web pages that may use the server: a text, one per line, with a `?` that says what
+    /// a web page's origin is and when it is needed.
+    private UIForBox<JBox> origins() {
+        Val<String> heading = words.viewAsString(Lang.HostAccessPage::WEB_PAGES_THAT_MAY_USE_IT);
+        return page.text(
+            whatAnOriginIs.headed(page.section(heading, Val.of(true)), heading, List.of(
+                Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::WHEN_YOU_NEED_THIS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::ONLY_FOR_A_CHAT_APP_THAT_IS_A_WEB_PAGE)),
+                Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::AN_ORIGIN_IS_THE_BEGINNING_OF_AN_ADDRESS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::A_BROWSER_NAMES_THE_ORIGIN_OF_EVERY_PAGE)),
+                Explanation.Paragraph.strong(words.viewAsString(Lang.HostAccessPage::THIS_IS_NOT_THE_SERVERS_OWN_ADDRESS))
+            )),
+            origins, words.viewAsString(Lang.HostAccessPage::ONE_PER_LINE_SUCH_AS_HTTPS_CHAT_EXAMPLE_COM), Val.of(true), LIST_HEIGHT);
     }
 
     /// The names the server answers to, which only a server open to other machines has: a
-    /// text, one per line.
-    UIForBox<JBox> hosts() {
-        return page.text(words.viewAsString(Lang.HostAccessPage::NAMES_IT_ANSWERS_TO), hosts,
-                words.viewAsString(Lang.HostAccessPage::BESIDES_LOCALHOST_ONE_PER_LINE_SUCH_AS_AGENT_EXAMPLE_COM), Val.of(true), LIST_HEIGHT);
+    /// text, one per line, with a `?` that says what they are for.
+    private UIForBox<JBox> hosts() {
+        Val<String> heading = words.viewAsString(Lang.HostAccessPage::NAMES_IT_ANSWERS_TO);
+        return page.text(
+            whatTheseNamesAreFor.headed(page.section(heading, Val.of(true)), heading, List.of(
+                Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::WHEN_YOU_NEED_THIS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::ONLY_WHEN_IT_IS_REACHED_UNDER_A_NAME_OF_ITS_OWN)),
+                Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::EVERY_REQUEST_NAMES_THE_HOST_IT_IS_ADDRESSED_TO)),
+                Explanation.Paragraph.strong(words.viewAsString(Lang.HostAccessPage::WRITE_THE_HOST_NAME_ALONE))
+            )),
+            hosts, words.viewAsString(Lang.HostAccessPage::BESIDES_LOCALHOST_ONE_PER_LINE_SUCH_AS_AGENT_EXAMPLE_COM), Val.of(true), LIST_HEIGHT);
     }
 
     /// Whether the server is open to other machines, and so has names to answer to.
