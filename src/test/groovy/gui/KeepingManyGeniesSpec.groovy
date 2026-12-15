@@ -256,18 +256,28 @@ class KeepingManyGeniesSpec extends Specification {
             !shown.withPage(GeniesState.Page.ACTIONS).withArea(1000, 700).pagesBelow()
     }
 
-    def 'Choosing another genie keeps the page Manage gathers that is on show'() {
+    def 'Choosing another genie keeps the genie\'s page that is on show, and leaves the settings for its chat'() {
         reportInfo """
-            Comparing two genies' schedules, or going through their actions one after another,
-            should not need going back to the page each time.
+            Comparing two genies' schedules, or going through their actions or notifications one
+            after another, should not need going back to the page each time. So
+            `GeniesState.select` keeps a page that belongs to a genie: one that Manage gathers,
+            or its notifications. The settings belong to no genie, so choosing a genie there shows
+            its chat. A genie that is not in the list, such as one deleted meanwhile, cannot be
+            chosen, and nothing changes.
         """
-        given:
+        given: 'two genies, with Iago, the newer one, on show'
             var one = state.add(Genie.named('Jafar'))
             var two = one.add(Genie.named('Iago'))
 
-        expect:
+        expect: 'Jafar is shown on the page that was on show for Iago, unless that page is the settings'
             two.withPage(GeniesState.Page.ACTIONS).select(one.genie().id()).page() == GeniesState.Page.ACTIONS
+            two.withPage(GeniesState.Page.NOTIFICATIONS).select(one.genie().id()).page() == GeniesState.Page.NOTIFICATIONS
             two.withPage(GeniesState.Page.CHAT).select(one.genie().id()).page() == GeniesState.Page.CHAT
+            two.withPage(GeniesState.Page.SETTINGS).select(one.genie().id()).page() == GeniesState.Page.CHAT
+            two.select(one.genie().id()).genie().name() == 'Jafar'
+
+        and: 'choosing a genie that is not in the list leaves the state as it was'
+            two.select(Genie.named('Gone').id()) == two
     }
 
     def 'Out of the box, genies use Eden AI\'s EU endpoint with the key from the environment'() {
