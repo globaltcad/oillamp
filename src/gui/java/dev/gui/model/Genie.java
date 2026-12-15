@@ -327,15 +327,14 @@ public record Genie(
 
     // ─── what it is busy with ──────────────────────────────────────────────────────────────
 
-    /// What the genie does, in a few words, as shown under its name: a job of its schedule while
-    /// it does one, or else [#activity].
     /// Whether its card shows its conversations: always while it is awake, and otherwise unless
     /// the user folded them away.
     public boolean showsConversations() {
         return phase.isAwake() || !conversations.folded();
     }
 
-    /// What it does, in a few words, such as "thinking".
+    /// What it does, in a few words, as shown under its name, such as "thinking": a job of its
+    /// schedule while it does one, or else [#activity].
     public String status(Lang lang) {
         return phase.isAwake() && schedule.running().isPresent() ? lang.WINDOW().DOING_A_SCHEDULED_JOB() : activity.words(lang);
     }
