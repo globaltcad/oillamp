@@ -20,6 +20,8 @@ import dev.gui.pi.PiEvent;
 import dev.lamp.Lamp;
 import dev.cli.LampEvent;
 import dev.cli.LampConfig;
+import dev.cli.LampAguiClient;
+import dev.cli.LampAguiServer;
 import dev.cli.LampAguiServing;
 import dev.cli.LampNetworkDecision;
 import dev.cli.LampAgentProgress;
@@ -262,9 +264,31 @@ final class LampApiConversionUtil {
                 network.forwards().mapTo(HostAccess.Forward.class, forward ->
                     new HostAccess.Forward(forward.name(), forward.port(), forward.target()))))
             .withMcpServers(mcpServers(network.mcp(), pasted))
-            .withAgui(new HostAccess.Agui(HostAccess.Serving.valueOf(agui.serve().name()),
-                String.valueOf(agui.port()), agui.tokensAsSha256(), HostAccess.lines(agui.allowedWebOrigins()),
-                HostAccess.lines(agui.hosts())));
+            .withAgui(agui(agui));
+    }
+
+    /// An `[agui]` table, as the page shows it.
+    static HostAccess.Agui agui(LampConfig.Agui agui) {
+        return new HostAccess.Agui(HostAccess.Serving.valueOf(agui.serve().name()),
+            String.valueOf(agui.port()), agui.tokensAsSha256(), HostAccess.lines(agui.allowedWebOrigins()),
+            HostAccess.lines(agui.hosts()));
+    }
+
+    /// The AG-UI server a lamp's session runs, as the page shows it.
+    static Optional<HostAccess.AguiServer> aguiServer(Optional<LampAguiServer> server) {
+        return server.map(it -> new HostAccess.AguiServer(it.address().toString(), agui(it.settings()),
+            it.clients().mapTo(HostAccess.AguiClient.class, client ->
+                new HostAccess.AguiClient(client.program(), answer(client.answer()), client.requests(), client.last()))));
+    }
+
+    private static HostAccess.AguiAnswer answer(LampAguiClient.Answer answer) {
+        return switch (answer) {
+            case LampAguiClient.Answer.Served served -> new HostAccess.AguiAnswer.Served(served.token());
+            case LampAguiClient.Answer.NoToken _ -> new HostAccess.AguiAnswer.NoToken();
+            case LampAguiClient.Answer.UnknownToken _ -> new HostAccess.AguiAnswer.UnknownToken();
+            case LampAguiClient.Answer.OriginNotAllowed refused -> new HostAccess.AguiAnswer.OriginNotAllowed(refused.origin());
+            case LampAguiClient.Answer.HostNotServed refused -> new HostAccess.AguiAnswer.HostNotServed(refused.host());
+        };
     }
 
     static Tuple<HostAccess.McpServer> mcpServers(Tuple<LampConfig.Network.McpServer> servers, Map<String, McpTokens.Credential> pasted) {
