@@ -4975,16 +4975,6 @@ public enum Lang {
             };
         }
 
-        public String COPY_IT_NOW_GENIES_KEEPS_ONLY_ITS_HASH() {
-            return switch (lang) {
-                case ENGLISH -> "Copy it into your chat app before saving. Genies saves only its hash and cannot show the token again after that.";
-                case GERMAN -> "Kopier es vor dem Speichern in deine Chat-App. Genies speichert nur den Hash und kann das Token danach nicht mehr zeigen.";
-                case SPANISH -> "Cópialo en tu app de chat antes de guardar. Genies solo guarda su hash y después no puede volver a mostrar el token.";
-                case JAPANESE -> "保存する前にチャットアプリにコピーしてください。Genies はハッシュだけを保存するため、保存後はトークンを再表示できません。";
-                case CHINESE -> "请在保存前复制到聊天应用。Genies 只保存哈希，保存后无法再次显示令牌。";
-            };
-        }
-
         public String COPY() {
             return switch (lang) {
                 case ENGLISH -> "Copy";
@@ -5022,26 +5012,6 @@ public enum Lang {
                 case SPANISH -> "Esta dirección solo funciona en este ordenador. Para un móvil, elige que esté abierto a otras máquinas.";
                 case JAPANESE -> "このアドレスはこのコンピューターでのみ使えます。スマートフォンで使うには、他のマシンにも公開してください。";
                 case CHINESE -> "此地址仅在这台计算机上有效。若要在手机上使用，请选择对其他机器开放。";
-            };
-        }
-
-        public String ADDRESS_FOR_THE_CHAT_APP() {
-            return switch (lang) {
-                case ENGLISH -> "Address for the chat app";
-                case GERMAN -> "Adresse für die Chat-App";
-                case SPANISH -> "Dirección para la app de chat";
-                case JAPANESE -> "チャットアプリ用のアドレス";
-                case CHINESE -> "聊天应用使用的地址";
-            };
-        }
-
-        public String COPY_ADDRESS_AND_TOKEN() {
-            return switch (lang) {
-                case ENGLISH -> "Copy address and token";
-                case GERMAN -> "Adresse und Token kopieren";
-                case SPANISH -> "Copiar dirección y token";
-                case JAPANESE -> "アドレスとトークンをコピー";
-                case CHINESE -> "复制地址和令牌";
             };
         }
 
@@ -5459,6 +5429,66 @@ public enum Lang {
                 case SPANISH -> "Rechazada: dirigida a " + host + ", un nombre al que no responde";
                 case JAPANESE -> "拒否：宛先 " + host + " は応答しない名前です";
                 case CHINESE -> "已拒绝：发往 " + host + "，它不响应这个名称";
+            };
+        }
+
+        public String PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD() {
+            return switch (lang) {
+                case ENGLISH -> "Paste this link into the chat app's address field: it holds the address and the new token, and sets the app up in one go. Copy it before you save.";
+                case GERMAN -> "Füg diesen Link in das Adressfeld der Chat-App ein: Er enthält die Adresse und das neue Token und richtet die App in einem Schritt ein. Kopier ihn vor dem Speichern.";
+                case SPANISH -> "Pega este enlace en el campo de dirección de la app de chat: contiene la dirección y el token nuevo, y configura la app de una vez. Cópialo antes de guardar.";
+                case JAPANESE -> "このリンクをチャットアプリのアドレス欄に貼り付けてください。アドレスと新しいトークンが含まれていて、一度でアプリを設定できます。保存する前にコピーしてください。";
+                case CHINESE -> "把这个链接粘贴到聊天应用的地址栏：它包含地址和新令牌，一步就能设置好应用。请在保存之前复制它。";
+            };
+        }
+
+        public String COPY_THE_LINK() {
+            return switch (lang) {
+                case ENGLISH -> "Copy the link";
+                case GERMAN -> "Link kopieren";
+                case SPANISH -> "Copiar el enlace";
+                case JAPANESE -> "リンクをコピー";
+                case CHINESE -> "复制链接";
+            };
+        }
+
+        public String SHOW_THE_CODE() {
+            return switch (lang) {
+                case ENGLISH -> "Show the QR code";
+                case GERMAN -> "QR-Code zeigen";
+                case SPANISH -> "Mostrar el código QR";
+                case JAPANESE -> "QR コードを表示";
+                case CHINESE -> "显示二维码";
+            };
+        }
+
+        public String HIDE_THE_CODE() {
+            return switch (lang) {
+                case ENGLISH -> "Hide the QR code";
+                case GERMAN -> "QR-Code verbergen";
+                case SPANISH -> "Ocultar el código QR";
+                case JAPANESE -> "QR コードを隠す";
+                case CHINESE -> "隐藏二维码";
+            };
+        }
+
+        public String ADDRESS_IN_THE_LINK() {
+            return switch (lang) {
+                case ENGLISH -> "Address in the link";
+                case GERMAN -> "Adresse im Link";
+                case SPANISH -> "Dirección del enlace";
+                case JAPANESE -> "リンク内のアドレス";
+                case CHINESE -> "链接中的地址";
+            };
+        }
+
+        public String THE_TOKEN_ALONE_FOR_A_CHAT_APP_THAT_ASKS_FOR_IT_SEPARATELY() {
+            return switch (lang) {
+                case ENGLISH -> "The token alone, for a chat app that asks for the address and the token separately.";
+                case GERMAN -> "Nur das Token, für eine Chat-App, die Adresse und Token getrennt abfragt.";
+                case SPANISH -> "Solo el token, para una app de chat que pide la dirección y el token por separado.";
+                case JAPANESE -> "アドレスとトークンを別々に入力するチャットアプリ用の、トークンだけです。";
+                case CHINESE -> "仅令牌，适用于分别要求填写地址和令牌的聊天应用。";
             };
         }
     }

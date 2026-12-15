@@ -112,9 +112,14 @@ final class AguiPart {
     private final Var<String> freshHash = Var.of("");
     private final Map<UUID, HostAccess.AguiToken> pending = new HashMap<>();
     private UUID owner;
-    /// Whether the user asked to see the new token, and its code; and whether they copied it.
+    /// Whether the user asked to see the code of the link; and whether they copied the link or the token.
     private final Var<Boolean> shown = Var.of(false);
     private final Var<Boolean> copied = Var.of(false);
+    /// Whether the user copied the link, or the token alone, which their Copy says.
+    private final Var<Boolean> linkCopied = Var.of(false);
+    private final Var<Boolean> tokenCopied = Var.of(false);
+    /// Whether the token alone is on show, unmasked.
+    private final Var<Boolean> tokenShown = Var.of(false);
     /// Whether the user copied the server's address, which Copy beside it says.
     private final Var<Boolean> addressCopied = Var.of(false);
     /// The address the code has beside the token: the likely one, until the user corrects it.
@@ -167,6 +172,7 @@ final class AguiPart {
     /// Mask it on navigation, but do not lose a token that has not yet been saved.
     void mask() {
         shown.set(From.VIEW, false);
+        tokenShown.set(From.VIEW, false);
         addressCopied.set(From.VIEW, false);
     }
 
@@ -180,6 +186,8 @@ final class AguiPart {
     private void forgetDisplay() {
         mask();
         copied.set(From.VIEW, false);
+        linkCopied.set(From.VIEW, false);
+        tokenCopied.set(From.VIEW, false);
         fresh.set(From.VIEW, "");
         freshHash.set(From.VIEW, "");
         qr.show("");
@@ -465,8 +473,23 @@ final class AguiPart {
             );
     }
 
-    /// The token just made: masked until the user shows it, with Copy, the reminder that it is
-    /// shown now or never, and, while it is on show, its QR code.
+    /// The token just made, and how it gets into a chat app: first the link, which holds the
+    /// address and the token and sets up a chat app in one go, with the address it carries,
+    /// Copy the link, and its QR code on request; then, for a chat app that asks for them one by
+    /// one, the token alone, masked until the user shows it. That the token is shown now or
+    /// never stands first, in brass.
+    ///
+    ///     [Paste this link into the chat app's address field … Copy it before you save.]
+    ///     [Address in the link                                                          ]
+    ///     [http://127.0.0.1:7700/                                                       ]
+    ///     [This address works on this computer only. …                                  ]
+    ///     [(Copy the link)  Show the QR code                                            ]
+    ///     [▒▒▒▒  A chat app that scans this code …                                      ]
+    ///     [──────────────────────────────────────────────────────────────────────────── ]
+    ///     [The token alone, for a chat app that asks for the address and the token …    ]
+    ///     [•••••••••••••••••••••••••••••••••••••••••••••••••••••••••••  Show   Copy     ]
+    ///
+    /// The two buttons under the address stand side by side at every width: they are short.
     private UIForPanel<JPanel> newOne() {
         Val<Boolean> qrBeside = page.state.viewAs(Boolean.class, it -> it.area().width() >= QR_BESIDE_ITS_WORDS_FROM);
         return
@@ -475,6 +498,41 @@ final class AguiPart {
                 .backgroundColor(p.TRANSPARENT())
                 .borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140))
             )
+            .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD), Palette::BRASS, Val.of(true)))
+            .add("growx, wmin 0, gaptop 2",
+                label(words.viewAsString(Lang.HostAccessPage::ADDRESS_IN_THE_LINK))
+                .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT())))
+            )
+            .add("growx, wmin 0",
+                textField(address).group(Skin.INPUT)
+                .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
+            )
+            .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY),
+                address.viewAs(Boolean.class, AguiPart::leadsHereOnly)))
+            .add("growx, wmin 0, gaptop 2",
+                box("ins 0, gap 8")
+                .add(
+                    button(Viewable.of(String.class, linkCopied, words, (done, w) -> done ? w.COPIED() : w.COPY_THE_LINK())).group(Skin.FLAME_BUTTON)
+                    .onClick(_ -> {
+                        toClipboard(addressAndToken());
+                        linkCopied.set(From.VIEW, true);
+                    })
+                )
+                .add(
+                    button(Viewable.of(String.class, shown, words, (on, w) -> on ? w.HIDE_THE_CODE() : w.SHOW_THE_CODE())).group(Skin.QUIET_BUTTON)
+                    .onClick(_ -> shown.update(From.VIEW, it -> !it))
+                )
+            )
+            .add("growx, wmin 0",
+                box().withLayout(qrBeside.viewAs(Layout.class, it -> it ? QR_BESIDE : QR_ABOVE))
+                .isVisibleIf(shown)
+                .add(UI.of(qr))
+                .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN), Val.of(true)))
+            )
+            .add("growx, wmin 0, gaptop 4",
+                box("fillx, ins 0", "[grow]").withStyle(page.palette, (p, it) -> it.borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140)))
+            )
+            .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THE_TOKEN_ALONE_FOR_A_CHAT_APP_THAT_ASKS_FOR_IT_SEPARATELY), Val.of(true)))
             .add("growx, wmin 0",
                 box("ins 0, fillx, gap 6, hidemode 3", "[grow][][]")
                 .add("growx, wmin 0",
@@ -482,45 +540,20 @@ final class AguiPart {
                     .peek(field -> {
                         field.setEditable(false);
                         char mask = field.getEchoChar();
-                        Viewable.cast(shown).onChange(From.ALL, it -> field.setEchoChar(shown.get() ? (char) 0 : mask));
+                        Viewable.cast(tokenShown).onChange(From.ALL, it -> field.setEchoChar(tokenShown.get() ? (char) 0 : mask));
                     })
                     .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
                 )
-                .add(button(Viewable.of(String.class, shown, words, (on, w) -> on ? w.HIDE() : w.SHOW())).group(Skin.QUIET_BUTTON)
-                    .onClick(_ -> shown.update(From.VIEW, it -> !it)))
-                .add(copy())
-            )
-            .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::COPY_IT_NOW_GENIES_KEEPS_ONLY_ITS_HASH), Palette::BRASS, Val.of(true)))
-            .add("growx, wmin 0",
-                box("ins 0, fillx, wrap 1, gap 4", "[grow]")
-                .isVisibleIf(shown)
+                .add(button(Viewable.of(String.class, tokenShown, words, (on, w) -> on ? w.HIDE() : w.SHOW())).group(Skin.QUIET_BUTTON)
+                    .onClick(_ -> tokenShown.update(From.VIEW, it -> !it)))
                 .add(
-                    label(words.viewAsString(Lang.HostAccessPage::ADDRESS_FOR_THE_CHAT_APP))
-                    .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT())))
-                )
-                .add("growx, wmin 0",
-                    textField(address).group(Skin.INPUT)
-                    .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
-                )
-            )
-            .add("growx, wmin 0",
-                box().withLayout(qrBeside.viewAs(Layout.class, it -> it ? QR_BESIDE : QR_ABOVE))
-                .isVisibleIf(shown)
-                .add(UI.of(qr))
-                .add(
-                    box("ins 0, fillx, wrap 1, gap 8", "[grow]")
-                    .add("growx, wmin 0", ViewPartsUtil.note(theme, Viewable.of(String.class, address, words, (it, w) -> leadsHereOnly(it)
-                        ? w.THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY() : w.A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN()), Val.of(true)))
-                    .add("left", button(words.viewAsString(Lang.HostAccessPage::COPY_ADDRESS_AND_TOKEN)).group(Skin.QUIET_BUTTON)
-                        .onClick(_ -> toClipboard(addressAndToken())))
+                    button(Viewable.of(String.class, tokenCopied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
+                    .onClick(_ -> {
+                        toClipboard(fresh.get());
+                        tokenCopied.set(From.VIEW, true);
+                    })
                 )
             );
-    }
-
-    private UIForButton<JButton> copy() {
-        return
-            button(Viewable.of(String.class, copied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
-            .onClick(_ -> toClipboard(fresh.get()));
     }
 
     /// Copies `text`, which has the token in it, so the user has it now.
