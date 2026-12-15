@@ -129,13 +129,15 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             found.lineTo(new LampId.Message('a2'))*.message()*.text() == ['Name a colour', 'Blue.', 'Name a fruit', 'An apple.']
     }
 
-    def 'An answer carries what the agent thought, the tools it called, and whether it failed'() {
+    def 'An answer carries what the agent thought, the tools it called, and whether it failed or was stopped'() {
         reportInfo """
             A chat shows more than words: what the model thought before it answered, each tool it
             ran, with one line that says what the call did, the tool's result, and answers that
             failed, with the reason the model service gave as their `failure`, apart from their text.
+            An answer that the person stopped half way keeps the text written until then, and has a
+            `failure` too, so that a chat does not show it as complete.
         """
-        given: 'an answer that thinks and runs `ls`, the tool\'s failed output, and an answer the model service refused'
+        given: 'an answer that thinks and runs `ls`, the tool\'s failed output, an answer the model service refused, and an answer stopped half way'
             conversation('01a0ec69-de1c-7234-914c-b970a862c13e', '2026-09-28T10:00:00Z') {
                 question 'q1', 'List the files'
                 entry id: 'a1', parentId: 'q1', message: [role: 'assistant', stopReason: 'toolUse', content: [
@@ -145,6 +147,9 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
                         content: [[type: 'text', text: 'ls: cannot access']], isError: true]
                 entry id: 'a2', parentId: 't1', message: [role: 'assistant', stopReason: 'error',
                         errorMessage: '403: model not allowed', content: []]
+                question 'q2', 'Try another model', 'a2'
+                entry id: 'a3', parentId: 'q2', message: [role: 'assistant', stopReason: 'aborted',
+                        content: [[type: 'text', text: 'Here are the']]]
             }
 
         when: '`Lamp.conversations` reads the conversation\'s line'
@@ -166,6 +171,11 @@ class Reading_The_Agents_Conversations_Spec extends Specification {
             var failed = line.find { it.id() == new LampId.Message('a2') }.message()
             failed.failure() == Optional.of('403: model not allowed')
             failed.text() == ''
+
+        and: 'the stopped answer keeps the text written until then, and has a failure'
+            var stopped = line.find { it.id() == new LampId.Message('a3') }.message()
+            stopped.text() == 'Here are the'
+            stopped.failure().isPresent()
     }
 
     def 'A tool call in a conversation carries its command whole as its `input`, and shortened as its `summary`'() {
