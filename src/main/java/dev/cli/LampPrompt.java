@@ -116,10 +116,9 @@ public record LampPrompt(
 
     /// Tools the client carries out, offered to the agent for one run. When no client answers a
     /// call within `answerWithin`, the agent is told so as the call's failed result, and goes on.
-    ///
-    /// @throws IllegalArgumentException when two tools have the same name, or `answerWithin` is
-    ///                                  not positive
     public record ClientTools(Duration answerWithin, Tuple<LampClientTool> tools) {
+        /// @throws IllegalArgumentException when two tools have the same name, or `answerWithin` is
+        ///                                  not positive
         public ClientTools {
             if (answerWithin.isNegative() || answerWithin.isZero())
                 throw new IllegalArgumentException("the time to answer a tool call must be positive");

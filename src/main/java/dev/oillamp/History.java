@@ -1113,14 +1113,15 @@ final class History {
         return found;
     }
 
-    /// A commit, with the branches it is on.
-    ///
-    /// @param depth    how many commits come before it, following each one's parent
-    /// @param branches the names of those branches, in alphabetical order
+    /// The branches named `names`.
     private static Tuple<LampId.Branch> branchesNamed(List<String> names) {
         return Tuple.of(LampId.Branch.class, names.stream().map(LampId.Branch::new).toList());
     }
 
+    /// A commit, with the branches it is on.
+    ///
+    /// @param depth    how many commits come before it, following each one's parent
+    /// @param branches the names of those branches, in alphabetical order
     private record OnBranches(GitObjectUtil.Commit commit, int depth, List<String> branches) {}
 
     /// Every commit on any branch, each once: newest first, and of two saved in the same second,

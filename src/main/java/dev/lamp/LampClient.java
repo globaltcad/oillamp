@@ -48,7 +48,7 @@ public final class LampClient {
         this.listeners = listeners;
     }
 
-    /// A client that starts the engine as [Lamp#at] does: `java` from this JVM, with this
+    /// A client that starts the engine with `java` from this JVM, with this
     /// application's classpath, so that application and engine are the same version of oillamp.
     public static LampClient local() {
         return new LampClient(Lamp::sameJava, List.of());

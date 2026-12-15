@@ -125,7 +125,7 @@ class InternalLampUtil {
                 ready.arguments().stream().toArray(String[]::new)));
     }
 
-    /// Like [#runToEnd(LampLauncher , List , String...)], but also sets the environment variables in
+    /// Like [#runToEnd(LampLauncher, List, dev.cli.CliCommand)], but also sets the environment variables in
     /// `environment` for the engine process. Used to pass texts, such as host-access
     /// requirements, that must not appear on the command line, where every user of the machine
     /// can read them in the process list.

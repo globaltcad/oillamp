@@ -43,9 +43,8 @@ public sealed interface LampId {
     /// written and afterwards in [dev.cli.LampConversation#transcript()]. Unique within its conversation,
     /// on all its branches. Lamp gives each message one, unless the client gave its message to
     /// the agent one with [dev.cli.LampPrompt#withMessageId].
-    ///
-    /// @throws IllegalArgumentException for an id a message cannot have
     record Message(String value) implements LampId {
+        /// @throws IllegalArgumentException for an id a message cannot have
         public Message { requireId(value, "a message"); }
         @Override public String toString() { return value; }
     }
@@ -58,9 +57,8 @@ public sealed interface LampId {
 
         /// The whole id of a conversation, as every [dev.cli.LampConversation], [dev.cli.LampRun] and event
         /// reports it.
-        ///
-        /// @throws IllegalArgumentException for an id a conversation cannot have
         record Full(String value) implements Conversation {
+            /// @throws IllegalArgumentException for an id a conversation cannot have
             public Full { requireId(value, "a conversation"); }
             @Override public String toString() { return value; }
         }
@@ -69,9 +67,8 @@ public sealed interface LampId {
         /// shortened: at least four characters, which no other conversation's id begins with.
         /// The whole id is such a beginning too. One that names no conversation, or more than
         /// one, is refused where it is used, as an unknown id is.
-        ///
-        /// @throws IllegalArgumentException for text no conversation's id can begin with
         record Partial(String value) implements Conversation {
+            /// @throws IllegalArgumentException for text no conversation's id can begin with
             public Partial { requireId(value, "a conversation"); }
             @Override public String toString() { return value; }
         }
@@ -79,17 +76,15 @@ public sealed interface LampId {
 
     /// The key a client gave a conversation when it started it, such as the id of the client's own
     /// chat, to find it by with [dev.lamp.Lamp#conversationWithKey]. Unique among the lamp's conversations.
-    ///
-    /// @throws IllegalArgumentException for a key a conversation cannot have
     record ConversationKey(String value) implements LampId {
+        /// @throws IllegalArgumentException for a key a conversation cannot have
         public ConversationKey { requireId(value, "a conversation key"); }
         @Override public String toString() { return value; }
     }
 
     /// The id of a [dev.cli.LampRun], such as `run-12`, unique within its session.
-    ///
-    /// @throws IllegalArgumentException for an id a run cannot have
     record Run(String value) implements LampId {
+        /// @throws IllegalArgumentException for an id a run cannot have
         public Run { requireId(value, "a run"); }
         @Override public String toString() { return value; }
     }
@@ -98,17 +93,15 @@ public sealed interface LampId {
     /// request to allow, with a [dev.cli.LampEvent.HostAccessAsked], or a port to publish, with a
     /// [dev.cli.LampEvent.WebPortAsked]. Unique within its session, so that an answer reaches the question
     /// it was given for, and never a later one with the same words.
-    ///
-    /// @throws IllegalArgumentException for an id a question cannot have
     record Question(String value) implements LampId {
+        /// @throws IllegalArgumentException for an id a question cannot have
         public Question { requireId(value, "a question"); }
         @Override public String toString() { return value; }
     }
 
     /// The id of a [dev.cli.LampJob], such as `job-3`, unique among the lamp's jobs.
-    ///
-    /// @throws IllegalArgumentException for an id a job cannot have
     record Job(String value) implements LampId {
+        /// @throws IllegalArgumentException for an id a job cannot have
         public Job { requireId(value, "a job"); }
         @Override public String toString() { return value; }
     }
@@ -120,9 +113,8 @@ public sealed interface LampId {
     sealed interface Save extends LampId {
 
         /// The whole id of a snapshot, as every [dev.cli.LampSave] and event reports it.
-        ///
-        /// @throws IllegalArgumentException for an id a snapshot cannot have
         record Full(String value) implements Save {
+            /// @throws IllegalArgumentException for an id a snapshot cannot have
             public Full { requireId(value, "a snapshot"); }
             @Override public String toString() { return value; }
         }
@@ -131,9 +123,8 @@ public sealed interface LampId {
         /// least four hexadecimal characters, which no other snapshot's id begins with. The whole
         /// id is such a beginning too. One that names no snapshot, or more than one, is refused
         /// with `OIL-HISTORY-001`, as an unknown snapshot is.
-        ///
-        /// @throws IllegalArgumentException for text no snapshot's id can begin with
         record Partial(String value) implements Save {
+            /// @throws IllegalArgumentException for text no snapshot's id can begin with
             public Partial { requireId(value, "a snapshot"); }
             @Override public String toString() { return value; }
         }
@@ -144,9 +135,8 @@ public sealed interface LampId {
     /// characters long, and neither holding `..` nor ending in `.` or `.lock`, which git refuses.
     /// Lowercase only, so that no two branches differ by case alone, which some file systems
     /// cannot tell apart.
-    ///
-    /// @throws IllegalArgumentException for a name a branch cannot have
     record Branch(String value) implements LampId {
+        /// @throws IllegalArgumentException for a name a branch cannot have
         public Branch { requireBranchName(value); }
         @Override public String toString() { return value; }
     }
@@ -154,11 +144,10 @@ public sealed interface LampId {
     /// The id of a [dev.cli.LampFile]: the beginning of its content's SHA-256, as 32 hexadecimal digits,
     /// a `/`, and its name, such as `9f86d081884c7d659a2feaa0c55ad015/holiday.jpg`. The same content
     /// under the same name has the same id, in whatever conversation it is.
-    ///
-    /// @throws IllegalArgumentException for an id a file cannot have
     record File(String value) implements LampId {
         static final int HASH_LENGTH = 32;
 
+        /// @throws IllegalArgumentException for an id a file cannot have
         public File {
             if (!value.matches("(?s)[0-9a-f]{" + HASH_LENGTH + "}/.+")
                     || !InternalFileNameUtil.safe(value.substring(HASH_LENGTH + 1)).equals(value.substring(HASH_LENGTH + 1)))
@@ -175,9 +164,8 @@ public sealed interface LampId {
     /// The id of a [dev.cli.LampToolCall], as the model service or the client chose it; the
     /// [result][dev.cli.LampMessage.ToolResult] that answers the call names it. Unique within its
     /// conversation, on all its branches.
-    ///
-    /// @throws IllegalArgumentException for an id a tool call cannot have
     record ToolCall(String value) implements LampId {
+        /// @throws IllegalArgumentException for an id a tool call cannot have
         public ToolCall { requireId(value, "a tool call"); }
         @Override public String toString() { return value; }
     }

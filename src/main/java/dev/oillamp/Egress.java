@@ -66,8 +66,9 @@ import sprouts.Tuple;
 ///
 /// The third way out is the model relay. The harnesses send their model requests, in plain HTTP,
 /// to a socat relay on `127.0.0.1:3129`, which forwards them to [LampLayout#modelSocket()]. Here
-/// each request gets the real key in place of the placeholder the sandbox holds, and goes on over
-/// HTTPS to [Machine#modelService()], Eden AI's EU endpoint. The key never enters the sandbox. Answers
+/// each request gets the real key in place of the placeholder the sandbox holds, and goes on to the
+/// model service, [ModelRoute#service()], which `[model]` or `--model-service` name. The key never
+/// enters the sandbox. Answers
 /// go back as they are, except for Ollama's list of models, see [ModelListUtil].
 ///
 /// The fourth is the MCP relay, for the lamp's `[[network.mcp]]` servers: a socat relay on
