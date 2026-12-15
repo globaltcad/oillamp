@@ -184,7 +184,8 @@ public record HostAccess(
         }
 
         /// What keeps these rules from being saved, as oillamp would refuse them; empty when
-        /// nothing does. The first one found: in `[host_access]`, then in `[web]`.
+        /// nothing does. The first one found: in `[host_access]`, then in `[network]` and `[web]`,
+        /// then in the lamp's own MCP servers, then in `[agui]`.
         public Optional<Mistake> mistake() {
             return hostAccessMistake().or(this::webMistake).or(this::mcpMistake).or(agui::mistake);
         }
