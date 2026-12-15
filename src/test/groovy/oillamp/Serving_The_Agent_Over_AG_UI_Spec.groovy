@@ -260,7 +260,7 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
             rebinding. What it cannot change is the name the request is addressed to, in the
             `Host` header. So a server with `serve = "local"` answers only requests addressed to
             `localhost`, `127.0.0.1` or `[::1]`, and refuses any other with `421`, before it looks
-            at the token.
+            at the token. Host names do not depend on case, so `LocalHost` is `localhost` too.
         '''
         given: 'a lamp that serves AG-UI on this machine'
             var host = new ScenarioHost(tmp)
@@ -282,12 +282,12 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
         when: 'a request with the token is addressed to `attacker.example:<port>`'
             var refused = client.statusLineAddressedTo("attacker.example:${port}")
 
-        and: 'the same request is addressed to `localhost:<port>`'
-            var served = client.statusLineAddressedTo("localhost:${port}")
+        and: 'the same request is addressed to `localhost:<port>`, `LocalHost:<port>` and `[::1]:<port>`'
+            var served = ["localhost:${port}", "LocalHost:${port}", "[::1]:${port}"].collect { client.statusLineAddressedTo(it) }
 
-        then: 'the server refuses the first with `421`, and takes the second past that check'
+        then: 'the server refuses the first with `421`, and takes the others past that check'
             refused.startsWith('HTTP/1.1 421')
-            !served.startsWith('HTTP/1.1 421')
+            served.every { !it.startsWith('HTTP/1.1 421') }
 
         cleanup:
             lamp?.close()
