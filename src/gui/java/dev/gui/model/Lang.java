@@ -5491,6 +5491,187 @@ public enum Lang {
                 case CHINESE -> "仅令牌，适用于分别要求填写地址和令牌的聊天应用。";
             };
         }
+
+        public String ADVANCED() {
+            return switch (lang) {
+                case ENGLISH -> "Advanced";
+                case GERMAN -> "Erweitert";
+                case SPANISH -> "Avanzado";
+                case JAPANESE -> "詳細設定";
+                case CHINESE -> "高级";
+            };
+        }
+
+        /// What the folded Advanced part holds, beside its button.
+        public String WEB_PAGES_AND_NAMES_ONLY_FOR_BROWSERS_AND_PROXIES() {
+            return switch (lang) {
+                case ENGLISH -> "Web pages that may use it, and the names it answers to. Most chat apps need neither.";
+                case GERMAN -> "Webseiten, die ihn nutzen dürfen, und die Namen, auf die er antwortet. Die meisten Chat-Apps brauchen beides nicht.";
+                case SPANISH -> "Páginas web que pueden usarlo y nombres a los que responde. La mayoría de las apps de chat no necesitan ninguno.";
+                case JAPANESE -> "使用できる Web ページと、応答する名前です。ほとんどのチャットアプリにはどちらも不要です。";
+                case CHINESE -> "可以使用它的网页，以及它响应的名称。大多数聊天应用都用不到。";
+            };
+        }
+
+        public String HOW_CHAT_APPS_REACH_IT() {
+            return switch (lang) {
+                case ENGLISH -> "How chat apps reach it";
+                case GERMAN -> "Wie Chat-Apps ihn erreichen";
+                case SPANISH -> "Cómo lo alcanzan las apps de chat";
+                case JAPANESE -> "チャットアプリからの接続のしくみ";
+                case CHINESE -> "聊天应用如何连接它";
+            };
+        }
+
+        public String A_CHAT_APP_THE_ADDRESS_A_TOKEN_IT_ANSWERS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "A chat app  →  http://address:port  →  a token  →  " + genie + " answers";
+                case GERMAN -> "Eine Chat-App  →  http://Adresse:Port  →  ein Token  →  " + genie + " antwortet";
+                case SPANISH -> "Una app de chat  →  http://dirección:puerto  →  un token  →  " + genie + " responde";
+                case JAPANESE -> "チャットアプリ  →  http://アドレス:ポート  →  トークン  →  " + genie + " が応答";
+                case CHINESE -> "聊天应用  →  http://地址:端口  →  令牌  →  " + genie + " 回答";
+            };
+        }
+
+        public String ON_THIS_COMPUTER_IT_LISTENS_ON_127_0_0_1() {
+            return switch (lang) {
+                case ENGLISH -> "On this computer: the server listens on 127.0.0.1, the address by which this computer reaches itself. Only programs on this computer reach it, such as a chat app or a browser here.";
+                case GERMAN -> "Auf diesem Rechner: Der Server lauscht auf 127.0.0.1, der Adresse, unter der dieser Rechner sich selbst erreicht. Nur Programme auf diesem Rechner erreichen ihn, etwa eine Chat-App oder ein Browser hier.";
+                case SPANISH -> "En este ordenador: el servidor escucha en 127.0.0.1, la dirección con la que este ordenador se alcanza a sí mismo. Solo lo alcanzan los programas de este ordenador, como una app de chat o un navegador.";
+                case JAPANESE -> "このコンピューターで：サーバーは 127.0.0.1（このコンピューターが自分自身に届くアドレス）で待ち受けます。届くのは、このコンピューター上のチャットアプリやブラウザーなどのプログラムだけです。";
+                case CHINESE -> "在这台计算机上：服务器在 127.0.0.1 上监听，这是这台计算机访问自己的地址。只有这台计算机上的程序能连接到它，比如这里的聊天应用或浏览器。";
+            };
+        }
+
+        public String OPEN_IT_LISTENS_ON_EVERY_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Open to other machines: it listens on every address of this computer, so a phone or another computer reaches it too, through your network or a tunnel.";
+                case GERMAN -> "Offen für andere Rechner: Er lauscht auf jeder Adresse dieses Rechners, also erreicht ihn auch ein Handy oder ein anderer Rechner, über dein Netzwerk oder einen Tunnel.";
+                case SPANISH -> "Abierto a otras máquinas: escucha en todas las direcciones de este ordenador, así que también lo alcanza un móvil u otro ordenador, a través de tu red o de un túnel.";
+                case JAPANESE -> "他のマシンに公開：このコンピューターのすべてのアドレスで待ち受けるので、スマートフォンや別のコンピューターからも、ネットワークやトンネル経由で届きます。";
+                case CHINESE -> "对其他机器开放：它在这台计算机的所有地址上监听，所以手机或其他计算机也能通过你的网络或隧道连接到它。";
+            };
+        }
+
+        public String IT_SPEAKS_PLAIN_HTTP_NOT_HTTPS() {
+            return switch (lang) {
+                case ENGLISH -> "The server speaks plain HTTP, never HTTPS: an address that begins with https:// does not reach it. On this computer that is safe. For other machines, put a reverse proxy in front of it, such as Caddy or nginx, or a tunnel that brings HTTPS, and give the chat app the proxy's https:// address.";
+                case GERMAN -> "Der Server spricht einfaches HTTP, nie HTTPS: Eine Adresse, die mit https:// beginnt, erreicht ihn nicht. Auf diesem Rechner ist das sicher. Für andere Rechner setz einen Reverse-Proxy davor, etwa Caddy oder nginx, oder einen Tunnel, der HTTPS mitbringt, und gib der Chat-App die https://-Adresse des Proxys.";
+                case SPANISH -> "El servidor habla HTTP sin cifrar, nunca HTTPS: una dirección que empieza por https:// no lo alcanza. En este ordenador es seguro. Para otras máquinas, pon delante un proxy inverso, como Caddy o nginx, o un túnel que aporte HTTPS, y da a la app de chat la dirección https:// del proxy.";
+                case JAPANESE -> "サーバーは暗号化なしの HTTP だけを話し、HTTPS は話しません。https:// で始まるアドレスでは届きません。このコンピューター内なら安全です。他のマシンから使うには、Caddy や nginx などのリバースプロキシ、または HTTPS を提供するトンネルを前に置き、チャットアプリにはプロキシの https:// アドレスを渡してください。";
+                case CHINESE -> "服务器只使用不加密的 HTTP，从不使用 HTTPS：以 https:// 开头的地址连不上它。在这台计算机上这是安全的。若要让其他机器使用，请在它前面放一个反向代理（如 Caddy 或 nginx），或一个提供 HTTPS 的隧道，并把代理的 https:// 地址给聊天应用。";
+            };
+        }
+
+        public String EVERY_REQUEST_NEEDS_ONE_OF_THE_TOKENS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Every request needs one of the tokens below. Whoever holds one can do what " + genie + " can do.";
+                case GERMAN -> "Jede Anfrage braucht eines der Tokens unten. Wer eines hat, kann alles, was " + genie + " kann.";
+                case SPANISH -> "Cada petición necesita uno de los tokens de abajo. Quien tenga uno puede hacer lo que " + genie + " puede hacer.";
+                case JAPANESE -> "すべてのリクエストには下のトークンのどれかが必要です。トークンを持つ人は " + genie + " にできることを何でもできます。";
+                case CHINESE -> "每个请求都需要下面的某个令牌。持有令牌的人可以做 " + genie + " 能做的任何事。";
+            };
+        }
+
+        public String WHAT_A_WEB_PAGES_ORIGIN_IS() {
+            return switch (lang) {
+                case ENGLISH -> "What a web page's origin is";
+                case GERMAN -> "Was der Ursprung einer Webseite ist";
+                case SPANISH -> "Qué es el origen de una página web";
+                case JAPANESE -> "Web ページのオリジンとは";
+                case CHINESE -> "什么是网页的来源";
+            };
+        }
+
+        public String WHEN_YOU_NEED_THIS() {
+            return switch (lang) {
+                case ENGLISH -> "WHEN YOU NEED THIS";
+                case GERMAN -> "WANN DU DAS BRAUCHST";
+                case SPANISH -> "CUÁNDO LO NECESITAS";
+                case JAPANESE -> "必要になるとき";
+                case CHINESE -> "什么时候需要";
+            };
+        }
+
+        public String ONLY_FOR_A_CHAT_APP_THAT_IS_A_WEB_PAGE() {
+            return switch (lang) {
+                case ENGLISH -> "Only for a chat app that is a web page in a browser. Apps on a computer or a phone, and scripts, need nothing here.";
+                case GERMAN -> "Nur für eine Chat-App, die eine Webseite im Browser ist. Apps auf einem Rechner oder Handy und Skripte brauchen hier nichts.";
+                case SPANISH -> "Solo para una app de chat que es una página web en un navegador. Las apps de un ordenador o un móvil, y los scripts, no necesitan nada aquí.";
+                case JAPANESE -> "ブラウザーで動く Web ページのチャットアプリのときだけです。コンピューターやスマートフォンのアプリ、スクリプトには何も要りません。";
+                case CHINESE -> "只有当聊天应用是浏览器中的网页时才需要。电脑或手机上的应用以及脚本都不需要在这里填写。";
+            };
+        }
+
+        public String AN_ORIGIN_IS_THE_BEGINNING_OF_AN_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "A web page's origin is the beginning of its address: the scheme, the host name and the port, if there is one, such as https://chat.example.com or http://localhost:5173. No path, and no / at the end.";
+                case GERMAN -> "Der Ursprung einer Webseite ist der Anfang ihrer Adresse: Schema, Hostname und, falls vorhanden, Port, etwa https://chat.example.com oder http://localhost:5173. Kein Pfad und kein / am Ende.";
+                case SPANISH -> "El origen de una página web es el principio de su dirección: el esquema, el nombre del host y el puerto, si lo hay, como https://chat.example.com o http://localhost:5173. Sin ruta, y sin / al final.";
+                case JAPANESE -> "Web ページのオリジンとは、アドレスの先頭部分（スキーム、ホスト名、あればポート）です。例：https://chat.example.com、http://localhost:5173。パスや末尾の / は付けません。";
+                case CHINESE -> "网页的来源是其地址的开头部分：协议、主机名和端口（如果有），例如 https://chat.example.com 或 http://localhost:5173。不含路径，末尾也没有 /。";
+            };
+        }
+
+        public String A_BROWSER_NAMES_THE_ORIGIN_OF_EVERY_PAGE() {
+            return switch (lang) {
+                case ENGLISH -> "A browser tells the server the origin of every page that sends it a request, and the page cannot change that. The server refuses pages from an origin not listed here, even with a token: so a page that got hold of a token still cannot use it from your browser.";
+                case GERMAN -> "Ein Browser nennt dem Server den Ursprung jeder Seite, die ihm eine Anfrage schickt, und die Seite kann das nicht ändern. Der Server weist Seiten ab, deren Ursprung hier nicht steht, auch mit Token: So kann eine Seite, die an ein Token gekommen ist, es trotzdem nicht aus deinem Browser nutzen.";
+                case SPANISH -> "Un navegador le dice al servidor el origen de cada página que le envía una petición, y la página no puede cambiarlo. El servidor rechaza las páginas de un origen que no esté aquí, aunque traigan un token: así, una página que consiguió un token no puede usarlo desde tu navegador.";
+                case JAPANESE -> "ブラウザーは、リクエストを送るすべてのページのオリジンをサーバーに伝え、ページはそれを変えられません。サーバーは、ここにないオリジンのページを、トークンがあっても拒否します。そのため、トークンを手に入れたページでも、あなたのブラウザーからは使えません。";
+                case CHINESE -> "浏览器会把发送请求的每个网页的来源告诉服务器，网页无法更改它。服务器会拒绝来源不在这里的网页，即使带着令牌也一样：这样，拿到令牌的网页也无法在你的浏览器里使用它。";
+            };
+        }
+
+        public String THIS_IS_NOT_THE_SERVERS_OWN_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "This is not the server's own address: that one goes into the chat app.";
+                case GERMAN -> "Das ist nicht die Adresse des Servers selbst: Die kommt in die Chat-App.";
+                case SPANISH -> "Esta no es la dirección del propio servidor: esa va en la app de chat.";
+                case JAPANESE -> "これはサーバー自身のアドレスではありません。そちらはチャットアプリに入力します。";
+                case CHINESE -> "这不是服务器自己的地址：那个地址要填在聊天应用里。";
+            };
+        }
+
+        public String WHAT_THESE_NAMES_ARE_FOR() {
+            return switch (lang) {
+                case ENGLISH -> "What these names are for";
+                case GERMAN -> "Wofür diese Namen sind";
+                case SPANISH -> "Para qué sirven estos nombres";
+                case JAPANESE -> "これらの名前の用途";
+                case CHINESE -> "这些名称的用途";
+            };
+        }
+
+        public String ONLY_WHEN_IT_IS_REACHED_UNDER_A_NAME_OF_ITS_OWN() {
+            return switch (lang) {
+                case ENGLISH -> "Only when a reverse proxy, or another machine, reaches the server under a name of its own, such as agent.example.com.";
+                case GERMAN -> "Nur wenn ein Reverse-Proxy oder ein anderer Rechner den Server unter einem eigenen Namen erreicht, etwa agent.example.com.";
+                case SPANISH -> "Solo cuando un proxy inverso, u otra máquina, alcanza el servidor con un nombre propio, como agent.example.com.";
+                case JAPANESE -> "リバースプロキシや別のマシンが、agent.example.com のような独自の名前でサーバーに接続するときだけです。";
+                case CHINESE -> "只有当反向代理或其他机器用自己的名称（如 agent.example.com）连接服务器时才需要。";
+            };
+        }
+
+        public String EVERY_REQUEST_NAMES_THE_HOST_IT_IS_ADDRESSED_TO() {
+            return switch (lang) {
+                case ENGLISH -> "Every request names the host it is addressed to. The server answers localhost, 127.0.0.1 and [::1], and the names listed here, and refuses any other: so a web page that points a name of its own at this computer cannot talk to it.";
+                case GERMAN -> "Jede Anfrage nennt den Host, an den sie gerichtet ist. Der Server antwortet localhost, 127.0.0.1 und [::1] und den Namen hier, und weist jeden anderen ab: So kann eine Webseite, die einen eigenen Namen auf diesen Rechner zeigen lässt, nicht mit ihm sprechen.";
+                case SPANISH -> "Cada petición nombra el host al que va dirigida. El servidor responde a localhost, 127.0.0.1 y [::1], y a los nombres de aquí, y rechaza cualquier otro: así, una página web que apunta un nombre propio a este ordenador no puede hablar con él.";
+                case JAPANESE -> "すべてのリクエストは宛先のホスト名を示します。サーバーが応答するのは localhost、127.0.0.1、[::1] と、ここにある名前だけで、それ以外は拒否します。そのため、独自の名前をこのコンピューターに向けた Web ページはサーバーと話せません。";
+                case CHINESE -> "每个请求都会说明它发往哪个主机。服务器只响应 localhost、127.0.0.1、[::1] 以及这里列出的名称，其他一律拒绝：这样，把自己的名称指向这台计算机的网页也无法与它通信。";
+            };
+        }
+
+        public String WRITE_THE_HOST_NAME_ALONE() {
+            return switch (lang) {
+                case ENGLISH -> "Write the host name alone: no https://, no port, no path.";
+                case GERMAN -> "Schreib nur den Hostnamen: kein https://, kein Port, kein Pfad.";
+                case SPANISH -> "Escribe solo el nombre del host: sin https://, sin puerto y sin ruta.";
+                case JAPANESE -> "ホスト名だけを書いてください。https://、ポート、パスは付けません。";
+                case CHINESE -> "只写主机名：不要 https://，不要端口，也不要路径。";
+            };
+        }
     }
 
     /// The words of a genie's notifications: what its lamp asked the user and told them, what
