@@ -58,6 +58,10 @@ final class ConsoleRenderer {
     /// errors can be printed, and `--verbose` is only known afterwards. An earlier version
     /// returned a modified copy, which nobody used, so `--verbose` had no effect.
     private boolean verbose;
+    /// The state and its sentence the last line of the session's state said. The session reports
+    /// its state again whenever anything in it changes, such as who used its AG-UI server, which
+    /// would otherwise repeat the same line every few seconds.
+    private String sessionStateSaid = "";
     private boolean echoToTerminal = true;
     private boolean recordPrintedText = true;
     /// `--embedded`: every event as one line of JSON, and nothing else, for the application
@@ -235,11 +239,10 @@ final class ConsoleRenderer {
             // The state machine already says the things worth saying out loud, as Ok and Info;
             // the state changes themselves are the log's account of how it got there.
             case LampEvent.SessionStateChanged changed -> {
-                if (verbose)
-                    printLine(
-                            area("session") + dim("· " + changed.status().state()
-                                                              + " — " + changed.status().detail())
-                    );
+                String said = changed.status().state() + " — " + changed.status().detail();
+                if (verbose && !said.equals(sessionStateSaid))
+                    printLine(area("session") + dim("· " + said));
+                sessionStateSaid = said;
             }
             // The briefing below says the same for a person; the command is for applications.
             case LampEvent.SessionOpened opened -> {

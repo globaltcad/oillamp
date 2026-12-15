@@ -72,7 +72,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
             'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
-            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing',
+            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing', 'LampAguiServer', 'LampAguiClient',
             'LampAttachment', 'LampFile'
     ] as Set
 

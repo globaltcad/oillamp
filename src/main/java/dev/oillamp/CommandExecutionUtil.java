@@ -2174,7 +2174,8 @@ final class CommandExecutionUtil {
         };
     }
 
-    private static LampConfig.Agui aguiOf(LampTomlConfig.AgUi agui) {
+    /// `[agui]` as the public API has it, for a settings page and for a session's status.
+    static LampConfig.Agui aguiOf(LampTomlConfig.AgUi agui) {
         return switch (agui) {
             case LampTomlConfig.AgUi.Off off -> new LampConfig.Agui(LampAguiServing.OFF, off.port(),
                     off.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),

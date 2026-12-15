@@ -8,9 +8,11 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 import com.sun.net.httpserver.HttpServer;
 
+import dev.cli.LampAguiClient;
 import dev.lamp.LampClient;
 
 /// A server through which chat clients talk to a lamp's agent over AG-UI (`docs/AGUI.md`).
@@ -18,7 +20,8 @@ import dev.lamp.LampClient;
 /// A lamp's session runs one when `[agui]` in its `oillamp.toml` turns it on, from when it starts
 /// until it ends. The session loads this class by name and calls [#start]; it never compiles
 /// against it, and this package uses nothing of the engine but the public `dev.lamp` API. So
-/// this class is the package's only public one, and takes only JDK and `dev.lamp` types.
+/// this class is the package's only public one, and takes only JDK types and those of the public
+/// Lamp API (`dev.lamp`, `dev.cli`).
 ///
 /// Each thread of a client is a conversation of the agent's, found by the thread's id as the
 /// conversation's key. A run's messages go to the agent through [dev.lamp.Lamp#prompt], and the
@@ -28,11 +31,13 @@ public final class AgUiServer implements AutoCloseable {
     private final HttpServer server;
     private final ExecutorService requests;
     private final LampConnection connection;
+    private final Clients clients;
 
-    private AgUiServer(HttpServer server, ExecutorService requests, LampConnection connection) {
+    private AgUiServer(HttpServer server, ExecutorService requests, LampConnection connection, Clients clients) {
         this.server = server;
         this.requests = requests;
         this.connection = connection;
+        this.clients = clients;
     }
 
     /// Starts serving the agent of `lamp` on `address`, and returns once the server listens.
@@ -46,18 +51,23 @@ public final class AgUiServer implements AutoCloseable {
     ///                          `https://chat.example.com`
     /// @param hosts             the host names the server answers to besides `localhost`,
     ///                          `127.0.0.1` and `[::1]`, such as `agent.example.com`
+    /// @param clients           hears what programs did with the server lately, the latest first,
+    ///                          from a thread of the server's, at most every few seconds and only
+    ///                          when it changed: [LampAguiClient]
     /// @throws IOException when the server cannot listen there, such as on a port that is taken
     public static AgUiServer start(LampClient client, Path lamp, InetSocketAddress address, List<String> tokenSha256s,
-                                   List<String> allowedWebOrigins, List<String> hosts) throws IOException {
+                                   List<String> allowedWebOrigins, List<String> hosts,
+                                   Consumer<List<LampAguiClient>> clients) throws IOException {
         Access access = new Access(Set.copyOf(hosts.stream().map(host -> host.toLowerCase(Locale.ROOT)).toList()),
                 Set.copyOf(allowedWebOrigins), Set.copyOf(tokenSha256s.stream().map(hash -> hash.toLowerCase(Locale.ROOT)).toList()));
         LampConnection connection = new LampConnection(client, lamp);
         HttpServer server = HttpServer.create(address, 0);
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(requests);
-        server.createContext("/", new Endpoint(access, connection));
+        Clients heard = new Clients(clients);
+        server.createContext("/", new Endpoint(access, connection, heard));
         server.start();
-        return new AgUiServer(server, requests, connection);
+        return new AgUiServer(server, requests, connection, heard);
     }
 
     /// Where the server listens.
@@ -69,6 +79,7 @@ public final class AgUiServer implements AutoCloseable {
     public void close() {
         server.stop(0);
         requests.shutdownNow();
+        clients.close();
         connection.close();
     }
 }

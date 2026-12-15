@@ -5,6 +5,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
+
+import dev.cli.LampAguiClient;
+import dev.cli.LampAguiServer;
 
 import dev.lamp.LampClient;
 
@@ -12,7 +16,7 @@ import dev.lamp.LampClient;
 ///
 /// The server lives in a source set of its own, `src/agui`, and uses nothing of the engine but
 /// the public `dev.lamp` API. The engine does not compile against it either: it loads its one
-/// public class by name, [#SERVER], and calls `start` with JDK and `dev.lamp` types only. The
+/// public class by name, [#SERVER], and calls `start` with JDK and public Lamp API types only. The
 /// server reaches the session as any program does, through a [LampClient]; its engine
 /// commands run on threads of this process ([InProcessLauncher]), against this session's
 /// [Machine], rather than in Java processes of their own.
@@ -27,7 +31,10 @@ final class AgUiServerStartUtil {
     ///
     /// @return what stops it, or the problem `OIL-AGUI-001` when it cannot start, such as on a
     ///         port that is taken
-    static Result<AutoCloseable> start(Machine machine, Path lamp, LampTomlConfig.AgUi.Serving serving) {
+    ///
+    /// @param clients hears what programs did with the server lately: [LampAguiServer#clients()]
+    static Result<AutoCloseable> start(Machine machine, Path lamp, LampTomlConfig.AgUi.Serving serving,
+                                       Consumer<List<LampAguiClient>> clients) {
         InetSocketAddress address = switch (serving.reach()) {
             case LampTomlConfig.AgUi.Reach.Local _ -> new InetSocketAddress(InetAddress.getLoopbackAddress(), serving.port());
             case LampTomlConfig.AgUi.Reach.Open _ -> new InetSocketAddress(serving.port());
@@ -39,11 +46,11 @@ final class AgUiServerStartUtil {
         LampClient client = LampClient.launchedBy(new InProcessLauncher(machine));
         try {
             Object server = Class.forName(SERVER)
-                    .getMethod("start", LampClient.class, Path.class, InetSocketAddress.class, List.class, List.class, List.class)
+                    .getMethod("start", LampClient.class, Path.class, InetSocketAddress.class, List.class, List.class, List.class, Consumer.class)
                     .invoke(null, client, lamp, address,
                             serving.tokens().stream().map(LampTomlConfig.AgUi.TokenSha256::hex).toList(),
                             serving.webOrigins().stream().map(LampTomlConfig.AgUi.WebOrigin::value).toList(),
-                            hosts);
+                            hosts, clients);
             return Result.ok((AutoCloseable) server);
         } catch (InvocationTargetException failed) {
             Throwable cause = failed.getCause() == null ? failed : failed.getCause();

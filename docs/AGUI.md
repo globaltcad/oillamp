@@ -87,7 +87,8 @@ hosts = []             # serve = "open": the host names the server answers to be
 ## As built
 
 - **Classes.** `AgUiServer` (public: `start`, `close`) binds the JDK HTTP server; `Endpoint` serves
-  the requests. The session's summary names the server's address (`agui` line). The decisions are
+  the requests. The session's summary names the server's address (`agui` line), and its status
+  the server, with who used it lately ("Who uses the server" below). The decisions are
   pure: `Access` (host, origin, token), `RunInput` (the request), `RunPlan` (what the request asks:
   answer the waiting calls, a message and where it goes, or a refusal), `Translation` (a value: what
   is open of a lamp run, and the step from a `LampEvent` to AG-UI events). `Threads` has the run of
@@ -455,9 +456,48 @@ connection in the middle of an answer and opening the thread, answering a client
 device together with a message, and stopping from another device. pi keeps the part of an answer it
 had written when it was stopped, so the client's next history agrees with the conversation.
 
+## Who uses the server
+
+Built (2026-12-15). `Seeing_Who_Uses_The_AG_UI_Server_Spec` describes it.
+
+A person setting up a chat app needs to know whether it reached the server, and if not, why; the app
+often shows no more than a refused connection or a status code. So the session reports its server in
+the status it gives every application that follows it: `LampSessionStatus.agui()`, a `LampAguiServer`,
+from when the server listens until the session begins to shut down, and empty while there is none.
+
+- `address`: where a program on this machine reaches it, `http://127.0.0.1:<port>/`. Always `http`.
+- `settings`: the `[agui]` table the session started the server with, as `LampConfig.Agui`. The file is
+  read as a session starts, so a settings page compares this with the file to tell the person that a
+  saved change takes effect at the next start.
+- `clients`: what programs did with it lately, the latest first, each a `LampAguiClient`: the requests
+  of one program that the server answered the same way, how many, and when the last came.
+
+**A program** is what its requests' `User-Agent` header says, such as `ChatApp/1.2 (Linux)`. The server
+knows no client by name; a chat app that wants to be recognised says who it is there. **An answer** is
+`Served`, with the first 8 hexadecimal digits of the accepted token's SHA-256, as `tokens_as_sha256`
+lists it, so the person can tell which of their tokens the app uses; or a refusal: `NoToken`,
+`UnknownToken` (`401`), `OriginNotAllowed` with the page's origin (`403`), `HostNotServed` with the
+`Host` header (`421`). A browser's preflight for an allowed origin is not counted, as it carries no
+token; the request after it is. Errors after the checks, such as `409`, count as served: the client
+shows those itself.
+
+**Kept:** in memory, by the server, while it runs, at most 16 (`LampAguiClient.MOST`); the one whose
+last request is the oldest goes first. The texts that come from the client, the program, the origin
+and the host, are one line without control characters, at most 120 characters. The server tells the
+session at most every 2 seconds, and only when something changed; the session then reports its
+status again.
+
+**Never kept:** a token, and anything made from a token the server refused, which may be a mistyped
+password. Nothing about clients is written to disk or to the log.
+
+**Not reported:** a client that speaks HTTPS to the plain HTTP port. The JDK's HTTP server answers such
+a connection itself, as a malformed request, before any handler sees it, and offers no hook for it;
+noticing it would take a listener of oillamp's own in front of the server, which peeks at the first
+byte. Left out; the chat app sees a failed TLS handshake and can say so.
+
 ## Left out for now
 
-HTTPS inside oillamp, rate limiting, showing the server in Genies.
+HTTPS inside oillamp, rate limiting.
 
 ## Order of work
 

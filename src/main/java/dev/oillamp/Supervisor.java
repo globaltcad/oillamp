@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
+import dev.cli.LampAguiClient;
+import dev.cli.LampAguiServer;
 import dev.cli.LampEvent;
 import dev.cli.LampId;
 import dev.cli.LampPrompt;
@@ -141,6 +143,12 @@ final class Supervisor {
     /// change it from different threads.
     private volatile LaterPorts later = LaterPorts.NONE;
     private final Object changingLater = new Object();
+    /// What programs did with the AG-UI server lately, as the server last told: one value,
+    /// swapped whole by a thread of the server's.
+    private volatile Tuple<LampAguiClient> aguiClients = Tuple.of(LampAguiClient.class);
+    /// Held while the state is announced, so that two threads that announce it at once cannot
+    /// pass an older status on after a newer one.
+    private final Object announcing = new Object();
 
     /// Replaces [#later] with `change` applied to it, one change at a time.
     private void changeLater(java.util.function.UnaryOperator<LaterPorts> change) {
@@ -392,8 +400,27 @@ final class Supervisor {
     }
 
     private void announceState() {
-        sink.accept(new LampEvent.SessionStateChanged(new LampSessionStatus(
-                state.name(), describeState(), uptime(), state.extraShells(), webPorts())));
+        synchronized (announcing) {
+            sink.accept(new LampEvent.SessionStateChanged(new LampSessionStatus(
+                    state.name(), describeState(), uptime(), state.extraShells(), webPorts(), aguiServer())));
+        }
+    }
+
+    /// The AG-UI server, from when it listens until the session begins to shut down, which closes it.
+    private Optional<LampAguiServer> aguiServer() {
+        if (shuttingDown.get() || served.flatMap(Served::agui).isEmpty()) return Optional.empty();
+        return switch (lampStartupSnapshot.config().agui()) {
+            case LampTomlConfig.AgUi.Off _ -> Optional.empty();
+            case LampTomlConfig.AgUi.Serving serving -> Optional.of(new LampAguiServer(
+                    URI.create("http://127.0.0.1:" + serving.port() + "/"),
+                    CommandExecutionUtil.aguiOf(serving), aguiClients));
+        };
+    }
+
+    /// The AG-UI server told what programs did with it lately.
+    private void heardOfAguiClients(List<LampAguiClient> latestFirst) {
+        aguiClients = Tuple.of(LampAguiClient.class, latestFirst);
+        announceState();
     }
 
     /// The published web servers, or none before the session has opened them.
@@ -781,7 +808,7 @@ final class Supervisor {
             // so failing to start it fails the session.
             Optional<AutoCloseable> agui = Optional.empty();
             if (lampStartupSnapshot.config().agui() instanceof LampTomlConfig.AgUi.Serving serving) {
-                Result<AutoCloseable> started = AgUiServerStartUtil.start(machine, layout.root(), serving);
+                Result<AutoCloseable> started = AgUiServerStartUtil.start(machine, layout.root(), serving, this::heardOfAguiClients);
                 if (started instanceof Result.Err<AutoCloseable>(Tuple<LampProblem> problems)) return abandon(problems, opened);
                 AutoCloseable aguiServer = ((Result.Ok<AutoCloseable>) started).value();
                 opened = opened.add(() -> closeQuietly(aguiServer));

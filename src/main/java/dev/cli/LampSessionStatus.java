@@ -1,6 +1,7 @@
 package dev.cli;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import sprouts.Tuple;
 
@@ -17,5 +18,13 @@ import sprouts.Tuple;
 ///                    `oillamp shell` or a command run with `Lamp#exec`
 /// @param webPorts    the web servers in the sandbox the browser can open, as `[web]` publishes
 ///                    them; empty before the session has opened them, and when it publishes none
+/// @param agui        the AG-UI server the session runs, from when it listens until the session
+///                    begins to shut down; empty while it runs none, as when `[agui]` has it off
 public record LampSessionStatus(String state, String detail, Duration uptime, int extraShells,
-                                Tuple<LampWebPort> webPorts) {}
+                                Tuple<LampWebPort> webPorts, Optional<LampAguiServer> agui) {
+
+    /// The status of a session that runs no AG-UI server.
+    public LampSessionStatus(String state, String detail, Duration uptime, int extraShells, Tuple<LampWebPort> webPorts) {
+        this(state, detail, uptime, extraShells, webPorts, Optional.empty());
+    }
+}

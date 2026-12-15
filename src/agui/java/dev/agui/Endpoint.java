@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import dev.lamp.Lamp;
 import dev.cli.LampConversation;
 import dev.lamp.LampFailedException;
 import dev.lamp.LampFileContent;
+import dev.cli.LampAguiClient;
 import dev.cli.LampAttachment;
 import dev.cli.LampFile;
 import dev.cli.LampId;
@@ -63,6 +65,7 @@ final class Endpoint implements HttpHandler {
 
     private final Access access;
     private final LampConnection connection;
+    private final Clients clients;
     private final Threads threads = new Threads();
 
     /// What a request asks, by its method and path.
@@ -115,9 +118,10 @@ final class Endpoint implements HttpHandler {
         }
     }
 
-    Endpoint(Access access, LampConnection connection) {
+    Endpoint(Access access, LampConnection connection, Clients clients) {
         this.access = access;
         this.connection = connection;
+        this.clients = clients;
     }
 
     @Override
@@ -140,8 +144,10 @@ final class Endpoint implements HttpHandler {
     private void serve(HttpExchange exchange) throws IOException, InterruptedException {
         Headers headers = exchange.getRequestHeaders();
         Optional<String> origin;
+        String program = header(headers, "User-Agent").orElse("");
         switch (access.judge(exchange.getRequestMethod(), header(headers, "Host"), header(headers, "Origin"), header(headers, "Authorization"))) {
             case Access.Verdict.Refuse refuse -> {
+                clients.heard(program, refuse.answer(), Instant.now());
                 if (refuse.status() == 401) exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
                 respond(exchange, refuse.status(), refuse.why(), refuse.origin());
                 return;
@@ -155,7 +161,10 @@ final class Endpoint implements HttpHandler {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
-            case Access.Verdict.Serve serve -> origin = serve.origin();
+            case Access.Verdict.Serve serve -> {
+                origin = serve.origin();
+                clients.heard(program, new LampAguiClient.Answer.Served(serve.token().substring(0, 8)), Instant.now());
+            }
         }
         Request request = Request.of(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
         if (request instanceof Request.Unknown) {

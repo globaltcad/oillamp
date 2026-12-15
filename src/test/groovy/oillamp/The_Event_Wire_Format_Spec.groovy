@@ -3,6 +3,8 @@ package oillamp
 import dev.cli.LampConfig;
 import dev.cli.LampNetworkDecision;
 import dev.cli.LampAguiServing;
+import dev.cli.LampAguiClient;
+import dev.cli.LampAguiServer;
 import dev.cli.LampJobAuthor
 import dev.cli.LampId
 import dev.cli.LampEvent
@@ -148,6 +150,13 @@ class The_Event_Wire_Format_Spec extends Specification {
                     Tuple.of(LampWebPort, WEB_PORT))),
             new LampEvent.SessionStateChanged(new LampSessionStatus('starting', 'coming up', Duration.ZERO, 0,
                     Tuple.of(LampWebPort))),
+            new LampEvent.SessionStateChanged(new LampSessionStatus('running', 'up', Duration.ofMinutes(5), 0,
+                    Tuple.of(LampWebPort), Optional.of(new LampAguiServer(URI.create('http://127.0.0.1:7700/'), CONFIG.agui(), Tuple.of(LampAguiClient,
+                            new LampAguiClient('ChatApp/1.2 (Linux)', new LampAguiClient.Answer.Served('aaaaaaaa'), 12, Instant.parse('2026-12-15T17:20:00Z')),
+                            new LampAguiClient('', new LampAguiClient.Answer.NoToken(), 1, Instant.parse('2026-12-15T17:19:00Z')),
+                            new LampAguiClient('curl/8.5', new LampAguiClient.Answer.UnknownToken(), 2, Instant.parse('2026-12-15T17:18:00Z')),
+                            new LampAguiClient('Mozilla/5.0', new LampAguiClient.Answer.OriginNotAllowed('https://elsewhere.example'), 1, Instant.parse('2026-12-15T17:17:00Z')),
+                            new LampAguiClient('', new LampAguiClient.Answer.HostNotServed('attacker.example:7700'), 3, Instant.parse('2026-12-15T17:16:00Z'))))))),
             new LampEvent.WebPublished(WEB_PORT, false),
             new LampEvent.WebPublished(AGENTS_WEB_PORT, true),
             new LampEvent.WebPortAsked(new LampId.Question('question-1'), 5173, 'publish port 5173 (npm run dev) from the sandbox to this machine\'s browser',
