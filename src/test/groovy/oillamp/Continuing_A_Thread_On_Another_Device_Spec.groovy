@@ -586,6 +586,8 @@ class Continuing_A_Thread_On_Another_Device_Spec extends Specification {
             - `title`: the conversation's name, or its first message when it has no name.
             - `updatedAt`: when its last message was written, as an ISO 8601 timestamp.
             - `running`: whether the agent works on a run of this thread.
+            - `tags`: the tags the thread was started with, an empty object when it has none, as
+              `Telling_Conversations_Apart_By_Their_Tags_Spec` describes.
 
             In this scenario the person asked about pasta first and about trains second, and then
             went on with the pasta. The pasta thread is first in the list, because its newest
@@ -624,11 +626,12 @@ class Continuing_A_Thread_On_Another_Device_Spec extends Specification {
         when: 'the phone lists the threads'
             var listed = phone.threads()
 
-        then: 'both are there, titled with their first messages, `train-chat` first, and the agent works in neither'
+        then: 'both are there, titled with their first messages, `train-chat` first, the agent works in neither, and neither has tags'
             listed*.threadId == ['train-chat', 'pasta-chat']
             listed*.title == ['When does the train leave?', 'How long does pasta cook?']
             listed*.running == [false, false]
             Instant.parse(listed[0].updatedAt) > Instant.parse(listed[1].updatedAt)
+            listed*.tags == [[:], [:]]
 
         when: 'the laptop sends "And a dessert?" in `pasta-chat`, and the phone lists the threads while the agent works on it'
             var dessert = CompletableFuture.supplyAsync {

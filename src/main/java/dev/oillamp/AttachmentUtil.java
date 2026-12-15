@@ -58,10 +58,10 @@ final class AttachmentUtil {
             if (!(there instanceof Result.Ok<LampFile>(LampFile file, var _))) return Result.err(there.problems());
             files = files.add(file);
         }
-        if (!(prompt.placement() instanceof LampPrompt.Placement.Importing(LampTranscript history, var key)))
+        if (!(prompt.placement() instanceof LampPrompt.Placement.Importing(LampTranscript history, var key, var tags)))
             return Result.ok(new Stored(prompt, files));
         LampTranscript complete = new LampTranscript(history.messages().map(message -> withoutMissing(home, message, brought)));
-        return Result.ok(new Stored(new LampPrompt(prompt.text(), new LampPrompt.Placement.Importing(complete, key), prompt.state(),
+        return Result.ok(new Stored(new LampPrompt(prompt.text(), new LampPrompt.Placement.Importing(complete, key, tags), prompt.state(),
                 prompt.messageId(), prompt.context(), prompt.clientTools(), prompt.attachments(), prompt.historyFiles(), prompt.acceptsFiles()), files));
     }
 

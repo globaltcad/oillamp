@@ -67,15 +67,20 @@ public record LampPrompt(
 
     /// Where in the agent's conversations a message goes.
     public sealed interface Placement {
-        /// In a new conversation, which the client may give a key to find it by.
-        record Fresh(Optional<LampId.ConversationKey> key) implements Placement {}
+        /// In a new conversation, which the client may give a key to find it by, and tags that say
+        /// what it is.
+        record Fresh(Optional<LampId.ConversationKey> key, LampConversationTags tags) implements Placement {
+            public Fresh(Optional<LampId.ConversationKey> key) { this(key, LampConversationTags.none()); }
+        }
 
         /// In a new conversation that begins with `history`, such as the transcript of another
         /// conversation, or a chat the client kept elsewhere. The messages keep their ids. The
         /// agent receives them as what was said before; it does not carry out their tool calls
         /// again, and the run reports none of them. The conversation `history` came from does
         /// not change.
-        record Importing(LampTranscript history, Optional<LampId.ConversationKey> key) implements Placement {}
+        record Importing(LampTranscript history, Optional<LampId.ConversationKey> key, LampConversationTags tags) implements Placement {
+            public Importing(LampTranscript history, Optional<LampId.ConversationKey> key) { this(history, key, LampConversationTags.none()); }
+        }
 
         /// In `conversation`, wherever it stands when the run's turn comes: after the message
         /// written last, also one that a run queued before this one adds. The conversation may be
@@ -188,12 +193,27 @@ public record LampPrompt(
     /// @throws IllegalArgumentException for a prompt that does not start a new conversation
     public LampPrompt withConversationKey(LampId.ConversationKey key) {
         Placement keyed = switch (placement) {
-            case Placement.Fresh _ -> new Placement.Fresh(Optional.of(key));
-            case Placement.Importing importing -> new Placement.Importing(importing.history(), Optional.of(key));
+            case Placement.Fresh fresh -> new Placement.Fresh(Optional.of(key), fresh.tags());
+            case Placement.Importing importing -> new Placement.Importing(importing.history(), Optional.of(key), importing.tags());
             case Placement.In _, Placement.ContinueFrom _, Placement.ForkFrom _, Placement.InsteadOf _ ->
                 throw new IllegalArgumentException("only a message that starts a conversation can give it a key");
         };
         return new LampPrompt(text, keyed, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles);
+    }
+
+    /// This prompt, which starts a new conversation, with `tags` that say what the conversation is,
+    /// such as `source` `chat` for one a person has in a chat app; see [LampConversationTags]. The
+    /// conversation keeps them for its life, across sessions, snapshots and new names.
+    ///
+    /// @throws IllegalArgumentException for a prompt that does not start a new conversation
+    public LampPrompt withConversationTags(LampConversationTags tags) {
+        Placement tagged = switch (placement) {
+            case Placement.Fresh fresh -> new Placement.Fresh(fresh.key(), tags);
+            case Placement.Importing importing -> new Placement.Importing(importing.history(), importing.key(), tags);
+            case Placement.In _, Placement.ContinueFrom _, Placement.ForkFrom _, Placement.InsteadOf _ ->
+                throw new IllegalArgumentException("only a message that starts a conversation can give it tags");
+        };
+        return new LampPrompt(text, tagged, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles);
     }
 
     /// This prompt, with `value` for the agent to know during this run, besides the message and

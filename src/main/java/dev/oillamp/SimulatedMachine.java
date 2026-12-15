@@ -842,7 +842,12 @@ final class SimulatedMachine implements Machine {
             List<dev.cli.LampContext> context = new ArrayList<>();
             for (com.fasterxml.jackson.databind.JsonNode one : given.path("context"))
                 context.add(new dev.cli.LampContext(one.path("description").asText(), one.path("value").asText()));
-            if (given.path("key").isTextual() && !hasKey()) {
+            if (given.path("tags").isObject() && !hasCustom("oillamp-tags")) {
+                com.fasterxml.jackson.databind.node.ObjectNode tags = JSON.createObjectNode().put("type", "custom").put("customType", "oillamp-tags");
+                tags.putObject("data").set("tags", given.path("tags"));
+                write(tags);
+            }
+            if (given.path("key").isTextual() && !hasCustom("oillamp-key")) {
                 com.fasterxml.jackson.databind.node.ObjectNode key = JSON.createObjectNode().put("type", "custom").put("customType", "oillamp-key");
                 key.putObject("data").put("key", given.path("key").asText());
                 write(key);
@@ -882,11 +887,11 @@ final class SimulatedMachine implements Machine {
             }
         }
 
-        private boolean hasKey() {
+        private boolean hasCustom(String type) {
             if (file.isEmpty()) return false;
             try {
                 for (String line : Files.readAllLines(file.get()))
-                    if (JSON.readTree(line).path("customType").asText().equals("oillamp-key")) return true;
+                    if (JSON.readTree(line).path("customType").asText().equals(type)) return true;
             } catch (IOException unreadable) {
                 return false;
             }

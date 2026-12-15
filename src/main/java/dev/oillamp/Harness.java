@@ -107,10 +107,10 @@ final class Harness implements AutoCloseable {
     /// @param files        the files that go with it, in the agent's home already
     /// @param acceptsFiles whether the agent has the tool `send_file`
     record Extras(Optional<LampId.Message> messageId, Optional<String> state, sprouts.Tuple<dev.cli.LampContext> context,
-                  Optional<dev.cli.LampPrompt.ClientTools> clientTools, Optional<LampId.ConversationKey> key,
+                  Optional<dev.cli.LampPrompt.ClientTools> clientTools, Optional<LampId.ConversationKey> key, dev.cli.LampConversationTags tags,
                   Optional<dev.cli.LampTranscript> history, String text, sprouts.Tuple<dev.cli.LampFile> files, boolean acceptsFiles) {
         static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.cli.LampContext.class),
-                Optional.empty(), Optional.empty(), Optional.empty(), "", sprouts.Tuple.of(dev.cli.LampFile.class), false);
+                Optional.empty(), Optional.empty(), dev.cli.LampConversationTags.none(), Optional.empty(), "", sprouts.Tuple.of(dev.cli.LampFile.class), false);
     }
 
     /// The call of a client's tool the run in progress waits for, if any.
@@ -415,6 +415,7 @@ final class Harness implements AutoCloseable {
         extras.messageId().ifPresent(id -> begin.put("questionId", id.value()));
         extras.state().ifPresent(state -> begin.put("state", state));
         extras.key().ifPresent(key -> begin.put("key", key.value()));
+        if (!extras.tags().isEmpty()) extras.tags().asMap().forEach(begin.putObject("tags")::put);
         var context = begin.putArray("context");
         for (dev.cli.LampContext one : extras.context()) context.addObject().put("description", one.description()).put("value", one.value());
         var tools = begin.putArray("clientTools");

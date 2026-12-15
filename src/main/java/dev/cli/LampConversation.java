@@ -26,6 +26,9 @@ import sprouts.Tuple;
 /// @param started  when pi started it
 /// @param modified when its last entry was written
 /// @param key      the key a client gave it when it started it ([LampPrompt#withConversationKey])
+/// @param tags     what it is, as whoever started it said ([LampPrompt#withConversationTags]). A job's
+///                 conversation has [source][LampConversationTags#SOURCE]
+///                 [schedule][LampConversationTags#SOURCE_SCHEDULE], also one from before tags existed
 /// @param entries  every message, in the order pi wrote them
 /// @param job      the job whose run had this conversation, such as `job-3`; empty for one someone
 ///                 prompted. It stays when the conversation is given another name
@@ -36,9 +39,15 @@ public record LampConversation(
     Instant started,
     Instant modified,
     Optional<LampId.ConversationKey> key,
+    LampConversationTags tags,
     Tuple<Entry> entries,
     Optional<LampId.Job> job
 ) {
+    public LampConversation {
+        if (job.isPresent() && tags.get(LampConversationTags.SOURCE).isEmpty())
+            tags = tags.with(LampConversationTags.SOURCE, LampConversationTags.SOURCE_SCHEDULE);
+    }
+
     /// The longest name a conversation can be given, in characters.
     public static final int LONGEST_NAME = 200;
     /// The longest title made from a conversation's first message.
@@ -53,7 +62,12 @@ public record LampConversation(
     /// read from that name.
     public LampConversation(LampId.Conversation.Full id, String name, String file, Instant started, Instant modified,
                             Optional<LampId.ConversationKey> key, Tuple<Entry> entries) {
-        this(id, name, file, started, modified, key, entries, jobIn(name));
+        this(id, name, file, started, modified, key, LampConversationTags.none(), entries);
+    }
+
+    public LampConversation(LampId.Conversation.Full id, String name, String file, Instant started, Instant modified,
+                            Optional<LampId.ConversationKey> key, LampConversationTags tags, Tuple<Entry> entries) {
+        this(id, name, file, started, modified, key, tags, entries, jobIn(name));
     }
 
     private static Optional<LampId.Job> jobIn(String name) {
@@ -63,7 +77,7 @@ public record LampConversation(
 
     /// This conversation with another name. A job's conversation still belongs to its job.
     public LampConversation withName(String name) {
-        return new LampConversation(id, name, file, started, modified, key, entries, job);
+        return new LampConversation(id, name, file, started, modified, key, tags, entries, job);
     }
 
     /// One message, where it stands in the conversation's tree.

@@ -151,7 +151,7 @@ proxy may put its prefix before each path.
 
 | Request | Answer |
 |---|---|
-| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running"}], "can": ["rename", "delete"]}`, the thread written to last first; `can` is described below |
+| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running", "tags"}], "can": ["rename", "delete"]}`, the thread written to last first; `can` and `tags` are described below |
 | `GET …/threads/<threadId>` | the thread's messages and state, and the run the agent works on, as Server-Sent Events |
 | `POST …/threads/<threadId>/stop` | `204`; stops the thread's run, if there is one |
 
@@ -291,6 +291,49 @@ from the session's events. A run another program sends at the very moment of del
 its conversation gone, and then ends with the outcome `CONFLICT`. The files of the conversation are
 deleted with it, except those another conversation has too. Snapshots of the lamp keep a deleted
 conversation and its files, and restoring one brings them back.
+
+## Telling threads apart: tags
+
+Built (2026-12-15). `Telling_Conversations_Apart_By_Their_Tags_Spec` describes it.
+
+An agent's threads are not all a person's chats. A schedule starts runs, and gateways to WhatsApp, Signal
+or Discord will bring in conversations of their own. A chat app that lists them all buries the person's
+own. AG-UI (1.0 and the 1.1 draft) has no metadata on a thread, and leaves listing threads to the
+application, so this is the server's own, in the way other agent APIs do it: Agent Protocol and
+LangGraph keep a free `metadata` object on each thread and search by it, OpenAI's Conversations have
+up to 16 key–value pairs, and conventions name the few keys everyone relies on, as OpenTelemetry's do.
+
+**Tags.** A thread has tags: pairs of a key and a value, both text, that whoever starts the thread gives
+it, and that it keeps for its life. At most 16; a key is 1 to 64 characters of `a`–`z`, `0`–`9`, `.`, `_`
+and `-`, beginning with a letter; a value is 1 to 256 characters without control characters.
+
+**Tags every client knows.** Their values are the categories a client sorts threads into:
+
+| Key | What it says | Values known to every client (others may be used) |
+|---|---|---|
+| `source` | what kind of conversation it is | `chat`: a person writes with the agent in a chat app. `gateway`: a gateway brings it in from another messaging service. `schedule`: the agent began it by itself, at a set time |
+| `client` | the program that started it, under a short name of its own | such as `natter`, `genies`, `signal-gateway` |
+| `channel` | for `source` `gateway`: the service it comes from | such as `whatsapp`, `signal`, `discord`, `email` |
+
+Every other key is the client's own, and is kept and listed as these are. A client takes a `source` it
+does not know for "something else", never for an error. A thread without a `source`, such as one from
+before tags existed, is best shown as a chat.
+
+**Giving tags.** A run that starts a thread brings them in `forwardedProps.oillamp.tags`, an object of
+texts, such as `{"source": "chat", "client": "natter"}`. An empty object is no tags. A later run in the
+thread cannot change them: its tags are passed over. Tags that break the rules are refused with `400`
+and the reason, on every run, and a run refused like that starts no thread. In the Lamp API they are
+`LampPrompt.withConversationTags` and `LampConversation.tags()`, kept as a `custom` entry
+`oillamp-tags` in pi's file, as the key is.
+
+**Schedules.** A job's conversation has `source` `schedule`, also one from before tags existed, as it is
+told by the job it belongs to.
+
+**Listing by tag.** Each thread in `GET …/threads` has `"tags"`, an object, empty when the thread has
+none. `GET …/threads?tag.<key>=<value>` lists only threads that have that tag; several such parameters
+must all match, and of one key named twice the last counts. A key or a value that no thread can have
+matches none. A chat app asks for `?tag.source=chat`, or lists all and sorts them itself, so that
+threads without a `source` stay with the chats.
 
 ## Files
 

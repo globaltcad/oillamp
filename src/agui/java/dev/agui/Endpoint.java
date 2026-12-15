@@ -6,12 +6,15 @@ import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.Headers;
@@ -216,15 +219,35 @@ final class Endpoint implements HttpHandler {
     private void list(HttpExchange exchange, Optional<String> origin, Lamp lamp) throws IOException {
         ObjectNode json = AgUiEvent.JSON.createObjectNode();
         ArrayNode list = json.putArray("threads");
+        Map<String, String> wanted = wantedTags(exchange.getRequestURI().getRawQuery());
         for (LampConversation conversation : lamp.conversations()) {
+            Map<String, String> tags = conversation.tags().asMap();
+            if (!tags.entrySet().containsAll(wanted.entrySet())) continue;
             LampId.ConversationKey thread = threadOf(conversation);
-            list.addObject().put("threadId", thread.value()).put("title", conversation.title())
+            ObjectNode listed = list.addObject().put("threadId", thread.value()).put("title", conversation.title())
                     .put("updatedAt", conversation.modified().toString()).put("running", threads.run(thread).isPresent());
+            tags.forEach(listed.putObject("tags")::put);
         }
         ArrayNode can = json.putArray("can");
         ABILITIES.forEach(can::add);
         respond(exchange, 200, "application/json", json.toString(), origin);
     }
+
+    /// The tags a list of threads is to have, from the parameters `tag.<key>=<value>` of `rawQuery`.
+    /// Other parameters are passed over.
+    private static Map<String, String> wantedTags(@Nullable String rawQuery) {
+        Map<String, String> wanted = new HashMap<>();
+        if (rawQuery == null) return wanted;
+        for (String parameter : rawQuery.split("&")) {
+            int is = parameter.indexOf('=');
+            String name = URLDecoder.decode(is < 0 ? parameter : parameter.substring(0, is), StandardCharsets.UTF_8);
+            if (name.startsWith(TAG_PARAMETER) && name.length() > TAG_PARAMETER.length())
+                wanted.put(name.substring(TAG_PARAMETER.length()), is < 0 ? "" : URLDecoder.decode(parameter.substring(is + 1), StandardCharsets.UTF_8));
+        }
+        return wanted;
+    }
+
+    private static final String TAG_PARAMETER = "tag.";
 
     /// Renames a thread. The agent may work in it meanwhile.
     private static void rename(HttpExchange exchange, Optional<String> origin, String threadId, Lamp lamp) throws IOException {

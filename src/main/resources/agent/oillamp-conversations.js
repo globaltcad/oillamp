@@ -23,6 +23,8 @@
 // - `state`: the conversation's shared state, as JSON text, from this question on. It is saved as a
 //   custom entry `oillamp-state` when it differs from the state the conversation has here.
 // - `key`: the key a client gave a new conversation, saved as a custom entry `oillamp-key`.
+// - `tags`: the tags a client gave a new conversation, an object of texts, saved as a custom entry
+//   `oillamp-tags`, once.
 // - `context`: what the agent is to know during this run only, given to the model in the system
 //   prompt, and saved nowhere.
 // - `clientTools`: tools the client carries out, offered for this run only. A call of one asks
@@ -59,6 +61,7 @@ import { Type } from "typebox";
 
 const STATE = "oillamp-state";
 const KEY = "oillamp-key";
+const TAGS = "oillamp-tags";
 const CLIENT_TOOL = "oillamp-client-tool:";
 const ROLES = new Set(["user", "assistant", "toolResult"]);
 const SEND_FILE = "send_file";
@@ -183,6 +186,9 @@ export default function (pi) {
                 if (typeof begin.key === "string"
                         && !ctx.sessionManager.getEntries().some((entry) => entry.type === "custom" && entry.customType === KEY))
                     pi.appendEntry(KEY, { key: begin.key });
+                if (begin.tags !== null && typeof begin.tags === "object"
+                        && !ctx.sessionManager.getEntries().some((entry) => entry.type === "custom" && entry.customType === TAGS))
+                    pi.appendEntry(TAGS, { tags: begin.tags });
                 if (typeof begin.state === "string" && stateHere(ctx) !== begin.state) pi.appendEntry(STATE, { state: begin.state });
                 for (const tool of tools) {
                     pi.registerTool({

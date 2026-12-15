@@ -79,6 +79,17 @@ class AgUiClient {
         new JsonSlurper().parseText(answer.text) as Map
     }
 
+    /**
+     * The threads that have every tag in `tags`, `GET /threads?tag.<key>=<value>&…`, each as the
+     * JSON object the server wrote, in order.
+     */
+    List<Map> threadsTagged(Map<String, String> tags) {
+        var query = tags.collect { key, value -> 'tag.' + key + '=' + URLEncoder.encode(value, StandardCharsets.UTF_8) }.join('&')
+        var answer = request('GET', '/threads?' + query, withToken())
+        assert answer.status == 200 : answer.text
+        (new JsonSlurper().parseText(answer.text) as Map).threads as List<Map>
+    }
+
     /** Renames a thread, `PATCH /threads/<threadId>` with `body` as JSON, such as `[title: 'Garden']`. */
     Answer rename(String threadId, Map body) {
         exchange(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/threads/${threadId}"))

@@ -44,7 +44,10 @@ final class InternalEventJsonUtil {
     private static final Tuple<MayBeMissing> ALLOWED_TO_BE_MISSING = Tuple.of(
             new MayBeMissing(LampWebPort.class, "program"),
             new MayBeMissing(LampEvent.WebPortAsked.class, "program"),
-            new MayBeMissing(LampPrompt.class, "acceptsFiles")
+            new MayBeMissing(LampPrompt.class, "acceptsFiles"),
+            new MayBeMissing(LampPrompt.Placement.Fresh.class, "tags"),
+            new MayBeMissing(LampPrompt.Placement.Importing.class, "tags"),
+            new MayBeMissing(LampConversation.class, "tags")
     );
 
     private InternalEventJsonUtil() {}
@@ -284,7 +287,8 @@ final class InternalEventJsonUtil {
             types[i] = component.getType();
             Object value = property(node, component.getName());
             // Older supervisors did not include the listening program in web-port events, and older
-            // clients do not say whether they accept files. Read as a boolean, this is `false`.
+            // clients do not say whether they accept files. Read as a boolean, this is `false`. Tags
+            // from an older engine read as none.
             if (
                 value == MISSING &&
                 ALLOWED_TO_BE_MISSING.any(it -> it.type == type && component.getName().equals(it.property) )

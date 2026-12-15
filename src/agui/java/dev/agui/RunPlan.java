@@ -338,7 +338,8 @@ sealed interface RunPlan {
             case Where.NewConversation fresh -> fresh.history()
                     .map(history -> LampPrompt.importing(history, plan.text(), files).withHistoryFiles(sent(fresh.historyFiles())))
                     .orElseGet(() -> LampPrompt.fresh(plan.text(), files))
-                    .withConversationKey(input.threadId());
+                    .withConversationKey(input.threadId())
+                    .withConversationTags(input.options().tags());
             case Where.After after -> {
                 LampConversationHead head = heads.apply(after.message())
                         .orElseThrow(() -> new IllegalArgumentException("the message " + after.message() + " is gone from the conversation"));

@@ -71,7 +71,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep',
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
-            'LampConversationHead', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
+            'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
             'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing',
             'LampAttachment', 'LampFile'
     ] as Set

@@ -2,6 +2,7 @@ package dev.lamp;
 
 import dev.cli.LampAgentProgress;
 import dev.cli.LampConversation;
+import dev.cli.LampConversationTags;
 import dev.cli.LampFile;
 import dev.cli.LampMessage;
 import dev.cli.LampToolCall;
@@ -47,7 +48,9 @@ import sprouts.Tuple;
 ///   lists the files for the agent, and what pi has to say about pictures;
 /// - a `custom` entry `oillamp-state` with `data.state`, the shared state as JSON text, for each
 ///   change, on the line where it happened;
-/// - a `custom` entry `oillamp-key` with `data.key`, the key a client gave the conversation.
+/// - a `custom` entry `oillamp-key` with `data.key`, the key a client gave the conversation;
+/// - a `custom` entry `oillamp-tags` with `data.tags`, an object of the tags a client gave it. A tag that
+///   breaks the rules of [dev.cli.LampConversationTags] is passed over, and so are those after the most.
 ///
 /// pi keeps a conversation's name as a `session_info` entry, and the last one counts.
 /// [Lamp#renameConversation] adds one ([#nameEntry]) while pi may be writing to the same file.
@@ -69,6 +72,7 @@ final class InternalPiSessionFileUtil {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String STATE = "oillamp-state";
     private static final String KEY = "oillamp-key";
+    private static final String TAGS = "oillamp-tags";
     private static final String FILES = "oillampFiles";
     private static final String TEXT = "oillampText";
     /// How pi writes the role of a message of the agent's into its file.
@@ -96,6 +100,7 @@ final class InternalPiSessionFileUtil {
         Optional<String> newName = Optional.empty();
         boolean begun = false;
         Optional<LampId.ConversationKey> key = Optional.empty();
+        Optional<LampConversationTags> tags = Optional.empty();
         Instant started = Instant.EPOCH;
         Instant modified = Instant.EPOCH;
         List<Line> entries = new ArrayList<>();
@@ -119,6 +124,8 @@ final class InternalPiSessionFileUtil {
             else if (names) nameAtTheStart = Optional.of(record.path("name").asText(""));
             if (key.isEmpty() && type.equals("custom") && record.path("customType").asText().equals(KEY) && record.path("data").path("key").isTextual())
                 key = keyOf(record.path("data").path("key").asText());
+            if (tags.isEmpty() && type.equals("custom") && record.path("customType").asText().equals(TAGS) && record.path("data").path("tags").isObject())
+                tags = Optional.of(tagsOf(record.path("data").path("tags")));
             // Giving a conversation another name does not add to what was said in it.
             if (!names) modified = at.isAfter(modified) ? at : modified;
             entries.add(new Line(record.path("id").asText(),
@@ -126,8 +133,23 @@ final class InternalPiSessionFileUtil {
         }
         if (!isId(id)) return Optional.empty();
         LampConversation conversation = new LampConversation(new LampId.Conversation.Full(id), nameAtTheStart.orElse(""), file,
-                started, modified, key, messages(entries));
+                started, modified, key, tags.orElseGet(LampConversationTags::none), messages(entries));
         return Optional.of(newName.map(conversation::withName).orElse(conversation));
+    }
+
+    /// The tags in `object` that keep to the rules, at most as many as a conversation can have.
+    private static LampConversationTags tagsOf(JsonNode object) {
+        LampConversationTags tags = LampConversationTags.none();
+        for (var field : object.properties()) {
+            if (tags.asMap().size() == LampConversationTags.MOST_TAGS) break;
+            if (!field.getValue().isTextual()) continue;
+            try {
+                tags = tags.with(field.getKey(), field.getValue().asText());
+            } catch (IllegalArgumentException breaksTheRules) {
+                // The agent writes the file, so it may have written anything.
+            }
+        }
+        return tags;
     }
 
     /// The id of the entry written last among `lines`, where pi goes on when it opens the file.

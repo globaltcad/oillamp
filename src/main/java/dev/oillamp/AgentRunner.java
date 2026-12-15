@@ -589,9 +589,14 @@ final class AgentRunner {
             case LampPrompt.Placement.Importing importing -> importing.key();
             default -> Optional.empty();
         };
+        dev.cli.LampConversationTags tags = switch (prompt.placement()) {
+            case LampPrompt.Placement.Fresh fresh -> fresh.tags();
+            case LampPrompt.Placement.Importing importing -> importing.tags();
+            default -> dev.cli.LampConversationTags.none();
+        };
         Optional<dev.cli.LampTranscript> history = prompt.placement() instanceof LampPrompt.Placement.Importing importing
                 ? Optional.of(importing.history()) : Optional.empty();
-        return new Harness.Extras(prompt.messageId(), state, prompt.context(), prompt.clientTools(), key, history,
+        return new Harness.Extras(prompt.messageId(), state, prompt.context(), prompt.clientTools(), key, tags, history,
                 pending.run().prompt(), pending.run().files(), prompt.acceptsFiles());
     }
 

@@ -6,7 +6,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -16,6 +18,7 @@ import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import dev.cli.LampConversationTags;
 import dev.cli.LampFile;
 import dev.cli.LampId;
 
@@ -145,7 +148,8 @@ record RunInput(
     /// @param refuseOutdated the run is refused when its history does not reach the thread's end
     /// @param acceptsFiles   the client can take files from the agent, so that it may send some
     /// @param notice         what to post, and where, once the agent is done or asks something
-    record Options(boolean keepRunning, boolean refuseOutdated, boolean acceptsFiles, Optional<Notice> notice) {}
+    /// @param tags           what the thread is, for a run that starts it; a later run's are passed over
+    record Options(boolean keepRunning, boolean refuseOutdated, boolean acceptsFiles, Optional<Notice> notice, LampConversationTags tags) {}
 
     /// Reads a request's body.
     ///
@@ -198,7 +202,23 @@ record RunInput(
         JsonNode options = input.path("forwardedProps").path("oillamp");
         return new RunInput(threadId, runId, messages, stateJson, tools, context,
                 new Options(options.path("keepRunning").asBoolean(false), options.path("refuseOutdated").asBoolean(false),
-                        options.path("acceptsFiles").asBoolean(false), Notice.read(options.path("notify"))));
+                        options.path("acceptsFiles").asBoolean(false), Notice.read(options.path("notify")), tags(options.path("tags"))));
+    }
+
+    /// The tags in `tags`, an object of texts, or none when it is missing.
+    ///
+    /// @throws IllegalArgumentException when it is something else, or the tags break the rules of
+    ///                                  [LampConversationTags#of]
+    private static LampConversationTags tags(JsonNode tags) {
+        if (tags.isMissingNode() || tags.isNull()) return LampConversationTags.none();
+        if (!tags.isObject()) throw new IllegalArgumentException("\"forwardedProps.oillamp.tags\" is not an object");
+        Map<String, String> read = new LinkedHashMap<>();
+        for (var tag : tags.properties()) {
+            if (!tag.getValue().isTextual())
+                throw new IllegalArgumentException("the value of the tag \"" + tag.getKey() + "\" is not a text");
+            read.put(tag.getKey(), tag.getValue().asText());
+        }
+        return LampConversationTags.of(read);
     }
 
     /// A part that is not a text. One the agent cannot use leaves a note in its place: AG-UI asks that
