@@ -129,12 +129,13 @@ class ReturningToTheLampSpec extends Specification {
             for (conversation in [mine, job]) {
                 var file = home.resolve(conversation.file())
                 Files.createDirectories(file.parent)
-                // The engine names a job's conversation after the run and the job, which is how
-                // the lamp tells the scheduled run from the user's own conversation.
+                // The engine names a job's conversation after the run and the job before it asks
+                // anything, which is how the lamp tells the scheduled run from the user's own.
                 var named = conversation.job().isEmpty() ? '' : """
-{"type":"session_info","id":"n1","parentId":"q1","timestamp":"2026-10-26T12:00:02Z","name":"run-1 (${conversation.job()})"}"""
-                Files.writeString(file, """{"type":"session","version":3,"id":"${conversation.id()}","timestamp":"2026-10-26T12:00:00Z","cwd":"/home/agent"}
-{"type":"message","id":"q1","parentId":null,"timestamp":"2026-10-26T12:00:01Z","message":{"role":"user","content":[{"type":"text","text":"${conversation.title(Lang.ENGLISH)}"}]}}${named}
+{"type":"session_info","id":"n1","parentId":null,"timestamp":"2026-10-26T12:00:00Z","name":"run-1 (${conversation.job()})"}"""
+                var asked = conversation.job().isEmpty() ? 'null' : '"n1"'
+                Files.writeString(file, """{"type":"session","version":3,"id":"${conversation.id()}","timestamp":"2026-10-26T12:00:00Z","cwd":"/home/agent"}${named}
+{"type":"message","id":"q1","parentId":${asked},"timestamp":"2026-10-26T12:00:01Z","message":{"role":"user","content":[{"type":"text","text":"${conversation.title(Lang.ENGLISH)}"}]}}
 """)
             }
             SwingUtilities.invokeAndWait { app.sleep(genie.id()) }
