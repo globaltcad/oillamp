@@ -957,7 +957,10 @@ final class SimulatedMachine implements Machine {
             for (String line : Files.readAllLines(opened)) {
                 com.fasterxml.jackson.databind.JsonNode record = JSON.readTree(line);
                 if (record.path("type").asText().equals("session")) sessionId = record.path("id").asText();
-                else if (record.path("id").isTextual()) leaf = Optional.of(record.path("id").asText());
+                else if (record.path("id").isTextual()) {
+                    leaf = Optional.of(record.path("id").asText());
+                    entries = Math.max(entries, numberOf(record.path("id").asText()));
+                }
                 if (record.path("type").asText().equals("model_change")) {
                     provider = record.path("provider").asText();
                     model = record.path("modelId").asText();
@@ -1381,6 +1384,17 @@ final class SimulatedMachine implements Machine {
         }
 
         /// Adds an entry to the open conversation, after the one it stands at, and stands at it.
+        /// Which of the entries this pi wrote `id` is, counted as `write` counts them; 0 for an id
+        /// someone else gave. Pi opening a conversation again counts on from there, so that, like
+        /// the real pi's random ids, no new entry has the id of an old one.
+        private static int numberOf(String id) {
+            try {
+                return Math.max(0, Integer.parseInt(id, 16) - 0x1000_0000);
+            } catch (NumberFormatException notOurs) {
+                return 0;
+            }
+        }
+
         private void write(com.fasterxml.jackson.databind.node.ObjectNode entry) {
             entries++;
             String id = String.format("%08x", 0x1000_0000 + entries);
