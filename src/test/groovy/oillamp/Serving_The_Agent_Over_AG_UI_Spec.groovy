@@ -153,6 +153,55 @@ class Serving_The_Agent_Over_AG_UI_Spec extends Specification {
             'from the web page https://elsewhere.example, with the token' | ['Authorization': 'Bearer first-client-token', 'Origin': 'https://elsewhere.example'] || 403 | 'https://elsewhere.example'
     }
 
+    def 'The server refuses a run whose body #what with `400` and the reason, and the agent receives nothing'() {
+        reportInfo '''
+            A client with a bug can send a run that is no `RunAgentInput` the server can read. The
+            server answers such a request with `400` and a line of text that says what is wrong,
+            so that whoever writes the client can find the mistake, and it streams no event: the
+            agent receives nothing of the run.
+        '''
+        given: 'a lamp that serves AG-UI on this machine, and the prompts its agent receives'
+            var host = new ScenarioHost(tmp)
+            var prompts = new LinkedBlockingQueue<String>()
+            host.machine { it.reallyRuns('ssh-keygen').agent { String prompt -> prompts << prompt; 'Done.' } }
+            var port = new ServerSocket(0).withCloseable { it.localPort }
+            host.givenConfig(host.lampPath(), """
+                schema_version = 1
+
+                [agui]
+                serve = "local"
+                port = ${port}
+                tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
+            """.stripIndent())
+            assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
+            assert lamp.awaitRunning(Duration.ofSeconds(30))
+            var client = new AgUiClient(port, 'first-client-token')
+
+        when: 'the client sends, with its token, a run whose body #what'
+            var answer = client.post(body)
+
+        then: 'the server answers `400` with a reason that contains #why, and streams no event'
+            answer.status == 400
+            answer.text.contains(why)
+            answer.events.isEmpty()
+
+        and: 'the agent received no prompt'
+            prompts.poll(1, TimeUnit.SECONDS) == null
+
+        cleanup:
+            lamp?.close()
+
+        where:
+            what                                       | body                                                                                                || why
+            'is cut off in the middle of its JSON'     | '{"threadId": "thread-1", "runId": "run-1", "messages": ['                                         || 'not JSON'
+            'is a JSON list'                           | '[]'                                                                                                || 'not a JSON object'
+            'has an empty `runId`'                     | '{"threadId": "thread-1", "runId": "", "messages": []}'                                             || '"runId"'
+            'has `messages` that are not a list'       | '{"threadId": "thread-1", "runId": "run-1", "messages": "Hello"}'                                   || '"messages" is not a list'
+            'has a user message without `content`'     | '{"threadId": "thread-1", "runId": "run-1", "messages": [{"id": "user-1", "role": "user"}]}'        || 'user-1'
+            'has a `threadId` with a space in it'      | '{"threadId": "thread 1", "runId": "run-1", "messages": [{"id": "user-1", "role": "user", "content": "Hi"}]}' || 'thread 1'
+    }
+
     def 'A web page from an allowed origin passes the browser\'s preflight, and may read the run\'s events'() {
         reportInfo '''
             Let's consider a chat page at https://chat.example.com, which the person opens in a

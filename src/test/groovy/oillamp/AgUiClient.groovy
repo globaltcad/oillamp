@@ -63,6 +63,17 @@ class AgUiClient {
     }
 
     /**
+     * Sends a run whose body is `body`, as it is, with the client's token: for a body that is not
+     * the JSON of a map, as a client with a bug may send.
+     */
+    Answer post(String body) {
+        exchange(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))
+                .timeout(Duration.ofSeconds(60))
+                .header('Authorization', 'Bearer ' + token).header('Content-Type', 'application/json')
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build()) { true }
+    }
+
+    /**
      * Opens a thread with the client's token, `GET /threads/<threadId>`, and hands each event to
      * `goOn` as it arrives, until the stream ends or `goOn` returns false; then the client closes
      * the connection.
