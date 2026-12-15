@@ -41,7 +41,7 @@ public final class AppLog {
         ERROR, WARN, INFO, DEBUG, TRACE;
 
         /// Whether a line of this level is shown, or kept, when `least` is the finest wanted.
-        public boolean atLeast(Level least) { return ordinal() <= least.ordinal(); }
+        public boolean atLeast(Level least) { return compareTo(least) <= 0; }
     }
 
     /// One line of the log.
