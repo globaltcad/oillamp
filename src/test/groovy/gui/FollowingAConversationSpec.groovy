@@ -267,17 +267,21 @@ class FollowingAConversationSpec extends Specification {
     def 'A genie that was stopped is no problem'() {
         reportInfo """
             When the user stops the genie, the model's answer ends with an error too: pi says the
-            request was aborted. The user did that themselves, so the chat says so in grey, as a
-            notice, not as a problem in red beside a dizzy genie.
+            request was aborted, with or without a full stop, and oillamp says "the answer was
+            stopped" when pi said nothing. The user did that themselves, so the chat says so in
+            grey, as a notice, not as a problem in red beside a dizzy genie.
         """
-        when:
+        when: 'the genie stops after the first half of its answer, with the error in the row below'
             var stopped = genie.withDraft('hi').send()
                     .hear(new PiEvent.Said('Half'))
-                    .hear(new PiEvent.Answered('Half', 'Request was aborted', 0, ''))
+                    .hear(new PiEvent.Answered('Half', error, 0, ''))
 
-        then:
+        then: 'the chat keeps the half answer, and says in a notice that the genie stopped'
             stopped.transcript().entries()*.words(Lang.ENGLISH) == ['hi', 'Half', 'Stopped before the answer was done.']
             !stopped.transcript().entries().last().isFailed()
+
+        where:
+            error << ['Request was aborted', 'Request was aborted.', 'The answer was stopped']
     }
 
     def 'An answer the genie used tools after said what it was doing'() {
