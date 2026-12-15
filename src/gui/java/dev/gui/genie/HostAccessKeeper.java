@@ -29,7 +29,8 @@ import sprouts.Tuple;
 /// Reads a genie's host access from its lamp, and writes the rules its page shows into it, with
 /// [LampSettingsPage]. Each tab saves only its own changes.
 /// Writing needs the genie asleep; the page only offers it then. Also hears the requests the
-/// genie's lamp asks the user while it is awake, and the web servers it published.
+/// genie's lamp asks the user while it is awake, the web servers it published, and its AG-UI
+/// server.
 ///
 /// Each call starts an engine process that ends by itself, which takes a moment, so the work is
 /// done one piece after the other on a thread of its own, and the calls return at once.
@@ -150,7 +151,13 @@ public final class HostAccessKeeper {
     /// changes; the host access page lists them as it said last.
     void onLampEvent(LampEvent event, Instant now) {
         switch (event) {
-            case LampEvent.SessionStateChanged changed -> change(it -> it.withWebPorts(LampApiConversionUtil.webPorts(changed.status().webPorts())));
+            case LampEvent.SessionStateChanged changed -> {
+                // Said again whenever anything in the session changes, such as who used its AG-UI
+                // server; the page changes only when what it shows did.
+                var ports = LampApiConversionUtil.webPorts(changed.status().webPorts());
+                var agui = LampApiConversionUtil.aguiServer(changed.status().agui());
+                change(it -> it.webPorts().equals(ports) && it.aguiServer().equals(agui) ? it : it.withWebPorts(ports).withAguiServer(agui));
+            }
             case LampEvent.HostAccessRequested asked -> requested.put(asked.run() + " " + asked.tool(), asked.said());
             case LampEvent.HostAccessDecided decided -> {
                 String said = Optional.ofNullable(requested.remove(decided.run() + " " + decided.tool())).orElse("");
@@ -172,7 +179,7 @@ public final class HostAccessKeeper {
     void wentOut() {
         requested.clear();
         changeNotifications(Notifications::wentOut);
-        change(it -> it.withWebPorts(Tuple.of(HostAccess.WebPort.class)));
+        change(it -> it.withWebPorts(Tuple.of(HostAccess.WebPort.class)).withAguiServer(Optional.empty()));
     }
 
     private void change(UnaryOperator<HostAccess> change) {

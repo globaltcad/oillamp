@@ -1,6 +1,7 @@
 package dev.gui.model;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.Optional;
 
 import sprouts.Tuple;
@@ -33,6 +34,8 @@ import sprouts.Tuple;
 ///                  the lamp's session said last; none while the lamp is out
 /// @param userWideMcp the MCP servers `~/.config/oillamp/config.toml` lists for every lamp of
 ///                  the user, which Genies shows and does not change
+/// @param aguiServer the AG-UI server the lamp's session runs, as it said last; empty while it
+///                  runs none, and while the lamp is out
 /// @param wakeWaits whether the user asked the genie to wake while the page had changes that
 ///                  are not saved, and it waits until they save or discard them. Never while
 ///                  there are none
@@ -45,6 +48,7 @@ public record HostAccess(
     Optional<Problem> problem,
     Tuple<WebPort> webPorts,
     Tuple<McpServer> userWideMcp,
+    Optional<AguiServer> aguiServer,
     boolean wakeWaits
 ) {
 
@@ -74,7 +78,7 @@ public record HostAccess(
         }
     }
 
-    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), false);
+    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), Optional.empty(), false);
 
     /// What the agent may do on this computer: `may` in the lamp's file. A ladder: each step
     /// allows everything the one before it does, and more.
@@ -316,20 +320,22 @@ public record HostAccess(
         }
     }
 
-    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
+    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
     /// With `saved` as what the lamp's file has, and the page still showing its draft.
-    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
-    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
-    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, wakeWaits); }
-    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, wakeWaits); }
-    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, wakeWaits); }
+    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
+    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
+    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, aguiServer, wakeWaits); }
+    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, aguiServer, wakeWaits); }
+    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
+    /// With `server` as the AG-UI server the lamp's session runs now, as it said last.
+    public HostAccess withAguiServer(Optional<AguiServer> server) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, server, wakeWaits); }
     /// With the genie waiting, or not, to wake until the changes on the page are saved or
     /// discarded. It cannot wait while there are none.
-    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, waits); }
+    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, waits); }
 
     /// Read from the lamp, or saved to it: what the page shows is what the file has.
     public HostAccess readAs(boolean lamp, Rules rules) {
-        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, false);
+        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, aguiServer, false);
     }
 
     /// The parts of the page whose changes are not saved yet, in the order of their buttons:
@@ -358,6 +364,13 @@ public record HostAccess(
     /// so nothing for a wake to wait for.
     public HostAccess withoutChanges() { return withDraft(saved); }
 
+    /// Whether the AG-UI server that runs serves other settings than the lamp's file has, as
+    /// after the file was changed by hand while the genie was awake: they take effect when it
+    /// wakes next.
+    public boolean aguiServerDiffers() {
+        return aguiServer.map(server -> !server.settings().equals(saved.agui())).orElse(false);
+    }
+
     /// Whether the page shows an `[agui]` table the lamp's file does not have yet: the AG-UI part.
     public boolean aguiChanged() { return !draft.agui().equals(saved.agui()); }
 
@@ -366,7 +379,7 @@ public record HostAccess(
     public HostAccess withoutAguiChanges() { return withDraft(draft.withAgui(saved.agui())); }
 
     /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
-    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, wakeWaits); }
+    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, aguiServer, wakeWaits); }
 
     /// Whether the page shows MCP servers, or tokens for them, that the lamp and Genies do not
     /// keep yet: the MCP part.
@@ -810,4 +823,43 @@ public record HostAccess(
         @Override public String toString() { return "AguiToken[sha256=" + sha256 + "]"; }
     }
 
+    // ─── the AG-UI server that runs ────────────────────────────────────────────────────────
+
+    /// The AG-UI server a lamp's session runs, as it said last.
+    ///
+    /// @param address  where a chat app on this computer reaches it, such as
+    ///                 `http://127.0.0.1:7700/`; always plain `http`
+    /// @param settings the `[agui]` table the session started it with, as the page shows such a
+    ///                 table; the lamp's file may have changed since
+    /// @param clients  what chat apps did with it lately, the latest first
+    public record AguiServer(String address, Agui settings, Tuple<AguiClient> clients) {
+
+        /// The address without the `/` at its end, as a chat app's address field takes it, such
+        /// as `http://127.0.0.1:7700`.
+        public String shortAddress() { return address.endsWith("/") ? address.substring(0, address.length() - 1) : address; }
+    }
+
+    /// The requests of one chat app, or other program, to the AG-UI server that ended the same
+    /// way, as the lamp's session said.
+    ///
+    /// @param program  what the program calls itself in its requests, such as
+    ///                 `ChatApp/1.2 (Linux)`, as it sent it; empty when it said nothing
+    /// @param answer   what the server did with them
+    /// @param requests how many there were
+    /// @param last     when the last of them came
+    public record AguiClient(String program, AguiAnswer answer, int requests, Instant last) {}
+
+    /// What the AG-UI server did with a chat app's requests.
+    public sealed interface AguiAnswer {
+        /// It took them, with the token whose SHA-256 begins with `token`, 8 hexadecimal digits.
+        record Served(String token) implements AguiAnswer {}
+        /// It refused them: they carried no token.
+        record NoToken() implements AguiAnswer {}
+        /// It refused them: their token is none of the lamp's.
+        record UnknownToken() implements AguiAnswer {}
+        /// It refused them: they came from a web page whose `origin` is not among those that may use it.
+        record OriginNotAllowed(String origin) implements AguiAnswer {}
+        /// It refused them: they were addressed to `host`, a name it does not answer to.
+        record HostNotServed(String host) implements AguiAnswer {}
+    }
 }

@@ -524,6 +524,7 @@ final class HostAccessPage {
         Val<Boolean> hosts = Viewable.of(Boolean.class, shown, agui.open(), (a, b) -> a && b);
         return
             page
+            .add(WHOLE, agui.whatRunsNow().isVisibleIf(shown))
             .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", agui.whatItIs()))
             .add(WHOLE, box().withLayout(state.viewAs(Layout.class, it -> it.area().width() >= 1100
                     ? TIERS_SIDE_BY_SIDE : TIERS_ONE_UNDER_THE_OTHER))

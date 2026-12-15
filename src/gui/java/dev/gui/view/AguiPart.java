@@ -1,13 +1,18 @@
 package dev.gui.view;
 
+import java.awt.Color;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import javax.swing.JButton;
 import javax.swing.JPanel;
+import dev.gui.model.DateWordingUtil;
+import dev.gui.model.Genie;
 import dev.gui.model.HostAccess;
 import dev.gui.model.Lang;
 import dev.gui.model.Palette;
@@ -78,6 +83,17 @@ final class AguiPart {
     private static final int LIST_HEIGHT = 96;
     /// From this width up, the QR code stands beside what it says; on a narrower page, above it.
     private static final int QR_BESIDE_ITS_WORDS_FROM = 460;
+    /// From this width up, a chat app's row is one line.
+    private static final int CLIENT_IN_ONE_LINE_FROM = 720;
+    /// The dot, the name, what the server did, and when, in this order.
+    private static final Layout CLIENT_IN_ONE_LINE = clientLayout("[][0:250:250][grow, 0::][]", "cell 1 0, growx, wmin 0", "cell 2 0, growx, wmin 0", "cell 3 0, right");
+    private static final Layout CLIENT_IN_TWO_LINES = clientLayout("[][grow][]", "cell 1 0, wmin 0", "cell 1 1, span 2, growx, wmin 0", "cell 2 0, right");
+
+    private static Layout clientLayout(String columns, String program, String answer, String when) {
+        return
+            Layout.mig(LayoutConstraint.of("fillx, ins 4 0 4 0, gap 10 2"), LayoutConstraint.of(columns), LayoutConstraint.of(""))
+            .withChildConstraints(MigAddConstraint.of("cell 0 0, aligny center"), MigAddConstraint.of(program), MigAddConstraint.of(answer), MigAddConstraint.of(when));
+    }
 
     private final HostAccessPage page;
     private final Val<Theme> theme;
@@ -99,6 +115,8 @@ final class AguiPart {
     /// Whether the user asked to see the new token, and its code; and whether they copied it.
     private final Var<Boolean> shown = Var.of(false);
     private final Var<Boolean> copied = Var.of(false);
+    /// Whether the user copied the server's address, which Copy beside it says.
+    private final Var<Boolean> addressCopied = Var.of(false);
     /// The address the code has beside the token: the likely one, until the user corrects it.
     private final Val<String> likelyAddress;
     private final Var<String> address;
@@ -147,7 +165,10 @@ final class AguiPart {
     private record HashRow(String hash, boolean saved) {}
 
     /// Mask it on navigation, but do not lose a token that has not yet been saved.
-    void mask() { shown.set(From.VIEW, false); }
+    void mask() {
+        shown.set(From.VIEW, false);
+        addressCopied.set(From.VIEW, false);
+    }
 
     private void showCode() { qr.show(shown.get() ? addressAndToken() : ""); }
 
@@ -225,6 +246,151 @@ final class AguiPart {
                 .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(13)))
             )
             .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THE_PORT_IT_LISTENS_ON_FROM_1024_TO_65535), Val.of(true)));
+    }
+
+    // ─── what runs now ─────────────────────────────────────────────────────────────────────
+
+    /// What the AG-UI server does now, as the genie's lamp said, never as the page's settings
+    /// say: whether it listens, and where.
+    private enum Running {
+        /// It listens, at the address the lamp said.
+        LISTENING,
+        /// The genie is waking, and its lamp has not said yet.
+        WAKING,
+        /// The genie sleeps, and its lamp's file turns AG-UI on: it starts when the genie wakes.
+        STARTS_WHEN_IT_WAKES,
+        /// The genie sleeps, and its lamp's file turns AG-UI off.
+        OFF,
+        /// The genie is awake without a server: its lamp woke with AG-UI off.
+        WOKE_WITH_IT_OFF
+    }
+
+    private static Running running(Genie genie) {
+        HostAccess access = genie.hostAccess();
+        if (access.aguiServer().isPresent()) return Running.LISTENING;
+        if (genie.phase() == Genie.Phase.WAKING) return Running.WAKING;
+        if (genie.phase().isAwake()) return Running.WOKE_WITH_IT_OFF;
+        return access.saved().agui().serve() == HostAccess.Serving.OFF ? Running.OFF : Running.STARTS_WHEN_IT_WAKES;
+    }
+
+    /// The line on top of the part: whether the server listens now, and where, with Copy;
+    /// under it, when the server runs other settings than the lamp's file has, that these take
+    /// effect when the genie wakes next; and while it listens, what chat apps did with it.
+    ///
+    /// The address and Copy stand beside the words at every width: the address is short, and
+    /// the words wrap under it.
+    UIForPanel<JPanel> whatRunsNow() {
+        Val<Running> now = page.genie.viewAs(Running.class, AguiPart::running);
+        Val<Boolean> listening = now.viewAs(Boolean.class, it -> it == Running.LISTENING);
+        Val<String> says = Viewable.of(String.class, page.genie, words, (it, w) -> switch (running(it)) {
+            case LISTENING -> w.LISTENING_AT();
+            case WAKING -> w.NOT_RUNNING_YET_IT_IS_WAKING(it.name());
+            case STARTS_WHEN_IT_WAKES -> w.NOT_RUNNING_IT_STARTS_WHEN_WAKES(it.name());
+            case OFF -> w.NOT_RUNNING_AG_UI_IS_OFF();
+            case WOKE_WITH_IT_OFF -> w.NOT_RUNNING_IT_WOKE_WITH_AG_UI_OFF(it.name());
+        });
+        Val<String> address = page.hostAccess.viewAs(String.class, it -> it.aguiServer().map(HostAccess.AguiServer::shortAddress).orElse(""));
+        Val<Boolean> differs = page.hostAccess.viewAs(Boolean.class, HostAccess::aguiServerDiffers);
+        return
+            panel("fillx, wrap 1, ins 10 14 12 14, gap 8, hidemode 3", "[grow]")
+            .withStyle(page.palette, (p, it) -> it.backgroundColor(p.SMOKE()).borderRadius(12))
+            .add("growx, wmin 0",
+                box("fillx, ins 0, gap 10, hidemode 3", "[][grow][]")
+                .add("aligny center", ViewPartsUtil.dot(Viewable.of(Color.class, listening, page.palette, (on, p) -> on ? p.FLAME() : ViewPartsUtil.dim(p.SUBTEXT())), 8))
+                .add("growx, wmin 0, aligny center",
+                    box("ins 0, gap 8, hidemode 3, fillx", "[][grow]")
+                    .add("aligny center", label(says).isVisibleIf(listening).withStyle(theme, (t, it) -> it.componentFont(f -> f.family(t.fonts().FONT()).size(13).color(t.palette().TEXT()))))
+                    .add("growx, wmin 0, aligny center",
+                        label(address).isVisibleIf(listening)
+                        .withStyle(theme, (t, it) -> it.componentFont(f -> f.family(t.fonts().MONO()).size(13).color(t.palette().BRASS())))
+                    )
+                    .add("span 2, growx, wmin 0", ViewPartsUtil.wrapped(theme, says, Palette::SUBTEXT, listening.viewAs(Boolean.class, it -> !it)))
+                )
+                .add("aligny center",
+                    button(Viewable.of(String.class, addressCopied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
+                    .isVisibleIf(listening)
+                    .withTooltip(words.viewAsString(Lang.HostAccessPage::COPY_THE_ADDRESS))
+                    .onClick(_ -> {
+                        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(address.get()), null);
+                        addressCopied.set(From.VIEW, true);
+                    })
+                )
+            )
+            .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::IT_RUNS_OTHER_SETTINGS_THAN_THESE), Palette::BRASS, differs))
+            .add("growx, wmin 0", recentChatApps().isVisibleIf(listening));
+    }
+
+    /// What chat apps did with the server since the genie woke, the latest first: a row each,
+    /// with a dot lit for one the server took, and dim for one it refused.
+    private UIForBox<JBox> recentChatApps() {
+        Val<Tuple<ClientRow>> rows = Viewable.of(Tuple.classTyped(ClientRow.class), page.state, words, (state, w) ->
+            state.genie().hostAccess().aguiServer().map(server -> server.clients().mapTo(ClientRow.class, client ->
+                ClientRow.of(client, state.now(), w, state.lang(), state.genie().name())
+            )).orElse(Tuple.of(ClientRow.class))
+        );
+        Val<Boolean> none = rows.viewAs(Boolean.class, Tuple::isEmpty);
+        return
+            box("fillx, wrap 1, ins 0, gap 4, hidemode 3", "[grow]")
+            .add("growx, wmin 0, gaptop 4",
+                box("fillx, ins 0", "[grow]").withStyle(page.palette, (p, it) -> it.borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140)))
+            )
+            .add("growx, wmin 0", page.heading(words.viewAsString(Lang.HostAccessPage::RECENT_CHAT_APPS), Val.of(true)))
+            .add("growx, wmin 0", ViewPartsUtil.note(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::NO_CHAT_APP_HAS_REACHED_IT_SINCE_IT_WOKE), none))
+            .add("growx, wmin 0",
+                panel("fillx, wrap 1, ins 0, gap 0", "[grow]")
+                .withMinSize(0, 0)
+                .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+                .addAll("growx, wmin 0", rows, row -> UI.of(UI.use(page.look, () -> clientRow(row).get(JPanel.class))))
+            )
+            .add("growx, wmin 0", ViewPartsUtil.note(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::WHAT_CHAT_APPS_DID_SINCE_IT_WOKE), none.viewAs(Boolean.class, it -> !it)));
+    }
+
+    /// One row of the recent chat apps, worded.
+    ///
+    /// @param program  the program's name, or the words for a program without one; its label
+    ///                 cuts it short with `…` at the width its column has, and says it all to
+    ///                 the pointer
+    /// @param answer   what the server did, in words
+    /// @param served   whether it took them
+    /// @param when     how long ago the last came, and how many, such as "2 minutes ago · ×12"
+    private record ClientRow(String program, String answer, boolean served, String when) {
+        static ClientRow of(HostAccess.AguiClient client, Instant now, Lang.HostAccessPage words, Lang lang, String genie) {
+            String whole = client.program().isBlank() ? words.A_PROGRAM_WITHOUT_A_NAME() : client.program();
+            String answer = switch (client.answer()) {
+                case HostAccess.AguiAnswer.Served served -> words.CONNECTED_WITH_THE_TOKEN(served.token());
+                case HostAccess.AguiAnswer.NoToken _ -> words.REFUSED_IT_SENT_NO_TOKEN();
+                case HostAccess.AguiAnswer.UnknownToken _ -> words.REFUSED_A_TOKEN_IT_DOES_NOT_KNOW(genie);
+                case HostAccess.AguiAnswer.OriginNotAllowed refused -> words.REFUSED_THE_WEB_PAGE_MAY_NOT_USE_IT(refused.origin());
+                case HostAccess.AguiAnswer.HostNotServed refused -> words.REFUSED_ADDRESSED_TO_A_NAME_IT_DOES_NOT_ANSWER_TO(refused.host());
+            };
+            Duration since = Duration.between(client.last(), now);
+            String when = DateWordingUtil.ago(since.isNegative() ? Duration.ZERO : since, lang.DATES());
+            if (client.requests() > 1) when += " · ×" + client.requests();
+            return new ClientRow(whole, answer, client.answer() instanceof HostAccess.AguiAnswer.Served, when);
+        }
+    }
+
+    /// A chat app: the dot, its name, what the server did, and when, as the page's width lets
+    /// them stand: in one line on a wide page, and what the server did under the name on a
+    /// narrower one, where it would be squeezed into a few words a line.
+    ///
+    ///     from CLIENT_IN_ONE_LINE_FROM   [● ChatApp/1.2 (Linux)   Connected, with the token 3f9a…   2 minutes ago]
+    ///     narrower                       [● ChatApp/1.2 (Linux)                                     2 minutes ago]
+    ///                                    [  Connected, with the token 3f9a…                                       ]
+    private UIForPanel<JPanel> clientRow(ClientRow row) {
+        return
+            panel().withLayout(page.state.viewAs(Layout.class, it -> it.area().width() >= CLIENT_IN_ONE_LINE_FROM ? CLIENT_IN_ONE_LINE : CLIENT_IN_TWO_LINES))
+            .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+            .add(ViewPartsUtil.dot(page.palette.viewAs(Color.class, p -> row.served() ? p.FLAME() : p.TROUBLE()), 7))
+            .add(
+                label(row.program()).withTooltip(row.program())
+                .withStyle(theme, (t, it) -> it.componentFont(f -> f.family(t.fonts().MONO()).size(12).color(t.palette().TEXT())))
+            )
+            .add(ViewPartsUtil.wrapped(theme, Val.of(row.answer()), p -> row.served() ? p.SUBTEXT() : p.TROUBLE(), Val.of(true)))
+            .add(
+                label(row.when())
+                .withStyle(theme, (t, it) -> it.componentFont(f -> f.family(t.fonts().FONT()).size(11).color(t.palette().SUBTEXT())))
+            );
     }
 
     // ─── tokens ────────────────────────────────────────────────────────────────────────────

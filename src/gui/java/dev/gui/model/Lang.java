@@ -3774,7 +3774,7 @@ public enum Lang {
                 case ENGLISH -> "The ports listed below, each time " + genie + " wakes, and no others.";
                 case GERMAN -> "Die unten gelisteten Ports, jedes Mal wenn " + genie + " aufwacht, und keine anderen.";
                 case SPANISH -> "Los puertos listados abajo, cada vez que " + genie + " despierta, y ningún otro.";
-                case JAPANESE -> "" + genie + " が起きるたびに、下の一覧のポートだけを開きます。";
+                case JAPANESE -> genie + " が起きるたびに、下の一覧のポートだけを開きます。";
                 case CHINESE -> "每次 " + genie + " 醒来时，只开放下面列出的端口，不开放其他端口。";
             };
         }
@@ -3824,7 +3824,7 @@ public enum Lang {
                 case ENGLISH -> "Published as " + genie + " woke: each port in the sandbox, and the link that opens it in your browser. They close when it sleeps.";
                 case GERMAN -> "Freigegeben, als " + genie + " aufwachte: jeder Port in der Sandbox und der Link, der ihn in deinem Browser öffnet. Sie schließen sich, wenn er schläft.";
                 case SPANISH -> "Publicados cuando " + genie + " despertó: cada puerto del sandbox y el enlace que lo abre en tu navegador. Se cierran cuando se duerme.";
-                case JAPANESE -> "" + genie + " が起きたときに公開されました。サンドボックス内の各ポートと、それをブラウザーで開くリンクです。眠ると閉じます。";
+                case JAPANESE -> genie + " が起きたときに公開されました。サンドボックス内の各ポートと、それをブラウザーで開くリンクです。眠ると閉じます。";
                 case CHINESE -> "" + genie + " 醒来时已发布：沙盒里的每个端口，以及在你的浏览器中打开它的链接。它休眠时会关闭。";
             };
         }
@@ -3924,7 +3924,7 @@ public enum Lang {
                 case ENGLISH -> "Web servers " + genie + " started since it woke, as the choice above allows, with the program serving each. They close when it sleeps.";
                 case GERMAN -> "Webserver, die " + genie + " seit dem Aufwachen gestartet hat, soweit die Wahl oben es erlaubt, jeweils mit dem Programm dahinter. Sie schließen sich, wenn er schläft.";
                 case SPANISH -> "Servidores web que " + genie + " ha iniciado desde que despertó, según lo permita la opción de arriba, cada uno con el programa que lo sirve. Se cierran cuando se duerme.";
-                case JAPANESE -> "" + genie + " が起きてから起動し、上の設定で開かれた Web サーバーです。それぞれを提供しているプログラムも表示します。眠ると閉じます。";
+                case JAPANESE -> genie + " が起きてから起動し、上の設定で開かれた Web サーバーです。それぞれを提供しているプログラムも表示します。眠ると閉じます。";
                 case CHINESE -> "" + genie + " 醒来后启动、且上面的设置允许开放的网页服务器，并附上提供它的程序。它休眠时会关闭。";
             };
         }
@@ -4078,7 +4078,7 @@ public enum Lang {
                 case ENGLISH -> "The sandbox of " + genie + " may reach any site on the internet that no rule below refuses.";
                 case GERMAN -> "Die Sandbox von " + genie + " erreicht jede Seite im Internet, die keine Regel unten verweigert.";
                 case SPANISH -> "El sandbox de " + genie + " puede llegar a cualquier sitio de internet que ninguna regla de abajo rechace.";
-                case JAPANESE -> "" + genie + " のサンドボックスは、下のルールが拒否しないインターネット上のどのサイトにも接続できます。";
+                case JAPANESE -> genie + " のサンドボックスは、下のルールが拒否しないインターネット上のどのサイトにも接続できます。";
                 case CHINESE -> "" + genie + " 的沙盒可以访问互联网上任何未被下面规则拒绝的网站。";
             };
         }
@@ -4088,7 +4088,7 @@ public enum Lang {
                 case ENGLISH -> "The sandbox of " + genie + " reaches nothing on the internet but what a rule below allows. Its model, its MCP servers and the forwards still work: they do not go through the rules.";
                 case GERMAN -> "Die Sandbox von " + genie + " erreicht im Internet nur, was eine Regel unten erlaubt. Sein Modell, seine MCP-Server und die Weiterleitungen gehen weiter: Für sie gelten die Regeln nicht.";
                 case SPANISH -> "El sandbox de " + genie + " no llega a nada de internet salvo lo que permita una regla de abajo. Su modelo, sus servidores MCP y los reenvíos siguen funcionando: no pasan por las reglas.";
-                case JAPANESE -> "" + genie + " のサンドボックスは、下のルールが許可したもの以外、インターネットに接続できません。モデル、MCP サーバー、転送はそのまま使えます。これらはルールを通らないからです。";
+                case JAPANESE -> genie + " のサンドボックスは、下のルールが許可したもの以外、インターネットに接続できません。モデル、MCP サーバー、転送はそのまま使えます。これらはルールを通らないからです。";
                 case CHINESE -> "" + genie + " 的沙盒只能访问下面规则允许的内容。它的模型、MCP 服务器和转发仍然可用：它们不经过这些规则。";
             };
         }
@@ -4635,7 +4635,7 @@ public enum Lang {
                 case ENGLISH -> "oillamp reads this variable from its own environment when " + genie + " wakes, such as WIKI_TOKEN.";
                 case GERMAN -> "oillamp liest diese Variable aus seiner eigenen Umgebung, wenn " + genie + " aufwacht, etwa WIKI_TOKEN.";
                 case SPANISH -> "oillamp lee esta variable de su propio entorno cuando " + genie + " despierta, por ejemplo WIKI_TOKEN.";
-                case JAPANESE -> "" + genie + " が起きるとき、oillamp が自分の環境からこの変数を読みます。例：WIKI_TOKEN。";
+                case JAPANESE -> genie + " が起きるとき、oillamp が自分の環境からこの変数を読みます。例：WIKI_TOKEN。";
                 case CHINESE -> "" + genie + " 醒来时，oillamp 会从它自己的环境里读取这个变量，如 WIKI_TOKEN。";
             };
         }
@@ -5293,6 +5293,172 @@ public enum Lang {
                 case SPANISH -> joined(names, ", ", " y ");
                 case JAPANESE -> String.join("、", names);
                 case CHINESE -> String.join("、", names);
+            };
+        }
+
+        /// Before the address the AG-UI server listens at, while it runs.
+        public String LISTENING_AT() {
+            return switch (lang) {
+                case ENGLISH -> "Listening at";
+                case GERMAN -> "Erreichbar unter";
+                case SPANISH -> "Escuchando en";
+                case JAPANESE -> "待ち受け中：";
+                case CHINESE -> "正在监听";
+            };
+        }
+
+        /// What Copy beside the server's address says to a pointer that rests on it.
+        public String COPY_THE_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Copy the address, for a chat app on this computer";
+                case GERMAN -> "Die Adresse kopieren, für eine Chat-App auf diesem Computer";
+                case SPANISH -> "Copiar la dirección, para una app de chat en este ordenador";
+                case JAPANESE -> "このコンピューターのチャットアプリ用にアドレスをコピー";
+                case CHINESE -> "复制地址，供这台计算机上的聊天应用使用";
+            };
+        }
+
+        public String NOT_RUNNING_IT_STARTS_WHEN_WAKES(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Not running: " + genie + " sleeps. The server starts when " + genie + " wakes.";
+                case GERMAN -> "Läuft nicht: " + genie + " schläft. Der Server startet, wenn " + genie + " aufwacht.";
+                case SPANISH -> "No está en marcha: " + genie + " duerme. El servidor arranca cuando " + genie + " despierta.";
+                case JAPANESE -> "停止中：" + genie + " は眠っています。" + genie + " が目覚めるとサーバーが起動します。";
+                case CHINESE -> "未运行：" + genie + " 正在睡眠。" + genie + " 醒来时服务器才会启动。";
+            };
+        }
+
+        public String NOT_RUNNING_AG_UI_IS_OFF() {
+            return switch (lang) {
+                case ENGLISH -> "Not running: AG-UI is off.";
+                case GERMAN -> "Läuft nicht: AG-UI ist aus.";
+                case SPANISH -> "No está en marcha: AG-UI está desactivado.";
+                case JAPANESE -> "停止中：AG-UI はオフです。";
+                case CHINESE -> "未运行：AG-UI 已关闭。";
+            };
+        }
+
+        public String NOT_RUNNING_IT_WOKE_WITH_AG_UI_OFF(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Not running: " + genie + " woke with AG-UI off.";
+                case GERMAN -> "Läuft nicht: " + genie + " ist mit ausgeschaltetem AG-UI aufgewacht.";
+                case SPANISH -> "No está en marcha: " + genie + " despertó con AG-UI desactivado.";
+                case JAPANESE -> "停止中：" + genie + " は AG-UI がオフの状態で目覚めました。";
+                case CHINESE -> "未运行：" + genie + " 醒来时 AG-UI 是关闭的。";
+            };
+        }
+
+        public String NOT_RUNNING_YET_IT_IS_WAKING(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Not running yet: " + genie + " is waking.";
+                case GERMAN -> "Läuft noch nicht: " + genie + " wacht gerade auf.";
+                case SPANISH -> "Aún no está en marcha: " + genie + " está despertando.";
+                case JAPANESE -> "まだ起動していません：" + genie + " は目覚めるところです。";
+                case CHINESE -> "尚未运行：" + genie + " 正在醒来。";
+            };
+        }
+
+        /// The AG-UI server runs with other settings than the lamp's file has, as after the file was
+        /// changed by hand.
+        public String IT_RUNS_OTHER_SETTINGS_THAN_THESE(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "The server runs with the settings " + genie + " woke with, which differ from these: the lamp's file changed since. These take effect when " + genie + " wakes next.";
+                case GERMAN -> "Der Server läuft mit den Einstellungen, mit denen " + genie + " aufgewacht ist, und die weichen von diesen ab: Die Datei der Lampe hat sich seitdem geändert. Diese gelten, wenn " + genie + " das nächste Mal aufwacht.";
+                case SPANISH -> "El servidor funciona con los ajustes con los que despertó " + genie + ", que no son estos: el archivo de la lámpara cambió desde entonces. Estos se aplican cuando " + genie + " despierte la próxima vez.";
+                case JAPANESE -> "サーバーは " + genie + " が目覚めたときの設定で動いており、ここに表示された設定とは異なります。その後ランプのファイルが変更されました。この設定は " + genie + " が次に目覚めたときに有効になります。";
+                case CHINESE -> "服务器正在使用 " + genie + " 醒来时的设置运行，与这里的设置不同：灯的文件此后被修改过。这些设置将在 " + genie + " 下次醒来时生效。";
+            };
+        }
+
+        public String RECENT_CHAT_APPS() {
+            return switch (lang) {
+                case ENGLISH -> "RECENT CHAT APPS";
+                case GERMAN -> "LETZTE CHAT-APPS";
+                case SPANISH -> "APPS DE CHAT RECIENTES";
+                case JAPANESE -> "最近のチャットアプリ";
+                case CHINESE -> "最近的聊天应用";
+            };
+        }
+
+        public String NO_CHAT_APP_HAS_REACHED_IT_SINCE_IT_WOKE(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "No chat app has reached " + genie + " since it woke.";
+                case GERMAN -> "Seit " + genie + " aufgewacht ist, hat sich keine Chat-App gemeldet.";
+                case SPANISH -> "Ninguna app de chat ha llegado a " + genie + " desde que despertó.";
+                case JAPANESE -> genie + " が目覚めてから、チャットアプリからの接続はありません。";
+                case CHINESE -> "自 " + genie + " 醒来后，还没有聊天应用连接过。";
+            };
+        }
+
+        public String WHAT_CHAT_APPS_DID_SINCE_IT_WOKE(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "What chat apps did since " + genie + " woke, the latest first. A refused one tells you what to change.";
+                case GERMAN -> "Was Chat-Apps getan haben, seit " + genie + " aufgewacht ist, das Neueste zuerst. Eine abgewiesene sagt dir, was du ändern musst.";
+                case SPANISH -> "Lo que hicieron las apps de chat desde que " + genie + " despertó, lo último primero. Una rechazada te dice qué cambiar.";
+                case JAPANESE -> genie + " が目覚めてからのチャットアプリの接続です（新しい順）。拒否された接続は、何を変えればよいかを示します。";
+                case CHINESE -> "自 " + genie + " 醒来后聊天应用的连接，最新的在前。被拒绝的连接会告诉你需要修改什么。";
+            };
+        }
+
+        public String A_PROGRAM_WITHOUT_A_NAME() {
+            return switch (lang) {
+                case ENGLISH -> "A program without a name";
+                case GERMAN -> "Ein Programm ohne Namen";
+                case SPANISH -> "Un programa sin nombre";
+                case JAPANESE -> "名前のないプログラム";
+                case CHINESE -> "未命名的程序";
+            };
+        }
+
+        /// A chat app the server took, with the token whose SHA-256 begins with `token`.
+        public String CONNECTED_WITH_THE_TOKEN(String token) {
+            return switch (lang) {
+                case ENGLISH -> "Connected, with the token " + token + "…";
+                case GERMAN -> "Verbunden, mit dem Token " + token + "…";
+                case SPANISH -> "Conectada, con el token " + token + "…";
+                case JAPANESE -> "接続済み（トークン " + token + "…）";
+                case CHINESE -> "已连接，使用令牌 " + token + "…";
+            };
+        }
+
+        public String REFUSED_IT_SENT_NO_TOKEN() {
+            return switch (lang) {
+                case ENGLISH -> "Refused: it sent no token";
+                case GERMAN -> "Abgewiesen: Sie hat kein Token geschickt";
+                case SPANISH -> "Rechazada: no envió ningún token";
+                case JAPANESE -> "拒否：トークンが送られていません";
+                case CHINESE -> "已拒绝：它没有发送令牌";
+            };
+        }
+
+        /// A chat app the AG-UI server refused, as its token is none of those of the genie.
+        public String REFUSED_A_TOKEN_IT_DOES_NOT_KNOW(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Refused: a token " + genie + " does not know";
+                case GERMAN -> "Abgewiesen: ein Token, das " + genie + " nicht kennt";
+                case SPANISH -> "Rechazada: un token que " + genie + " no conoce";
+                case JAPANESE -> "拒否：" + genie + " が知らないトークンです";
+                case CHINESE -> "已拒绝：" + genie + " 不认识这个令牌";
+            };
+        }
+
+        public String REFUSED_THE_WEB_PAGE_MAY_NOT_USE_IT(String origin) {
+            return switch (lang) {
+                case ENGLISH -> "Refused: the web page " + origin + " may not use it";
+                case GERMAN -> "Abgewiesen: Die Webseite " + origin + " darf ihn nicht nutzen";
+                case SPANISH -> "Rechazada: la página web " + origin + " no puede usarlo";
+                case JAPANESE -> "拒否：Web ページ " + origin + " は使用を許可されていません";
+                case CHINESE -> "已拒绝：网页 " + origin + " 不允许使用它";
+            };
+        }
+
+        public String REFUSED_ADDRESSED_TO_A_NAME_IT_DOES_NOT_ANSWER_TO(String host) {
+            return switch (lang) {
+                case ENGLISH -> "Refused: addressed to " + host + ", a name it does not answer to";
+                case GERMAN -> "Abgewiesen: an " + host + " gerichtet, einen Namen, auf den er nicht antwortet";
+                case SPANISH -> "Rechazada: dirigida a " + host + ", un nombre al que no responde";
+                case JAPANESE -> "拒否：宛先 " + host + " は応答しない名前です";
+                case CHINESE -> "已拒绝：发往 " + host + "，它不响应这个名称";
             };
         }
     }
