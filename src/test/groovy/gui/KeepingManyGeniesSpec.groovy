@@ -40,19 +40,33 @@ class KeepingManyGeniesSpec extends Specification {
     def 'Deleting the genie on show shows the one before it'() {
         reportInfo """
             After deleting a genie the chat does not go blank if there are others; it moves to
-            the neighbour, as a tab bar does. With none left, there is nothing selected.
+            the neighbour, as a tab bar does: the genie before the deleted one, or, when the
+            first genie was deleted, the genie that is first now. Deleting a genie that is not
+            on show leaves the chat where it is. With none left, nothing is selected, and the
+            window shows the settings, which welcome the user as on the first start.
         """
-        given:
+        given: 'genies A, B and C, with B on show'
             var a = Genie.named('A')
             var b = Genie.named('B')
             var c = Genie.named('C')
             var three = state.add(a).add(b).add(c).select(b.id())
 
-        expect:
+        expect: 'deleting B shows A, the genie before it'
             three.remove(b.id()).genie().name() == 'A'
+
+        and: 'deleting C, which is not on show, keeps B on show'
             three.remove(c.id()).genie().name() == 'B'
-            three.remove(a.id()).remove(b.id()).remove(c.id()).selected() == GeniesState.NONE
-            !three.remove(a.id()).remove(b.id()).remove(c.id()).hasGenies()
+
+        and: 'with A on show, deleting A shows B, the first genie now'
+            three.select(a.id()).remove(a.id()).genie().name() == 'B'
+
+        when: 'the user deletes every genie'
+            var none = three.remove(a.id()).remove(b.id()).remove(c.id())
+
+        then: 'nothing is selected, and the settings are on show'
+            !none.hasGenies()
+            none.selected() == GeniesState.NONE
+            none.page() == GeniesState.Page.SETTINGS
     }
 
     def 'News from a genie that was deleted meanwhile changes nothing'() {
