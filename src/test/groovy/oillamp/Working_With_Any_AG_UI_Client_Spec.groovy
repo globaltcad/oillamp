@@ -2,6 +2,7 @@ package oillamp
 
 import dev.cli.CliCommand
 import dev.cli.LampEvent
+import dev.cli.LampId
 import dev.cli.LampRunOutcome
 import dev.lamp.Lamp
 import spock.lang.Narrative
@@ -218,6 +219,61 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             answer.status == 200
             tools.poll(5, TimeUnit.SECONDS) == ['ring_bell']
             facts.poll(5, TimeUnit.SECONDS).contains('It is Sunday')
+
+        cleanup:
+            lamp?.close()
+    }
+
+    def 'A client\'s `system` and `developer` messages reach the agent as context for the run, not as messages of the conversation'() {
+        reportInfo '''
+            Some AG-UI clients keep their standing instructions for the agent in the thread, as
+            messages with the role `system` or `developer`, such as "Answer in French". The person
+            did not write them, so the server does not add them to the agent's conversation. It
+            gives the agent their text as context with the run, as it does the run's `context`
+            entries.
+
+            Such a message can only be text. An image in it reaches the agent as a note that a part
+            of the type `image` was left out, so that the agent knows that something is missing.
+        '''
+        given: 'a lamp that serves AG-UI on this machine, whose agent notes the context it is given and answers "Bonjour."'
+            var host = new ScenarioHost(tmp)
+            var facts = new LinkedBlockingQueue<List<String>>()
+            host.machine { it.reallyRuns('ssh-keygen').agentAtWork { String prompt, agent ->
+                facts << agent.context()*.value()
+                'Bonjour.'
+            } }
+            var port = new ServerSocket(0).withCloseable { it.localPort }
+            host.givenConfig(host.lampPath(), """
+                schema_version = 1
+
+                [agui]
+                serve = "local"
+                port = ${port}
+                tokens_as_sha256 = ["e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b"]
+            """.stripIndent())
+            assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
+            assert lamp.awaitRunning(Duration.ofSeconds(30))
+            var client = new AgUiClient(port, 'first-client-token')
+            var image = [type: 'image', source: [type: 'data', value: 'iVBORw0KGgo=', mimeType: 'image/png']]
+
+        when: 'the client sends "Hello" after a `system` message "Answer in French" and a `developer` message with the text "Be brief" and an image'
+            var answer = client.run([threadId: 'thread-1', runId: 'run-1', messages: [
+                    [id: 'system-1', role: 'system', content: 'Answer in French'],
+                    [id: 'developer-1', role: 'developer', content: [[type: 'text', text: 'Be brief'], image]],
+                    [id: 'user-1', role: 'user', content: 'Hello']]])
+
+        then: 'the agent is given "Answer in French" as context, and "Be brief" with a note about the image'
+            answer.status == 200
+            var given = facts.poll(5, TimeUnit.SECONDS)
+            given.contains('Answer in French')
+            var developer = given.find { it.contains('Be brief') }
+            developer.contains('image')
+            !developer.contains('iVBORw0KGgo=')
+
+        and: 'the thread\'s conversation keeps only the person\'s message and the agent\'s answer'
+            lamp.conversationWithKey(new LampId.ConversationKey('thread-1')).orElseThrow()
+                    .transcript().messages()*.text() == ['Hello', 'Bonjour.']
 
         cleanup:
             lamp?.close()
