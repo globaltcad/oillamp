@@ -72,7 +72,9 @@ public final class HostAccessKeeper {
 
     /// Saves the selected tab with one config patch. Pasted tokens go to the private shelf,
     /// not the config. If keeping them fails, reflect the TOML that did save and retain the draft.
-    public void save(HostAccess.Rules saved, HostAccess.Rules wanted) {
+    ///
+    /// @param done hears, on the thread that saves, whether everything was saved
+    public void save(HostAccess.Rules saved, HostAccess.Rules wanted, Consumer<Boolean> done) {
         if (wanted.equals(saved)) return;
         work.execute(() -> {
             try {
@@ -87,6 +89,7 @@ public final class HostAccessKeeper {
                         var kept = pasted;
                         change(it -> refreshed(it, written, kept).withDraft(it.draft()).withBusy(false)
                             .withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
+                        done.accept(false);
                         return;
                     }
                     pasted = next;
@@ -101,11 +104,14 @@ public final class HostAccessKeeper {
                     if (!saved.agui().equals(wanted.agui())) clean = clean.withAgui(saved.agui());
                     return refreshed(it.withDraft(clean), written, kept).withBusy(false);
                 });
+                done.accept(true);
             } catch (IOException | LampFailedException failed) {
                 change(it -> it.withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave(reason(failed))));
+                done.accept(false);
             } catch (RuntimeException invalid) {
                 // Do not display an exception that may quote draft or credential input.
                 change(it -> it.withBusy(false).withProblem(new HostAccess.Problem.CouldNotSave("Invalid configuration draft")));
+                done.accept(false);
             } catch (InterruptedException interrupted) {
                 change(it -> it.withBusy(false));
                 Thread.currentThread().interrupt();

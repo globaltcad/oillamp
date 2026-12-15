@@ -5208,6 +5208,93 @@ public enum Lang {
                 case CHINESE -> "有一个限制需要知道：命令一旦被允许，允许列表只限制它从哪个文件夹开始，此外不再约束它。它能做你能做的任何事，所以挡在命令和你的文件之间的，只有审核模型和你。";
             };
         }
+
+        /// The heading of the banner that says the page has changes not saved yet.
+        public String NOT_SAVED_YET() {
+            return switch (lang) {
+                case ENGLISH -> "Not saved yet";
+                case GERMAN -> "Noch nicht gespeichert";
+                case SPANISH -> "Aún sin guardar";
+                case JAPANESE -> "まだ保存されていません";
+                case CHINESE -> "尚未保存";
+            };
+        }
+
+        /// While the genie sleeps: which `parts` have changes, such as "Web and AG-UI", and that only Save
+        /// puts them into effect.
+        public String YOUR_CHANGES_TO_LIVE_ON_THIS_PAGE_ONLY(String parts, String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Your changes to " + parts + " are only on this page. " + genie + " wakes with what is saved.";
+                case GERMAN -> "Deine Änderungen an " + parts + " gibt es nur auf dieser Seite. " + genie + " wacht mit dem auf, was gespeichert ist.";
+                case SPANISH -> "Tus cambios en " + parts + " solo están en esta página. " + genie + " despierta con lo que está guardado.";
+                case JAPANESE -> parts + " への変更はこのページにしかありません。" + genie + " は保存された設定で目覚めます。";
+                case CHINESE -> "你对" + parts + "的更改只在这个页面上。" + genie + " 醒来时使用的是已保存的设置。";
+            };
+        }
+
+        /// The user asked the genie to wake while `parts` had changes not saved yet: it waits.
+        public String IT_WAITS_TO_WAKE_UNTIL_YOU_SAVE_OR_DISCARD(String parts, String genie) {
+            return switch (lang) {
+                case ENGLISH -> genie + " has not woken yet: your changes to " + parts + " are not saved. Save them, and it wakes with them; discard them, and it wakes with what is saved.";
+                case GERMAN -> genie + " ist noch nicht aufgewacht: Deine Änderungen an " + parts + " sind nicht gespeichert. Speichere sie, dann wacht " + genie + " mit ihnen auf; verwirf sie, dann mit dem, was gespeichert ist.";
+                case SPANISH -> genie + " aún no ha despertado: tus cambios en " + parts + " no están guardados. Guárdalos y despertará con ellos; descártalos y despertará con lo guardado.";
+                case JAPANESE -> genie + " はまだ目覚めていません。" + parts + " への変更が保存されていません。保存すると変更を反映して目覚め、破棄すると保存済みの設定で目覚めます。";
+                case CHINESE -> genie + " 还没有醒来：你对" + parts + "的更改尚未保存。保存后，它会带着这些更改醒来；放弃后，它会使用已保存的设置醒来。";
+            };
+        }
+
+        /// The genie is awake, and `parts` have changes not saved: they do nothing.
+        public String IT_WOKE_WITHOUT_YOUR_CHANGES_TO(String parts, String genie) {
+            return switch (lang) {
+                case ENGLISH -> genie + " woke with what is saved: your changes to " + parts + " are not saved and do nothing. Send it to sleep to save them, or undo them.";
+                case GERMAN -> genie + " ist mit dem aufgewacht, was gespeichert ist: Deine Änderungen an " + parts + " sind nicht gespeichert und wirken nicht. Schick " + genie + " schlafen, um sie zu speichern, oder mach sie rückgängig.";
+                case SPANISH -> genie + " despertó con lo guardado: tus cambios en " + parts + " no están guardados y no tienen efecto. Mándalo a dormir para guardarlos, o deshazlos.";
+                case JAPANESE -> genie + " は保存された設定で目覚めました。" + parts + " への変更は保存されておらず、効果がありません。保存するには眠らせるか、変更を元に戻してください。";
+                case CHINESE -> genie + " 已使用已保存的设置醒来：你对" + parts + "的更改尚未保存，不会生效。让它入睡后再保存，或者撤销这些更改。";
+            };
+        }
+
+        public String SAVE_AND_WAKE() {
+            return switch (lang) {
+                case ENGLISH -> "Save and wake";
+                case GERMAN -> "Speichern und wecken";
+                case SPANISH -> "Guardar y despertar";
+                case JAPANESE -> "保存して起こす";
+                case CHINESE -> "保存并唤醒";
+            };
+        }
+
+        public String DISCARD_AND_WAKE() {
+            return switch (lang) {
+                case ENGLISH -> "Discard and wake";
+                case GERMAN -> "Verwerfen und wecken";
+                case SPANISH -> "Descartar y despertar";
+                case JAPANESE -> "破棄して起こす";
+                case CHINESE -> "放弃并唤醒";
+            };
+        }
+
+        /// What the banner's Save says to a pointer that rests on it.
+        public String SAVE_EVERY_PART_WITH_CHANGES() {
+            return switch (lang) {
+                case ENGLISH -> "Write the changes of every part into the genie's lamp";
+                case GERMAN -> "Die Änderungen aller Bereiche in die Lampe des Dschinns schreiben";
+                case SPANISH -> "Escribir los cambios de todas las partes en la lámpara del genio";
+                case JAPANESE -> "すべての項目の変更をジーニーのランプに書き込みます";
+                case CHINESE -> "把所有部分的更改写入精灵的灯";
+            };
+        }
+
+        /// `names` in a row, the last two joined with "and", such as "Web and AG-UI".
+        public String AND(java.util.List<String> names) {
+            return switch (lang) {
+                case ENGLISH -> joined(names, ", ", " and ");
+                case GERMAN -> joined(names, ", ", " und ");
+                case SPANISH -> joined(names, ", ", " y ");
+                case JAPANESE -> String.join("、", names);
+                case CHINESE -> String.join("、", names);
+            };
+        }
     }
 
     /// The words of a genie's notifications: what its lamp asked the user and told them, what
