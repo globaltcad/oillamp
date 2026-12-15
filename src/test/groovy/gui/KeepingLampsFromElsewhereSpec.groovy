@@ -269,6 +269,31 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             genie().status(Lang.ENGLISH) == 'asleep'
     }
 
+    def 'Only a sleeping lamp from elsewhere says that its folder is gone; an awake one, and a genie of Genies\' own, keep what they say'() {
+        reportInfo '''
+            Let's consider what `Genie.withLampGone` does with what `Genies.lookForLamps` found.
+            Saying "its folder is gone" keeps the user from waking a lamp whose directory is not
+            there, so it is said only by a genie that sleeps and whose lamp is from elsewhere. A
+            lamp from elsewhere that is awake runs already, and goes on saying what it does, such
+            as "ready", whatever was found; a genie of Genies' own has its lamp on Genies' shelf,
+            which Genies does not look for.
+        '''
+        given: 'a lamp from elsewhere, in a directory "north", asleep and awake, and a genie of Genies\' own'
+            var asleep = Genie.elsewhere(UUID.randomUUID(), north)
+            var awake = asleep.waking().awake()
+            var own = Genie.named('Juniper')
+
+        expect: 'the sleeping lamp from elsewhere says its folder is gone, and then "asleep" again once it is back'
+            asleep.withLampGone(true).lampGone()
+            asleep.withLampGone(true).status(Lang.ENGLISH) == 'its folder is gone'
+            asleep.withLampGone(true).withLampGone(false).status(Lang.ENGLISH) == 'asleep'
+
+        and: 'the awake one, and the genie of Genies\' own, are left as they were'
+            awake.withLampGone(true) == awake
+            awake.status(Lang.ENGLISH) == 'ready'
+            own.withLampGone(true) == own
+    }
+
     def 'Genies lights a lamp from elsewhere as it is, without a genie\'s instructions'() {
         reportInfo '''
             When Genies lights one of its own genies, it gives the engine the genie's
