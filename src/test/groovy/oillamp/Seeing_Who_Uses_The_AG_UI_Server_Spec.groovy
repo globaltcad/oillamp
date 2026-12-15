@@ -178,6 +178,31 @@ class Seeing_Who_Uses_The_AG_UI_Server_Spec extends Specification {
             'addressed to `attacker.example`, without a User-Agent' | { AgUiClient it -> it.statusLineAddressedTo('attacker.example') }                                                                            || new LampAguiClient.Answer.HostNotServed('attacker.example')             | ''
     }
 
+    def 'The session reports a `User-Agent` longer than 120 characters cut to 120, ending in `…`'() {
+        reportInfo '''
+            The `User-Agent` header is the client's own text, and can be long: some programs name
+            every library they are built with. The session reports at most
+            `LampAguiClient.LONGEST`, 120 characters, of it as the program, so that an application
+            can show it on one line, and ends a text it cut with `…`, so that the person can tell
+            that something is missing.
+        '''
+        given: 'a running lamp that serves AG-UI on this machine, followed by an application'
+            var running = runningLampWithAgui()
+            var userAgent = 'ChatApp/1.2 ' + (1..40).collect { "lib${it}" }.join(' ')
+            assert userAgent.length() > 200
+
+        when: 'a chat app lists the threads with the token and a `User-Agent` of more than 200 characters'
+            assert running.client.request('GET', '/threads', ['Authorization': 'Bearer first-client-token', 'User-Agent': userAgent]).status == 200
+
+        then: 'the session reports as the program the first 119 characters of the `User-Agent` and `…`'
+            var clients = waitFor(running.reported) { it.agui().map { !it.clients().isEmpty() }.orElse(false) }.agui().get().clients()
+            clients*.program() == [userAgent.substring(0, 119) + '…']
+            clients.first().program().length() == 120
+
+        cleanup:
+            running?.lamp?.close()
+    }
+
     def 'The server keeps the 16 programs that used it most recently'() {
         reportInfo '''
             The server keeps what programs did with it in memory, so it keeps only the 16 most
