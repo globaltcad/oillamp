@@ -50,6 +50,7 @@ import dev.cli.CliCommand;
 import dev.lamp.Lamp;
 import dev.lamp.LampClient;
 import dev.lamp.LampFailedException;
+import dev.cli.LampAguiToken;
 import dev.cli.LampEvent;
 import dev.cli.LampWallpaper;
 
@@ -823,6 +824,23 @@ public final class GeniesBackend implements Genies {
         HostAccess access = state.get().find(id).orElseThrow().hostAccess();
         if (canSaveAccess(id, access) && access.draft().aguiMistake().isEmpty())
             saveAccess(id, access, access.saved().withAgui(access.draft().agui()));
+    }
+
+    @Override public void addAguiLogin(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        HostAccess.AguiLogin form = access.aguiLogin();
+        if (!asleep(id) || access.aguiWay() != HostAccess.AguiWay.LOGIN || !form.ready(access.draft().agui())) return;
+        state.update(From.VIEW, it -> it.update(id, genie -> genie.withHostAccess(genie.hostAccess().withAguiLogin(form.makingIt()))));
+        Thread.ofVirtual().name("make an AG-UI login").start(() -> {
+            LampAguiToken.Login login = LampAguiToken.Login.of(form.username(), form.password());
+            SwingUtilities.invokeLater(() -> state.update(From.VIEW, it -> it.update(id, genie -> {
+                HostAccess now = genie.hostAccess();
+                if (!now.aguiLogin().making()) return genie;
+                HostAccess.Agui agui = now.draft().agui();
+                HostAccess.Rules draft = agui.hasLogin(login.username()) ? now.draft() : now.draft().withAgui(agui.withLogin(login));
+                return genie.withHostAccess(now.withDraft(draft).withAguiLogin(HostAccess.AguiLogin.EMPTY));
+            })));
+        });
     }
 
     /// Every part at once. A wake that waited for the changes follows once they are saved.
