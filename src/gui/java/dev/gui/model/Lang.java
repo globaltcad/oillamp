@@ -5402,6 +5402,26 @@ public enum Lang {
         }
 
         /// A chat app the AG-UI server refused, as its token is none of those of the genie.
+        public String CONNECTED_AS(String username) {
+            return switch (lang) {
+                case ENGLISH -> "Connected as " + username;
+                case GERMAN -> "Verbunden als " + username;
+                case SPANISH -> "Conectada como " + username;
+                case JAPANESE -> username + " として接続済み";
+                case CHINESE -> "已以 " + username + " 的身份连接";
+            };
+        }
+
+        public String REFUSED_TOO_MANY_WRONG_TOKENS_FROM_ITS_ADDRESS() {
+            return switch (lang) {
+                case ENGLISH -> "Refused: too many wrong tokens from its address; it waits a minute";
+                case GERMAN -> "Abgewiesen: zu viele falsche Tokens von seiner Adresse; es wartet eine Minute";
+                case SPANISH -> "Rechazada: demasiados tokens erróneos desde su dirección; espera un minuto";
+                case JAPANESE -> "拒否：そのアドレスから間違ったトークンが多すぎます。1 分待ちます";
+                case CHINESE -> "已拒绝：来自其地址的错误令牌过多；需等待一分钟";
+            };
+        }
+
         public String REFUSED_A_TOKEN_IT_DOES_NOT_KNOW(String genie) {
             return switch (lang) {
                 case ENGLISH -> "Refused: a token " + genie + " does not know";

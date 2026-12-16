@@ -395,9 +395,11 @@ final class AguiPart {
         static ClientRow of(HostAccess.AguiClient client, Instant now, Lang.HostAccessPage words, Lang lang, String genie) {
             String whole = client.program().isBlank() ? words.A_PROGRAM_WITHOUT_A_NAME() : client.program();
             String answer = switch (client.answer()) {
-                case HostAccess.AguiAnswer.Served served -> words.CONNECTED_WITH_THE_TOKEN(served.token());
+                case HostAccess.AguiAnswer.Served served -> served.username().isEmpty()
+                    ? words.CONNECTED_WITH_THE_TOKEN(served.token()) : words.CONNECTED_AS(served.username());
                 case HostAccess.AguiAnswer.NoToken _ -> words.REFUSED_IT_SENT_NO_TOKEN();
                 case HostAccess.AguiAnswer.UnknownToken _ -> words.REFUSED_A_TOKEN_IT_DOES_NOT_KNOW(genie);
+                case HostAccess.AguiAnswer.TooManyUnknownTokens _ -> words.REFUSED_TOO_MANY_WRONG_TOKENS_FROM_ITS_ADDRESS();
                 case HostAccess.AguiAnswer.OriginNotAllowed refused -> words.REFUSED_THE_WEB_PAGE_MAY_NOT_USE_IT(refused.origin());
                 case HostAccess.AguiAnswer.HostNotServed refused -> words.REFUSED_ADDRESSED_TO_A_NAME_IT_DOES_NOT_ANSWER_TO(refused.host());
             };

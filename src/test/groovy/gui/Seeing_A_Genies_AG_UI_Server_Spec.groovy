@@ -116,7 +116,7 @@ class Seeing_A_Genies_AG_UI_Server_Spec extends Specification {
         then: 'the page shows both, the latest first: the phone refused for an unknown token, the other served with the new token'
             var clients = app.state().get().find(jafar).orElseThrow().hostAccess().aguiServer().orElseThrow().clients()
             clients*.program() == ['ChatApp/1.2 (Phone)', 'ChatApp/1.2 (Linux)']
-            clients*.answer() == [new HostAccess.AguiAnswer.UnknownToken(), new HostAccess.AguiAnswer.Served(token.sha256().substring(0, 8))]
+            clients*.answer() == [new HostAccess.AguiAnswer.UnknownToken(), new HostAccess.AguiAnswer.Served(token.sha256().substring(0, 8), '')]
             clients*.requests() == [1, 1]
 
         when: 'Jafar falls asleep'
