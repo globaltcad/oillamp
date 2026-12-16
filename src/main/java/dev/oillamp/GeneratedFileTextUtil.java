@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.LampConfig;
 import dev.cli.LampHostAccess;
 import dev.cli.LampHostAccessGuards;
 
@@ -155,6 +156,8 @@ final class GeneratedFileTextUtil {
             # file shares no way in. Make a token, and its SHA-256 to list here, with:
             #   token=$(openssl rand -hex 32); echo "$token"; printf %%s "$token" | sha256sum
             # oillamp cannot see the token itself, so it cannot tell a guessable one: make it random.
+            # A chat app can also make its token from a username and a password, which a person can
+            # type on a phone; such a login goes in %2$s (docs/AGUI.md says how).
             [agui]
             serve = "off"                 # "off": no server
                                           # "local": only programs on this machine can reach it
@@ -163,7 +166,10 @@ final class GeneratedFileTextUtil {
                                           # your domain. oillamp speaks plain HTTP: without HTTPS in
                                           # front, the tokens cross the network readable
             port = 7700                   # the port on this machine; needed unless "off"
-            tokens_as_sha256 = []         # the SHA-256 of each token, as 64 hex digits; at least one
+            tokens_as_sha256 = []         # the SHA-256 of each token, as 64 hex digits
+            %2$s = {}         # username = the SHA-256 of the token made from it and a
+                                          # password, such as { alice = "55187a7b…" }; Genies
+                                          # writes these. At least one token or login
             allowed_web_origins = []      # web pages that may use the server, such as
                                           # "https://chat.example.com"; apps and scripts need no entry
             hosts = []                    # with "open": the names it answers to besides localhost,
@@ -262,7 +268,8 @@ final class GeneratedFileTextUtil {
             max_read_bytes       = 65536                       # how much of one file the agent may be
                                                                # handed
             """.formatted(hostAccessSwitches(defaults.may(), defaults.guards(),
-                                             defaults.readAllowlist(), defaults.changeAllowlist()));
+                                             defaults.readAllowlist(), defaults.changeAllowlist()),
+                          LampConfig.Agui.LOGINS_KEY);
     }
 
     /// The column the comments of `[host_access]` start in, in the lamp template: the longest

@@ -4,11 +4,14 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import dev.cli.LampAguiClient;
 import dev.cli.LampAguiServer;
+import dev.cli.LampAguiToken;
 
 import dev.lamp.LampClient;
 
@@ -46,9 +49,11 @@ final class AgUiServerStartUtil {
         LampClient client = LampClient.launchedBy(new InProcessLauncher(machine));
         try {
             Object server = Class.forName(SERVER)
-                    .getMethod("start", LampClient.class, Path.class, InetSocketAddress.class, List.class, List.class, List.class, Consumer.class)
+                    .getMethod("start", LampClient.class, Path.class, InetSocketAddress.class, List.class, Map.class,
+                               List.class, List.class, Consumer.class)
                     .invoke(null, client, lamp, address,
                             serving.tokens().stream().map(LampTomlConfig.AgUi.TokenSha256::hex).toList(),
+                            logins(serving),
                             serving.webOrigins().stream().map(LampTomlConfig.AgUi.WebOrigin::value).toList(),
                             hosts, clients);
             return Result.ok((AutoCloseable) server);
@@ -59,5 +64,12 @@ final class AgUiServerStartUtil {
             return Result.err(ProblemCatalogUtil.aguiNotStarted(serving.port(),
                     "this oillamp was built without its AG-UI server (" + SERVER + " is missing: " + missing + ")"));
         }
+    }
+
+    /// The logins of `serving`, each username with the SHA-256 of its token, in the file's order.
+    private static Map<String, String> logins(LampTomlConfig.AgUi.Serving serving) {
+        Map<String, String> logins = new LinkedHashMap<>();
+        for (LampAguiToken.Login login : serving.logins()) logins.put(login.username(), login.sha256());
+        return logins;
     }
 }

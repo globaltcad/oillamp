@@ -4,6 +4,7 @@ import dev.cli.CliCommand
 import dev.cli.LampAguiClient
 import dev.cli.LampAguiServer
 import dev.cli.LampAguiServing
+import dev.cli.LampAguiToken
 import dev.cli.LampEvent
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -133,9 +134,42 @@ class Seeing_Who_Uses_The_AG_UI_Server_Spec extends Specification {
             var clients = waitFor(running.reported) { it.agui().map { it.clients().any { it.requests() == 2 } }.orElse(false) }.agui().get().clients()
             clients.size() == 1
             clients.first().program() == 'ChatApp/1.2 (Linux)'
-            clients.first().answer() == new LampAguiClient.Answer.Served('e907add8')
+            clients.first().answer() == new LampAguiClient.Answer.Served('e907add8', '')
             clients.first().requests() == 2
             !clients.first().last().isBefore(before.minusSeconds(1))
+
+        cleanup:
+            running?.lamp?.close()
+    }
+
+    def 'The session reports a chat app that signs in with a login by the login\'s username'() {
+        reportInfo '''
+            Let's consider a person who set up two ways into the lamp: the random token
+            `first-client-token`, and the login of `alice` from the test vectors of
+            `docs/AGUI.md`, listed in `logins_as_sha256` as the username and the SHA-256 of the
+            token a chat app makes from `alice` and `correct horse battery staple`. A chat app on a
+            phone, `Natter/0.3`, made that token and lists the agent's threads with it. The server
+            compares the token's SHA-256 with every hash it has, and the session reports the chat
+            app as served with the token whose SHA-256 begins with `55187a7b`, signed in as `alice`.
+        '''
+        given: 'a running lamp that serves AG-UI on this machine to `first-client-token` and to the login of `alice`'
+            var running = runningLampWithAgui('{ alice = "55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037" }')
+
+        when: 'the chat app lists the threads with the token made from `alice` and `correct horse battery staple`'
+            var token = LampAguiToken.loginToken('alice', 'correct horse battery staple')
+            var answer = running.client.request('GET', '/threads', ['Authorization': 'Bearer ' + token, 'User-Agent': 'Natter/0.3'])
+
+        then: 'the server serves it'
+            answer.status == 200
+
+        and: 'the session reports `Natter/0.3` as served with the token `55187a7b` of the login `alice`'
+            var clients = waitFor(running.reported) { it.agui().map { !it.clients().isEmpty() }.orElse(false) }.agui().get().clients()
+            clients*.program() == ['Natter/0.3']
+            clients*.answer() == [new LampAguiClient.Answer.Served('55187a7b', 'alice')]
+
+        and: 'the session reports the login among the settings the server started with'
+            waitFor(running.reported) { it.agui().isPresent() }.agui().get().settings().logins().toList() ==
+                    [new LampAguiToken.Login('alice', '55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037')]
 
         cleanup:
             running?.lamp?.close()
@@ -226,10 +260,14 @@ class Seeing_Who_Uses_The_AG_UI_Server_Spec extends Specification {
             running?.lamp?.close()
     }
 
-    /** A lamp that serves AG-UI on this machine to `first-client-token`, started by an application that follows it. */
-    private Map runningLampWithAgui() {
+    /**
+     * A lamp that serves AG-UI on this machine to `first-client-token`, and to the logins in
+     * `logins`, a TOML table, started by an application that follows it. `machine` adds to the
+     * simulated machine, such as a clock that runs faster.
+     */
+    private Map runningLampWithAgui(String logins = '{}', Closure machine = { it }) {
         var host = new ScenarioHost(tmp)
-        host.machine { it.reallyRuns('ssh-keygen').agent { String prompt -> 'Hello.' } }
+        host.machine { machine(it.reallyRuns('ssh-keygen').agent { String prompt -> 'Hello.' }) }
         var port = new ServerSocket(0).withCloseable { it.localPort }
         host.givenConfig(host.lampPath(), """
             schema_version = 1
@@ -238,6 +276,7 @@ class Seeing_Who_Uses_The_AG_UI_Server_Spec extends Specification {
             serve = "local"
             port = ${port}
             tokens_as_sha256 = ["${TOKEN_SHA256}"]
+            logins_as_sha256 = ${logins}
         """.stripIndent())
         var reported = new CopyOnWriteArrayList<LampEvent>()
         var lamp = host.client.onEvent { reported << it }.at(CliCommand.At.of(host.lampPath()))

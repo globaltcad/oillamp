@@ -182,19 +182,29 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
     /// token, and a web page also an origin that is allowed.
     ///
     /// The other values are kept while `serve` is [LampAguiServing#OFF], so that turning the
-    /// server on again needs no new token. Serving needs a port and at least one token.
+    /// server on again needs no new token. Serving needs a port and at least one token or login.
     ///
     /// @param serve             whether, and to whom
     /// @param port              the TCP port on this machine the server listens on
-    /// @param tokensAsSha256    `tokens_as_sha256`: the SHA-256 of each token a client may send, as
-    ///                          64 hexadecimal digits each. A token itself is never stored
+    /// @param tokensAsSha256    `tokens_as_sha256`: the SHA-256 of each random token a client may
+    ///                          send, as 64 hexadecimal digits each. A token itself is never stored
+    /// @param logins            [#LOGINS_KEY]: the logins, each a username and the SHA-256 of the
+    ///                          token a client makes from that username and a password, in the
+    ///                          file's order; see [LampAguiToken]. Neither the password nor the
+    ///                          token is ever stored
     /// @param allowedWebOrigins `allowed_web_origins`: the web pages that may use the server, such
     ///                          as `https://chat.example.com`; apps and scripts send no origin and
     ///                          need none
     /// @param hosts             `hosts`: the names other than `localhost` that the server answers
     ///                          to with [LampAguiServing#OPEN], such as `agent.example.com`
-    public record Agui(LampAguiServing serve, int port, Tuple<String> tokensAsSha256,
-                       Tuple<String> allowedWebOrigins, Tuple<String> hosts) {}
+    public record Agui(LampAguiServing serve, int port, Tuple<String> tokensAsSha256, Tuple<LampAguiToken.Login> logins,
+                       Tuple<String> allowedWebOrigins, Tuple<String> hosts) {
+
+        /// The key of `[agui]` that lists the logins: `logins_as_sha256`, a table with a key for
+        /// each username, whose value is the SHA-256 of the login's token, such as
+        /// `logins_as_sha256 = { alice = "55187a7b…" }`.
+        public static final String LOGINS_KEY = "logins_as_sha256";
+    }
 
     /// How far a lamp's history may grow beyond its first snapshot: `[history].max_growth_gb`.
     ///
@@ -255,8 +265,8 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
 
     /// `[agui]`.
     public record AguiPatch(Optional<LampAguiServing> serve, Optional<Integer> port,
-                       Optional<Tuple<String>> tokensAsSha256, Optional<Tuple<String>> allowedWebOrigins,
-                       Optional<Tuple<String>> hosts) {}
+                       Optional<Tuple<String>> tokensAsSha256, Optional<Tuple<LampAguiToken.Login>> logins,
+                       Optional<Tuple<String>> allowedWebOrigins, Optional<Tuple<String>> hosts) {}
 
     /// `[history]`.
     public record HistoryPatch(Optional<Double> maxGrowthGb) {}
@@ -361,6 +371,8 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
                     entry("serve", table.serve().map(LampAguiServing::configName)),
                     number("port", table.port()),
                     list("tokens_as_sha256", table.tokensAsSha256()),
+                    table.logins().map(logins -> Agui.LOGINS_KEY + " = { " + String.join(", ", logins.stream()
+                            .map(login -> quote(login.username()) + " = " + quote(login.sha256())).toList()) + " }"),
                     list("allowed_web_origins", table.allowedWebOrigins()),
                     list("hosts", table.hosts())));
             history.ifPresent(table -> table(toml, "history",

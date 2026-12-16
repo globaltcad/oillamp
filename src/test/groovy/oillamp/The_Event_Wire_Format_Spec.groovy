@@ -4,6 +4,7 @@ import dev.cli.LampConfig;
 import dev.cli.LampNetworkDecision;
 import dev.cli.LampAguiServing;
 import dev.cli.LampAguiClient;
+import dev.cli.LampAguiToken;
 import dev.cli.LampAguiServer;
 import dev.cli.LampJobAuthor
 import dev.cli.LampId
@@ -129,6 +130,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampConfig.Web(LampWebPublishing.ASK, Tuple.of(LampConfig.Web.ListedPort,
                     new LampConfig.Web.ListedPort('opencode', 4096), new LampConfig.Web.ListedPort('site', 8080))),
             new LampConfig.Agui(LampAguiServing.OPEN, 7700, Tuple.of(String, 'a' * 64),
+                    Tuple.of(LampAguiToken.Login, new LampAguiToken.Login('Zo\u00eb', 'b' * 64)),
                     Tuple.of(String, 'https://chat.example.com'), Tuple.of(String, 'agent.example.com')),
             new LampConfig.History(2),
             new LampConfig.Autosave(false, true, true, false, 10),
@@ -152,7 +154,8 @@ class The_Event_Wire_Format_Spec extends Specification {
                     Tuple.of(LampWebPort))),
             new LampEvent.SessionStateChanged(new LampSessionStatus('running', 'up', Duration.ofMinutes(5), 0,
                     Tuple.of(LampWebPort), Optional.of(new LampAguiServer(URI.create('http://127.0.0.1:7700/'), CONFIG.agui(), Tuple.of(LampAguiClient,
-                            new LampAguiClient('ChatApp/1.2 (Linux)', new LampAguiClient.Answer.Served('aaaaaaaa'), 12, Instant.parse('2026-12-15T17:20:00Z')),
+                            new LampAguiClient('ChatApp/1.2 (Linux)', new LampAguiClient.Answer.Served('aaaaaaaa', ''), 12, Instant.parse('2026-12-15T17:20:00Z')),
+                            new LampAguiClient('Natter/0.3', new LampAguiClient.Answer.Served('bbbbbbbb', 'Zo\u00eb'), 4, Instant.parse('2026-12-15T17:19:30Z')),
                             new LampAguiClient('', new LampAguiClient.Answer.NoToken(), 1, Instant.parse('2026-12-15T17:19:00Z')),
                             new LampAguiClient('curl/8.5', new LampAguiClient.Answer.UnknownToken(), 2, Instant.parse('2026-12-15T17:18:00Z')),
                             new LampAguiClient('Mozilla/5.0', new LampAguiClient.Answer.OriginNotAllowed('https://elsewhere.example'), 1, Instant.parse('2026-12-15T17:17:00Z')),
@@ -247,7 +250,7 @@ class The_Event_Wire_Format_Spec extends Specification {
                             Tuple.of(LampConfig.Network.Forward), Tuple.of(LampConfig.Network.McpServer),
                             Tuple.of(LampConfig.Network.McpServer)),
                     new LampConfig.Web(LampWebPublishing.OFF, Tuple.of(LampConfig.Web.ListedPort)),
-                    new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(String), Tuple.of(String)),
+                    new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(LampAguiToken.Login), Tuple.of(String), Tuple.of(String)),
                     new LampConfig.History(0.00003), CONFIG.autosave(), CONFIG.schedule())),
             new LampEvent.Warning(PROBLEM.withFix(LampProblem.Fix.of('another'))),
             new LampEvent.Failure(new LampProblem(new LampProblem.Code('OIL-LOCK-001'), LampProblem.Severity.ERROR,

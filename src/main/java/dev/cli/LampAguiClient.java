@@ -32,16 +32,19 @@ public record LampAguiClient(String program, Answer answer, int requests, Instan
         /// It took them past its checks: they carried a token it accepts. Whether each then went
         /// well, such as a run the agent was busy for, the client knows and shows.
         ///
-        /// @param token the first 8 hexadecimal digits of the token's SHA-256, as
-        ///              `tokens_as_sha256` lists it, which tell a person which of their tokens the
-        ///              client uses
-        record Served(String token) implements Answer {}
+        /// @param token    the first 8 hexadecimal digits of the token's SHA-256, as
+        ///                 `tokens_as_sha256` or `logins_as_sha256` lists it, which tell a person
+        ///                 which of their tokens the client uses
+        /// @param username the username of the login whose token it is, so that a person sees who
+        ///                 signed in; empty for a random token
+        record Served(String token, String username) implements Answer {}
 
         /// It refused them with `401`: they carried no token.
         record NoToken() implements Answer {}
 
-        /// It refused them with `401`: their token is not one whose SHA-256 `tokens_as_sha256`
-        /// lists, such as one that was taken out of the list, or mistyped.
+        /// It refused them with `401`: their token is not one whose SHA-256 `tokens_as_sha256` or
+        /// `logins_as_sha256` lists, such as one that was taken out of the list, mistyped, or made
+        /// from a wrong password.
         record UnknownToken() implements Answer {}
 
         /// It refused them with `403`: they came from a web page whose origin

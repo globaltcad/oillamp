@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import dev.cli.LampAguiClient;
+import dev.cli.LampAguiToken;
 
 /// Who may use the server: a request must be addressed to one of its host names, come from no web
 /// page or from one of the allowed origins, and carry one of the tokens. Pure: it is given a
@@ -25,27 +26,28 @@ import dev.cli.LampAguiClient;
 ///    change: a page from anywhere but `webOrigins` is refused, even with a token. Apps and
 ///    scripts send no origin.
 /// 3. The browser's preflight (`OPTIONS`), which carries no token, for an allowed origin.
-/// 4. `Authorization: Bearer <token>`, whose SHA-256 must be one of `tokenHashes`.
+/// 4. `Authorization: Bearer <token>`, whose SHA-256 must be that of one of `tokens`, a random
+///    token's or a login's alike.
 ///
-/// @param hosts       the host names the server answers to besides the loopback names, in lowercase
-/// @param webOrigins  the origins of the web pages that may use it
-/// @param tokenHashes the SHA-256 of each token, as lowercase hex
-record Access(Set<String> hosts, Set<String> webOrigins, Set<String> tokenHashes) {
+/// @param hosts      the host names the server answers to besides the loopback names, in lowercase
+/// @param webOrigins the origins of the web pages that may use it
+/// @param tokens     the SHA-256 of each token, random or a login's
+record Access(Set<String> hosts, Set<String> webOrigins, List<LampAguiToken> tokens) {
 
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
 
     Access {
         hosts = Set.copyOf(hosts);
         webOrigins = Set.copyOf(webOrigins);
-        tokenHashes = Set.copyOf(tokenHashes);
+        tokens = List.copyOf(tokens);
     }
 
     /// What to do with a request.
     sealed interface Verdict {
         /// Serve it. `origin` is the web page's, which the response names so that the browser
-        /// lets the page read it; empty for an app or a script. `token` is the SHA-256 of the
-        /// request's token, as `tokenHashes` has it.
-        record Serve(Optional<String> origin, String token) implements Verdict {}
+        /// lets the page read it; empty for an app or a script. `token` is the one of `tokens`
+        /// whose SHA-256 is that of the request's token.
+        record Serve(Optional<String> origin, LampAguiToken token) implements Verdict {}
 
         /// Answer the browser's preflight for `origin`: it may send the request itself next.
         record Preflight(String origin) implements Verdict {}
@@ -71,19 +73,21 @@ record Access(Set<String> hosts, Set<String> webOrigins, Set<String> tokenHashes
                 .map(value -> value.substring(7).strip()).filter(value -> !value.isEmpty());
         if (token.isEmpty())
             return new Verdict.Refuse(401, "the request carries no token this server accepts", origin, new LampAguiClient.Answer.NoToken());
-        Optional<String> known = known(token.get());
+        Optional<LampAguiToken> known = known(token.get());
         if (known.isEmpty())
             return new Verdict.Refuse(401, "the request carries no token this server accepts", origin, new LampAguiClient.Answer.UnknownToken());
         return new Verdict.Serve(origin, known.get());
     }
 
-    /// The one of the hashes that is `token`'s SHA-256, if any. Each comparison takes as long as
-    /// any other, so that how long a refusal takes tells nothing about the hashes.
-    private Optional<String> known(String token) {
+    /// The one of `tokens` whose SHA-256 is `token`'s, if any: the first, should two have the
+    /// same. It compares with every one of them, whatever it found, and each comparison takes as
+    /// long as any other, so that how long a refusal takes tells nothing about the hashes. A
+    /// login's username plays no part.
+    private Optional<LampAguiToken> known(String token) {
         byte[] hash = sha256(token);
-        String known = null;
-        for (String expected : tokenHashes)
-            if (MessageDigest.isEqual(hash, HexFormat.of().parseHex(expected))) known = expected;
+        LampAguiToken known = null;
+        for (LampAguiToken expected : tokens)
+            if (MessageDigest.isEqual(hash, HexFormat.of().parseHex(expected.sha256())) && known == null) known = expected;
         return Optional.ofNullable(known);
     }
 

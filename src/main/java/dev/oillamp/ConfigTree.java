@@ -32,7 +32,7 @@ import sprouts.Tuple;
 record ConfigTree(JsonNode root, Association<String, Path> origins) {
 
     /// Tables that a later file replaces as a whole, by key path.
-    static final Tuple<String> WHOLE_TABLES = Tuple.of(String.class, "web.ports");
+    static final Tuple<String> WHOLE_TABLES = Tuple.of(String.class, "web.ports", "agui." + dev.cli.LampConfig.Agui.LOGINS_KEY);
 
     /// Arrays of tables that a later file merges into by each table's `name`, by key path.
     static final Tuple<String> BY_NAME_ARRAYS = Tuple.of(String.class, "network.mcp");

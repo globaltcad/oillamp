@@ -1968,6 +1968,40 @@ class Configuring_A_Lamp_Spec extends Specification {
             how                                                     | agui
             'has no `[agui]` section'                               | ''
             'sets `serve = "off"`, with port 80 and a broken hash'  | '\n[agui]\nserve = "off"\nport = 80\ntokens_as_sha256 = ["not-a-hash"]\n'
+            'sets `serve = "off"`, with a login whose username is the same as another\'s' | '\n[agui]\nserve = "off"\nport = 7700\nlogins_as_sha256 = { alice = "' + 'a' * 64 + '", " alice" = "' + 'b' * 64 + '" }\n'
+    }
+
+    def 'oillamp accepts the logins of `logins_as_sha256` beside the hashes of `tokens_as_sha256`, and either alone'() {
+        reportInfo """
+            Let's consider a person whose chat app on a phone has no camera access and no clipboard
+            for a 64-digit token. The chat app can make the token from a username and a password
+            instead (`docs/AGUI.md`, "Tokens from a username and a password"), and the person lists
+            that login in `[agui]` under `logins_as_sha256`: a table with the username as the key and
+            the SHA-256 of the token as the value, here the login of `alice` from the contract's test
+            vectors. A username that is not a bare TOML key, such as `Zoë`, is quoted.
+
+            The server needs at least one way in, a token hash or a login. A lamp file made before
+            logins existed has only `tokens_as_sha256`, and a person who uses logins alone may leave
+            `tokens_as_sha256` empty. `oillamp config <dir> check` accepts all three, and
+            `oillamp config <dir> show-effective` counts the tokens and the logins.
+        """
+        given: 'a lamp whose `[agui]` section serves locally on port 7700 with #ways'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n\n[agui]\nserve = "local"\nport = 7700\n' + agui)
+
+        when: '`oillamp config <dir> check` and `oillamp config <dir> show-effective` run'
+            var checked = host.oillamp.run('config', lamp.toString(), 'check')
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
+
+        then: 'the configuration is valid, and `show-effective` prints #effective'
+            checked.status() == LampExitStatus.SUCCESS
+            shown.console().contains('agui         ' + effective)
+
+        where:
+            ways                      | agui                                                                                                                         || effective
+            'a token hash alone'      | 'tokens_as_sha256 = ["' + 'a' * 64 + '"]\n'                                                                                  || 'local on port 7700, 1 token, no web pages'
+            'two logins alone'        | 'tokens_as_sha256 = []\nlogins_as_sha256 = { alice = "55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037", "Zo\u00eb" = "' + 'B' * 64 + '" }\n' || 'local on port 7700, 0 tokens, 2 logins, no web pages'
+            'a token hash and a login' | 'tokens_as_sha256 = ["' + 'a' * 64 + '"]\nlogins_as_sha256 = { alice = "55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037" }\n' || 'local on port 7700, 1 token, 1 login, no web pages'
     }
 
     def 'oillamp accepts `[agui]` with `serve = "#serve"`, and `show-effective` says who can reach the server'() {
@@ -2030,6 +2064,10 @@ class Configuring_A_Lamp_Spec extends Specification {
             person meant to let in, and they would look for the cause in the client. And `hosts`
             belongs to `serve = "open"`: with `serve = "local"`, only programs on this machine can
             reach the server, so a host name there means the person expected something else.
+            A login in `logins_as_sha256` needs a username a chat app can make, with no more than
+            64 characters and no `|`, and the SHA-256 of its token as the value, not the password.
+            Two keys that a chat app would make into the same username, such as `Zoë` typed once
+            precomposed and once with a combining mark, could not be told apart.
 
             So `oillamp config <dir> check` refuses the section with `OIL-CONFIG-004`, names the
             key, and says what it expected there.
@@ -2055,6 +2093,13 @@ class Configuring_A_Lamp_Spec extends Specification {
             'a token itself instead of its hash'        | 'port = 7700\ntokens_as_sha256 = ["first-client-token"]\n'        || 'tokens_as_sha256'    | '64 hexadecimal digits'
             'a web origin with a path'                  | "port = 7700\ntokens_as_sha256 = [\"${'a' * 64}\"]\nallowed_web_origins = [\"https://chat.example.com/\"]\n" || 'allowed_web_origins' | 'no path'
             'a host name'                               | "port = 7700\ntokens_as_sha256 = [\"${'a' * 64}\"]\nhosts = [\"agent.example.com\"]\n" || 'hosts' | 'hosts are for serve = "open"'
+            'an empty login table and no token hash'    | 'port = 7700\nlogins_as_sha256 = {}\n'                            || 'tokens_as_sha256'    | 'or list a login in logins_as_sha256'
+            'logins as a list'                          | "port = 7700\nlogins_as_sha256 = [\"alice\"]\n"                   || 'logins_as_sha256'    | 'a table with a username as each key'
+            'a login with a `|` in its username'        | "port = 7700\nlogins_as_sha256 = { \"al|ce\" = \"${'a' * 64}\" }\n" || 'logins_as_sha256'    | '1 to 64 characters once the spaces around it are left out, without | or control characters'
+            'a login with 65 letters in its username'   | "port = 7700\nlogins_as_sha256 = { ${'a' * 65} = \"${'a' * 64}\" }\n" || 'logins_as_sha256'    | '1 to 64 characters'
+            'a login with a blank username'             | "port = 7700\nlogins_as_sha256 = { \" \" = \"${'a' * 64}\" }\n"   || 'logins_as_sha256'    | '1 to 64 characters'
+            'a login whose value is the password'       | "port = 7700\nlogins_as_sha256 = { alice = \"correct horse\" }\n"   || 'logins_as_sha256.alice' | 'the SHA-256 of the login\'s token as 64 hexadecimal digits'
+            'two logins of one username, once decomposed' | "port = 7700\nlogins_as_sha256 = { \"Zo\u00eb\" = \"${'a' * 64}\", \"Zoe\u0308\" = \"${'b' * 64}\" }\n" || 'logins_as_sha256' | 'expected each username once'
     }
 
     def '`~/AGENTS.md` names the ports the human can open in their browser, and how opencode\'s web interface gets there'() {

@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
+import dev.cli.LampAguiToken;
+import dev.cli.LampConfig;
 import dev.cli.LampHostAccess;
 import dev.cli.LampHostAccessGuards;
 import dev.cli.LampProblem;
@@ -441,11 +443,11 @@ final class ConfigLoadingUtil {
 
     /// `[agui]`. Off without the table, and with `serve = "off"`, whatever the other keys say: the
     /// valid ones are kept, see [LampTomlConfig.AgUi.Off].
-    /// Otherwise `port` and at least one token are required, and a mistake in any value is
+    /// Otherwise `port` and at least one token or login are required, and a mistake in any value is
     /// refused rather than left out: a left-out origin or token would lock out a client the user
     /// meant to let in, and a misread `hosts` would answer names they did not mean.
     private static LampTomlConfig.AgUi readAgUi(ConfigSection s) {
-        s.allowOnly("serve", "port", "tokens_as_sha256", "allowed_web_origins", "hosts");
+        s.allowOnly("serve", "port", "tokens_as_sha256", LampConfig.Agui.LOGINS_KEY, "allowed_web_origins", "hosts");
         String serve = s.oneOf("serve", "off", text -> Optional.of(text).filter(Set.of("off", "local", "open")::contains),
                 "\"off\", \"local\" or \"open\"");
         if (serve.equals("off")) return keptWhileOff(s);
@@ -469,9 +471,12 @@ final class ConfigLoadingUtil {
                 usable = false;
             }
         }
-        if (tokens.isEmpty() && usable) {
+        Optional<Tuple<LampAguiToken.Login>> logins = logins(s, true);
+        if (logins.isEmpty()) usable = false;
+        if (tokens.isEmpty() && logins.map(Tuple::isEmpty).orElse(false) && usable) {
             s.invalid("tokens_as_sha256", "(none)", "expected at least one token's SHA-256 with serve = \"" + serve
-                    + "\", because every request must carry a token; make one with `openssl rand -hex 32`");
+                    + "\", because every request must carry a token; make one with `openssl rand -hex 32`, "
+                    + "or list a login in " + LampConfig.Agui.LOGINS_KEY);
             usable = false;
         }
 
@@ -503,7 +508,7 @@ final class ConfigLoadingUtil {
         if (!usable) return LampTomlConfig.AgUi.Off.nothing();
         LampTomlConfig.AgUi.Reach reach = serve.equals("open")
                 ? new LampTomlConfig.AgUi.Reach.Open(hosts) : new LampTomlConfig.AgUi.Reach.Local();
-        return new LampTomlConfig.AgUi.Serving(reach, port, tokens, origins);
+        return new LampTomlConfig.AgUi.Serving(reach, port, tokens, logins.orElseThrow(), origins);
     }
 
     /// The values of `[agui]` with `serve = "off"`, read without a word about any of them: a value
@@ -518,8 +523,54 @@ final class ConfigLoadingUtil {
             if (LampTomlConfig.AgUi.WebOrigin.isOrigin(text)) origins = origins.add(new LampTomlConfig.AgUi.WebOrigin(text));
         return new LampTomlConfig.AgUi.Off(
                 port != null && port.canConvertToInt() && port.isIntegralNumber() ? port.asInt() : LampTomlConfig.AgUi.DEFAULT_PORT,
-                tokens, origins,
+                tokens, logins(s, false).orElseThrow(), origins,
                 texts(s.raw("hosts")).retainIf(host -> LampTomlConfig.AgUi.hostProblem(host).isEmpty()));
+    }
+
+    /// The logins of `logins_as_sha256`, in the file's order: a username as each key, and the
+    /// SHA-256 of its token as the value, in either case. With `checked`, each mistake is
+    /// reported, and there are no logins when there was one; otherwise what is not valid is left
+    /// out without a word, as is a username that came before. Each key is read as a login makes
+    /// a username from what a person typed, without the spaces around it and in Unicode NFC, so
+    /// two keys that differ only in that are the same username.
+    private static Optional<Tuple<LampAguiToken.Login>> logins(ConfigSection s, boolean checked) {
+        String key = LampConfig.Agui.LOGINS_KEY;
+        Tuple<LampAguiToken.Login> logins = Tuple.of(LampAguiToken.Login.class);
+        Optional<JsonNode> table = s.raw(key);
+        if (table.isEmpty()) return Optional.of(logins);
+        if (!(table.get() instanceof ObjectNode object)) {
+            if (!checked) return Optional.of(logins);
+            s.invalid(key, table.get().isTextual() ? "\"" + table.get().asText() + "\"" : table.get().toString(),
+                    "expected a table with a username as each key and the SHA-256 of its login's token as the value, "
+                    + "such as { alice = \"<64 hexadecimal digits>\" }");
+            return Optional.empty();
+        }
+        boolean valid = true;
+        java.util.Map<String, String> seen = new java.util.HashMap<>();
+        for (var field : object.properties()) {
+            String typed = field.getKey();
+            String username = LampAguiToken.username(typed);
+            JsonNode value = field.getValue();
+            String hash = value.isTextual() ? value.asText().strip().toLowerCase(Locale.ROOT) : "";
+            if (!LampAguiToken.usernameFits(typed)) {
+                if (checked) s.invalid(key, "\"" + typed + "\"", "expected each key to be a login's username: "
+                        + "1 to " + LampAguiToken.USERNAME_MOST + " characters once the spaces around it are left out, "
+                        + "without | or control characters");
+                valid = false;
+            } else if (!LampAguiToken.isSha256(hash)) {
+                if (checked) s.invalid(key + "." + typed, value.isTextual() ? "\"" + value.asText() + "\"" : value.toString(),
+                        "expected the SHA-256 of the login's token as 64 hexadecimal digits");
+                valid = false;
+            } else if (seen.containsKey(username)) {
+                if (checked) s.invalid(key, "\"" + typed + "\"", "expected each username once, so that the logins can be "
+                        + "told apart: \"" + seen.get(username) + "\" is the same username");
+                valid = false;
+            } else {
+                seen.put(username, typed);
+                logins = logins.add(new LampAguiToken.Login(username, hash));
+            }
+        }
+        return valid || !checked ? Optional.of(logins) : Optional.empty();
     }
 
     /// The texts in an array of `value`; nothing for any other value.

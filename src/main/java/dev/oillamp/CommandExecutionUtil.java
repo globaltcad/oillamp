@@ -2178,7 +2178,7 @@ final class CommandExecutionUtil {
     static LampConfig.Agui aguiOf(LampTomlConfig.AgUi agui) {
         return switch (agui) {
             case LampTomlConfig.AgUi.Off off -> new LampConfig.Agui(LampAguiServing.OFF, off.port(),
-                    off.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),
+                    off.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex), off.logins(),
                     off.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value), off.hosts());
             case LampTomlConfig.AgUi.Serving serving -> new LampConfig.Agui(
                     switch (serving.reach()) {
@@ -2186,7 +2186,7 @@ final class CommandExecutionUtil {
                         case LampTomlConfig.AgUi.Reach.Open _ -> LampAguiServing.OPEN;
                     },
                     serving.port(),
-                    serving.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex),
+                    serving.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex), serving.logins(),
                     serving.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value),
                     serving.reach() instanceof LampTomlConfig.AgUi.Reach.Open open ? open.hosts() : Tuple.of(String.class));
         };
@@ -2301,8 +2301,10 @@ final class CommandExecutionUtil {
                             open.hosts().isEmpty() ? "open" : "open as " + String.join(", ", open.hosts());
                 };
                 Tuple<String> origins = serving.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value);
+                int logins = serving.logins().size();
                 yield reach + " on port " + serving.port() + ", " + serving.tokens().size()
                         + (serving.tokens().size() == 1 ? " token" : " tokens") + ", "
+                        + (logins == 0 ? "" : logins + (logins == 1 ? " login, " : " logins, "))
                         + (origins.isEmpty() ? "no web pages" : "web pages from " + String.join(", ", origins));
             }
         };

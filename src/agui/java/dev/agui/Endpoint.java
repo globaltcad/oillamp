@@ -27,6 +27,7 @@ import dev.cli.LampConversation;
 import dev.lamp.LampFailedException;
 import dev.lamp.LampFileContent;
 import dev.cli.LampAguiClient;
+import dev.cli.LampAguiToken;
 import dev.cli.LampAttachment;
 import dev.cli.LampFile;
 import dev.cli.LampId;
@@ -163,7 +164,8 @@ final class Endpoint implements HttpHandler {
             }
             case Access.Verdict.Serve serve -> {
                 origin = serve.origin();
-                clients.heard(program, new LampAguiClient.Answer.Served(serve.token().substring(0, 8)), Instant.now());
+                clients.heard(program, new LampAguiClient.Answer.Served(serve.token().sha256().substring(0, 8),
+                        serve.token() instanceof LampAguiToken.Login login ? login.username() : ""), Instant.now());
             }
         }
         Request request = Request.of(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());

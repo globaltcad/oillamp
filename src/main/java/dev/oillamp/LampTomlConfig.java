@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 
+import dev.cli.LampAguiToken;
 import dev.cli.LampHostAccess;
 import dev.cli.LampHostAccessGuards;
 import dev.cli.LampWallpaper;
@@ -215,12 +216,15 @@ record LampTomlConfig(
         ///
         /// @param port       `port`, whatever number it is
         /// @param tokens     the valid hashes of `tokens_as_sha256`
+        /// @param logins     the valid logins of `logins_as_sha256`, each username once
         /// @param webOrigins the valid origins of `allowed_web_origins`
         /// @param hosts      the valid host names of `hosts`
-        record Off(int port, Tuple<TokenSha256> tokens, Tuple<WebOrigin> webOrigins, Tuple<String> hosts) implements AgUi {
+        record Off(int port, Tuple<TokenSha256> tokens, Tuple<LampAguiToken.Login> logins, Tuple<WebOrigin> webOrigins,
+                   Tuple<String> hosts) implements AgUi {
             /// No server, and nothing kept for one.
             static Off nothing() {
-                return new Off(DEFAULT_PORT, Tuple.of(TokenSha256.class), Tuple.of(WebOrigin.class), Tuple.of(String.class));
+                return new Off(DEFAULT_PORT, Tuple.of(TokenSha256.class), Tuple.of(LampAguiToken.Login.class),
+                        Tuple.of(WebOrigin.class), Tuple.of(String.class));
             }
         }
 
@@ -228,15 +232,19 @@ record LampTomlConfig(
         ///
         /// @param reach      who can connect
         /// @param port       the TCP port on this machine the server listens on
-        /// @param tokens     the SHA-256 of each token a client may send; at least one
+        /// @param tokens     the SHA-256 of each random token a client may send
+        /// @param logins     the logins, each with the SHA-256 of the token a client makes from its
+        ///                   username and a password; at least one of these or of `tokens`
         /// @param webOrigins `allowed_web_origins`: the web pages that may use the server. A
         ///                   request from any other page is refused, whatever token it carries;
         ///                   apps and scripts send no origin and need none
-        record Serving(Reach reach, int port, Tuple<TokenSha256> tokens, Tuple<WebOrigin> webOrigins) implements AgUi {
+        record Serving(Reach reach, int port, Tuple<TokenSha256> tokens, Tuple<LampAguiToken.Login> logins,
+                       Tuple<WebOrigin> webOrigins) implements AgUi {
             public Serving {
                 Optional<String> wrong = portProblem(port);
                 if (wrong.isPresent()) throw new IllegalArgumentException("agui.port = " + port + ": " + wrong.get());
-                if (tokens.isEmpty()) throw new IllegalArgumentException("agui.tokens_as_sha256 needs at least one token");
+                if (tokens.isEmpty() && logins.isEmpty())
+                    throw new IllegalArgumentException("agui needs at least one token or login");
             }
         }
 

@@ -3,8 +3,10 @@ package dev.agui;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -13,6 +15,7 @@ import java.util.function.Consumer;
 import com.sun.net.httpserver.HttpServer;
 
 import dev.cli.LampAguiClient;
+import dev.cli.LampAguiToken;
 import dev.lamp.LampClient;
 
 /// A server through which chat clients talk to a lamp's agent over AG-UI (`docs/AGUI.md`).
@@ -46,7 +49,9 @@ public final class AgUiServer implements AutoCloseable {
     /// @param lamp              the lamp's directory
     /// @param address           where to listen: the loopback address, so that only programs on
     ///                          this machine can connect, or every address
-    /// @param tokenSha256s      the SHA-256 of each token a request may carry, as 64 hex digits
+    /// @param tokenSha256s      the SHA-256 of each random token a request may carry, as 64 hex digits
+    /// @param loginSha256s      the logins, each username with the SHA-256 of the token a client
+    ///                          makes from it and a password, as 64 hex digits ([LampAguiToken])
     /// @param allowedWebOrigins the origins of the web pages that may use the server, such as
     ///                          `https://chat.example.com`
     /// @param hosts             the host names the server answers to besides `localhost`,
@@ -56,10 +61,13 @@ public final class AgUiServer implements AutoCloseable {
     ///                          when it changed: [LampAguiClient]
     /// @throws IOException when the server cannot listen there, such as on a port that is taken
     public static AgUiServer start(LampClient client, Path lamp, InetSocketAddress address, List<String> tokenSha256s,
-                                   List<String> allowedWebOrigins, List<String> hosts,
+                                   Map<String, String> loginSha256s, List<String> allowedWebOrigins, List<String> hosts,
                                    Consumer<List<LampAguiClient>> clients) throws IOException {
+        List<LampAguiToken> tokens = new ArrayList<>();
+        for (String hash : tokenSha256s) tokens.add(new LampAguiToken.Random(hash.toLowerCase(Locale.ROOT)));
+        loginSha256s.forEach((username, hash) -> tokens.add(new LampAguiToken.Login(username, hash.toLowerCase(Locale.ROOT))));
         Access access = new Access(Set.copyOf(hosts.stream().map(host -> host.toLowerCase(Locale.ROOT)).toList()),
-                Set.copyOf(allowedWebOrigins), Set.copyOf(tokenSha256s.stream().map(hash -> hash.toLowerCase(Locale.ROOT)).toList()));
+                Set.copyOf(allowedWebOrigins), tokens);
         LampConnection connection = new LampConnection(client, lamp);
         HttpServer server = HttpServer.create(address, 0);
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();

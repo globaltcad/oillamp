@@ -3,6 +3,7 @@ package oillamp
 import com.fasterxml.jackson.dataformat.toml.TomlMapper
 import dev.cli.CliCommand
 import dev.cli.LampAguiServing
+import dev.cli.LampAguiToken
 import dev.cli.LampConfig
 import dev.cli.LampEvent
 import dev.cli.LampHostAccess
@@ -96,7 +97,8 @@ class Changing_A_Lamps_Configuration_With_A_Patch_Spec extends Specification {
             config.network().mcp().isEmpty()
 
         and: 'the AG-UI server is off, with the port 7700 and no token'
-            config.agui() == new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(String), Tuple.of(String))
+            config.agui() == new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(LampAguiToken.Login),
+                                                 Tuple.of(String), Tuple.of(String))
 
         and: 'the host is closed, the history may grow 2 GB and jobs do not wake the agent'
             config.hostAccess().may() == LampHostAccess.NOTHING
@@ -251,24 +253,62 @@ class Changing_A_Lamps_Configuration_With_A_Patch_Spec extends Specification {
         when: 'the application patches `serve` to `LOCAL`, with a port, the hash and an origin'
             var serving = settings.apply(LampConfig.Patch.none().withAgui(new LampConfig.AguiPatch(
                     Optional.of(LampAguiServing.LOCAL), Optional.of(7701), Optional.of(Tuple.of(String, tokenHash)),
-                    Optional.of(Tuple.of(String, 'https://chat.example.com')), Optional.empty())))
+                    Optional.empty(), Optional.of(Tuple.of(String, 'https://chat.example.com')), Optional.empty())))
 
         then: 'the lamp serves locally with those values'
             serving.agui() == new LampConfig.Agui(LampAguiServing.LOCAL, 7701, Tuple.of(String, tokenHash),
-                    Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
+                    Tuple.of(LampAguiToken.Login), Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
 
         when: 'the application patches `serve` to `OFF`, with nothing else'
             var off = settings.apply(patchOfAgui(LampAguiServing.OFF))
 
         then: 'the server is off, and the port, the hash and the origin are as they were'
             off.agui() == new LampConfig.Agui(LampAguiServing.OFF, 7701, Tuple.of(String, tokenHash),
-                    Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
+                    Tuple.of(LampAguiToken.Login), Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
 
         when: 'the application patches `serve` to `LOCAL` again, with nothing else'
             var again = settings.apply(patchOfAgui(LampAguiServing.LOCAL))
 
         then: 'the server serves locally again, with the same port, hash and origin'
             again.agui() == serving.agui()
+    }
+
+    def 'A patch writes the AG-UI logins into `logins_as_sha256`, and a later patch without one of them removes it'() {
+        reportInfo """
+            Let's consider a settings page that adds logins for chat apps: each a username and the
+            SHA-256 of the token a chat app makes from that username and a password. The page sends
+            the whole list of logins in `AguiPatch.logins`, as it sends the whole list of token
+            hashes. The lamp writes them as one TOML table, `logins_as_sha256`, with a key for each
+            username, such as the precomposed `Zoë`, which TOML needs quoted. A later patch
+            replaces the table as a whole, so a login the patch leaves out is gone from the file.
+        """
+        given: 'a lamp that has run once, and the logins of `alice` and `Zoë` from the contract\'s test vectors'
+            var lamp = aLampThatHasRun('schema_version = 1\n')
+            var settings = host.settingsPage(lamp)
+            var alice = new LampAguiToken.Login('alice', '55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037')
+            var zoe = new LampAguiToken.Login('Zo\u00eb', '40e5a792566e8ac52ad5a9cff06af1d75dff2d07dfbfccdf3fe4d1dde5f86635')
+
+        when: 'the application patches `serve` to `LOCAL` on port 7701, with the two logins and no token hash'
+            var both = settings.apply(LampConfig.Patch.none().withAgui(new LampConfig.AguiPatch(
+                    Optional.of(LampAguiServing.LOCAL), Optional.of(7701), Optional.empty(),
+                    Optional.of(Tuple.of(LampAguiToken.Login, alice, zoe)), Optional.empty(), Optional.empty())))
+
+        then: 'the lamp serves with the two logins, in the order the patch had them'
+            both.agui().serve() == LampAguiServing.LOCAL
+            both.agui().logins().toList() == [alice, zoe]
+
+        and: 'its `oillamp.toml` lists them in `logins_as_sha256`, `Zoë` quoted'
+            Files.readString(lamp.resolve('oillamp.toml')).contains(
+                    'logins_as_sha256 = { alice = "55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037", ' +
+                    '"Zo\u00eb" = "40e5a792566e8ac52ad5a9cff06af1d75dff2d07dfbfccdf3fe4d1dde5f86635" }')
+
+        when: 'the application patches the logins to `Zoë` alone'
+            var one = settings.apply(LampConfig.Patch.none().withAgui(new LampConfig.AguiPatch(
+                    Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.of(Tuple.of(LampAguiToken.Login, zoe)), Optional.empty(), Optional.empty())))
+
+        then: 'the lamp has the login of `Zoë` alone: `alice` is gone'
+            one.agui().logins().toList() == [zoe]
     }
 
     def 'A patch of the host access, the web servers, the history budget and the schedule is read back as it was written'() {
@@ -416,6 +456,6 @@ class Changing_A_Lamps_Configuration_With_A_Patch_Spec extends Specification {
 
     private static LampConfig.Patch patchOfAgui(LampAguiServing serve) {
         LampConfig.Patch.none().withAgui(new LampConfig.AguiPatch(Optional.of(serve), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty()))
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
     }
 }
