@@ -72,7 +72,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
             'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
-            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing', 'LampAguiServer', 'LampAguiClient',
+            'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing', 'LampAguiServer', 'LampAguiClient', 'LampAguiToken',
             'LampAttachment', 'LampFile'
     ] as Set
 
@@ -209,13 +209,13 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             var values = code.findAll { it.packageName == 'dev.cli' }
             assert !values.isEmpty()
 
-        when: 'every dependency of a class in `dev.cli` that is neither the JDK, sprouts nor `dev.cli` itself is collected'
+        when: 'every dependency of a class in `dev.cli` that is neither the JDK (`java.` and `javax.crypto.`), sprouts nor `dev.cli` itself is collected'
             var unlisted = [] as Set
             values.each { type ->
                 type.directDependenciesFromSelf.each { dependency ->
                     var target = dependency.targetClass.array ? dependency.targetClass.baseComponentType : dependency.targetClass
                     var name = target.fullName
-                    boolean allowed = name.startsWith('java.') || name.startsWith('sprouts.') || target.packageName == 'dev.cli' || target.primitive
+                    boolean allowed = name.startsWith('java.') || name.startsWith('javax.crypto.') || name.startsWith('sprouts.') || target.packageName == 'dev.cli' || target.primitive
                     if (!allowed) unlisted << "${type.simpleName} -> ${name}"
                 }
             }
