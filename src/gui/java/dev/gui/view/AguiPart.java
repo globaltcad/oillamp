@@ -52,13 +52,16 @@ import static swingtree.UI.*;
 ///  that Genies keeps only a hash of each
 ///  ┌──────────────────────────────────────────────────────────────┐
 ///  │ 3f9a0c1e7b2d…                                              × │
+///  │ alice                                                      × │   a login, by its username
 ///  │ ┌ a new token ──────────────────────────────────────────────┐│
 ///  │ │ [••••••••••••••••••••••]  Show  Copy                       ││   while one was just made
 ///  │ │ copy it now, as Genies keeps only its hash                 ││
 ///  │ │ address for the chat app [https://…]                       ││   while it is on show
 ///  │ │ [QR]  a code with both, for a phone     Copy both          ││
 ///  │ └───────────────────────────────────────────────────────────┘│
-///  │                                                   New token  │
+///  │ [Token | From username and password]              New token  │
+///  │ Username [alice      ]  Password [•••••]  Repeat [•••••]     │   with "From username
+///  │ the form's mistake, or that the login is being made     Add  │   and password" chosen
 ///  └──────────────────────────────────────────────────────────────┘
 ///
 ///  WEB PAGES THAT MAY USE IT     NAMES IT ANSWERS TO              the page sets them side by
@@ -83,6 +86,15 @@ final class AguiPart {
     /// apart, few enough to see that it is not the token.
     private static final int HASH_SHOWN = 12;
     private static final int LIST_HEIGHT = 96;
+    /// From this width up, the login form's three fields stand side by side; on a narrower page,
+    /// one under the other.
+    private static final int LOGIN_FIELDS_SIDE_BY_SIDE_FROM = 640;
+    private static final Layout LOGIN_FIELDS_SIDE_BY_SIDE = Layout.mig(LayoutConstraint.of("fillx, ins 0, gap 12 0"), LayoutConstraint.of("[grow, fill, 0::, sg login][grow, fill, 0::, sg login][grow, fill, 0::, sg login]"), LayoutConstraint.of(""))
+        .withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
+    private static final Layout LOGIN_FIELDS_ONE_UNDER_THE_OTHER = Layout.mig(LayoutConstraint.of("fillx, wrap 1, ins 0, gap 0 8"), LayoutConstraint.of("[grow, fill]"), LayoutConstraint.of(""))
+        .withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
+    /// From this width up, the switch of the two ways in stands in a row.
+    private static final int WAYS_IN_A_ROW_FROM = 420;
     /// From this width up, the QR code stands beside what it says; on a narrower page, above it.
     private static final int QR_BESIDE_ITS_WORDS_FROM = 460;
     /// From this width up, the web pages and the names stand side by side under Advanced.
@@ -113,6 +125,14 @@ final class AguiPart {
     private final Var<String> origins;
     private final Var<String> hosts;
     private final Val<Tuple<HashRow>> rows;
+    /// How a way in is added, the login form, and its fields.
+    private final Var<HostAccess.AguiWay> way;
+    private final Var<HostAccess.AguiLogin> login;
+    private final Var<String> username;
+    private final Var<String> password;
+    private final Var<String> repeat;
+    /// What the `?` beside the tokens unfolds: tokens and logins.
+    private final Explanation whatALoginIs;
     /// The token just made, which the user copies now or never; empty when there is none. Held
     /// here alone, never in the state, and never written anywhere.
     private final Var<String> fresh = Var.of("");
@@ -152,8 +172,15 @@ final class AguiPart {
         origins = agui.zoomTo(HostAccess.Agui::origins, HostAccess.Agui::withOrigins);
         hosts = agui.zoomTo(HostAccess.Agui::hosts, HostAccess.Agui::withHosts);
         rows = page.hostAccess.viewAs(Tuple.classTyped(HashRow.class), it -> it.draft().agui().hashes().mapTo(HashRow.class, hash ->
-            new HashRow(hash, it.saved().agui().hashes().contains(hash))
-        ));
+            new HashRow(hash, "", it.saved().agui().hashes().contains(hash))
+        ).addAll(it.draft().agui().logins().mapTo(HashRow.class, entry ->
+            new HashRow(entry.sha256(), entry.username(), it.saved().agui().logins().contains(entry))
+        )));
+        way = page.hostAccess.zoomTo(HostAccess::aguiWay, HostAccess::withAguiWay);
+        login = page.hostAccess.zoomTo(HostAccess::aguiLogin, HostAccess::withAguiLogin);
+        username = login.zoomTo(HostAccess.AguiLogin::username, HostAccess.AguiLogin::withUsername);
+        password = login.zoomTo(HostAccess.AguiLogin::password, HostAccess.AguiLogin::withPassword);
+        repeat = login.zoomTo(HostAccess.AguiLogin::repeat, HostAccess.AguiLogin::withRepeat);
         likelyAddress = agui.viewAsString(HostAccess.Agui::likelyAddress);
         address = Var.of(likelyAddress.get());
         owner = page.state.get().selected();
@@ -161,6 +188,7 @@ final class AguiPart {
         howChatAppsReachIt = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::HOW_CHAT_APPS_REACH_IT), foldItAway);
         whatAnOriginIs = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_A_WEB_PAGES_ORIGIN_IS), foldItAway);
         whatTheseNamesAreFor = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_THESE_NAMES_ARE_FOR), foldItAway);
+        whatALoginIs = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_A_LOGIN_IS), foldItAway);
         // Forget the plaintext when its hash is saved, undone, or its genie removed.
         Viewable.cast(page.state).onChange(From.ALL, _ -> {
             var state = page.state.get();
@@ -187,11 +215,16 @@ final class AguiPart {
         Viewable.cast(address).onChange(From.ALL, _ -> showCode());
     }
 
-    /// One token's row: its hash, and whether the lamp's file has it yet.
-    private record HashRow(String hash, boolean saved) {}
+    /// One token's row, or one login's: the hash, the username of a login, empty for a random
+    /// token, and whether the lamp's file has it yet.
+    private record HashRow(String hash, String username, boolean saved) {
+        boolean login() { return !username.isEmpty(); }
+    }
 
-    /// Mask it on navigation, but do not lose a token that has not yet been saved.
+    /// Mask it on navigation, but do not lose a token that has not yet been saved. The login
+    /// form forgets the passwords typed into it, and keeps the username.
     void mask() {
+        login.update(From.VIEW, it -> it.making() ? it : it.withPassword("").withRepeat(""));
         shown.set(From.VIEW, false);
         tokenShown.set(From.VIEW, false);
         addressCopied.set(From.VIEW, false);
@@ -441,7 +474,13 @@ final class AguiPart {
         Val<Boolean> none = rows.viewAs(Boolean.class, Tuple::isEmpty);
         return
             box().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 8)
-            .add(WHOLE, page.section(words.viewAsString(Lang.HostAccessPage::TOKENS), Val.of(true)))
+            .add(WHOLE, whatALoginIs.headed(page.section(words.viewAsString(Lang.HostAccessPage::TOKENS), Val.of(true)),
+                words.viewAsString(Lang.HostAccessPage::TOKENS), List.of(
+                    Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
+                    Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::A_TOKEN_IS_HARD_TO_TYPE_A_LOGIN_IS_NOT)),
+                    Explanation.Paragraph.strong(words.viewAsString(Lang.HostAccessPage::THE_APP_MAKES_THE_TOKEN_FROM_YOUR_USERNAME_AND_PASSWORD)),
+                    Explanation.Paragraph.plain(Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::AFTER_10_WRONG_TOKENS_FROM_ONE_ADDRESS))
+                )))
             .add(WHOLE, ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::GENIES_KEEPS_ONLY_A_HASH_OF_EACH_TOKEN), Val.of(true)))
             .add(WHOLE,
                 panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 0)
@@ -466,16 +505,67 @@ final class AguiPart {
                 )
                 .add(WHOLE, newOne().isVisibleIf(fresh.viewAs(Boolean.class, it -> !it.isEmpty())))
                 .add(WHOLE,
-                    box("ins 2 12 2 8, fillx")
+                    box("ins 2 12 2 8, fillx, hidemode 3", "[][grow]")
                     .isVisibleIf(page.awake.viewAs(Boolean.class, it -> !it))
-                    .add("right",
+                    .add(ViewPartsUtil.oneOf(theme, List.of(
+                            ViewPartsUtil.Choice.of(HostAccess.AguiWay.TOKEN, words.viewAsString(Lang.HostAccessPage::TOKEN)),
+                            ViewPartsUtil.Choice.of(HostAccess.AguiWay.LOGIN, words.viewAsString(Lang.HostAccessPage::FROM_USERNAME_AND_PASSWORD))),
+                        way, page.changeable, page.state.viewAs(Boolean.class, it -> it.area().width() >= WAYS_IN_A_ROW_FROM),
+                        chosen -> way.set(From.VIEW, chosen)))
+                    .add("right, aligny top",
                         button(words.viewAsString(Lang.HostAccessPage::NEW_TOKEN)).group(Skin.QUIET_BUTTON)
+                        .isVisibleIf(way.viewAs(Boolean.class, it -> it == HostAccess.AguiWay.TOKEN))
                         .isEnabledIf(Viewable.of(Boolean.class, page.changeable, Viewable.of(Boolean.class, fresh, copied,
                             (text, didCopy) -> text.isEmpty() || didCopy), (can, ready) -> can && ready))
                         .onClick(_ -> newToken())
                     )
                 )
+                .add(WHOLE, loginForm().isVisibleIf(Viewable.of(Boolean.class, way, page.awake,
+                    (chosen, awake) -> chosen == HostAccess.AguiWay.LOGIN && !awake)))
             );
+    }
+
+    /// The login form: the username, the password and the password again, masked; under them
+    /// the form's first mistake, or that the login is being made, and Add. Genies makes the
+    /// login from them; see [dev.gui.Genies#addAguiLogin].
+    private UIForBox<JBox> loginForm() {
+        Val<String> mistake = Viewable.of(String.class, page.hostAccess, Theme.langOf(page.state), (it, lang) ->
+            it.aguiLogin().mistake(it.draft().agui()).map(wrong -> wrong.words(lang)).orElse(""));
+        Val<Boolean> making = login.viewAs(Boolean.class, HostAccess.AguiLogin::making);
+        Val<Boolean> canAdd = Viewable.of(Boolean.class, page.changeable, page.hostAccess,
+            (can, it) -> can && it.aguiLogin().ready(it.draft().agui()));
+        Val<Boolean> canType = Viewable.of(Boolean.class, page.changeable, login, (can, it) -> can && !it.making());
+        return
+            box("ins 4 12 6 8, fillx, wrap 1, gap 0 8, hidemode 3", "[grow]")
+            .add("growx, wmin 0",
+                box().withLayout(page.state.viewAs(Layout.class, it -> it.area().width() >= LOGIN_FIELDS_SIDE_BY_SIDE_FROM
+                    ? LOGIN_FIELDS_SIDE_BY_SIDE : LOGIN_FIELDS_ONE_UNDER_THE_OTHER))
+                .add(loginField(Lang.HostAccessPage::USERNAME, textField(username).group(Skin.INPUT).isEnabledIf(canType)))
+                .add(loginField(Lang.HostAccessPage::PASSWORD, passwordField(password).group(Skin.INPUT).isEnabledIf(canType)))
+                .add(loginField(Lang.HostAccessPage::REPEAT_PASSWORD, passwordField(repeat).group(Skin.INPUT).isEnabledIf(canType)))
+            )
+            .add("growx, wmin 0",
+                box("ins 0, fillx, gap 10, hidemode 3", "[grow][]")
+                .add("growx, wmin 0, aligny center, split 2, flowy",
+                    ViewPartsUtil.wrapped(theme, mistake, Palette::TROUBLE, mistake.viewAs(Boolean.class, it -> !it.isEmpty())))
+                .add("growx, wmin 0, aligny center",
+                    ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::MAKING_THE_LOGIN), making))
+                .add("right",
+                    button(words.viewAsString(Lang.HostAccessPage::ADD)).group(Skin.QUIET_BUTTON)
+                    .isEnabledIf(canAdd)
+                    .onClick(_ -> page.app.addAguiLogin(owner))
+                )
+            );
+    }
+
+    /// One field of the login form, with its label above it.
+    private <I extends UIForAnySwing<I, C>, C extends javax.swing.JComponent> UIForBox<JBox> loginField(
+        java.util.function.Function<Lang.HostAccessPage, String> label, I field
+    ) {
+        return
+            box("ins 0, fillx, wrap 1, gap 0 4", "[grow]")
+            .add(label(words.viewAsString(label)).group(Skin.META))
+            .add("growx, wmin 0", field.withStyle(it -> it.padding(4, 8, 4, 8)));
     }
 
     /// A token's hash, cut short, with a tag while it is not saved yet, and the button that
@@ -485,10 +575,10 @@ final class AguiPart {
             panel("fillx, ins 6 12 6 8, gap 10, hidemode 3", "[][grow][]")
             .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add(
-                label(row.hash().substring(0, Math.min(HASH_SHOWN, row.hash().length())) + "…")
-                .withTooltip(row.hash())
+                label(row.login() ? row.username() : row.hash().substring(0, Math.min(HASH_SHOWN, row.hash().length())) + "…")
+                .withTooltip(row.login() ? row.hash().substring(0, Math.min(HASH_SHOWN, row.hash().length())) + "…" : row.hash())
                 .withStyle(Themed.of(page.changeable, theme), (themed, it) -> it.componentFont(f -> f
-                    .family(themed.fonts().MONO()).size(12)
+                    .family(row.login() ? themed.fonts().FONT() : themed.fonts().MONO()).size(12)
                     .color(themed.item() ? themed.palette().TEXT() : themed.palette().SUBTEXT())))
             )
             .add("growx, wmin 0",
@@ -499,9 +589,9 @@ final class AguiPart {
                 button("×").group(Skin.ICON_BUTTON)
                 .isVisibleIf(page.awake.viewAs(Boolean.class, it -> !it))
                 .isEnabledIf(page.changeable)
-                .withTooltip(words.viewAsString(Lang.HostAccessPage::REMOVE_THE_TOKEN))
+                .withTooltip(words.viewAsString(row.login() ? Lang.HostAccessPage::REMOVE_THE_LOGIN : Lang.HostAccessPage::REMOVE_THE_TOKEN))
                 .withStyle(theme, (now, it) -> it.padding(0, 6, 0, 6).componentFont(f -> f.family(now.fonts().FONT()).size(14).color(now.palette().SUBTEXT())))
-                .onClick(_ -> agui.update(From.VIEW, it -> it.withoutToken(row.hash())))
+                .onClick(_ -> agui.update(From.VIEW, it -> row.login() ? it.withoutLogin(row.username()) : it.withoutToken(row.hash())))
             );
     }
 
