@@ -50,6 +50,68 @@ hosts = []             # serve = "open": the host names the server answers to be
 - A missing port or token, a malformed hash, or a taken port stops the session from starting with
   an `OIL-…` problem that says how to fix it. Changes take effect at the next session start.
 
+## Tokens from a username and a password
+
+A random token is easy to copy by QR code or clipboard and nearly impossible to type. So a client
+may also make the token from a username and a password, which a person can type on a phone. The
+server does not know the difference: it still gets `Authorization: Bearer <token>` and still compares
+the token's SHA-256 with **every** hash of `tokens_as_sha256` and `logins_as_sha256`. This section is a contract between
+oillamp, Genies and every client; changing any part of it is a new version (`v2`), never an edit.
+
+**The token** is 64 lowercase hexadecimal digits, like a random token, made as follows:
+
+1. `username`: the text as typed, stripped of leading and trailing white space as Java's
+   `String.strip()` strips it, then Unicode NFC. It is 1 to 64 characters, counted as Unicode
+   code points after NFC, with no `|` and no control characters, those for which Java's
+   `Character.isISOControl` is true. Case counts: `Alice` is not `alice`.
+2. `password`: the text as typed, not stripped (spaces count), then Unicode NFC. It is never empty.
+3. `token = hex(PBKDF2-HMAC-SHA256(password, salt, 600000 iterations, 32 bytes))`, where the
+   password and the salt are their UTF-8 bytes and `salt = "agui-login-v1|" + username`.
+
+The salt names no client, so the same login works in any client. The username in the salt keeps
+two people with the same password apart, and makes swapping the two fields give another token.
+600000 iterations make each guess at a password cost about half a second on a laptop, so a leaked
+`oillamp.toml` does not give away a password quickly; a client makes the token once, when a person
+connects, and keeps the token, never the password. In Java: `SecretKeyFactory`
+`"PBKDF2WithHmacSHA256"` with a `PBEKeySpec(password.toCharArray(), salt, 600000, 256)`; it encodes
+the characters as UTF-8, as the vectors below show.
+
+**The entry** is a key and its value in `[agui]`'s table `logins_as_sha256`: the username, in the
+form step 1 makes it, as the key (quoted where TOML needs it), and the SHA-256 of the token's text,
+as 64 hexadecimal digits, as the value, as `tokens_as_sha256` holds a random token's:
+
+```toml
+[agui]
+logins_as_sha256 = { alice = "55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037", "Zoë" = "40e5…" }
+```
+
+The username is there so a person, and Genies, can tell the logins apart; the server ignores it
+when it compares. `tokens_as_sha256` stays as it is, the hashes of random tokens alone. Two keys may
+not name the same username, not even two that differ only before stripping and NFC; a key that
+breaks the rules of step 1 is refused. Serving needs at least one hash in the two together.
+
+**Test vectors.** Every implementation checks these in its specs:
+
+| username as typed | password as typed | token | username in the entry | SHA-256 of the token in the entry |
+|---|---|---|---|---|
+| `alice` | `correct horse battery staple` | `7edcc033edaddf433e3f754cf20ede7de0032e61f70d97667c25741f778988aa` | `alice` | `55187a7b4dfce18b873df67e41b00699193674ed310126ce2b7fe14bb2ac3037` |
+| `bob` | `bob` | `269d9a78857f5dc50a7daa1ae5c1d9e198125cb05aad70465a90fc72f41141d7` | `bob` | `0f1c07e5f066a89fa4566660217238512ea64506583d922638b31638ed358026` |
+| `Zoe` + U+0308 (decomposed) | `pa` + U+0301 + `ssword with spaces  ` (two trailing spaces) | `9bde5b35aaaadb27b541487bc3e3b5cfe62e92fb303ff51a5b341ed25409f222` | `Zoë` | `40e5a792566e8ac52ad5a9cff06af1d75dff2d07dfbfccdf3fe4d1dde5f86635` |
+| ` carol ` (spaces around) | `Tr0ub4dor&3 extra` | `650411b9ed8cdb764dd90bfe52ba30a16aa262999e1a98c64a8b1c6f6b213533` | `carol` | `d91ff122e409a1e3da371126eb6df30e60b1f883fc9cfb052350e0a252ffc4a2` |
+
+**Passwords.** Genies, which writes the entry, asks for a password of at least 12 characters; the
+`bob` vector is only for checking the arithmetic. A client cannot know the rule and asks only for a
+password that is not empty.
+
+**Guessing.** A weak password can be guessed over the network too. So the server answers `429 Too
+Many Requests`, with `Retry-After`, to an address that sent 10 refused tokens within the last minute,
+until that minute has passed; accepted tokens are never slowed down and never counted. While it
+holds an address back, it answers `429` to every request from there that carries a token, right or
+wrong, without looking at the token: otherwise a right guess would still be told apart from a wrong
+one, at full speed. A request without a token is answered `401` as always. It keeps only the address and
+the times, never anything made from the token. Behind a reverse proxy every request comes from the
+proxy's address, so someone guessing also slows the owner down for that minute; this is accepted.
+
 ## Structure
 
 - Its own source set, `src/agui`, one package, `dev.agui`, beside `src/main` and `src/gui`.
@@ -497,7 +559,7 @@ byte. Left out; the chat app sees a failed TLS handshake and can say so.
 
 ## Left out for now
 
-HTTPS inside oillamp, rate limiting.
+HTTPS inside oillamp; rate limiting beyond refused tokens.
 
 ## Order of work
 
