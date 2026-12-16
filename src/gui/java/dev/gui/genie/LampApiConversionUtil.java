@@ -270,7 +270,7 @@ final class LampApiConversionUtil {
     /// An `[agui]` table, as the page shows it.
     static HostAccess.Agui agui(LampConfig.Agui agui) {
         return new HostAccess.Agui(HostAccess.Serving.valueOf(agui.serve().name()),
-            String.valueOf(agui.port()), agui.tokensAsSha256(), HostAccess.lines(agui.allowedWebOrigins()),
+            String.valueOf(agui.port()), agui.tokensAsSha256(), agui.logins(), HostAccess.lines(agui.allowedWebOrigins()),
             HostAccess.lines(agui.hosts()));
     }
 
@@ -283,9 +283,10 @@ final class LampApiConversionUtil {
 
     private static HostAccess.AguiAnswer answer(LampAguiClient.Answer answer) {
         return switch (answer) {
-            case LampAguiClient.Answer.Served served -> new HostAccess.AguiAnswer.Served(served.token());
+            case LampAguiClient.Answer.Served served -> new HostAccess.AguiAnswer.Served(served.token(), served.username());
             case LampAguiClient.Answer.NoToken _ -> new HostAccess.AguiAnswer.NoToken();
             case LampAguiClient.Answer.UnknownToken _ -> new HostAccess.AguiAnswer.UnknownToken();
+            case LampAguiClient.Answer.TooManyUnknownTokens _ -> new HostAccess.AguiAnswer.TooManyUnknownTokens();
             case LampAguiClient.Answer.OriginNotAllowed refused -> new HostAccess.AguiAnswer.OriginNotAllowed(refused.origin());
             case LampAguiClient.Answer.HostNotServed refused -> new HostAccess.AguiAnswer.HostNotServed(refused.host());
         };
@@ -346,6 +347,7 @@ final class LampApiConversionUtil {
                 priorAgui.serve() == HostAccess.Serving.OFF && agui.serve() != HostAccess.Serving.OFF
                     ? agui.portNumber() : changed(priorAgui.portNumber(), agui.portNumber()).flatMap(it -> it),
                 changed(priorAgui.hashes(), agui.hashes()),
+                changed(priorAgui.logins(), agui.logins()),
                 changed(HostAccess.lines(priorAgui.origins()), HostAccess.lines(agui.origins())),
                 changed(HostAccess.lines(priorAgui.hosts()), hosts)));
         }
