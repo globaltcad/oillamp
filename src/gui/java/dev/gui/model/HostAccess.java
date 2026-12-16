@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Optional;
 
+import dev.cli.LampAguiToken;
 import sprouts.Tuple;
 
 /// A genie's host access as its page shows it: what its agent may do on this computer, what
@@ -717,27 +718,46 @@ public record HostAccess(
     /// access included.
     ///
     /// The file never holds a token, only its SHA-256, so neither does the page: a new token is
-    /// made with [AguiToken#generate()], shown to the user once, and only its hash added here.
+    /// made with [AguiToken#generate()], shown to the user once, and only its hash added here. A
+    /// login is made from a username and a password with [AguiLogin], and only the username and
+    /// the SHA-256 of its token are added here, never the password.
     ///
     /// @param serve   `serve`
     /// @param port    `port`, as the user typed it: the port on this computer it listens on
-    /// @param hashes  `tokens_as_sha256`: the SHA-256 of each token a chat app may sign in with,
-    ///                as 64 lowercase hexadecimal digits
+    /// @param hashes  `tokens_as_sha256`: the SHA-256 of each random token a chat app may sign in
+    ///                with, as 64 lowercase hexadecimal digits
+    /// @param logins  `logins_as_sha256`: the logins a chat app may sign in with, each a username
+    ///                and the SHA-256 of the token made from it and a password
     /// @param origins `allowed_web_origins`, one per line: the web pages that may use it
     /// @param hosts   `hosts`, one per line: with [Serving#OPEN], the names it answers to
     ///                besides `localhost`; with [Serving#LOCAL] not written, as oillamp
     ///                refuses them there
-    public record Agui(Serving serve, String port, Tuple<String> hashes, String origins, String hosts) {
+    public record Agui(Serving serve, String port, Tuple<String> hashes, Tuple<LampAguiToken.Login> logins,
+                       String origins, String hosts) {
 
         /// What a lamp's file says when nobody changed it: no server, on port 7700 should it be
-        /// turned on, with no tokens.
-        public static final Agui DEFAULTS = new Agui(Serving.OFF, "7700", Tuple.of(String.class), "", "");
+        /// turned on, with no tokens and no logins.
+        public static final Agui DEFAULTS = new Agui(Serving.OFF, "7700", Tuple.of(String.class),
+                Tuple.of(LampAguiToken.Login.class), "", "");
 
-        public Agui withServe(Serving serve)        { return new Agui(serve, port, hashes, origins, hosts); }
-        public Agui withPort(String port)           { return new Agui(serve, port, hashes, origins, hosts); }
-        public Agui withHashes(Tuple<String> hashes) { return new Agui(serve, port, hashes, origins, hosts); }
-        public Agui withOrigins(String origins)     { return new Agui(serve, port, hashes, origins, hosts); }
-        public Agui withHosts(String hosts)         { return new Agui(serve, port, hashes, origins, hosts); }
+        public Agui withServe(Serving serve)        { return new Agui(serve, port, hashes, logins, origins, hosts); }
+        public Agui withPort(String port)           { return new Agui(serve, port, hashes, logins, origins, hosts); }
+        public Agui withHashes(Tuple<String> hashes) { return new Agui(serve, port, hashes, logins, origins, hosts); }
+        public Agui withLogins(Tuple<LampAguiToken.Login> logins) { return new Agui(serve, port, hashes, logins, origins, hosts); }
+        public Agui withOrigins(String origins)     { return new Agui(serve, port, hashes, logins, origins, hosts); }
+        public Agui withHosts(String hosts)         { return new Agui(serve, port, hashes, logins, origins, hosts); }
+
+        /// With `login` after the other logins.
+        public Agui withLogin(LampAguiToken.Login login) { return withLogins(logins.add(login)); }
+
+        /// Without the login of `username`: a chat app that signs in with it no longer can.
+        public Agui withoutLogin(String username) { return withLogins(logins.removeIf(it -> it.username().equals(username))); }
+
+        /// Whether a login of `username`, as a login makes it from what a person typed, is here.
+        public boolean hasLogin(String username) {
+            String made = LampAguiToken.username(username);
+            return logins.stream().anyMatch(it -> it.username().equals(made));
+        }
 
         /// With the SHA-256 `hash` of a new token after the others.
         public Agui withToken(String hash) { return withHashes(hashes.add(hash)); }
@@ -775,7 +795,7 @@ public record HostAccess(
         public Optional<Mistake> mistake() {
             if (portNumber().isEmpty()) return Optional.of(new Mistake.NotAPortNumber(port.strip()));
             if (serve == Serving.OFF) return Optional.empty();
-            if (hashes.isEmpty()) return Optional.of(new Mistake.NoTokenYet());
+            if (hashes.isEmpty() && logins.isEmpty()) return Optional.of(new Mistake.NoTokenYet());
             for (String origin : lines(origins))
                 if (!origin.matches("https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?")) return Optional.of(new Mistake.NotAnOrigin(origin));
             if (serve == Serving.OPEN)
@@ -852,12 +872,17 @@ public record HostAccess(
 
     /// What the AG-UI server did with a chat app's requests.
     public sealed interface AguiAnswer {
-        /// It took them, with the token whose SHA-256 begins with `token`, 8 hexadecimal digits.
-        record Served(String token) implements AguiAnswer {}
+        /// It took them, with the token whose SHA-256 begins with `token`, 8 hexadecimal digits:
+        /// that of the login of `username`, or a random token's when `username` is empty.
+        record Served(String token, String username) implements AguiAnswer {}
         /// It refused them: they carried no token.
         record NoToken() implements AguiAnswer {}
         /// It refused them: their token is none of the lamp's.
         record UnknownToken() implements AguiAnswer {}
+        /// It refused them without looking at their tokens: their address had sent too many
+        /// tokens it did not know within a minute, so it takes none from there until the minute
+        /// has passed.
+        record TooManyUnknownTokens() implements AguiAnswer {}
         /// It refused them: they came from a web page whose `origin` is not among those that may use it.
         record OriginNotAllowed(String origin) implements AguiAnswer {}
         /// It refused them: they were addressed to `host`, a name it does not answer to.
