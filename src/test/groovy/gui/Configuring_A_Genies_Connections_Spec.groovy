@@ -8,6 +8,7 @@ import dev.gui.model.Lang
 import dev.gui.model.Settings
 import dev.cli.LampConfig
 import dev.cli.LampAguiServing
+import dev.cli.LampAguiToken
 import dev.cli.LampHostAccess
 import dev.cli.LampNetworkDecision
 import oillamp.ScenarioHost
@@ -199,7 +200,7 @@ class Configuring_A_Genies_Connections_Spec extends Specification {
 
         and: 'the lamp\'s file serves on this computer, on port 7700, with the hash, as the Lamp API reads it'
             sandbox.settingsPage(app.lampOf(jafar)).config().agui() ==
-                new LampConfig.Agui(LampAguiServing.LOCAL, 7700, Tuple.of(String, token.sha256()), Tuple.of(String), Tuple.of(String))
+                new LampConfig.Agui(LampAguiServing.LOCAL, 7700, Tuple.of(String, token.sha256()), Tuple.of(LampAguiToken.Login), Tuple.of(String), Tuple.of(String))
 
         and: 'no file of the lamp, and none on Genies\' shelf, holds the token itself'
             filesHolding(sandbox.home, token.token()).isEmpty()
