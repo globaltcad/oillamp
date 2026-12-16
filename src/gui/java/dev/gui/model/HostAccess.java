@@ -40,6 +40,9 @@ import sprouts.Tuple;
 /// @param wakeWaits whether the user asked the genie to wake while the page had changes that
 ///                  are not saved, and it waits until they save or discard them. Never while
 ///                  there are none
+/// @param aguiWay   how the AG-UI part adds a way in for a chat app: a token or a login
+/// @param aguiLogin the AG-UI part's login form, as the user fills it in. Neither it nor
+///                  [#aguiWay] is a change to save: they are not in the lamp's file
 public record HostAccess(
     boolean read,
     boolean lamp,
@@ -50,7 +53,9 @@ public record HostAccess(
     Tuple<WebPort> webPorts,
     Tuple<McpServer> userWideMcp,
     Optional<AguiServer> aguiServer,
-    boolean wakeWaits
+    boolean wakeWaits,
+    AguiWay aguiWay,
+    AguiLogin aguiLogin
 ) {
 
     public HostAccess {
@@ -79,7 +84,7 @@ public record HostAccess(
         }
     }
 
-    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), Optional.empty(), false);
+    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), Optional.empty(), false, AguiWay.TOKEN, AguiLogin.EMPTY);
 
     /// What the agent may do on this computer: `may` in the lamp's file. A ladder: each step
     /// allows everything the one before it does, and more.
@@ -322,22 +327,30 @@ public record HostAccess(
         }
     }
 
-    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
+    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
     /// With `saved` as what the lamp's file has, and the page still showing its draft.
-    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
-    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
-    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, aguiServer, wakeWaits); }
-    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, aguiServer, wakeWaits); }
-    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits); }
+    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
     /// With `server` as the AG-UI server the lamp's session runs now, as it said last.
-    public HostAccess withAguiServer(Optional<AguiServer> server) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, server, wakeWaits); }
+    public HostAccess withAguiServer(Optional<AguiServer> server) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, server, wakeWaits, aguiWay, aguiLogin); }
     /// With the genie waiting, or not, to wake until the changes on the page are saved or
     /// discarded. It cannot wait while there are none.
-    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, waits); }
+    /// With `way` chosen for adding a way in on the AG-UI part. Leaving [AguiWay#LOGIN]
+    /// forgets what the login form held, the passwords above all.
+    public HostAccess withAguiWay(AguiWay way) {
+        return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, way,
+            way == AguiWay.LOGIN ? aguiLogin : AguiLogin.EMPTY);
+    }
+    /// With the AG-UI part's login form as the user filled it in.
+    public HostAccess withAguiLogin(AguiLogin login) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, login); }
+    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, waits, aguiWay, aguiLogin); }
 
     /// Read from the lamp, or saved to it: what the page shows is what the file has.
     public HostAccess readAs(boolean lamp, Rules rules) {
-        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, aguiServer, false);
+        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, aguiServer, false, aguiWay, aguiLogin);
     }
 
     /// The parts of the page whose changes are not saved yet, in the order of their buttons:
@@ -381,7 +394,7 @@ public record HostAccess(
     public HostAccess withoutAguiChanges() { return withDraft(draft.withAgui(saved.agui())); }
 
     /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
-    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, aguiServer, wakeWaits); }
+    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, aguiServer, wakeWaits, aguiWay, aguiLogin); }
 
     /// Whether the page shows MCP servers, or tokens for them, that the lamp and Genies do not
     /// keep yet: the MCP part.
@@ -802,6 +815,92 @@ public record HostAccess(
                 for (String host : lines(hosts))
                     if (!host.matches("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")) return Optional.of(new Mistake.NotAHostName(host));
             return Optional.empty();
+        }
+    }
+
+    /// How the AG-UI part adds a way in for a chat app.
+    public enum AguiWay {
+        /// A random token Genies makes, which the user copies, or scans, into the chat app.
+        TOKEN,
+        /// A token the chat app makes from a username and a password, which the user can type
+        /// into a chat app on a phone: a login.
+        LOGIN
+    }
+
+    /// The AG-UI part's form for a new login, as the user fills it in. The password is written
+    /// nowhere: while the login is made from it, which takes a moment, the form holds the
+    /// username alone, and once the login is in the draft, the form is empty. Only the username
+    /// and the SHA-256 of the login's token go into the lamp's file.
+    ///
+    /// @param username the username, as typed
+    /// @param password the password, as typed; empty while [#making()]
+    /// @param repeat   the password typed again; empty while [#making()]
+    /// @param making   whether the login is being made from them
+    public record AguiLogin(String username, String password, String repeat, boolean making) {
+
+        /// Nothing typed.
+        public static final AguiLogin EMPTY = new AguiLogin("", "", "", false);
+
+        /// The fewest characters a password Genies writes a login for has, counted as Unicode
+        /// code points.
+        public static final int PASSWORD_LEAST = 12;
+
+        public AguiLogin withUsername(String username) { return new AguiLogin(username, password, repeat, making); }
+        public AguiLogin withPassword(String password) { return new AguiLogin(username, password, repeat, making); }
+        public AguiLogin withRepeat(String repeat)     { return new AguiLogin(username, password, repeat, making); }
+
+        /// The form while its login is made: the username alone, the passwords forgotten.
+        public AguiLogin makingIt() { return new AguiLogin(username, "", "", true); }
+
+        /// What keeps the login from being added to `agui`, in the order the form shows its
+        /// fields: the username, which a chat app must be able to make and `agui` must not have
+        /// yet; then the password, at least [#PASSWORD_LEAST] characters; then its repetition,
+        /// which must be the same. A field the user has not typed into yet says nothing, so an
+        /// empty form has no mistake, and nor has one whose login is being made.
+        public Optional<LoginMistake> mistake(Agui agui) {
+            if (making) return Optional.empty();
+            if (!username.isEmpty() && !LampAguiToken.usernameFits(username)) return Optional.of(new LoginMistake.UsernameDoesNotFit());
+            if (!username.isEmpty() && agui.hasLogin(username)) return Optional.of(new LoginMistake.UsernameTaken());
+            if (!password.isEmpty() && password.codePointCount(0, password.length()) < PASSWORD_LEAST)
+                return Optional.of(new LoginMistake.PasswordTooShort());
+            if (!repeat.isEmpty() && !repeat.equals(password)) return Optional.of(new LoginMistake.PasswordsDiffer());
+            return Optional.empty();
+        }
+
+        /// Whether Add may make the login: every field typed into, no [#mistake], and no login
+        /// being made from the form already.
+        public boolean ready(Agui agui) {
+            return !making && !username.isEmpty() && !password.isEmpty() && !repeat.isEmpty() && mistake(agui).isEmpty();
+        }
+
+        /// The username and whether the login is being made; never the passwords.
+        @Override public String toString() {
+            return "AguiLogin[username=" + username + ", password=" + (password.isEmpty() ? "" : "•••")
+                 + ", repeat=" + (repeat.isEmpty() ? "" : "•••") + ", making=" + making + "]";
+        }
+    }
+
+    /// What the AG-UI part's login form says is wrong with what the user typed.
+    public sealed interface LoginMistake {
+        /// The username has no character, more than 64, a `|` or a control character, once the
+        /// spaces around it are left out.
+        record UsernameDoesNotFit() implements LoginMistake {}
+        /// The lamp's file, or the page, has a login of that username already.
+        record UsernameTaken() implements LoginMistake {}
+        /// The password has fewer than [AguiLogin#PASSWORD_LEAST] characters.
+        record PasswordTooShort() implements LoginMistake {}
+        /// The password typed again is another.
+        record PasswordsDiffer() implements LoginMistake {}
+
+        /// The mistake in the user's language.
+        default String words(Lang lang) {
+            Lang.HostAccessPage words = lang.HOST_ACCESS_PAGE();
+            return switch (this) {
+                case UsernameDoesNotFit _ -> words.A_USERNAME_HAS_1_TO_64_CHARACTERS_WITHOUT_A_BAR();
+                case UsernameTaken _ -> words.THIS_USERNAME_IS_TAKEN();
+                case PasswordTooShort _ -> words.A_PASSWORD_HAS_AT_LEAST_12_CHARACTERS();
+                case PasswordsDiffer _ -> words.TYPE_THE_PASSWORD_TWICE_THE_SAME();
+            };
         }
     }
 

@@ -222,6 +222,16 @@ public interface Genies {
     /// [dev.gui.model.HostAccess.Rules#aguiMistake()].
     void saveAgui(UUID genie);
 
+    /// Makes a login for a chat app from the genie's [dev.gui.model.HostAccess#aguiLogin()], and
+    /// adds it to the AG-UI part's draft, to be saved with the part: the username, and the
+    /// SHA-256 of the token a chat app makes from the username and the password. The form
+    /// forgets the passwords at once, and holds the username alone while the login is made, off
+    /// Swing's event thread, as that takes about half a second. Once the login is in the draft,
+    /// the form is empty. A user who leaves the form meanwhile gets no login. Only while the
+    /// genie sleeps, and only while the form is
+    /// [ready][dev.gui.model.HostAccess.AguiLogin#ready(dev.gui.model.HostAccess.Agui)].
+    void addAguiLogin(UUID genie);
+
     /// Writes every part of the genie's access page that has changes into its lamp at once, as
     /// each part's own save would. Only while it sleeps, and only without a
     /// [dev.gui.model.HostAccess#unsavedMistake()]. A wake that waited for the changes follows

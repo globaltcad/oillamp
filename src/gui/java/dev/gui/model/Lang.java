@@ -4954,6 +4954,146 @@ public enum Lang {
             };
         }
 
+        public String FROM_USERNAME_AND_PASSWORD() {
+            return switch (lang) {
+                case ENGLISH -> "From username and password";
+                case GERMAN -> "Aus Benutzername und Passwort";
+                case SPANISH -> "Con usuario y contraseña";
+                case JAPANESE -> "ユーザー名とパスワードから";
+                case CHINESE -> "由用户名和密码生成";
+            };
+        }
+
+        public String USERNAME() {
+            return switch (lang) {
+                case ENGLISH -> "Username";
+                case GERMAN -> "Benutzername";
+                case SPANISH -> "Usuario";
+                case JAPANESE -> "ユーザー名";
+                case CHINESE -> "用户名";
+            };
+        }
+
+        public String PASSWORD() {
+            return switch (lang) {
+                case ENGLISH -> "Password";
+                case GERMAN -> "Passwort";
+                case SPANISH -> "Contraseña";
+                case JAPANESE -> "パスワード";
+                case CHINESE -> "密码";
+            };
+        }
+
+        public String REPEAT_PASSWORD() {
+            return switch (lang) {
+                case ENGLISH -> "Repeat password";
+                case GERMAN -> "Passwort wiederholen";
+                case SPANISH -> "Repite la contraseña";
+                case JAPANESE -> "パスワードを再入力";
+                case CHINESE -> "再次输入密码";
+            };
+        }
+
+        public String WHAT_A_LOGIN_IS() {
+            return switch (lang) {
+                case ENGLISH -> "What a login is";
+                case GERMAN -> "Was eine Anmeldung ist";
+                case SPANISH -> "Qué es un acceso";
+                case JAPANESE -> "ログインとは";
+                case CHINESE -> "什么是登录";
+            };
+        }
+
+        public String A_TOKEN_IS_HARD_TO_TYPE_A_LOGIN_IS_NOT() {
+            return switch (lang) {
+                case ENGLISH -> "A token is easy to scan or paste, and hard to type. A login is easy to type: the chat app asks for the username and the password.";
+                case GERMAN -> "Ein Token lässt sich leicht scannen oder einfügen, aber schwer tippen. Eine Anmeldung lässt sich leicht tippen: Die Chat-App fragt nach Benutzername und Passwort.";
+                case SPANISH -> "Un token es fácil de escanear o pegar, y difícil de escribir. Un acceso es fácil de escribir: la app de chat pide el usuario y la contraseña.";
+                case JAPANESE -> "トークンはスキャンや貼り付けは簡単ですが、入力するのは大変です。ログインなら入力は簡単です。チャットアプリがユーザー名とパスワードを尋ねます。";
+                case CHINESE -> "令牌便于扫描或粘贴，却难以手动输入。登录则很好输入：聊天应用会询问用户名和密码。";
+            };
+        }
+
+        public String THE_APP_MAKES_THE_TOKEN_FROM_YOUR_USERNAME_AND_PASSWORD() {
+            return switch (lang) {
+                case ENGLISH -> "The app makes the token from your username and password. Only a hash of it is kept; the password itself is never saved.";
+                case GERMAN -> "Die App erstellt das Token aus deinem Benutzernamen und Passwort. Nur ein Hash davon wird behalten; das Passwort selbst wird nie gespeichert.";
+                case SPANISH -> "La app crea el token a partir de tu usuario y contraseña. Solo se guarda un hash de él; la contraseña en sí nunca se guarda.";
+                case JAPANESE -> "アプリはユーザー名とパスワードからトークンを作ります。残るのはそのハッシュだけで、パスワード自体は保存されません。";
+                case CHINESE -> "应用会根据你的用户名和密码生成令牌。只保留它的哈希；密码本身从不保存。";
+            };
+        }
+
+        public String AFTER_10_WRONG_TOKENS_FROM_ONE_ADDRESS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "After 10 wrong tokens from one address within a minute, " + genie + " refuses that address until the minute is over. Still, choose a password that is hard to guess.";
+                case GERMAN -> "Nach 10 falschen Tokens von einer Adresse innerhalb einer Minute weist " + genie + " diese Adresse ab, bis die Minute um ist. Wähl trotzdem ein Passwort, das schwer zu erraten ist.";
+                case SPANISH -> "Tras 10 tokens erróneos desde una dirección en un minuto, " + genie + " rechaza esa dirección hasta que pase el minuto. Aun así, elige una contraseña difícil de adivinar.";
+                case JAPANESE -> "1 分以内に同じアドレスから間違ったトークンが 10 回届くと、" + genie + " はその 1 分が過ぎるまでそのアドレスを拒否します。それでも、推測されにくいパスワードを選んでください。";
+                case CHINESE -> "同一地址在一分钟内发送 10 个错误令牌后，" + genie + " 会拒绝该地址，直到这一分钟结束。不过，仍请选择难以猜到的密码。";
+            };
+        }
+
+        public String A_USERNAME_HAS_1_TO_64_CHARACTERS_WITHOUT_A_BAR() {
+            return switch (lang) {
+                case ENGLISH -> "A username has 1 to 64 characters, without |";
+                case GERMAN -> "Ein Benutzername hat 1 bis 64 Zeichen, ohne |";
+                case SPANISH -> "Un usuario tiene de 1 a 64 caracteres, sin |";
+                case JAPANESE -> "ユーザー名は 1〜64 文字で、| は使えません";
+                case CHINESE -> "用户名为 1 到 64 个字符，不含 |";
+            };
+        }
+
+        public String THIS_USERNAME_IS_TAKEN() {
+            return switch (lang) {
+                case ENGLISH -> "This username is taken";
+                case GERMAN -> "Dieser Benutzername ist vergeben";
+                case SPANISH -> "Este usuario ya existe";
+                case JAPANESE -> "このユーザー名は使用済みです";
+                case CHINESE -> "该用户名已被占用";
+            };
+        }
+
+        public String A_PASSWORD_HAS_AT_LEAST_12_CHARACTERS() {
+            return switch (lang) {
+                case ENGLISH -> "A password has at least 12 characters";
+                case GERMAN -> "Ein Passwort hat mindestens 12 Zeichen";
+                case SPANISH -> "Una contraseña tiene al menos 12 caracteres";
+                case JAPANESE -> "パスワードは 12 文字以上です";
+                case CHINESE -> "密码至少 12 个字符";
+            };
+        }
+
+        public String TYPE_THE_PASSWORD_TWICE_THE_SAME() {
+            return switch (lang) {
+                case ENGLISH -> "Type the password twice the same";
+                case GERMAN -> "Gib das Passwort zweimal gleich ein";
+                case SPANISH -> "Escribe la misma contraseña dos veces";
+                case JAPANESE -> "同じパスワードを 2 回入力してください";
+                case CHINESE -> "请两次输入相同的密码";
+            };
+        }
+
+        public String MAKING_THE_LOGIN() {
+            return switch (lang) {
+                case ENGLISH -> "Making the login…";
+                case GERMAN -> "Anmeldung wird erstellt…";
+                case SPANISH -> "Creando el acceso…";
+                case JAPANESE -> "ログインを作成中…";
+                case CHINESE -> "正在生成登录…";
+            };
+        }
+
+        public String REMOVE_THE_LOGIN() {
+            return switch (lang) {
+                case ENGLISH -> "Remove the login: a chat app that signs in with it no longer can";
+                case GERMAN -> "Anmeldung entfernen: Eine Chat-App, die sich damit anmeldet, kann es nicht mehr";
+                case SPANISH -> "Quitar el acceso: una app de chat que entre con él ya no podrá";
+                case JAPANESE -> "ログインを削除：これで接続していたチャットアプリは接続できなくなります";
+                case CHINESE -> "删除登录：用它登录的聊天应用将无法再登录";
+            };
+        }
+
         public String REMOVE_THE_TOKEN() {
             return switch (lang) {
                 case ENGLISH -> "Remove the token: a chat app that signs in with it no longer can";
