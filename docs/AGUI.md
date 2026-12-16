@@ -25,9 +25,11 @@ serve = "off"          # "off": no server, as if the feature did not exist (the 
                        # "open": reachable from other machines too, such as a reverse proxy
                        #         that serves it over HTTPS under your own domain
 port = 7700            # required unless serve = "off"; no default, so two lamps never collide
-tokens_as_sha256 = [   # required unless serve = "off": the SHA-256 of each token, as hex
+tokens_as_sha256 = [   # the SHA-256 of each token, as hex
   "…",                 # make one:  token=$(openssl rand -hex 32)
 ]                      #            printf %s "$token" | sha256sum
+logins_as_sha256 = { alice = "…" }   # username = the SHA-256 of the token a client makes
+                       # from it and a password (below); serving needs a token or a login
 allowed_web_origins = []  # web pages from these origins may use the server, such as
                           # "https://chat.example.com"; apps and scripts do not need this
 hosts = []             # serve = "open": the host names the server answers to besides
@@ -36,7 +38,7 @@ hosts = []             # serve = "open": the host names the server answers to be
 
 - `serve` follows the staged settings elsewhere in the TOML (`[web] publish`). `"off"` means off.
 - Every request carries `Authorization: Bearer <token>`. The server hashes it with SHA-256 and
-  compares the hash with each of `tokens_as_sha256`, in constant time. Only hashes are kept, so a
+  compares the hash with each of `tokens_as_sha256` and `logins_as_sha256`, in constant time. Only hashes are kept, so a
   shared `oillamp.toml` gives nobody access. A slow password hash is not needed: a token is 32
   random bytes. oillamp cannot tell a weak token from its hash; the TOML comment says so.
 - A token is required in `"local"` too: web pages in a browser run on the same computer.
@@ -537,8 +539,9 @@ from when the server listens until the session begins to shut down, and empty wh
 **A program** is what its requests' `User-Agent` header says, such as `ChatApp/1.2 (Linux)`. The server
 knows no client by name; a chat app that wants to be recognised says who it is there. **An answer** is
 `Served`, with the first 8 hexadecimal digits of the accepted token's SHA-256, as `tokens_as_sha256`
-lists it, so the person can tell which of their tokens the app uses; or a refusal: `NoToken`,
-`UnknownToken` (`401`), `OriginNotAllowed` with the page's origin (`403`), `HostNotServed` with the
+or `logins_as_sha256` lists it, and a login's username, so the person can tell which of their tokens
+the app uses; or a refusal: `NoToken`, `UnknownToken` (`401`), `TooManyUnknownTokens` (`429`, see
+"Guessing"), `OriginNotAllowed` with the page's origin (`403`), `HostNotServed` with the
 `Host` header (`421`). A browser's preflight for an allowed origin is not counted, as it carries no
 token; the request after it is. Errors after the checks, such as `409`, count as served: the client
 shows those itself.

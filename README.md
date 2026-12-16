@@ -532,11 +532,13 @@ serve = "local"               # "off"; "local": this machine only; "open": also 
                               # such as a reverse proxy that serves it over HTTPS
 port = 7700
 tokens_as_sha256 = ["…"]      # token=$(openssl rand -hex 32); printf %s "$token" | sha256sum
+logins_as_sha256 = { alice = "…" }   # or a token a chat app makes from a username and a password
 allowed_web_origins = ["https://chat.example.com"]   # web pages that may use it
 ```
 
 Every request carries `Authorization: Bearer <token>`. Whoever has a token can do what the agent
-can do; `docs/AGUI.md` says more.
+can do; `docs/AGUI.md` says more, also how a chat app makes a token from a username and a password,
+which a person can type on a phone. Genies writes such logins for you.
 
 The shipped rules block your local network and this machine's loopback, and send Eden AI traffic
 only to its EU endpoint. Your local network is blocked also where its addresses are public, as IPv6

@@ -1633,11 +1633,16 @@ table), `local` or `open`. With `off`, the other keys are not checked, and the v
 (`LampTomlConfig.AgUi.Off`) for an application to show and for turning the server on again
 without a new token. Otherwise
 `ConfigLoadingUtil.readAgUi` requires a `port` (1024–65535) and at least one hash in
-`tokens_as_sha256`, and refuses a malformed hash, web origin or host name, and `hosts` with
-`local`, each with `OIL-CONFIG-004`: a value left out would lock out a client the user meant to
+`tokens_as_sha256` or `logins_as_sha256`, and refuses a malformed hash, a login's username that
+does not fit (`LampAguiToken.usernameFits`) or that comes twice once stripped and in NFC, a web
+origin or host name, and `hosts` with `local`, each with `OIL-CONFIG-004`: a value left out would lock out a client the user meant to
 let in. `LampTomlConfig.AgUi` is `Off` or `Serving`, whose `Reach` is `Local` or `Open(hosts)`.
-`show-effective` prints the reach, the port, how many tokens and the web origins, never a hash;
-the `LampConfig` an application gets holds the hashes.
+`show-effective` prints the reach, the port, how many tokens and logins and the web origins, never
+a hash; the `LampConfig` an application gets holds the hashes, and the logins as
+`LampAguiToken.Login`s. A patch replaces `logins_as_sha256` as a whole (`ConfigTree.WHOLE_TABLES`),
+so a login it leaves out is removed. The key's name is `LampConfig.Agui.LOGINS_KEY`, in one place.
+The server holds back an address that sent 10 unknown tokens within a minute
+(`dev.agui.RefusedTokens`, timed by the machine's clock), answering `429` before it looks at a token.
 
 ### The network log
 
