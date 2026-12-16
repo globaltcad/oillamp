@@ -158,6 +158,7 @@ class The_Event_Wire_Format_Spec extends Specification {
                             new LampAguiClient('Natter/0.3', new LampAguiClient.Answer.Served('bbbbbbbb', 'Zo\u00eb'), 4, Instant.parse('2026-12-15T17:19:30Z')),
                             new LampAguiClient('', new LampAguiClient.Answer.NoToken(), 1, Instant.parse('2026-12-15T17:19:00Z')),
                             new LampAguiClient('curl/8.5', new LampAguiClient.Answer.UnknownToken(), 2, Instant.parse('2026-12-15T17:18:00Z')),
+                            new LampAguiClient('curl/8.5', new LampAguiClient.Answer.TooManyUnknownTokens(), 5, Instant.parse('2026-12-15T17:18:30Z')),
                             new LampAguiClient('Mozilla/5.0', new LampAguiClient.Answer.OriginNotAllowed('https://elsewhere.example'), 1, Instant.parse('2026-12-15T17:17:00Z')),
                             new LampAguiClient('', new LampAguiClient.Answer.HostNotServed('attacker.example:7700'), 3, Instant.parse('2026-12-15T17:16:00Z'))))))),
             new LampEvent.WebPublished(WEB_PORT, false),

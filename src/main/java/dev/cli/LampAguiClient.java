@@ -44,8 +44,16 @@ public record LampAguiClient(String program, Answer answer, int requests, Instan
 
         /// It refused them with `401`: their token is not one whose SHA-256 `tokens_as_sha256` or
         /// `logins_as_sha256` lists, such as one that was taken out of the list, mistyped, or made
-        /// from a wrong password.
+        /// from a wrong password. Ten of them from one address within a minute hold that address
+        /// back: [TooManyUnknownTokens].
         record UnknownToken() implements Answer {}
+
+        /// It refused them with `429`, without looking at their tokens: the address they came
+        /// from had sent 10 tokens it did not know within a minute, so it takes none from there
+        /// until that minute has passed. Someone may be guessing a password, or a client keeps
+        /// sending a token that was taken out of the list. Behind a reverse proxy every client
+        /// comes from the proxy's address, so they are all held back together.
+        record TooManyUnknownTokens() implements Answer {}
 
         /// It refused them with `403`: they came from a web page whose origin
         /// `allowed_web_origins` does not list.

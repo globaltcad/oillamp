@@ -3,6 +3,7 @@ package dev.agui;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -65,6 +66,7 @@ final class Endpoint implements HttpHandler {
     private static final Duration QUIET = Duration.ofSeconds(10);
 
     private final Access access;
+    private final RefusedTokens refusedTokens;
     private final LampConnection connection;
     private final Clients clients;
     private final Threads threads = new Threads();
@@ -119,8 +121,9 @@ final class Endpoint implements HttpHandler {
         }
     }
 
-    Endpoint(Access access, LampConnection connection, Clients clients) {
+    Endpoint(Access access, RefusedTokens refusedTokens, LampConnection connection, Clients clients) {
         this.access = access;
+        this.refusedTokens = refusedTokens;
         this.connection = connection;
         this.clients = clients;
     }
@@ -146,8 +149,21 @@ final class Endpoint implements HttpHandler {
         Headers headers = exchange.getRequestHeaders();
         Optional<String> origin;
         String program = header(headers, "User-Agent").orElse("");
-        switch (access.judge(exchange.getRequestMethod(), header(headers, "Host"), header(headers, "Origin"), header(headers, "Authorization"))) {
+        InetAddress from = exchange.getRemoteAddress().getAddress();
+        switch (access.judge(exchange.getRequestMethod(), header(headers, "Host"), header(headers, "Origin"), header(headers, "Authorization"),
+                refusedTokens.holdBack(from))) {
+            case Access.Verdict.HoldBack held -> {
+                clients.heard(program, new LampAguiClient.Answer.TooManyUnknownTokens(), Instant.now());
+                long seconds = Math.max(1, (held.retryAfter().toMillis() + 999) / 1000);
+                exchange.getResponseHeaders().set("Retry-After", Long.toString(seconds));
+                // Without this, a browser hides the header from a page of another origin.
+                exchange.getResponseHeaders().set("Access-Control-Expose-Headers", "Retry-After");
+                respond(exchange, 429, "too many unknown tokens came from this address within a minute; try again in "
+                        + seconds + (seconds == 1 ? " second" : " seconds"), held.origin());
+                return;
+            }
             case Access.Verdict.Refuse refuse -> {
+                if (refuse.answer() instanceof LampAguiClient.Answer.UnknownToken) refusedTokens.refused(from);
                 clients.heard(program, refuse.answer(), Instant.now());
                 if (refuse.status() == 401) exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
                 respond(exchange, refuse.status(), refuse.why(), refuse.origin());

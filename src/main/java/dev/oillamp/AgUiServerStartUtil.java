@@ -4,6 +4,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,12 +51,12 @@ final class AgUiServerStartUtil {
         try {
             Object server = Class.forName(SERVER)
                     .getMethod("start", LampClient.class, Path.class, InetSocketAddress.class, List.class, Map.class,
-                               List.class, List.class, Consumer.class)
+                               List.class, List.class, Clock.class, Consumer.class)
                     .invoke(null, client, lamp, address,
                             serving.tokens().stream().map(LampTomlConfig.AgUi.TokenSha256::hex).toList(),
                             logins(serving),
                             serving.webOrigins().stream().map(LampTomlConfig.AgUi.WebOrigin::value).toList(),
-                            hosts, clients);
+                            hosts, machine.clock(), clients);
             return Result.ok((AutoCloseable) server);
         } catch (InvocationTargetException failed) {
             Throwable cause = failed.getCause() == null ? failed : failed.getCause();

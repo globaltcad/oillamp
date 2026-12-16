@@ -3,6 +3,7 @@ package dev.agui;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -56,13 +57,15 @@ public final class AgUiServer implements AutoCloseable {
     ///                          `https://chat.example.com`
     /// @param hosts             the host names the server answers to besides `localhost`,
     ///                          `127.0.0.1` and `[::1]`, such as `agent.example.com`
+    /// @param clock             the clock that times the unknown tokens an address sends, which
+    ///                          hold it back when there are too many within a minute
     /// @param clients           hears what programs did with the server lately, the latest first,
     ///                          from a thread of the server's, at most every few seconds and only
     ///                          when it changed: [LampAguiClient]
     /// @throws IOException when the server cannot listen there, such as on a port that is taken
     public static AgUiServer start(LampClient client, Path lamp, InetSocketAddress address, List<String> tokenSha256s,
                                    Map<String, String> loginSha256s, List<String> allowedWebOrigins, List<String> hosts,
-                                   Consumer<List<LampAguiClient>> clients) throws IOException {
+                                   Clock clock, Consumer<List<LampAguiClient>> clients) throws IOException {
         List<LampAguiToken> tokens = new ArrayList<>();
         for (String hash : tokenSha256s) tokens.add(new LampAguiToken.Random(hash.toLowerCase(Locale.ROOT)));
         loginSha256s.forEach((username, hash) -> tokens.add(new LampAguiToken.Login(username, hash.toLowerCase(Locale.ROOT))));
@@ -73,7 +76,7 @@ public final class AgUiServer implements AutoCloseable {
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(requests);
         Clients heard = new Clients(clients);
-        server.createContext("/", new Endpoint(access, connection, heard));
+        server.createContext("/", new Endpoint(access, new RefusedTokens(clock), connection, heard));
         server.start();
         return new AgUiServer(server, requests, connection, heard);
     }

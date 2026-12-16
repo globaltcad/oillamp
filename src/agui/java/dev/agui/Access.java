@@ -3,6 +3,7 @@ package dev.agui;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -27,7 +28,9 @@ import dev.cli.LampAguiToken;
 ///    scripts send no origin.
 /// 3. The browser's preflight (`OPTIONS`), which carries no token, for an allowed origin.
 /// 4. `Authorization: Bearer <token>`, whose SHA-256 must be that of one of `tokens`, a random
-///    token's or a login's alike.
+///    token's or a login's alike. A token from an address that is held back for sending too
+///    many unknown tokens is not looked at: so a guess that is right is told apart from one
+///    that is wrong no sooner than the others.
 ///
 /// @param hosts      the host names the server answers to besides the loopback names, in lowercase
 /// @param webOrigins the origins of the web pages that may use it
@@ -55,12 +58,19 @@ record Access(Set<String> hosts, Set<String> webOrigins, List<LampAguiToken> tok
         /// Refuse it with an HTTP status, and why, for the client, and for the person in
         /// `answer`. `origin` as for [Serve], so that an allowed web page can read why.
         record Refuse(int status, String why, Optional<String> origin, LampAguiClient.Answer answer) implements Verdict {}
+
+        /// Refuse it with `429`, without looking at its token: its address sent too many tokens
+        /// the server did not know, and may send one again in `retryAfter`. `origin` as for [Serve].
+        record HoldBack(Duration retryAfter, Optional<String> origin) implements Verdict {}
     }
 
     /// @param host          the `Host` header, if any
     /// @param origin        the `Origin` header, if any
     /// @param authorization the `Authorization` header, if any
-    Verdict judge(String method, Optional<String> host, Optional<String> origin, Optional<String> authorization) {
+    /// @param holdBack      how long the request's address is held back still, for sending too
+    ///                      many unknown tokens; empty when it is not
+    Verdict judge(String method, Optional<String> host, Optional<String> origin, Optional<String> authorization,
+                  Optional<Duration> holdBack) {
         Optional<String> name = host.map(Access::hostName);
         if (name.isEmpty() || !(LOOPBACK.contains(name.get()) || hosts.contains(name.get())))
             return new Verdict.Refuse(421, "this server does not answer requests addressed to \"" + host.orElse("") + "\"", Optional.empty(),
@@ -73,6 +83,7 @@ record Access(Set<String> hosts, Set<String> webOrigins, List<LampAguiToken> tok
                 .map(value -> value.substring(7).strip()).filter(value -> !value.isEmpty());
         if (token.isEmpty())
             return new Verdict.Refuse(401, "the request carries no token this server accepts", origin, new LampAguiClient.Answer.NoToken());
+        if (holdBack.isPresent()) return new Verdict.HoldBack(holdBack.get(), origin);
         Optional<LampAguiToken> known = known(token.get());
         if (known.isEmpty())
             return new Verdict.Refuse(401, "the request carries no token this server accepts", origin, new LampAguiClient.Answer.UnknownToken());
