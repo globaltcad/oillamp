@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
@@ -136,7 +137,8 @@ final class HostAccessPage {
      *
      *  On the MCP part, the row that saves comes right under the lamp's own servers, which it
      *  saves, and the user's servers for all lamps, which nothing on the page changes, come
-     *  last. Its parts are [McpPart]'s.
+     *  last: from COLUMNS_FROM, in a column of their own beside the others. Its parts are
+     *  [McpPart]'s.
      *
      *  On the AG-UI part, the names the server answers to show only while it is open to other
      *  machines, as only such a server has them. Its parts are [AguiPart]'s.
@@ -544,9 +546,17 @@ final class HostAccessPage {
         return
             page
             .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", mcp.whatItIs()))
-            .add(WHOLE, mcp.own().isVisibleIf(shown))
-            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.MCP)).isVisibleIf(shown))
-            .add(WHOLE, mcp.forAllLamps().isVisibleIf(shown));
+            .add(COLUMN,
+                box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
+                .isVisibleIf(shown)
+                .add(WHOLE, mcp.own().withStyle(it -> it.paddingBottom(PAGE_GAP)))
+                .add(WHOLE, saving(Part.of(GeniesState.AccessTab.MCP), HostAccessPage::columnWidth))
+            )
+            .add(COLUMN,
+                box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
+                .isVisibleIf(shown)
+                .add(WHOLE, mcp.forAllLamps())
+            );
     }
 
     /// Whether other chat apps may talk to the genie, the part [GeniesState.AccessTab#AGUI],
@@ -1196,13 +1206,19 @@ final class HostAccessPage {
     /// The row that saves `part`: what keeps it from being saved, Undo changes and Save, which
     /// write its own tables into the genie's lamp and leave the other parts' as they are.
     private UIForBox<JBox> saving(Part part) {
+        return saving(part, IntUnaryOperator.identity());
+    }
+
+    /// The row that saves `part`, laid out for the width `widthOf` gives for the page's: the
+    /// page's own, or that of the column it stands in.
+    private UIForBox<JBox> saving(Part part, IntUnaryOperator widthOf) {
         Val<String> mistake = Viewable.of(String.class, draft, Theme.langOf(state), (it, lang) -> part.mistake().apply(it).map(wrong -> wrong.words(lang)).orElse(""));
         Val<Boolean> changed = hostAccess.viewAs(Boolean.class, part.changed()::test);
         Val<Boolean> canUndo = Viewable.of(Boolean.class, changeable, changed, (a, b) -> a && b);
         Val<Boolean> canSave = Viewable.of(Boolean.class, canUndo, mistake, (can, wrong) -> can && wrong.isEmpty());
         Val<Boolean> busy = hostAccess.viewAs(Boolean.class, HostAccess::busy);
         Val<Layout> layout = state.viewAs(Layout.class, it -> {
-            int width = it.area().width();
+            int width = widthOf.applyAsInt(it.area().width());
             if (width >= SAVING_IN_ONE_ROW_FROM) return SAVING_IN_ONE_ROW;
             if (width >= BUTTONS_SIDE_BY_SIDE_FROM) return SAVING_UNDER_THE_MISTAKE;
             return SAVING_ONE_UNDER_THE_OTHER;
