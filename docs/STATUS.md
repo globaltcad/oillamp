@@ -503,7 +503,10 @@ Not covered yet, and needed for AG-UI later:
 The AG-UI server built on these contracts (`src/agui`, `docs/AGUI.md`,
 `Serving_The_Agent_Over_AG_UI_Spec`) runs in the lamp's session when `[agui]` turns it on. Several
 devices can share a thread: list the threads, open one while the agent answers, and stop its run
-(`Continuing_A_Thread_On_Another_Device_Spec`). Its known limits are listed in `docs/AGUI.md`.
+(`Continuing_A_Thread_On_Another_Device_Spec`). `serve = "anywhere"` keeps the lamp's identity key,
+made when it is saved or at the session's start, and reports its address in `LampConfig.Agui` (`Reaching_A_Lamp_From_Anywhere_Spec`), but reaches no device yet: the
+transport is a stand-in (`docs/AGUI.md`, "Reaching a lamp from anywhere"). Its known limits are
+listed in `docs/AGUI.md`.
 
 ### Settings that are accepted but have no effect
 

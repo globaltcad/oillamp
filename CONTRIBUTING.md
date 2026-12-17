@@ -164,6 +164,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Extending_Pi_With_Oillamps_Own_Extension_Spec` | the real `oillamp-conversations.js` under Node.js, in a stand-in for pi: `send_file`, its limits, and what is saved with the messages; skipped without `node` |
 | `Exchanging_Files_Over_AG_UI_Spec` | the same files over the AG-UI server: the parts of messages, the addresses each device gets, the headers they are served with, and the size limit |
 | `Working_With_Any_AG_UI_Client_Spec` | the AG-UI server with clients of other versions, with content the agent cannot use, and with histories that differ from the agent's conversation |
+| `Reaching_A_Lamp_From_Anywhere_Spec` | `[agui] serve = "anywhere"`: the lamp's identity key, made once (by `config apply` or the session) and never replaced, its address in the configuration, and the server on loopback only |
 | `Giving_The_Harnesses_Mcp_Servers_Spec` | `[[network.mcp]]`: the files that give pi and opencode the servers, the MCP relay with its tokens, the merge by name, and adding servers with `--apply-config-toml` |
 | `Showing_The_User_The_Desktop_Spec` | `lamp show` telling the host there is something to look at |
 | `Keeping_Windows_On_The_Desktop_Spec` | floating windows kept in reach when the desktop changes size |

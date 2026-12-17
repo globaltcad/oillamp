@@ -228,7 +228,7 @@ record LampTomlConfig(
             }
         }
 
-        /// `serve = "local"` or `"open"`: the session serves the agent on `port` of this machine.
+        /// `serve = "local"`, `"anywhere"` or `"open"`: the session serves the agent on `port` of this machine.
         ///
         /// @param reach      who can connect
         /// @param port       the TCP port on this machine the server listens on
@@ -253,6 +253,11 @@ record LampTomlConfig(
             /// `serve = "local"`: programs on this machine only. The server listens on 127.0.0.1
             /// and answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`.
             record Local() implements Reach {}
+
+            /// `serve = "anywhere"`: programs on this machine, and the person's own devices from
+            /// anywhere through a meeting point. The server listens on 127.0.0.1 exactly as with
+            /// `local`; the lamp's identity key, `.oillamp/keys/agui_ed25519`, gives the address.
+            record Anywhere() implements Reach {}
 
             /// `serve = "open"`: other machines too, such as a reverse proxy that serves it over
             /// HTTPS under the user's own domain. The server listens on every address and answers

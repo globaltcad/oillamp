@@ -528,7 +528,8 @@ page in your browser or an app on your phone, while the session runs:
 
 ```toml
 [agui]
-serve = "local"               # "off"; "local": this machine only; "open": also other machines,
+serve = "local"               # "off"; "local": this machine only; "anywhere": also your own devices,
+                              # from anywhere, by the lamp's address; "open": also other machines,
                               # such as a reverse proxy that serves it over HTTPS
 port = 7700
 tokens_as_sha256 = ["…"]      # token=$(openssl rand -hex 32); printf %s "$token" | sha256sum
@@ -538,7 +539,10 @@ allowed_web_origins = ["https://chat.example.com"]   # web pages that may use it
 
 Every request carries `Authorization: Bearer <token>`. Whoever has a token can do what the agent
 can do; `docs/AGUI.md` says more, also how a chat app makes a token from a username and a password,
-which a person can type on a phone. Genies writes such logins for you.
+which a person can type on a phone. Genies writes such logins for you. With `serve = "anywhere"`,
+the lamp keeps its identity, an Ed25519 key, in `.oillamp/keys/agui_ed25519` (made when it is
+missing, by `oillamp config <dir> apply` or by the session, never replaced), and reports its public
+half, 52 characters of base32, as the lamp's address in its configuration (`LampConfig.Agui.identity()`).
 
 The shipped rules block your local network and this machine's loopback, and send Eden AI traffic
 only to its EU endpoint. Your local network is blocked also where its addresses are public, as IPv6

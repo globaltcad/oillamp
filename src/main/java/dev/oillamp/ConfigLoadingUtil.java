@@ -448,8 +448,8 @@ final class ConfigLoadingUtil {
     /// meant to let in, and a misread `hosts` would answer names they did not mean.
     private static LampTomlConfig.AgUi readAgUi(ConfigSection s) {
         s.allowOnly("serve", "port", "tokens_as_sha256", LampConfig.Agui.LOGINS_KEY, "allowed_web_origins", "hosts");
-        String serve = s.oneOf("serve", "off", text -> Optional.of(text).filter(Set.of("off", "local", "open")::contains),
-                "\"off\", \"local\" or \"open\"");
+        String serve = s.oneOf("serve", "off", text -> Optional.of(text).filter(Set.of("off", "local", "anywhere", "open")::contains),
+                "\"off\", \"local\", \"anywhere\" or \"open\"");
         if (serve.equals("off")) return keptWhileOff(s);
 
         boolean usable = true;
@@ -492,9 +492,11 @@ final class ConfigLoadingUtil {
         }
 
         Tuple<String> hosts = s.strings("hosts", Tuple.of(String.class));
-        if (serve.equals("local") && !hosts.isEmpty()) {
-            s.invalid("hosts", "[\"" + String.join("\", \"", hosts) + "\"]", "expected no hosts with serve = \"local\", "
-                    + "which only programs on this machine can reach: hosts are for serve = \"open\"");
+        if (!serve.equals("open") && !hosts.isEmpty()) {
+            s.invalid("hosts", "[\"" + String.join("\", \"", hosts) + "\"]", "expected no hosts with serve = \"" + serve + "\", "
+                    + (serve.equals("local") ? "which only programs on this machine can reach"
+                                             : "which only programs on this machine and the lamp's meeting point reach")
+                    + ": hosts are for serve = \"open\"");
             usable = false;
         }
         for (String host : hosts) {
@@ -506,8 +508,11 @@ final class ConfigLoadingUtil {
         }
 
         if (!usable) return LampTomlConfig.AgUi.Off.nothing();
-        LampTomlConfig.AgUi.Reach reach = serve.equals("open")
-                ? new LampTomlConfig.AgUi.Reach.Open(hosts) : new LampTomlConfig.AgUi.Reach.Local();
+        LampTomlConfig.AgUi.Reach reach = switch (serve) {
+            case "open" -> new LampTomlConfig.AgUi.Reach.Open(hosts);
+            case "anywhere" -> new LampTomlConfig.AgUi.Reach.Anywhere();
+            default -> new LampTomlConfig.AgUi.Reach.Local();
+        };
         return new LampTomlConfig.AgUi.Serving(reach, port, tokens, logins.orElseThrow(), origins);
     }
 

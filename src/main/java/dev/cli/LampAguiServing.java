@@ -12,7 +12,11 @@ public enum LampAguiServing {
     LOCAL,
     /// Other machines too, such as a reverse proxy that serves the agent over HTTPS under the
     /// person's own domain.
-    OPEN;
+    OPEN,
+    /// Programs on this machine, and the person's own devices from anywhere through a meeting
+    /// point, under the address that [LampConfig.Agui#identity()] gives. The server itself listens
+    /// on this machine only.
+    ANYWHERE;
 
     /// The value as `oillamp.toml` writes it, such as `local`.
     public String configName() { return name().toLowerCase(Locale.ROOT); }

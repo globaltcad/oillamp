@@ -98,7 +98,7 @@ class Changing_A_Lamps_Configuration_With_A_Patch_Spec extends Specification {
 
         and: 'the AG-UI server is off, with the port 7700 and no token'
             config.agui() == new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(LampAguiToken.Login),
-                                                 Tuple.of(String), Tuple.of(String))
+                                                 Tuple.of(String), Tuple.of(String), Optional.empty())
 
         and: 'the host is closed, the history may grow 2 GB and jobs do not wake the agent'
             config.hostAccess().may() == LampHostAccess.NOTHING
@@ -257,14 +257,14 @@ class Changing_A_Lamps_Configuration_With_A_Patch_Spec extends Specification {
 
         then: 'the lamp serves locally with those values'
             serving.agui() == new LampConfig.Agui(LampAguiServing.LOCAL, 7701, Tuple.of(String, tokenHash),
-                    Tuple.of(LampAguiToken.Login), Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
+                    Tuple.of(LampAguiToken.Login), Tuple.of(String, 'https://chat.example.com'), Tuple.of(String), Optional.empty())
 
         when: 'the application patches `serve` to `OFF`, with nothing else'
             var off = settings.apply(patchOfAgui(LampAguiServing.OFF))
 
         then: 'the server is off, and the port, the hash and the origin are as they were'
             off.agui() == new LampConfig.Agui(LampAguiServing.OFF, 7701, Tuple.of(String, tokenHash),
-                    Tuple.of(LampAguiToken.Login), Tuple.of(String, 'https://chat.example.com'), Tuple.of(String))
+                    Tuple.of(LampAguiToken.Login), Tuple.of(String, 'https://chat.example.com'), Tuple.of(String), Optional.empty())
 
         when: 'the application patches `serve` to `LOCAL` again, with nothing else'
             var again = settings.apply(patchOfAgui(LampAguiServing.LOCAL))

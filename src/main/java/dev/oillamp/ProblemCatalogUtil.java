@@ -108,6 +108,7 @@ final class ProblemCatalogUtil {
     public static final Code NET_WEB_TOO_MANY      = new Code("OIL-NET-014");
     public static final Code NET_MCP_TOKEN_UNUSED  = new Code("OIL-NET-015");
     public static final Code AGUI_NOT_STARTED      = new Code("OIL-AGUI-001");
+    public static final Code AGUI_KEY_UNUSABLE     = new Code("OIL-AGUI-002");
     public static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
     public static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
     public static final Code OPENCODE_BROWSER_NOT_OPENED = new Code("OIL-WEB-003");
@@ -171,6 +172,20 @@ final class ProblemCatalogUtil {
                 "`[agui]` in oillamp.toml asks for the server, and a session without it would leave its clients unanswered")
             .withFix(Fix.of("choose another `port` in `[agui]`, or stop the program that listens on " + port))
             .withFix(Fix.of("or set `serve = \"off\"` in `[agui]` to start the session without the server"));
+    }
+
+    /// The lamp's AG-UI identity key, which `serve = "anywhere"` needs, cannot be used. The session
+    /// does not start, and never makes a new key over one that exists: that would silently change
+    /// the lamp's address, and every device would lose it.
+    public static LampProblem aguiKeyUnusable(Path key, Path publicKey, String why) {
+        return error(AGUI_KEY_UNUSABLE, "The AG-UI identity key cannot be used",
+                "the lamp's identity key for `serve = \"anywhere\"` in `[agui]`, " + key + " with " + publicKey.getFileName()
+                        + ", cannot be used: " + why,
+                "the key is the lamp's address for the person's other devices, so oillamp does not make a new one over a key that exists")
+            .withFix(Fix.of("restore both files from a copy, if you have one"))
+            .withFix(Fix.of("or delete both files, " + key.getFileName() + " and " + publicKey.getFileName()
+                    + ", for a new key at the next start: the lamp then has a new address, and every device must scan its QR code again"))
+            .withFix(Fix.of("or set `serve = \"local\"` in `[agui]` to start the session without it"));
     }
 
     /// An application gave a token for an MCP server that the lamp does not have.

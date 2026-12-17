@@ -81,6 +81,10 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     public Path clientKeyPub()  { return keysDir().resolve("client_ed25519.pub"); }
     public Path hostKey()       { return keysDir().resolve("host_ed25519"); }
     public Path hostKeyPub()    { return keysDir().resolve("host_ed25519.pub"); }
+    /// The lamp's identity for AG-UI with `serve = "anywhere"`: PKCS#8, mode 0600.
+    public Path aguiKey()       { return keysDir().resolve("agui_ed25519"); }
+    /// The public half of [#aguiKey()]: X.509.
+    public Path aguiKeyPub()    { return keysDir().resolve("agui_ed25519.pub"); }
 
     public Path sshConfig()     { return stateDir().resolve("ssh_config"); }
     public Path knownHosts()    { return stateDir().resolve("known_hosts"); }

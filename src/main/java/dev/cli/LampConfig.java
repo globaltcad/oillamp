@@ -197,8 +197,18 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
     ///                          need none
     /// @param hosts             `hosts`: the names other than `localhost` that the server answers
     ///                          to with [LampAguiServing#OPEN], such as `agent.example.com`
+    /// @param identity          with [LampAguiServing#ANYWHERE], the lamp's address for the person's
+    ///                          own devices: the 32 bytes of the public key in
+    ///                          `.oillamp/keys/agui_ed25519.pub` in lowercase base32 (RFC 4648, no
+    ///                          padding), 52 characters. A device that scans
+    ///                          `lamp:<identity>#token=<token>` finds the lamp by it from anywhere.
+    ///                          [dev.cli.CliCommand.Config.Apply] makes the key when the change sets
+    ///                          `serve = "anywhere"` and the lamp has none yet, and so does a session
+    ///                          that starts with it; [dev.cli.CliCommand.Config.ShowEffective] only
+    ///                          reads it. Empty with the other values of `serve`, and while there is no
+    ///                          usable key. Not in the lamp's file, so not in a [Patch]
     public record Agui(LampAguiServing serve, int port, Tuple<String> tokensAsSha256, Tuple<LampAguiToken.Login> logins,
-                       Tuple<String> allowedWebOrigins, Tuple<String> hosts) {
+                       Tuple<String> allowedWebOrigins, Tuple<String> hosts, Optional<String> identity) {
 
         /// The key of `[agui]` that lists the logins: `logins_as_sha256`, a table with a key for
         /// each username, whose value is the SHA-256 of the login's token, such as

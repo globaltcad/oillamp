@@ -2010,9 +2010,11 @@ class Configuring_A_Lamp_Spec extends Specification {
             `serve = "local"`, only programs on their own machine can reach the server. With
             `serve = "open"`, other machines can reach it too, such as a reverse proxy that serves
             it over HTTPS under the person's domain, `agent.example.com`, which the person lists in
-            `hosts` so that the server answers requests addressed to that name.
+            `hosts` so that the server answers requests addressed to that name. With
+            `serve = "anywhere"`, the person's own devices reach it too, through the lamp's address,
+            while the server listens on this machine only.
 
-            Either way the server needs a `port` on this machine and at least one token. The file
+            Each way the server needs a `port` on this machine and at least one token. The file
             holds only the SHA-256 of each token, in `tokens_as_sha256`, so that sharing the file
             shares no way in; here one hash for each of two clients. `allowed_web_origins` lists
             the web pages that may use the server, here a chat page at
@@ -2051,9 +2053,10 @@ class Configuring_A_Lamp_Spec extends Specification {
             !shown.console().contains('953fd0e9c248e9af')
 
         where:
-            serve   | hosts                             || effective
-            'local' | ''                                || 'local on port 7700, 2 tokens, web pages from https://chat.example.com'
-            'open'  | 'hosts = ["agent.example.com"]'   || 'open as agent.example.com on port 7700, 2 tokens, web pages from https://chat.example.com'
+            serve      | hosts                           || effective
+            'local'    | ''                              || 'local on port 7700, 2 tokens, web pages from https://chat.example.com'
+            'open'     | 'hosts = ["agent.example.com"]' || 'open as agent.example.com on port 7700, 2 tokens, web pages from https://chat.example.com'
+            'anywhere' | ''                              || 'anywhere on port 7700, 2 tokens, web pages from https://chat.example.com'
     }
 
     def 'oillamp refuses `[agui]` with `serve = "local"` and #mistake'() {

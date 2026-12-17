@@ -161,6 +161,9 @@ final class GeneratedFileTextUtil {
             [agui]
             serve = "off"                 # "off": no server
                                           # "local": only programs on this machine can reach it
+                                          # "anywhere": also your own devices, from anywhere, at an
+                                          # address made from a key in .oillamp/keys; the server still
+                                          # listens on this machine only (docs/AGUI.md)
                                           # "open": other machines can reach it too, such as a reverse
                                           # proxy (Caddy, nginx, a tunnel) serving it over HTTPS under
                                           # your domain. oillamp speaks plain HTTP: without HTTPS in

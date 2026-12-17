@@ -3,11 +3,13 @@ package dev.agui;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.security.KeyPair;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,12 +38,15 @@ public final class AgUiServer implements AutoCloseable {
     private final ExecutorService requests;
     private final LampConnection connection;
     private final Clients clients;
+    private final AutoCloseable meetingPoint;
 
-    private AgUiServer(HttpServer server, ExecutorService requests, LampConnection connection, Clients clients) {
+    private AgUiServer(HttpServer server, ExecutorService requests, LampConnection connection, Clients clients,
+                       AutoCloseable meetingPoint) {
         this.server = server;
         this.requests = requests;
         this.connection = connection;
         this.clients = clients;
+        this.meetingPoint = meetingPoint;
     }
 
     /// Starts serving the agent of `lamp` on `address`, and returns once the server listens.
@@ -62,10 +67,13 @@ public final class AgUiServer implements AutoCloseable {
     /// @param clients           hears what programs did with the server lately, the latest first,
     ///                          from a thread of the server's, at most every few seconds and only
     ///                          when it changed: [LampAguiClient]
+    /// @param identity          the lamp's key pair with `serve = "anywhere"`, empty otherwise: the
+    ///                          server then opens a [MeetingPoint] under it, and closes it with itself
     /// @throws IOException when the server cannot listen there, such as on a port that is taken
     public static AgUiServer start(LampClient client, Path lamp, InetSocketAddress address, List<String> tokenSha256s,
                                    Map<String, String> loginSha256s, List<String> allowedWebOrigins, List<String> hosts,
-                                   Clock clock, Consumer<List<LampAguiClient>> clients) throws IOException {
+                                   Clock clock, Consumer<List<LampAguiClient>> clients,
+                                   Optional<KeyPair> identity) throws IOException {
         List<LampAguiToken> tokens = new ArrayList<>();
         for (String hash : tokenSha256s) tokens.add(new LampAguiToken.Random(hash.toLowerCase(Locale.ROOT)));
         loginSha256s.forEach((username, hash) -> tokens.add(new LampAguiToken.Login(username, hash.toLowerCase(Locale.ROOT))));
@@ -78,7 +86,15 @@ public final class AgUiServer implements AutoCloseable {
         Clients heard = new Clients(clients);
         server.createContext("/", new Endpoint(access, new RefusedTokens(clock), connection, heard));
         server.start();
-        return new AgUiServer(server, requests, connection, heard);
+        AutoCloseable meetingPoint = () -> {};
+        try {
+            if (identity.isPresent()) meetingPoint = MeetingPoint.standIn().open(identity.get(), server.getAddress());
+        } catch (RuntimeException failed) {
+            // A meeting point that cannot open must not leave the server listening without an owner.
+            new AgUiServer(server, requests, connection, heard, meetingPoint).close();
+            throw failed;
+        }
+        return new AgUiServer(server, requests, connection, heard, meetingPoint);
     }
 
     /// Where the server listens.
@@ -88,6 +104,11 @@ public final class AgUiServer implements AutoCloseable {
     /// A run a client started goes on as well, and ends as the session ends.
     @Override
     public void close() {
+        try {
+            meetingPoint.close();
+        } catch (Exception failed) {
+            // The way in from outside ends with the server; there is nothing more to do for it.
+        }
         server.stop(0);
         requests.shutdownNow();
         clients.close();

@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -1810,6 +1811,20 @@ final class CommandExecutionUtil {
             }
             String changed = ((Result.Ok<String>) merged).value();
             LampTomlConfig config = ((Result.Ok<LampTomlConfig>) after).value();
+            // `serve = "anywhere"` needs the lamp's identity key for its address, so it is made
+            // now, as the session would make it, and the answer names the address at once, for a
+            // new token's link. A key that cannot be used refuses the change, and stays as it is.
+            // A dry run makes nothing, and names the address only of a key that is there.
+            Optional<String> identity = Optional.empty();
+            if (servesAnywhere(config) && context.dryRun()) identity = AgUiIdentityUtil.existingIdentity(layout);
+            else if (servesAnywhere(config)) {
+                Result<KeyPair> key = AgUiIdentityUtil.loadOrMake(layout);
+                if (key instanceof Result.Err<KeyPair>(Tuple<LampProblem> problems)) {
+                    context.sink().acceptProblems(problems);
+                    return exitStatusFor(problems);
+                }
+                identity = Optional.of(AgUiIdentityUtil.identityOf(((Result.Ok<KeyPair>) key).value()));
+            }
             if (!changed.equals(file) && !context.dryRun())
                 FilesystemUtil.writeFile(layout.config(), changed, PosixMode.PRIVATE_FILE);
             context.sink().acceptProblems(after.warnings());
@@ -1817,7 +1832,7 @@ final class CommandExecutionUtil {
             if (context.embedded())
                 reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), layout.config())
                         .retainIf(source -> source.kind() == ConfigSource.Kind.USER_GLOBAL)
-                        .add(ConfigSource.lamp(layout.config(), changed)));
+                        .add(ConfigSource.lamp(layout.config(), changed)), identity);
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
@@ -2113,8 +2128,12 @@ final class CommandExecutionUtil {
         LampTomlConfig config = ((Result.Ok<LampTomlConfig>) loaded).value();
         context.sink().acceptProblems(loaded.warnings());
         context.sink().accept(new LampEvent.Answer(describe(config)));
-        if (context.embedded())
-            reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), lampPath.resolve("oillamp.toml")));
+        if (context.embedded()) {
+            // Only reads the lamp's identity key: one that is missing stays missing.
+            Optional<String> identity = servesAnywhere(config) && layoutOf(machine, lampPath) instanceof Result.Ok<LampLayout> found
+                    ? AgUiIdentityUtil.existingIdentity(found.value()) : Optional.empty();
+            reportSettings(context, config, LampDirSetupUtil.configurationFiles(home(machine), lampPath.resolve("oillamp.toml")), identity);
+        }
         return LampExitStatus.SUCCESS;
     }
 
@@ -2123,11 +2142,19 @@ final class CommandExecutionUtil {
     ///
     /// @param files the files `config` was read from, so that the lamp's own MCP servers can be
     ///              told apart from those of the user-wide file
-    private static void reportSettings(Context context, LampTomlConfig config, Tuple<ConfigSource> files) {
-        context.sink().accept(new LampEvent.ConfigReported(configOf(config, files)));
+    /// @param identity [LampConfig.Agui#identity()]
+    private static void reportSettings(Context context, LampTomlConfig config, Tuple<ConfigSource> files,
+                                       Optional<String> identity) {
+        context.sink().accept(new LampEvent.ConfigReported(configOf(config, files, identity)));
     }
 
-    private static LampConfig configOf(LampTomlConfig config, Tuple<ConfigSource> files) {
+    /// Whether `config` has `serve = "anywhere"`, which needs the lamp's identity key.
+    private static boolean servesAnywhere(LampTomlConfig config) {
+        return config.agui() instanceof LampTomlConfig.AgUi.Serving serving
+                && serving.reach() instanceof LampTomlConfig.AgUi.Reach.Anywhere;
+    }
+
+    private static LampConfig configOf(LampTomlConfig config, Tuple<ConfigSource> files, Optional<String> identity) {
         LampTomlConfig.HostAccess access = config.hostAccess();
         NetworkPolicy network = config.network();
         return new LampConfig(
@@ -2147,7 +2174,7 @@ final class CommandExecutionUtil {
                 new LampConfig.Web(config.web().publish(),
                         config.web().ports().mapTo(LampConfig.Web.ListedPort.class,
                                 port -> new LampConfig.Web.ListedPort(port.name(), port.port()))),
-                aguiOf(config.agui()),
+                aguiOf(config.agui(), identity),
                 new LampConfig.History(config.history().maxGrowthGb()),
                 new LampConfig.Autosave(config.autosave().startup(), config.autosave().shutdown(),
                         config.autosave().beforeRun(), config.autosave().afterRun(), config.autosave().chatQuietMinutes()),
@@ -2175,20 +2202,25 @@ final class CommandExecutionUtil {
     }
 
     /// `[agui]` as the public API has it, for a settings page and for a session's status.
-    static LampConfig.Agui aguiOf(LampTomlConfig.AgUi agui) {
+    ///
+    /// @param identity the lamp's address with `serve = "anywhere"`: [LampConfig.Agui#identity()];
+    ///                 left out with the other values of `serve`
+    static LampConfig.Agui aguiOf(LampTomlConfig.AgUi agui, Optional<String> identity) {
         return switch (agui) {
             case LampTomlConfig.AgUi.Off off -> new LampConfig.Agui(LampAguiServing.OFF, off.port(),
                     off.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex), off.logins(),
-                    off.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value), off.hosts());
+                    off.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value), off.hosts(), Optional.empty());
             case LampTomlConfig.AgUi.Serving serving -> new LampConfig.Agui(
                     switch (serving.reach()) {
                         case LampTomlConfig.AgUi.Reach.Local _ -> LampAguiServing.LOCAL;
+                        case LampTomlConfig.AgUi.Reach.Anywhere _ -> LampAguiServing.ANYWHERE;
                         case LampTomlConfig.AgUi.Reach.Open _ -> LampAguiServing.OPEN;
                     },
                     serving.port(),
                     serving.tokens().mapTo(String.class, LampTomlConfig.AgUi.TokenSha256::hex), serving.logins(),
                     serving.webOrigins().mapTo(String.class, LampTomlConfig.AgUi.WebOrigin::value),
-                    serving.reach() instanceof LampTomlConfig.AgUi.Reach.Open open ? open.hosts() : Tuple.of(String.class));
+                    serving.reach() instanceof LampTomlConfig.AgUi.Reach.Open open ? open.hosts() : Tuple.of(String.class),
+                    serving.reach() instanceof LampTomlConfig.AgUi.Reach.Anywhere ? identity : Optional.empty());
         };
     }
 
@@ -2297,6 +2329,7 @@ final class CommandExecutionUtil {
             case LampTomlConfig.AgUi.Serving serving -> {
                 String reach = switch (serving.reach()) {
                     case LampTomlConfig.AgUi.Reach.Local _ -> "local";
+                    case LampTomlConfig.AgUi.Reach.Anywhere _ -> "anywhere";
                     case LampTomlConfig.AgUi.Reach.Open open ->
                             open.hosts().isEmpty() ? "open" : "open as " + String.join(", ", open.hosts());
                 };

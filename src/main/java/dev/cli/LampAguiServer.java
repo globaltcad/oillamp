@@ -16,5 +16,7 @@ import sprouts.Tuple;
 ///                 reverse proxy in front of it
 /// @param settings the `[agui]` table the session started the server with, as
 ///                 [LampConfig#agui()] has it; its `serve` is never [LampAguiServing#OFF]
+///                 With [LampAguiServing#ANYWHERE], its [LampConfig.Agui#identity()] is the
+///                 lamp's address for the person's own devices
 /// @param clients  what programs did with the server lately, the latest first: [LampAguiClient]
 public record LampAguiServer(URI address, LampConfig.Agui settings, Tuple<LampAguiClient> clients) {}

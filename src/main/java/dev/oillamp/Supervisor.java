@@ -143,6 +143,8 @@ final class Supervisor {
     /// change it from different threads.
     private volatile LaterPorts later = LaterPorts.NONE;
     private final Object changingLater = new Object();
+    /// The lamp's address while the AG-UI server runs with `serve = "anywhere"`.
+    private volatile Optional<String> aguiIdentity = Optional.empty();
     /// What programs did with the AG-UI server lately, as the server last told: one value,
     /// swapped whole by a thread of the server's.
     private volatile Tuple<LampAguiClient> aguiClients = Tuple.of(LampAguiClient.class);
@@ -413,7 +415,7 @@ final class Supervisor {
             case LampTomlConfig.AgUi.Off _ -> Optional.empty();
             case LampTomlConfig.AgUi.Serving serving -> Optional.of(new LampAguiServer(
                     URI.create("http://127.0.0.1:" + serving.port() + "/"),
-                    CommandExecutionUtil.aguiOf(serving), aguiClients));
+                    CommandExecutionUtil.aguiOf(serving, aguiIdentity), aguiClients));
         };
     }
 
@@ -808,9 +810,10 @@ final class Supervisor {
             // so failing to start it fails the session.
             Optional<AutoCloseable> agui = Optional.empty();
             if (lampStartupSnapshot.config().agui() instanceof LampTomlConfig.AgUi.Serving serving) {
-                Result<AutoCloseable> started = AgUiServerStartUtil.start(machine, layout.root(), serving, this::heardOfAguiClients);
-                if (started instanceof Result.Err<AutoCloseable>(Tuple<LampProblem> problems)) return abandon(problems, opened);
-                AutoCloseable aguiServer = ((Result.Ok<AutoCloseable>) started).value();
+                Result<AgUiServerStartUtil.Started> started = AgUiServerStartUtil.start(machine, layout, serving, this::heardOfAguiClients);
+                if (started instanceof Result.Err<AgUiServerStartUtil.Started>(Tuple<LampProblem> problems)) return abandon(problems, opened);
+                AutoCloseable aguiServer = ((Result.Ok<AgUiServerStartUtil.Started>) started).value().server();
+                aguiIdentity = ((Result.Ok<AgUiServerStartUtil.Started>) started).value().identity();
                 opened = opened.add(() -> closeQuietly(aguiServer));
                 agui = Optional.of(aguiServer);
             }
@@ -1331,6 +1334,7 @@ final class Supervisor {
             case LampTomlConfig.AgUi.Off _ -> Tuple.of(String.class);
             case LampTomlConfig.AgUi.Serving serving -> Tuple.of(String.class, label + switch (serving.reach()) {
                 case LampTomlConfig.AgUi.Reach.Local _ -> "http://127.0.0.1:" + serving.port() + "/ for AG-UI clients on this machine";
+                case LampTomlConfig.AgUi.Reach.Anywhere _ -> "http://127.0.0.1:" + serving.port() + "/ for AG-UI clients on this machine, and from anywhere through the lamp's address";
                 case LampTomlConfig.AgUi.Reach.Open open -> "port " + serving.port() + " on every address, for AG-UI clients"
                         + (open.hosts().isEmpty() ? "" : " reaching it as " + String.join(", ", open.hosts()))
                         + " — put HTTPS in front of it";
