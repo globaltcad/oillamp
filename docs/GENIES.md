@@ -584,7 +584,7 @@ keeps the same arrangement.
 | Host | What the genie may do on this computer (`[host_access]`). |
 | Web | The fallback network decision, first-match rules, forwards and logging (`[network]`), plus browser publishing (`[web]`). Forwards bypass those rules. |
 | MCP | The lamp's own MCP servers (`[[network.mcp]]`). User-wide servers are shown separately, read-only. A pasted token is kept in Genies' private shelf, bound to the server name and URL; an environment variable can be used instead. |
-| AG-UI | Whether other chat clients can reach the genie, and on which port, with allowed web origins and host names (`[agui]`). Copy or scan the new token before saving: only its SHA-256 hash is written. Open mode needs HTTPS in front of oillamp. From anywhere (`serve = "anywhere"`) is for the user's own devices: the status card shows the lamp's address, `lamp:<identity>`, from the first wake with it on, and a new token's link and QR code are then `lamp:<identity>#token=<token>`; before that, the page says to wake the genie once. |
+| AG-UI | Whether other chat clients can reach the genie, and on which port, with allowed web origins and host names (`[agui]`). Copy or scan the new token before saving: only its SHA-256 hash is written. Open mode needs HTTPS in front of oillamp. Anywhere (`serve = "anywhere"`) is for the user's own devices: choose it, make a new token and save, and the link and QR code `lamp:<identity>#token=<token>` appear at once, asleep too. Saving makes the lamp's key, and the lamp's configuration (`LampConfig.Agui.identity()`) gives the address, which the status card shows as `lamp:<identity>`; Genies keeps no copy of it. The new token stays on show until the user leaves the page. |
 
 ### Host access
 
