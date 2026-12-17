@@ -82,23 +82,6 @@ final class SettingsPage {
         it.verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12)
     );
 
-    /// The card's heading: its title and what it is for, with the switch between the simple way
-    /// and the advanced way in the top right corner of a wide card, under the words in a narrow one.
-    private static final Layout SWITCH_BESIDE =
-        Layout.mig(
-            LayoutConstraint.of("fill, ins 0, gap 24 0"),
-            LayoutConstraint.of("[grow][]"),
-            LayoutConstraint.of("")
-        )
-        .withChildConstraints(MigAddConstraint.of("growx, wmin 0, top"), MigAddConstraint.of("top, gaptop 4"));
-    private static final Layout SWITCH_UNDER =
-        Layout.mig(
-            LayoutConstraint.of("fill, wrap 1, ins 0, gap 0 12"),
-            LayoutConstraint.of("[grow]"),
-            LayoutConstraint.of("")
-        )
-        .withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of(""));
-
     /// The palette's switch and the language's box: side by side, or one under the other on a
     /// card too narrow for both, as [#fitInARow] says.
     private static final Layout CONTROLS_IN_A_ROW =
@@ -227,7 +210,7 @@ final class SettingsPage {
             .onResize(it -> split.set(it.getComponent().getWidth() > UI.scale(CARD_REFERENCE)))
             .isVisibleIf(cardsShown)
             .add(WHOLE,
-                box(split.viewAs(Layout.class, beside -> beside ? SWITCH_BESIDE : SWITCH_UNDER))
+                box(split.viewAs(Layout.class, beside -> beside ? ModelPart.SWITCH_BESIDE : ModelPart.SWITCH_UNDER))
                 .add(
                     box("fill, wrap 1, ins 0, gap 12")
                     .add("growx, wmin 0", label(Viewable.of(String.class, welcome, words, (it, page) -> it ? page.YOUR_GENIES_MODEL() : page.SETTINGS())).group(Skin.EMPTY_TITLE))
@@ -321,7 +304,7 @@ final class SettingsPage {
                     .peek(personalization::set)
                     .onResize(_ -> arrangeControls.run())
                     .add(WHOLE,
-                        box(split.viewAs(Layout.class, beside -> beside ? SWITCH_BESIDE : SWITCH_UNDER))
+                        box(split.viewAs(Layout.class, beside -> beside ? ModelPart.SWITCH_BESIDE : ModelPart.SWITCH_UNDER))
                         .add(
                             box("fill, wrap 1, ins 0, gap 12")
                             .add("growx, wmin 0", label(words.viewAsString(Lang.SettingsPage::PERSONALIZATION)).group(Skin.EMPTY_TITLE))

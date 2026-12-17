@@ -18,6 +18,7 @@ import swingtree.UI;
 import swingtree.UIForAnySwing;
 import swingtree.UIForBox;
 import swingtree.UIForPanel;
+import swingtree.api.Layout;
 import swingtree.components.JBox;
 import swingtree.layout.FlowCell;
 
@@ -140,17 +141,20 @@ final class OwnModelPart {
             .withMinSize(0, 0).withPrefSize(ModelPart.CARD_REFERENCE, 0)
             .isVisibleIf(cardShown)
             .add(WHOLE,
-                box("fill, wrap 1, ins 0, gap 12")
-                .add("growx, wmin 0", label(words.viewAsString(Lang.ModelPart::OWN_MODEL)).group(Skin.EMPTY_TITLE))
-                .add("growx, wmin 0",
-                    ViewPartsUtil.wrapped(
-                        theme,
-                        state.viewAsString(it -> it.advanced()
-                            ? it.lang().MODEL_PART().WHERE_ITS_MODEL_RUNS_AND_HOW_IT_REACHES_IT(it.genie().name())
-                            : it.lang().MODEL_PART().GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_IT(it.genie().name())
-                        ),
-                        Palette::SUBTEXT,
-                        Val.of(true)
+                box(beside.viewAs(Layout.class, it -> it ? ModelPart.SWITCH_BESIDE : ModelPart.SWITCH_UNDER))
+                .add(
+                    box("fill, wrap 1, ins 0, gap 12")
+                    .add("growx, wmin 0", label(words.viewAsString(Lang.ModelPart::OWN_MODEL)).group(Skin.EMPTY_TITLE))
+                    .add("growx, wmin 0",
+                        ViewPartsUtil.wrapped(
+                            theme,
+                            state.viewAsString(it -> it.advanced()
+                                ? it.lang().MODEL_PART().WHERE_ITS_MODEL_RUNS_AND_HOW_IT_REACHES_IT(it.genie().name())
+                                : it.lang().MODEL_PART().GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_IT(it.genie().name())
+                            ),
+                            Palette::SUBTEXT,
+                            Val.of(true)
+                        )
                     )
                 )
                 .add(

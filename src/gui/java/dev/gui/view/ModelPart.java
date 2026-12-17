@@ -22,7 +22,10 @@ import swingtree.UI;
 import swingtree.UIForAnySwing;
 import swingtree.UIForPanel;
 import swingtree.dialogs.ConfirmAnswer;
+import swingtree.api.Layout;
 import swingtree.layout.FlowCell;
+import swingtree.layout.LayoutConstraint;
+import swingtree.layout.MigAddConstraint;
 
 import static swingtree.UI.*;
 
@@ -47,10 +50,42 @@ final class ModelPart {
     private static final FlowCell WHOLE = AUTO_SPAN(it ->
         it.verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12)
     );
-    private static final FlowCell HALF = AUTO_SPAN(it ->
-        it.align(UI.VerticalAlignment.TOP)
-        .verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(6)
-    );
+    /// The card's two halves: one above the other, until the card is wider than it would like
+    /// to be; then side by side, the first, which needs less room, taking 5 of the 12 columns
+    /// on a card from FIRST_IN_FIVE_FROM wide, and 4 from FIRST_IN_FOUR_FROM. From there, the
+    /// first is still wider than HALF_REFERENCE, so that both halves set their labels alike.
+    private static final int FIRST_IN_FIVE_FROM = 1480;
+    private static final int FIRST_IN_FOUR_FROM = 1820;
+    private static final FlowCell FIRST_HALF = half(true);
+    private static final FlowCell SECOND_HALF = half(false);
+
+    private static FlowCell half(boolean first) {
+        return AUTO_SPAN(it -> {
+            int width = Math.round(UI.unscale(it.parentSize().widthOrElse(0)));
+            int narrow = width >= FIRST_IN_FOUR_FROM ? 4 : width >= FIRST_IN_FIVE_FROM ? 5 : 6;
+            return
+                it.align(UI.VerticalAlignment.TOP)
+                .verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(first ? narrow : 12 - narrow);
+        });
+    }
+
+    /// The card's heading: its title and what it is for, with the switch between the simple way
+    /// and the advanced way in the top right corner of a wide card, under the words in a narrow one.
+    static final Layout SWITCH_BESIDE =
+        Layout.mig(
+            LayoutConstraint.of("fill, ins 0, gap 24 0"),
+            LayoutConstraint.of("[grow][]"),
+            LayoutConstraint.of("")
+        )
+        .withChildConstraints(MigAddConstraint.of("growx, wmin 0, top"), MigAddConstraint.of("top, gaptop 4"));
+    static final Layout SWITCH_UNDER =
+        Layout.mig(
+            LayoutConstraint.of("fill, wrap 1, ins 0, gap 0 12"),
+            LayoutConstraint.of("[grow]"),
+            LayoutConstraint.of("")
+        )
+        .withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of(""));
+
     /// A label beside its field only while that half is about as wide as it would like to be:
     /// on a wider one, its cell grows with it while the word does not, and the label would
     /// stand far from its field, so it stands above it, as on a narrow one.
@@ -121,7 +156,7 @@ final class ModelPart {
             card
         // ── the simple way: Ollama, set up by Genies ──
         // What this computer has in one half, the model and setting it up in the other.
-        .add(HALF,
+        .add(FIRST_HALF,
             box().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 12)
             .withMinSize(0, 0).withPrefSize(HALF_REFERENCE, 0).isVisibleIf(simple)
             .add(LABEL, label(words.viewAsString(Lang.SettingsPage::THIS_COMPUTER)))
@@ -156,7 +191,7 @@ final class ModelPart {
                 )
             )
         )
-        .add(HALF,
+        .add(SECOND_HALF,
             box().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 12)
             .withMinSize(0, 0).withPrefSize(HALF_REFERENCE, 0).isVisibleIf(simple)
             .add(LABEL, label(words.viewAsString(Lang.SettingsPage::MODEL)))
@@ -269,7 +304,7 @@ final class ModelPart {
         )
 
         // ── the advanced way: where the model runs in one half, how to reach it in the other ──
-        .add(HALF,
+        .add(FIRST_HALF,
             box().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 12)
             .withMinSize(0, 0).withPrefSize(HALF_REFERENCE, 0).isVisibleIf(wide)
             .add(LABEL, label(words.viewAsString(Lang.SettingsPage::THE_MODEL_RUNS)))
@@ -297,7 +332,7 @@ final class ModelPart {
             .isVisibleIf(Viewable.of(Boolean.class, wide, beside, (way, side) -> way && !side))
             .withStyle(palette, (p, it) -> it.borderAt(UI.Edge.TOP, 1, p.BORDER()))
         )
-        .add(HALF,
+        .add(SECOND_HALF,
             box().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 12)
             .withMinSize(0, 0).withPrefSize(HALF_REFERENCE, 0).isVisibleIf(wide)
             // ── Eden AI ──
