@@ -30,7 +30,8 @@ import sprouts.Tuple;
 /// [LampSettingsPage]. Each tab saves only its own changes.
 /// Writing needs the genie asleep; the page only offers it then. Also hears the requests the
 /// genie's lamp asks the user while it is awake, the web servers it published, and its AG-UI
-/// server, with the lamp's address for the user's own devices.
+/// server. The lamp's address for the user's own devices comes with its configuration, as it is
+/// read or saved, and with its session's AG-UI server.
 ///
 /// Each call starts an engine process that ends by itself, which takes a moment, so the work is
 /// done one piece after the other on a thread of its own, and the calls return at once.
@@ -128,7 +129,8 @@ public final class HostAccessKeeper {
         if (access.mcpChanged()) draft = draft.withMcpServers(access.draft().mcpServers());
         if (access.aguiChanged()) draft = draft.withAgui(access.draft().agui());
         return access.readAs(true, saved).withDraft(draft).withBusy(access.busy()).withUserWideMcp(
-            LampApiConversionUtil.mcpServers(config.network().userWideMcp(), Map.of()));
+            LampApiConversionUtil.mcpServers(config.network().userWideMcp(), Map.of()))
+            .withAguiIdentity(config.agui().identity());
     }
 
     /// Lets a save already on its way finish before the application closes.
@@ -156,8 +158,8 @@ public final class HostAccessKeeper {
                 // server; the page changes only when what it shows did.
                 var ports = LampApiConversionUtil.webPorts(changed.status().webPorts());
                 var agui = LampApiConversionUtil.aguiServer(changed.status().agui());
-                // The lamp keeps its identity while it serves otherwise, so a session that reports
-                // none leaves the one said before.
+                // A session that serves otherwise reports no identity, and leaves the one the
+                // lamp's configuration said.
                 var identity = changed.status().agui().flatMap(server -> server.settings().identity());
                 change(it -> {
                     var known = identity.isPresent() ? identity : it.aguiIdentity();

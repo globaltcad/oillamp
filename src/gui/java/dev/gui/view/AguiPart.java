@@ -94,8 +94,9 @@ final class AguiPart {
                 MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
     }
     /// From this width up, the four parts of who may talk to it stand in a row: they fit there
-    /// in Spanish, the widest of the languages for them, at about 500.
-    private static final int SERVE_IN_A_ROW_FROM = 520;
+    /// in Spanish, the widest of the languages for them, at about 370. The narrow column of a
+    /// page with two columns is wider than that, so there they always stand in a row.
+    private static final int SERVE_IN_A_ROW_FROM = 420;
     /// How many hexadecimal digits of a token's hash a row shows: enough to tell the tokens
     /// apart, few enough to see that it is not the token.
     private static final int HASH_SHOWN = 12;
@@ -213,13 +214,16 @@ final class AguiPart {
         whatAnOriginIs = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_A_WEB_PAGES_ORIGIN_IS), foldItAway);
         whatTheseNamesAreFor = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_THESE_NAMES_ARE_FOR), foldItAway);
         whatALoginIs = new Explanation(theme, page.palette, words.viewAsString(Lang.HostAccessPage::WHAT_A_LOGIN_IS), foldItAway);
-        // Forget the plaintext when its hash is saved, undone, or its genie removed.
+        // Forget the plaintext when its hash is saved, undone, or its genie removed. Served from
+        // anywhere, a saved token stays until the user leaves the page: saving is what makes the
+        // lamp's address known, and so its link and code with the token.
         Viewable.cast(page.state).onChange(From.ALL, _ -> {
             var state = page.state.get();
             pending.entrySet().removeIf(entry -> state.find(entry.getKey()).map(genie -> {
                 var access = genie.hostAccess();
                 String hash = entry.getValue().sha256();
-                return !access.draft().agui().hashes().contains(hash) || access.saved().agui().hashes().contains(hash);
+                return !access.draft().agui().hashes().contains(hash)
+                    || (access.saved().agui().hashes().contains(hash) && access.draft().agui().serve() != HostAccess.Serving.ANYWHERE);
             }).orElse(true));
             UUID selected = state.selected();
             if (!owner.equals(selected)) {
@@ -234,7 +238,13 @@ final class AguiPart {
             }
         });
         foldAdvancedAsUsed(page.state.get().find(owner));
-        Viewable.cast(likelyAddress).onChange(From.ALL, _ -> address.set(From.VIEW, likelyAddress.get()));
+        // Served from anywhere, the lamp's address arrives as the token is saved: its code is
+        // shown at once then, for the phone to scan.
+        Viewable.cast(likelyAddress).onChange(From.ALL, _ -> {
+            address.set(From.VIEW, likelyAddress.get());
+            if (serve.get() == HostAccess.Serving.ANYWHERE && !likelyAddress.get().isEmpty() && pending.containsKey(owner))
+                shown.set(From.VIEW, true);
+        });
         Viewable.cast(codeShown).onChange(From.ALL, _ -> showCode());
         Viewable.cast(address).onChange(From.ALL, _ -> showCode());
     }
@@ -245,9 +255,19 @@ final class AguiPart {
         boolean login() { return !username.isEmpty(); }
     }
 
-    /// Mask it on navigation, but do not lose a token that has not yet been saved. The login
-    /// form forgets the passwords typed into it, and keeps the username.
+    /// Mask it on navigation, but do not lose a token that has not yet been saved; one that is
+    /// saved, kept for its link from anywhere, is forgotten now. The login form forgets the
+    /// passwords typed into it, and keeps the username.
     void mask() {
+        var state = page.state.get();
+        pending.entrySet().removeIf(entry -> state.find(entry.getKey())
+            .map(genie -> genie.hostAccess().saved().agui().hashes().contains(entry.getValue().sha256())).orElse(true));
+        if (!freshHash.get().isEmpty() && !pending.containsKey(owner)) forgetDisplay();
+        else hide();
+    }
+
+    /// Hides what shows a token, its code and the addresses copied.
+    private void hide() {
         login.update(From.VIEW, it -> it.making() ? it : it.withPassword("").withRepeat(""));
         shown.set(From.VIEW, false);
         tokenShown.set(From.VIEW, false);
@@ -263,7 +283,7 @@ final class AguiPart {
     }
 
     private void forgetDisplay() {
-        mask();
+        hide();
         copied.set(From.VIEW, false);
         linkCopied.set(From.VIEW, false);
         tokenCopied.set(From.VIEW, false);
@@ -689,9 +709,11 @@ final class AguiPart {
     ///
     /// The two buttons under the address stand side by side at every width: they are short.
     ///
-    /// Served from anywhere, the address is the lamp's, `lamp:` and its identity. While Genies
-    /// does not know it yet, there is no link: the first line says to wake the genie once for it,
-    /// and only the token alone is offered, in place of the address, the link and its code.
+    /// Served from anywhere, the address is the lamp's, `lamp:` and its identity. Until the lamp
+    /// has one, which it makes when [HostAccess.Serving#ANYWHERE] is saved, there is no link: the
+    /// first line says that saving brings it, and only the token alone is offered, in place of the
+    /// address, the link and its code. The note under the code then says nothing about
+    /// correcting the address, which is the lamp's own.
     private UIForPanel<JPanel> newOne() {
         Val<Boolean> hasALink = waitsForItsAddress.viewAs(Boolean.class, it -> !it);
         Val<Layout> layout = Viewable.of(Layout.class, page.state, codeShown, (it, on) -> {
@@ -707,8 +729,9 @@ final class AguiPart {
             )
             .add(
                 box("ins 0, fillx, wrap 1, gap 0, hidemode 3", "[grow]")
-                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD), Palette::BRASS, hasALink))
-                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::WAKE_IT_ONCE_TO_GET_ITS_ADDRESS), Palette::BRASS, waitsForItsAddress))
+                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, Viewable.of(String.class, words, serve, (w, it) -> it == HostAccess.Serving.ANYWHERE
+                    ? w.SCAN_THE_CODE_WITH_YOUR_PHONE_OR_PASTE_THE_LINK() : w.PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD()), Palette::BRASS, hasALink))
+                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::SAVE_AND_THE_LINK_AND_ITS_CODE_APPEAR_HERE), Palette::BRASS, waitsForItsAddress))
             )
             .add(
                 label(words.viewAsString(Lang.HostAccessPage::ADDRESS_IN_THE_LINK))
@@ -738,7 +761,9 @@ final class AguiPart {
                 )
             )
             .add(UI.of(qr).isVisibleIf(codeShown))
-            .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN), codeShown))
+            .add(ViewPartsUtil.note(theme, Viewable.of(String.class, words, serve, (w, it) -> it == HostAccess.Serving.ANYWHERE
+                ? w.A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN()
+                : w.A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN() + " " + w.CORRECT_THE_ADDRESS_IF_THE_APP_HAS_TO_USE_ANOTHER_ONE()), codeShown))
             .add(
                 box("fillx, ins 0", "[grow]").withStyle(page.palette, (p, it) -> it.borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140)))
             )

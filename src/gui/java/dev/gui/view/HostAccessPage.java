@@ -218,7 +218,7 @@ final class HostAccessPage {
     static final int COLUMNS_FROM = 1100;
     /// From this width of the page, the narrow one of two uneven columns takes 4 of the 12
     /// columns rather than 5, as what it holds needs no more room on a wider page. Its 4 are
-    /// then as wide as the three parts of who may talk to the genie in a row, in German.
+    /// then still wider than the four parts of who may talk to the genie in a row, in Spanish.
     static final int NARROWER_FROM = 1700;
     /// Two columns as wide as each other, and two uneven ones, a narrow one beside a wide one.
     private static final FlowCell COLUMN = column(HostAccessPage::evenSpan);

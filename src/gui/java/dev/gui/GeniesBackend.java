@@ -104,9 +104,8 @@ public final class GeniesBackend implements Genies {
     /// Whether the user stopped setting up Ollama. A download that is cut short may fail rather
     /// than notice that it was interrupted, and is no failure then.
     private volatile boolean stopping = false;
-    /// Each genie's id, name, and its lamp's address for the user's own devices once known. Kept
-    /// as a field: when it changes, the genies are put on the shelf, and a view nobody holds would
-    /// be forgotten.
+    /// Each genie's id and name. Kept as a field: when it changes, the genies are put on the
+    /// shelf, and a view nobody holds would be forgotten.
     private final Val<Tuple<String>> names;
     /// The window's palette. Kept as a field for the same reason: another one is kept on the shelf.
     private final Val<Palette> palette;
@@ -162,8 +161,7 @@ public final class GeniesBackend implements Genies {
         this.documents = documents;
         this.removedLamps = shelf.removedLamps();
         this.names = state.viewAs(Tuple.classTyped(String.class),
-                it -> it.genies().mapTo(String.class, genie -> genie.id() + " " + genie.name()
-                    + " " + genie.hostAccess().aguiIdentity().orElse("")));
+                it -> it.genies().mapTo(String.class, genie -> genie.id() + " " + genie.name()));
         Viewable.cast(names).onChange(From.ALL, _ -> keepGenies());
         // The palette is kept as soon as the user picks another.
         this.palette = state.viewAs(Palette.class, GeniesState::palette);

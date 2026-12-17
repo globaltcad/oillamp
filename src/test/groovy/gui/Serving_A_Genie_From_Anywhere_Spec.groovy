@@ -26,14 +26,15 @@ import java.util.concurrent.TimeUnit
 @Narrative('''
 `serve = "anywhere"` in `[agui]` of a lamp's `oillamp.toml` lets the user's own devices, such as
 their phone, reach the genie's AG-UI server from anywhere, through a meeting point. The address a
-device dials is the lamp's identity, which the lamp's session reports in
-`LampAguiServer.identity()`, 52 base32 characters, once it has made its key: at its first session
-with `serve = "anywhere"`. The lamp keeps that key, so the address stays the same.
+device dials is the lamp's identity, 52 base32 characters, which the lamp makes as a key when
+`serve = "anywhere"` is saved, and keeps. The lamp's configuration has it in
+`LampConfig.Agui.identity()`, both the configuration that saving answers with and the one Genies
+reads.
 
 On the AG-UI part of a genie's access page, `HostAccess.Serving.ANYWHERE` stands for that value,
-and `HostAccess.aguiIdentity()` holds the address as the session said last. Genies keeps it while
-the genie sleeps, and on its shelf from one start to the next, because a new token is made only
-while the genie sleeps, and its link, `lamp:<identity>#token=<token>`, needs the address.
+and `HostAccess.aguiIdentity()` holds the address as the lamp's configuration said last. A token
+is made only while the genie sleeps, and shown only once, so its link,
+`lamp:<identity>#token=<token>`, must be there as soon as the token is saved, without a wake.
 
 Here the app is driven as its window drives it, through `Genies`; its lamps are oillamp's real
 engine, in this JVM, on a simulated machine, with a stand-in pi. Every call to `Genies`, and every
@@ -65,18 +66,19 @@ class Serving_A_Genie_From_Anywhere_Spec extends Specification {
         done.await(3, TimeUnit.MINUTES)
     }
 
-    def 'The access page learns the lamp\'s address when the genie first wakes serving from anywhere, keeps it while the genie sleeps, and links a new token to it'() {
+    def 'Saving `ANYWHERE` with a new token gives the token\'s link `lamp:<identity>#token=<token>` at once, while Jafar sleeps'() {
         reportInfo '''
-            Let's consider a user who chooses `HostAccess.Serving.ANYWHERE` for Jafar's AG-UI
-            server, with a token, and saves it while Jafar sleeps. The lamp's file then says
-            `serve = "anywhere"`, and Genies reads it back as `ANYWHERE`. Jafar has never served
-            from anywhere, so Genies knows no address yet: `likelyAguiAddress()` is empty and
-            `waitsForItsAguiAddress()` is true, and the page offers no link.
+            Let's consider a user who opens the AG-UI part of sleeping Jafar's access page, chooses
+            `HostAccess.Serving.ANYWHERE`, makes a token and saves. Jafar has never served from
+            anywhere, so before saving, Genies knows no address: `aguiIdentity()` is empty,
+            `waitsForItsAguiAddress()` is true, and `likelyAguiAddress()` is empty, so the page
+            has no link to offer.
 
-            Jafar wakes. Its lamp's session reports the identity, which the page takes into
-            `aguiIdentity()`. Jafar falls asleep again: the server is gone from the page, the
-            identity stays. A token the user makes now has the link
-            `lamp:<identity>#token=<token>`.
+            `Genies.saveAgui` saves the change into the lamp's file with `config apply`, which
+            makes the lamp's key and answers with its identity. So right after saving, without
+            Jafar waking, `aguiIdentity()` holds the identity, 52 lowercase base32 characters, the
+            same as the last 32 bytes of `.oillamp/keys/agui_ed25519.pub` in the lamp, and the
+            token's link is `lamp:<identity>#token=<token>`.
         '''
         given: 'Jafar woke once, so it has a lamp, and sleeps, and the user opened the AG-UI part of its access page'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
@@ -86,76 +88,95 @@ class Serving_A_Genie_From_Anywhere_Spec extends Specification {
             SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
             waitUntil { genie().hostAccess().lamp() }
 
-        when: 'the user chooses `ANYWHERE`, at a free port, with a new token, and saves it'
+        when: 'the user chooses `ANYWHERE`, at a free port, and makes a new token'
             var port = new ServerSocket(0).withCloseable { it.localPort }
-            var first = HostAccess.AguiToken.generate()
+            var token = HostAccess.AguiToken.generate()
             SwingUtilities.invokeAndWait {
                 app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withAgui(
-                        genie.hostAccess().draft().agui().withServe(HostAccess.Serving.ANYWHERE).withPort(port as String).withToken(first.sha256())))) } }
-                app.saveAgui(jafar)
+                        genie.hostAccess().draft().agui().withServe(HostAccess.Serving.ANYWHERE).withPort(port as String).withToken(token.sha256())))) } }
             }
-            waitUntil { !genie().hostAccess().busy() && genie().hostAccess().saved().agui().hashes().contains(first.sha256()) }
 
-        then: 'the lamp\'s file says `serve = "anywhere"`, and Genies read it back from the file as `ANYWHERE`'
-            Files.readString(sandbox.home.resolve('genies/lamps').resolve(jafar.toString()).resolve('oillamp.toml')) =~ /(?m)^serve\s*=\s*"anywhere"/
-            genie().hostAccess().saved().agui().serve() == HostAccess.Serving.ANYWHERE
-            !genie().hostAccess().aguiChanged()
-
-        and: 'Genies knows no address yet, so the page has none for a link'
+        then: 'Genies knows no address yet, so the page has none for a link'
             genie().hostAccess().aguiIdentity().isEmpty()
             genie().hostAccess().waitsForItsAguiAddress()
             genie().hostAccess().likelyAguiAddress() == ''
 
-        when: 'Jafar wakes'
-            SwingUtilities.invokeAndWait { app.wake(jafar) }
-            waitUntil { genie().hostAccess().aguiServer().isPresent() }
+        when: 'the user saves the AG-UI part'
+            SwingUtilities.invokeAndWait { app.saveAgui(jafar) }
+            waitUntil { !genie().hostAccess().busy() && genie().hostAccess().saved().agui().hashes().contains(token.sha256()) }
 
-        then: 'the page shows the server running with `ANYWHERE`, and the lamp\'s identity, 52 lowercase base32 characters'
-            genie().hostAccess().aguiServer().orElseThrow().settings().serve() == HostAccess.Serving.ANYWHERE
+        then: 'the lamp\'s file says `serve = "anywhere"`, and Jafar still sleeps'
+            Files.readString(lamp().resolve('oillamp.toml')) =~ /(?m)^serve\s*=\s*"anywhere"/
+            genie().hostAccess().saved().agui().serve() == HostAccess.Serving.ANYWHERE
+            genie().phase() == Genie.Phase.ASLEEP
+
+        and: 'the page has the lamp\'s identity, the last 32 bytes of `agui_ed25519.pub` as 52 lowercase base32 characters'
             var identity = genie().hostAccess().aguiIdentity().orElseThrow()
             identity ==~ /[a-z2-7]{52}/
+            identity == base32(Files.readAllBytes(lamp().resolve('.oillamp/keys/agui_ed25519.pub'))[-32..-1] as byte[])
             !genie().hostAccess().waitsForItsAguiAddress()
 
-        when: 'Jafar falls asleep'
-            SwingUtilities.invokeAndWait { app.sleep(jafar) }
-            waitUntil { genie().phase() == Genie.Phase.ASLEEP }
-
-        then: 'the page shows no server, and keeps the identity'
-            genie().hostAccess().aguiServer().isEmpty()
-            genie().hostAccess().aguiIdentity() == Optional.of(identity)
-
-        when: 'the user makes another token, as the page does while Jafar sleeps'
-            var second = HostAccess.AguiToken.generate()
-
-        then: 'its link is `lamp:`, the identity, and the token after `#token=`'
+        and: 'the token\'s link is `lamp:`, the identity, and the token after `#token=`'
             genie().hostAccess().likelyAguiAddress() == 'lamp:' + identity
-            second.withAddress(genie().hostAccess().likelyAguiAddress()) == "lamp:${identity}#token=${second.token()}" as String
+            token.withAddress(genie().hostAccess().likelyAguiAddress()) == "lamp:${identity}#token=${token.token()}" as String
     }
 
-    def 'Genies keeps a lamp\'s address on its shelf, so it knows it from its next start on, before the genie wakes'() {
+    def 'Genies reads the lamp\'s identity from its file when it starts again, and keeps no copy of it in `genies.json`'() {
         reportInfo '''
-            Let's consider Genies closing with Jafar, whose lamp served from anywhere and reported
-            its identity, and Iago, whose lamp never did. `Shelf.keep` writes the genies into
-            `genies.json`. When Genies starts again, `Shelf.genies()` gives Jafar back with the
-            identity in `HostAccess.aguiIdentity()`, before Jafar wakes, and Iago with none.
+            The lamp keeps its key, so Genies needs no copy of the address. Let's consider Jafar,
+            whose lamp serves from anywhere since the user saved `ANYWHERE`, and Genies quitting
+            and opening again. `Shelf.keep` writes the genies into `genies.json`, which holds
+            Jafar's id and name but nothing of the identity. When Genies opens again, Jafar is
+            asleep, and Genies reads its access page from the lamp's configuration with
+            `config show-effective`: `aguiIdentity()` is the same identity as before, without a wake.
         '''
-        given: 'Jafar\'s lamp reported an identity, and Iago\'s none'
-            var identity = 'k7q3mzx2a4bfh6yjc5ndwe2rtupl3vgo7xs4ikqa5mfzbj6hwyda'
-            var shown = Genie.named('Jafar')
-            shown = shown.withHostAccess(shown.hostAccess().withAguiIdentity(Optional.of(identity)))
-            var iago = Genie.named('Iago')
+        given: 'Jafar has a lamp, and the user saved `ANYWHERE` with a token on the AG-UI part of its access page while it sleeps'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie().phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { genie().phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
+            waitUntil { genie().hostAccess().lamp() }
+            var port = new ServerSocket(0).withCloseable { it.localPort }
+            var token = HostAccess.AguiToken.generate()
+            SwingUtilities.invokeAndWait {
+                app.state().update { it.update(jafar) { genie -> genie.withHostAccess(genie.hostAccess().withDraft(genie.hostAccess().draft().withAgui(
+                        genie.hostAccess().draft().agui().withServe(HostAccess.Serving.ANYWHERE).withPort(port as String).withToken(token.sha256())))) } }
+                app.saveAgui(jafar)
+            }
+            waitUntil { !genie().hostAccess().busy() && genie().hostAccess().aguiIdentity().isPresent() }
+            var identity = genie().hostAccess().aguiIdentity().get()
 
-        when: 'Genies puts both on its shelf, and reads them from it at its next start'
-            new Shelf(tmp.resolve('shelf')).keep(Tuple.of(Genie, shown, iago))
-            var found = new Shelf(tmp.resolve('shelf')).genies()
+        when: 'Genies quits, and opens again from the same directory, with the genies `Shelf.genies()` reads from `genies.json`'
+            var done = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(false, Optional.empty(), { done.countDown() }) }
+            done.await(3, TimeUnit.MINUTES)
+            var shelf = Files.readString(sandbox.home.resolve('genies').resolve('genies.json'))
+            var kept = new Shelf(sandbox.home.resolve('genies')).genies()
+            app = Genies.open(sandbox.home.resolve('genies'), kept, Settings.defaults(), sandbox.launcher,
+                              { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.empty() })
+            waitUntil { genie().hostAccess().read() && genie().hostAccess().aguiIdentity().isPresent() }
 
-        then: 'Jafar has the identity, and Iago none'
-            found*.name() == ['Jafar', 'Iago']
-            found[0].hostAccess().aguiIdentity() == Optional.of(identity)
-            found[1].hostAccess().aguiIdentity().isEmpty()
+        then: '`genies.json` has Jafar, but not the identity'
+            kept*.id() == [jafar]
+            shelf.contains(jafar.toString())
+            !shelf.contains(identity)
+
+        and: 'Jafar sleeps, and its page has the same identity, read from the lamp'
+            genie().phase() == Genie.Phase.ASLEEP
+            genie().hostAccess().aguiIdentity() == Optional.of(identity)
     }
 
     private Genie genie() { app.state().get().find(jafar).orElseThrow() }
+
+    private Path lamp() { sandbox.home.resolve('genies/lamps').resolve(jafar.toString()) }
+
+    private static String base32(byte[] bytes) {
+        var alphabet = 'abcdefghijklmnopqrstuvwxyz234567'
+        var bits = bytes.collect { String.format('%8s', Integer.toBinaryString(it & 0xff)).replace(' ', '0') }.join('')
+        bits += '0' * ((5 - bits.length() % 5) % 5)
+        (0..<bits.length().intdiv(5)).collect { alphabet[Integer.parseInt(bits.substring(it * 5, it * 5 + 5), 2)] }.join('')
+    }
 
     private void waitUntil(Closure<Boolean> condition) {
         var deadline = System.currentTimeMillis() + 40_000

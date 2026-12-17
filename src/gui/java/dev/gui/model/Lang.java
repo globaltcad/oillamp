@@ -4846,9 +4846,9 @@ public enum Lang {
 
         public String ON_THIS_COMPUTER() {
             return switch (lang) {
-                case ENGLISH -> "On this computer";
-                case GERMAN -> "Auf diesem Rechner";
-                case SPANISH -> "En este equipo";
+                case ENGLISH -> "This computer";
+                case GERMAN -> "Dieser Rechner";
+                case SPANISH -> "Este equipo";
                 case JAPANESE -> "このコンピューター";
                 case CHINESE -> "这台电脑";
             };
@@ -4856,21 +4856,21 @@ public enum Lang {
 
         public String OPEN_TO_OTHER_MACHINES() {
             return switch (lang) {
-                case ENGLISH -> "Open to other machines";
-                case GERMAN -> "Offen für andere Rechner";
-                case SPANISH -> "Abierto a otros equipos";
-                case JAPANESE -> "他のマシンにも公開";
-                case CHINESE -> "向其他机器开放";
+                case ENGLISH -> "Other machines";
+                case GERMAN -> "Andere Rechner";
+                case SPANISH -> "Otros equipos";
+                case JAPANESE -> "他のマシン";
+                case CHINESE -> "其他机器";
             };
         }
 
         public String FROM_ANYWHERE() {
             return switch (lang) {
-                case ENGLISH -> "From anywhere";
-                case GERMAN -> "Von überall";
-                case SPANISH -> "Desde cualquier lugar";
+                case ENGLISH -> "Anywhere";
+                case GERMAN -> "Überall";
+                case SPANISH -> "Donde sea";
                 case JAPANESE -> "どこからでも";
-                case CHINESE -> "随处可达";
+                case CHINESE -> "随处";
             };
         }
 
@@ -4886,22 +4886,22 @@ public enum Lang {
 
         public String FROM_ANYWHERE_A_MEETING_POINT_PASSES_IT_ON() {
             return switch (lang) {
-                case ENGLISH -> "From anywhere: it listens on this computer only, and a meeting point on the internet passes on what your devices send it. Its address is a key the lamp makes when it first wakes with this, and keeps.";
-                case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und ein Treffpunkt im Internet reicht weiter, was deine Geräte ihm schicken. Seine Adresse ist ein Schlüssel, den die Lampe beim ersten Erwachen damit erzeugt und behält.";
-                case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, y un punto de encuentro en internet le pasa lo que tus dispositivos le envían. Su dirección es una clave que la lámpara crea al despertar por primera vez con esto, y conserva.";
-                case JAPANESE -> "どこからでも：このコンピューター上でのみ待ち受け、インターネット上の待ち合わせ場所が、デバイスから送られたものを中継します。アドレスは、これを選んで初めて起きたときにランプが作り、保ち続ける鍵です。";
-                case CHINESE -> "随处可达：它只在这台计算机上监听，由互联网上的一个会合点转交你的设备发来的内容。它的地址是一把密钥，由灯在首次以此方式唤醒时生成并一直保留。";
+                case ENGLISH -> "From anywhere: it listens on this computer only, and a meeting point on the internet passes on what your devices send it. Its address is a key the lamp makes when you save this, and keeps.";
+                case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und ein Treffpunkt im Internet reicht weiter, was deine Geräte ihm schicken. Seine Adresse ist ein Schlüssel, den die Lampe beim Speichern davon erzeugt und behält.";
+                case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, y un punto de encuentro en internet le pasa lo que tus dispositivos le envían. Su dirección es una clave que la lámpara crea al guardar esto, y conserva.";
+                case JAPANESE -> "どこからでも：このコンピューター上でのみ待ち受け、インターネット上の待ち合わせ場所が、デバイスから送られたものを中継します。アドレスは、これを保存したときにランプが作り、保ち続ける鍵です。";
+                case CHINESE -> "随处可达：它只在这台计算机上监听，由互联网上的一个会合点转交你的设备发来的内容。它的地址是一把密钥，由灯在你保存此设置时生成并一直保留。";
             };
         }
 
-        /// What a new token says first while it serves from anywhere and Genies does not know the lamp's address yet.
-        public String WAKE_IT_ONCE_TO_GET_ITS_ADDRESS(String genie) {
+        /// What a new token says first while it serves from anywhere and the lamp has no address yet, as before it is saved.
+        public String SAVE_AND_THE_LINK_AND_ITS_CODE_APPEAR_HERE() {
             return switch (lang) {
-                case ENGLISH -> "Wake " + genie + " once to get its address, then make a new token here for a link with both. Copy this token before you save: it is shown now or never.";
-                case GERMAN -> "Weck " + genie + " einmal, damit er seine Adresse bekommt, und mach dann hier ein neues Token für einen Link mit beidem. Kopier dieses Token vor dem Speichern: Es wird nur jetzt gezeigt.";
-                case SPANISH -> "Despierta a " + genie + " una vez para que tenga su dirección, y luego crea aquí un token nuevo para un enlace con ambos. Copia este token antes de guardar: solo se muestra ahora.";
-                case JAPANESE -> "アドレスを得るために " + genie + " を一度起こしてから、両方を含むリンク用に、ここで新しいトークンを作ってください。このトークンは今しか表示されません。保存する前にコピーしてください。";
-                case CHINESE -> "先唤醒 " + genie + " 一次以获得它的地址，然后在这里新建一个令牌，生成同时包含两者的链接。这个令牌只显示这一次：请在保存之前复制它。";
+                case ENGLISH -> "Save, and the link and its QR code appear here, with the lamp's address and this token. It is shown until you leave this page, or copy it now.";
+                case GERMAN -> "Speicher, und der Link und sein QR-Code erscheinen hier, mit der Adresse der Lampe und diesem Token. Er wird gezeigt, bis du diese Seite verlässt, oder kopier ihn jetzt.";
+                case SPANISH -> "Guarda, y el enlace y su código QR aparecen aquí, con la dirección de la lámpara y este token. Se muestra hasta que salgas de esta página, o cópialo ahora.";
+                case JAPANESE -> "保存すると、ランプのアドレスとこのトークンを含むリンクと QR コードがここに表示されます。このページを離れるまで表示されます。今コピーしても構いません。";
+                case CHINESE -> "保存后，包含灯的地址和这个令牌的链接及其二维码会出现在这里。在你离开此页面之前会一直显示，也可以现在复制。";
             };
         }
 
@@ -5199,11 +5199,22 @@ public enum Lang {
 
         public String A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN() {
             return switch (lang) {
-                case ENGLISH -> "A chat app that scans this code gets the address and the token at once. Correct the address if the app has to use another one.";
-                case GERMAN -> "Eine Chat-App, die diesen Code scannt, hat Adresse und Token auf einmal. Korrigiere die Adresse, wenn die App eine andere braucht.";
-                case SPANISH -> "Una app de chat que escanee este código recibe la dirección y el token a la vez. Corrige la dirección si la app necesita otra.";
-                case JAPANESE -> "このコードを読み取ったチャットアプリは、アドレスとトークンを一度に受け取ります。アプリが別のアドレスを使う場合は直してください。";
-                case CHINESE -> "聊天应用扫描此码即可同时获得地址和令牌。如果应用需要使用其他地址，请更正。";
+                case ENGLISH -> "A chat app that scans this code gets the address and the token at once.";
+                case GERMAN -> "Eine Chat-App, die diesen Code scannt, hat Adresse und Token auf einmal.";
+                case SPANISH -> "Una app de chat que escanee este código recibe la dirección y el token a la vez.";
+                case JAPANESE -> "このコードを読み取ったチャットアプリは、アドレスとトークンを一度に受け取ります。";
+                case CHINESE -> "聊天应用扫描此码即可同时获得地址和令牌。";
+            };
+        }
+
+        /// What follows [#A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN] for an address the user may correct; not for the lamp's own address from anywhere.
+        public String CORRECT_THE_ADDRESS_IF_THE_APP_HAS_TO_USE_ANOTHER_ONE() {
+            return switch (lang) {
+                case ENGLISH -> "Correct the address if the app has to use another one.";
+                case GERMAN -> "Korrigiere die Adresse, wenn die App eine andere braucht.";
+                case SPANISH -> "Corrige la dirección si la app necesita otra.";
+                case JAPANESE -> "アプリが別のアドレスを使う場合は直してください。";
+                case CHINESE -> "如果应用需要使用其他地址，请更正。";
             };
         }
 
@@ -5651,6 +5662,17 @@ public enum Lang {
                 case SPANISH -> "Rechazada: dirigida a " + host + ", un nombre al que no responde";
                 case JAPANESE -> "拒否：宛先 " + host + " は応答しない名前です";
                 case CHINESE -> "已拒绝：发往 " + host + "，它不响应这个名称";
+            };
+        }
+
+        /// What a new token's link says first while it serves from anywhere: the lamp's address and the token, shown until the user leaves the page.
+        public String SCAN_THE_CODE_WITH_YOUR_PHONE_OR_PASTE_THE_LINK() {
+            return switch (lang) {
+                case ENGLISH -> "Scan the QR code with the chat app on your phone, or paste the link into its address field: it holds the lamp's address and the new token. It is shown until you leave this page.";
+                case GERMAN -> "Scann den QR-Code mit der Chat-App auf deinem Handy, oder füg den Link in ihr Adressfeld ein: Er enthält die Adresse der Lampe und das neue Token. Er wird gezeigt, bis du diese Seite verlässt.";
+                case SPANISH -> "Escanea el código QR con la app de chat de tu móvil, o pega el enlace en su campo de dirección: contiene la dirección de la lámpara y el token nuevo. Se muestra hasta que salgas de esta página.";
+                case JAPANESE -> "スマートフォンのチャットアプリで QR コードを読み取るか、リンクをアドレス欄に貼り付けてください。ランプのアドレスと新しいトークンが含まれています。このページを離れるまで表示されます。";
+                case CHINESE -> "用手机上的聊天应用扫描二维码，或把链接粘贴到它的地址栏：其中包含灯的地址和新令牌。在你离开此页面之前会一直显示。";
             };
         }
 
