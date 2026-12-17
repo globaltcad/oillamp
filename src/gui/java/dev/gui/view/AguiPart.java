@@ -37,7 +37,8 @@ import static swingtree.UI.*;
 
 /// The AG-UI part of a genie's access page: what AG-UI is, whether other chat apps may talk
 /// to the genie and from where, the port, the tokens they sign in with, and the web pages and
-/// names the server takes.
+/// names the server takes. From [HostAccessPage#COLUMNS_FROM], who may talk to it and the port
+/// stand in a column beside the tokens, and the widths below are their column's.
 ///
 /// <pre>
 ///  what AG-UI is, and that a token lets its holder do what the genie can
@@ -286,7 +287,8 @@ final class AguiPart {
                 .toList(),
             serve,
             SERVE_IN_A_ROW_FROM,
-            Viewable.of(String.class, page.genie, words, (it, w) -> meaning(it.hostAccess().draft().agui(), w, it.name()))
+            Viewable.of(String.class, page.genie, words, (it, w) -> meaning(it.hostAccess().draft().agui(), w, it.name())),
+            HostAccessPage::narrowColumnWidth
         );
     }
 
@@ -510,7 +512,7 @@ final class AguiPart {
                     .add(ViewPartsUtil.oneOf(theme, List.of(
                             ViewPartsUtil.Choice.of(HostAccess.AguiWay.TOKEN, words.viewAsString(Lang.HostAccessPage::TOKEN)),
                             ViewPartsUtil.Choice.of(HostAccess.AguiWay.LOGIN, words.viewAsString(Lang.HostAccessPage::FROM_USERNAME_AND_PASSWORD))),
-                        way, page.changeable, page.state.viewAs(Boolean.class, it -> it.area().width() >= WAYS_IN_A_ROW_FROM),
+                        way, page.changeable, page.state.viewAs(Boolean.class, it -> HostAccessPage.wideColumnWidth(it.area().width()) >= WAYS_IN_A_ROW_FROM),
                         chosen -> way.set(From.VIEW, chosen)))
                     .add("right, aligny top",
                         button(words.viewAsString(Lang.HostAccessPage::NEW_TOKEN)).group(Skin.QUIET_BUTTON)
@@ -538,7 +540,7 @@ final class AguiPart {
         return
             box("ins 4 12 6 8, fillx, wrap 1, gap 0 8, hidemode 3", "[grow]")
             .add("growx, wmin 0",
-                box().withLayout(page.state.viewAs(Layout.class, it -> it.area().width() >= LOGIN_FIELDS_SIDE_BY_SIDE_FROM
+                box().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.wideColumnWidth(it.area().width()) >= LOGIN_FIELDS_SIDE_BY_SIDE_FROM
                     ? LOGIN_FIELDS_SIDE_BY_SIDE : LOGIN_FIELDS_ONE_UNDER_THE_OTHER))
                 .add(loginField(Lang.HostAccessPage::USERNAME, textField(username).group(Skin.INPUT).isEnabledIf(canType)))
                 .add(loginField(Lang.HostAccessPage::PASSWORD, passwordField(password).group(Skin.INPUT).isEnabledIf(canType)))
@@ -613,7 +615,7 @@ final class AguiPart {
     ///
     /// The two buttons under the address stand side by side at every width: they are short.
     private UIForPanel<JPanel> newOne() {
-        Val<Boolean> qrBeside = page.state.viewAs(Boolean.class, it -> it.area().width() >= QR_BESIDE_ITS_WORDS_FROM);
+        Val<Boolean> qrBeside = page.state.viewAs(Boolean.class, it -> HostAccessPage.wideColumnWidth(it.area().width()) >= QR_BESIDE_ITS_WORDS_FROM);
         return
             panel("fillx, wrap 1, ins 8 12 10 12, gap 8, hidemode 3", "[grow]")
             .withStyle(page.palette, (p, it) -> it
