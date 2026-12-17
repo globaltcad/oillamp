@@ -4864,6 +4864,68 @@ public enum Lang {
             };
         }
 
+        public String FROM_ANYWHERE() {
+            return switch (lang) {
+                case ENGLISH -> "From anywhere";
+                case GERMAN -> "Von überall";
+                case SPANISH -> "Desde cualquier lugar";
+                case JAPANESE -> "どこからでも";
+                case CHINESE -> "随处可达";
+            };
+        }
+
+        public String YOUR_DEVICES_REACH_IT_FROM_ANYWHERE(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Your phone and your other devices reach " + genie + " from anywhere, through a meeting point: no domain, no router to set up. Only a device with one of its tokens gets in.";
+                case GERMAN -> "Dein Handy und deine anderen Geräte erreichen " + genie + " von überall, über einen Treffpunkt: ohne Domain, ohne Einstellungen am Router. Nur ein Gerät mit einem seiner Tokens kommt hinein.";
+                case SPANISH -> "Tu móvil y tus otros dispositivos llegan a " + genie + " desde cualquier lugar, a través de un punto de encuentro: sin dominio y sin configurar el router. Solo entra un dispositivo con uno de sus tokens.";
+                case JAPANESE -> "スマートフォンや他のデバイスが、待ち合わせ場所を通じてどこからでも " + genie + " に届きます。ドメインもルーターの設定も要りません。入れるのは、そのトークンを持つデバイスだけです。";
+                case CHINESE -> "你的手机和其他设备可以通过一个会合点，从任何地方访问 " + genie + "：无需域名，也无需设置路由器。只有持有其令牌的设备才能进入。";
+            };
+        }
+
+        public String FROM_ANYWHERE_A_MEETING_POINT_PASSES_IT_ON() {
+            return switch (lang) {
+                case ENGLISH -> "From anywhere: it listens on this computer only, and a meeting point on the internet passes on what your devices send it. Its address is a key the lamp makes when it first wakes with this, and keeps.";
+                case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und ein Treffpunkt im Internet reicht weiter, was deine Geräte ihm schicken. Seine Adresse ist ein Schlüssel, den die Lampe beim ersten Erwachen damit erzeugt und behält.";
+                case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, y un punto de encuentro en internet le pasa lo que tus dispositivos le envían. Su dirección es una clave que la lámpara crea al despertar por primera vez con esto, y conserva.";
+                case JAPANESE -> "どこからでも：このコンピューター上でのみ待ち受け、インターネット上の待ち合わせ場所が、デバイスから送られたものを中継します。アドレスは、これを選んで初めて起きたときにランプが作り、保ち続ける鍵です。";
+                case CHINESE -> "随处可达：它只在这台计算机上监听，由互联网上的一个会合点转交你的设备发来的内容。它的地址是一把密钥，由灯在首次以此方式唤醒时生成并一直保留。";
+            };
+        }
+
+        /// What a new token says first while it serves from anywhere and Genies does not know the lamp's address yet.
+        public String WAKE_IT_ONCE_TO_GET_ITS_ADDRESS(String genie) {
+            return switch (lang) {
+                case ENGLISH -> "Wake " + genie + " once to get its address, then make a new token here for a link with both. Copy this token before you save: it is shown now or never.";
+                case GERMAN -> "Weck " + genie + " einmal, damit er seine Adresse bekommt, und mach dann hier ein neues Token für einen Link mit beidem. Kopier dieses Token vor dem Speichern: Es wird nur jetzt gezeigt.";
+                case SPANISH -> "Despierta a " + genie + " una vez para que tenga su dirección, y luego crea aquí un token nuevo para un enlace con ambos. Copia este token antes de guardar: solo se muestra ahora.";
+                case JAPANESE -> "アドレスを得るために " + genie + " を一度起こしてから、両方を含むリンク用に、ここで新しいトークンを作ってください。このトークンは今しか表示されません。保存する前にコピーしてください。";
+                case CHINESE -> "先唤醒 " + genie + " 一次以获得它的地址，然后在这里新建一个令牌，生成同时包含两者的链接。这个令牌只显示这一次：请在保存之前复制它。";
+            };
+        }
+
+        public String ADDRESS_FROM_ANYWHERE() {
+            return switch (lang) {
+                case ENGLISH -> "Address from anywhere";
+                case GERMAN -> "Adresse von überall";
+                case SPANISH -> "Dirección desde cualquier lugar";
+                case JAPANESE -> "どこからでも使えるアドレス";
+                case CHINESE -> "随处可达的地址";
+            };
+        }
+
+        /// What Copy beside the lamp's address from anywhere says to a pointer that rests on it.
+        public String COPY_THE_ADDRESS_FROM_ANYWHERE() {
+            return switch (lang) {
+                case ENGLISH -> "Copy the lamp's address for your own devices. A chat app needs a token too: a new token's link has both.";
+                case GERMAN -> "Die Adresse der Lampe für deine eigenen Geräte kopieren. Eine Chat-App braucht auch ein Token: Der Link eines neuen Tokens hat beides.";
+                case SPANISH -> "Copiar la dirección de la lámpara para tus propios dispositivos. Una app de chat también necesita un token: el enlace de un token nuevo tiene ambos.";
+                case JAPANESE -> "自分のデバイス用にランプのアドレスをコピーします。チャットアプリにはトークンも必要です。新しいトークンのリンクには両方が入っています。";
+                case CHINESE -> "复制灯的地址，供你自己的设备使用。聊天应用还需要一个令牌：新令牌的链接两者都有。";
+            };
+        }
+
         public String NO_OTHER_CHAT_APP_CAN_REACH_IT(String genie) {
             return switch (lang) {
                 case ENGLISH -> "No other chat app can reach " + genie + ".";
