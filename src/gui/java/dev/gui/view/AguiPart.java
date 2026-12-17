@@ -44,9 +44,10 @@ import static swingtree.UI.*;
 ///  what AG-UI is, and that a token lets its holder do what the genie can
 ///
 ///  WHO MAY TALK TO IT                         TOKENS
-///  [Off | On this computer | Open to …]       that Genies keeps only a hash of each
-///  what the chosen part means; under Open,    ┌────────────────────────────────────────────┐
-///  that HTTPS belongs in front                │ (3f9a0c1e7b2d… ×) (alice ×)                │  chips, side by side
+///  [Off | On this computer | From anywhere |  that Genies keeps only a hash of each
+///   Open to …]                                ┌────────────────────────────────────────────┐
+///  what the chosen part means; under Open,    │ (3f9a0c1e7b2d… ×) (alice ×)                │  chips, side by side
+///  that HTTPS belongs in front                │                                            │
 ///                                             │ [QR]  what to do with the link             │  a token just made,
 ///  PORT                                       │       Address in the link [http://…]       │  the code left of the
 ///  [7700]                                     │       (Copy the link) (Hide the QR code)   │  link where it is wide
@@ -92,8 +93,8 @@ final class AguiPart {
                 MigAddConstraint.of(holds), MigAddConstraint.of("growx, wmin 0, gaptop 4"),
                 MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
     }
-    /// From this width up, the three parts of who may talk to it stand in a row: they fit there
-    /// in German, the widest of the languages for them.
+    /// From this width up, the four parts of who may talk to it stand in a row: they fit there
+    /// in Spanish, the widest of the languages for them, at about 500.
     private static final int SERVE_IN_A_ROW_FROM = 520;
     /// How many hexadecimal digits of a token's hash a row shows: enough to tell the tokens
     /// apart, few enough to see that it is not the token.
@@ -168,6 +169,12 @@ final class AguiPart {
     /// The address the code has beside the token: the likely one, until the user corrects it.
     private final Val<String> likelyAddress;
     private final Var<String> address;
+    /// Whether it serves from anywhere and Genies does not know the lamp's address yet, so
+    /// there is no link to make; and whether the code is on show, which it never is then.
+    private final Val<Boolean> waitsForItsAddress;
+    private final Val<Boolean> codeShown;
+    /// Whether the user copied the lamp's address from anywhere, which Copy beside it says.
+    private final Var<Boolean> identityCopied = Var.of(false);
     private final QrCodeView qr = new QrCodeView();
     /// What the `?` beside who may talk to it, the web pages and the names unfold.
     private final Explanation howChatAppsReachIt;
@@ -196,7 +203,9 @@ final class AguiPart {
         username = login.zoomTo(HostAccess.AguiLogin::username, HostAccess.AguiLogin::withUsername);
         password = login.zoomTo(HostAccess.AguiLogin::password, HostAccess.AguiLogin::withPassword);
         repeat = login.zoomTo(HostAccess.AguiLogin::repeat, HostAccess.AguiLogin::withRepeat);
-        likelyAddress = agui.viewAsString(HostAccess.Agui::likelyAddress);
+        likelyAddress = page.hostAccess.viewAsString(HostAccess::likelyAguiAddress);
+        waitsForItsAddress = page.hostAccess.viewAs(Boolean.class, HostAccess::waitsForItsAguiAddress);
+        codeShown = Viewable.of(Boolean.class, shown, waitsForItsAddress, (on, waits) -> on && !waits);
         address = Var.of(likelyAddress.get());
         owner = page.state.get().selected();
         Val<String> foldItAway = words.viewAsString(Lang.HostAccessPage::FOLD_THE_EXPLANATION_AWAY);
@@ -217,7 +226,7 @@ final class AguiPart {
                 owner = selected;
                 foldAdvancedAsUsed(state.find(selected));
                 forgetDisplay();
-                address.set(From.VIEW, state.find(selected).map(it -> it.hostAccess().draft().agui().likelyAddress()).orElse(""));
+                address.set(From.VIEW, state.find(selected).map(it -> it.hostAccess().likelyAguiAddress()).orElse(""));
                 var token = pending.get(selected);
                 if (token != null) display(token);
             } else if (!freshHash.get().isEmpty() && !pending.containsKey(selected)) {
@@ -226,7 +235,7 @@ final class AguiPart {
         });
         foldAdvancedAsUsed(page.state.get().find(owner));
         Viewable.cast(likelyAddress).onChange(From.ALL, _ -> address.set(From.VIEW, likelyAddress.get()));
-        Viewable.cast(shown).onChange(From.ALL, _ -> showCode());
+        Viewable.cast(codeShown).onChange(From.ALL, _ -> showCode());
         Viewable.cast(address).onChange(From.ALL, _ -> showCode());
     }
 
@@ -243,9 +252,10 @@ final class AguiPart {
         shown.set(From.VIEW, false);
         tokenShown.set(From.VIEW, false);
         addressCopied.set(From.VIEW, false);
+        identityCopied.set(From.VIEW, false);
     }
 
-    private void showCode() { qr.show(shown.get() ? addressAndToken() : ""); }
+    private void showCode() { qr.show(codeShown.get() ? addressAndToken() : ""); }
 
     private String addressAndToken() {
         var token = pending.get(owner);
@@ -282,8 +292,8 @@ final class AguiPart {
         return ViewPartsUtil.note(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::AG_UI_LETS_OTHER_CHAT_APPS_TALK_TO_IT), Val.of(true));
     }
 
-    /// Whether other chat apps may talk to it, and from where: a switch of the three, each
-    /// explained under it as it is chosen.
+    /// Whether other chat apps may talk to it, and from where: a switch of the four, the chosen
+    /// one explained under it, each to a pointer that rests on it.
     UIForBox<JBox> whoMayTalkToIt() {
         Val<String> heading = words.viewAsString(Lang.HostAccessPage::WHO_MAY_TALK_TO_IT);
         Val<String> genie = page.genieName;
@@ -292,12 +302,14 @@ final class AguiPart {
                 Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
                 Explanation.Paragraph.strong(Viewable.of(String.class, words, genie, Lang.HostAccessPage::A_CHAT_APP_THE_ADDRESS_A_TOKEN_IT_ANSWERS)),
                 Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::ON_THIS_COMPUTER_IT_LISTENS_ON_127_0_0_1)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::FROM_ANYWHERE_A_MEETING_POINT_PASSES_IT_ON)),
                 Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::OPEN_IT_LISTENS_ON_EVERY_ADDRESS)),
                 Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::IT_SPEAKS_PLAIN_HTTP_NOT_HTTPS)),
                 Explanation.Paragraph.plain(Viewable.of(String.class, words, genie, Lang.HostAccessPage::EVERY_REQUEST_NEEDS_ONE_OF_THE_TOKENS))
             )),
             Arrays.stream(HostAccess.Serving.values())
-                .map(it -> ViewPartsUtil.Choice.of(it, words.viewAsString(w -> name(it, w))))
+                .map(it -> ViewPartsUtil.Choice.of(it, words.viewAsString(w -> name(it, w)),
+                    Viewable.of(String.class, page.genie, words, (g, w) -> meaning(g.hostAccess().draft().agui().withServe(it), w, g.name()))))
                 .toList(),
             serve,
             SERVE_IN_A_ROW_FROM,
@@ -310,6 +322,7 @@ final class AguiPart {
         return switch (serving) {
             case OFF -> words.OFF();
             case LOCAL -> words.ON_THIS_COMPUTER();
+            case ANYWHERE -> words.FROM_ANYWHERE();
             case OPEN -> words.OPEN_TO_OTHER_MACHINES();
         };
     }
@@ -318,6 +331,7 @@ final class AguiPart {
         return switch (agui.serve()) {
             case OFF -> words.NO_OTHER_CHAT_APP_CAN_REACH_IT(genie);
             case LOCAL -> words.CHAT_APPS_ON_THIS_COMPUTER_REACH_IT(genie, agui.portNumber().map(String::valueOf).orElse("…"));
+            case ANYWHERE -> words.YOUR_DEVICES_REACH_IT_FROM_ANYWHERE(genie);
             case OPEN -> words.OTHER_MACHINES_REACH_IT_TOO_PUT_HTTPS_IN_FRONT(genie);
         };
     }
@@ -361,7 +375,7 @@ final class AguiPart {
     }
 
     /// The line on top of the part: whether the server listens now, and where, with Copy;
-    /// under it, when the server runs other settings than the lamp's file has, that these take
+    /// under it, the lamp's address from anywhere, when it has one; under that, when the server runs other settings than the lamp's file has, that these take
     /// effect when the genie wakes next; and while it listens, what chat apps did with it.
     ///
     /// The address and Copy stand beside the words at every width: the address is short, and
@@ -403,8 +417,49 @@ final class AguiPart {
                     })
                 )
             )
+            .add("growx, wmin 0", addressFromAnywhere())
             .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::IT_RUNS_OTHER_SETTINGS_THAN_THESE), Palette::BRASS, differs))
             .add("growx, wmin 0", recentChatApps().isVisibleIf(listening));
+    }
+
+    /// The lamp's address for the user's own devices, under the line above it, while the lamp's
+    /// file serves from anywhere, or its session does, and Genies knows the address: cut short,
+    /// whole to the pointer, with Copy. Asleep too, for the lamp keeps it.
+    ///
+    ///     [   Address from anywhere  lamp:abcd…wxyz                                    Copy ]
+    private UIForBox<JBox> addressFromAnywhere() {
+        Val<String> identity = page.hostAccess.viewAs(String.class, it -> it.aguiIdentity().map(id -> "lamp:" + id).orElse(""));
+        Val<Boolean> shown = page.hostAccess.viewAs(Boolean.class, it -> it.aguiIdentity().isPresent()
+            && (it.saved().agui().serve() == HostAccess.Serving.ANYWHERE
+                || it.aguiServer().map(server -> server.settings().serve() == HostAccess.Serving.ANYWHERE).orElse(false)));
+        return
+            box("fillx, ins 0, gap 10, hidemode 3", "[][grow][]")
+            .isVisibleIf(shown)
+            .add("aligny center", ViewPartsUtil.dot(page.palette.viewAs(Color.class, Palette::TRANSPARENT), 8))
+            .add("growx, wmin 0, aligny center",
+                box("ins 0, gap 8, fillx", "[][grow]")
+                .add("aligny center",
+                    label(words.viewAsString(Lang.HostAccessPage::ADDRESS_FROM_ANYWHERE))
+                    .withStyle(theme, (t, it) -> it.componentFont(f -> f.family(t.fonts().FONT()).size(13).color(t.palette().TEXT())))
+                )
+                .add("growx, wmin 0, aligny center",
+                    label(identity.viewAs(String.class, AguiPart::cutShort)).withTooltip(identity)
+                    .withStyle(theme, (t, it) -> it.componentFont(f -> f.family(t.fonts().MONO()).size(13).color(t.palette().BRASS())))
+                )
+            )
+            .add("aligny center",
+                button(Viewable.of(String.class, identityCopied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
+                .withTooltip(words.viewAsString(Lang.HostAccessPage::COPY_THE_ADDRESS_FROM_ANYWHERE))
+                .onClick(_ -> {
+                    Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(identity.get()), null);
+                    identityCopied.set(From.VIEW, true);
+                })
+            );
+    }
+
+    /// `lamp:` and the first and last 4 characters of the identity, enough to tell two lamps apart.
+    private static String cutShort(String address) {
+        return address.length() <= 18 ? address : address.substring(0, 9) + "…" + address.substring(address.length() - 4);
     }
 
     /// What chat apps did with the server since the genie woke, the latest first: a row each,
@@ -633,8 +688,13 @@ final class AguiPart {
     ///     [•••••••••••••••••••••••••••••••••••••••••••••••••••••••••••  Show   Copy     ]
     ///
     /// The two buttons under the address stand side by side at every width: they are short.
+    ///
+    /// Served from anywhere, the address is the lamp's, `lamp:` and its identity. While Genies
+    /// does not know it yet, there is no link: the first line says to wake the genie once for it,
+    /// and only the token alone is offered, in place of the address, the link and its code.
     private UIForPanel<JPanel> newOne() {
-        Val<Layout> layout = Viewable.of(Layout.class, page.state, shown, (it, on) -> {
+        Val<Boolean> hasALink = waitsForItsAddress.viewAs(Boolean.class, it -> !it);
+        Val<Layout> layout = Viewable.of(Layout.class, page.state, codeShown, (it, on) -> {
             int width = HostAccessPage.wideColumnWidth(it.area().width());
             if (on && width >= QR_LEFT_OF_THE_LINK_FROM) return QR_LEFT_OF_THE_LINK;
             return width >= QR_BESIDE_ITS_WORDS_FROM ? QR_BESIDE_WHAT_IT_HOLDS : QR_ABOVE_WHAT_IT_HOLDS;
@@ -645,19 +705,26 @@ final class AguiPart {
                 .backgroundColor(p.TRANSPARENT())
                 .borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140))
             )
-            .add(ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD), Palette::BRASS, Val.of(true)))
+            .add(
+                box("ins 0, fillx, wrap 1, gap 0, hidemode 3", "[grow]")
+                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD), Palette::BRASS, hasALink))
+                .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, Viewable.of(String.class, words, page.genieName, Lang.HostAccessPage::WAKE_IT_ONCE_TO_GET_ITS_ADDRESS), Palette::BRASS, waitsForItsAddress))
+            )
             .add(
                 label(words.viewAsString(Lang.HostAccessPage::ADDRESS_IN_THE_LINK))
+                .isVisibleIf(hasALink)
                 .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT())))
             )
             .add(
                 textField(address).group(Skin.INPUT)
+                .isVisibleIf(hasALink)
                 .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
             )
             .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY),
                 address.viewAs(Boolean.class, AguiPart::leadsHereOnly)))
             .add(
                 box("ins 0, gap 8")
+                .isVisibleIf(hasALink)
                 .add(
                     button(Viewable.of(String.class, linkCopied, words, (done, w) -> done ? w.COPIED() : w.COPY_THE_LINK())).group(Skin.FLAME_BUTTON)
                     .onClick(_ -> {
@@ -670,8 +737,8 @@ final class AguiPart {
                     .onClick(_ -> shown.update(From.VIEW, it -> !it))
                 )
             )
-            .add(UI.of(qr).isVisibleIf(shown))
-            .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN), shown))
+            .add(UI.of(qr).isVisibleIf(codeShown))
+            .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN), codeShown))
             .add(
                 box("fillx, ins 0", "[grow]").withStyle(page.palette, (p, it) -> it.borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140)))
             )

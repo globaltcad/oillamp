@@ -30,7 +30,7 @@ import sprouts.Tuple;
 /// [LampSettingsPage]. Each tab saves only its own changes.
 /// Writing needs the genie asleep; the page only offers it then. Also hears the requests the
 /// genie's lamp asks the user while it is awake, the web servers it published, and its AG-UI
-/// server.
+/// server, with the lamp's address for the user's own devices.
 ///
 /// Each call starts an engine process that ends by itself, which takes a moment, so the work is
 /// done one piece after the other on a thread of its own, and the calls return at once.
@@ -156,7 +156,14 @@ public final class HostAccessKeeper {
                 // server; the page changes only when what it shows did.
                 var ports = LampApiConversionUtil.webPorts(changed.status().webPorts());
                 var agui = LampApiConversionUtil.aguiServer(changed.status().agui());
-                change(it -> it.webPorts().equals(ports) && it.aguiServer().equals(agui) ? it : it.withWebPorts(ports).withAguiServer(agui));
+                // The lamp keeps its identity while it serves otherwise, so a session that reports
+                // none leaves the one said before.
+                var identity = changed.status().agui().flatMap(server -> server.settings().identity());
+                change(it -> {
+                    var known = identity.isPresent() ? identity : it.aguiIdentity();
+                    return it.webPorts().equals(ports) && it.aguiServer().equals(agui) && it.aguiIdentity().equals(known) ? it
+                         : it.withWebPorts(ports).withAguiServer(agui).withAguiIdentity(known);
+                });
             }
             case LampEvent.HostAccessRequested asked -> requested.put(asked.run() + " " + asked.tool(), asked.said());
             case LampEvent.HostAccessDecided decided -> {

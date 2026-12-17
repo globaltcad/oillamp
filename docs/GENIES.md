@@ -99,7 +99,7 @@ with at most 8 billion parameters working on each word; otherwise `qwen3:1.7b`.
 
 | What | Where | Kept by |
 |---|---|---|
-| the list of genies: each one's id and name | `~/.local/share/genies/genies.json` | Genies |
+| the list of genies: each one's id and name, its own model, and its lamp's address from anywhere once known | `~/.local/share/genies/genies.json` | Genies |
 | the model settings: which place the model runs; Eden AI's key source, entered key and model; the server elsewhere's address, key and model; the model server on this computer's address and model | `~/.local/share/genies/settings.json`, readable by the user only | Genies |
 | each genie's lamp: its home, its settings, its state | `~/.local/share/genies/lamps/<genie id>/` | oillamp |
 | what went wrong that Genies did not expect, with stack traces; past 1 MB it becomes `errors.log.1` | `~/.local/share/genies/errors.log` | Genies |
@@ -584,7 +584,7 @@ keeps the same arrangement.
 | Host | What the genie may do on this computer (`[host_access]`). |
 | Web | The fallback network decision, first-match rules, forwards and logging (`[network]`), plus browser publishing (`[web]`). Forwards bypass those rules. |
 | MCP | The lamp's own MCP servers (`[[network.mcp]]`). User-wide servers are shown separately, read-only. A pasted token is kept in Genies' private shelf, bound to the server name and URL; an environment variable can be used instead. |
-| AG-UI | Whether other chat clients can reach the genie, and on which port, with allowed web origins and host names (`[agui]`). Copy or scan the new token before saving: only its SHA-256 hash is written. Open mode needs HTTPS in front of oillamp. |
+| AG-UI | Whether other chat clients can reach the genie, and on which port, with allowed web origins and host names (`[agui]`). Copy or scan the new token before saving: only its SHA-256 hash is written. Open mode needs HTTPS in front of oillamp. From anywhere (`serve = "anywhere"`) is for the user's own devices: the status card shows the lamp's address, `lamp:<identity>`, from the first wake with it on, and a new token's link and QR code are then `lamp:<identity>#token=<token>`; before that, the page says to wake the genie once. |
 
 ### Host access
 
