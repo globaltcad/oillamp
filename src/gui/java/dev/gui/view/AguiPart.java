@@ -43,27 +43,19 @@ import static swingtree.UI.*;
 /// <pre>
 ///  what AG-UI is, and that a token lets its holder do what the genie can
 ///
-///  WHO MAY TALK TO IT
-///  [Off | On this computer | Open to other machines]
-///  what the chosen part means; under Open, that HTTPS belongs in front
-///
-///  PORT          [7700]
-///
-///  TOKENS
-///  that Genies keeps only a hash of each
-///  ┌──────────────────────────────────────────────────────────────┐
-///  │ 3f9a0c1e7b2d…                                              × │
-///  │ alice                                                      × │   a login, by its username
-///  │ ┌ a new token ──────────────────────────────────────────────┐│
-///  │ │ [••••••••••••••••••••••]  Show  Copy                       ││   while one was just made
-///  │ │ copy it now, as Genies keeps only its hash                 ││
-///  │ │ address for the chat app [https://…]                       ││   while it is on show
-///  │ │ [QR]  a code with both, for a phone     Copy both          ││
-///  │ └───────────────────────────────────────────────────────────┘│
-///  │ [Token | From username and password]              New token  │
-///  │ Username [alice      ]  Password [•••••]  Repeat [•••••]     │   with "From username
-///  │ the form's mistake, or that the login is being made     Add  │   and password" chosen
-///  └──────────────────────────────────────────────────────────────┘
+///  WHO MAY TALK TO IT                         TOKENS
+///  [Off | On this computer | Open to …]       that Genies keeps only a hash of each
+///  what the chosen part means; under Open,    ┌────────────────────────────────────────────┐
+///  that HTTPS belongs in front                │ (3f9a0c1e7b2d… ×) (alice ×)                │  chips, side by side
+///                                             │ [QR]  what to do with the link             │  a token just made,
+///  PORT                                       │       Address in the link [http://…]       │  the code left of the
+///  [7700]                                     │       (Copy the link) (Hide the QR code)   │  link where it is wide
+///                                             │       what the code holds                  │
+///                                             │ the token alone  [•••••••]  Show  Copy     │
+///                                             │ [Token | From username and password]  New  │
+///                                             │ Username [  ]  Password [  ]  Repeat [  ]  │  with the login chosen
+///                                             │ the form's mistake, or that it is made Add │
+///                                             └────────────────────────────────────────────┘
 ///
 ///  WEB PAGES THAT MAY USE IT     NAMES IT ANSWERS TO              the page sets them side by
 ///  [                       ]     [                       ]        side; the names only with Open
@@ -76,10 +68,30 @@ import static swingtree.UI.*;
 final class AguiPart {
 
     private static final FlowCell WHOLE = AUTO_SPAN(it -> it.align(UI.VerticalAlignment.TOP).verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12));
-    private static final Layout QR_BESIDE = Layout.mig(LayoutConstraint.of("ins 0, gap 14, hidemode 3"), LayoutConstraint.of("[][grow]"), LayoutConstraint.of(""))
-        .withChildConstraints(MigAddConstraint.of("aligny top"), MigAddConstraint.of("growx, wmin 0, aligny top"));
-    private static final Layout QR_ABOVE = Layout.mig(LayoutConstraint.of("ins 0, wrap 1, gap 8, hidemode 3"), LayoutConstraint.of("[grow]"), LayoutConstraint.of(""))
-        .withChildConstraints(MigAddConstraint.of(""), MigAddConstraint.of("growx, wmin 0"));
+    /// The new token's parts, in this order: what to do with the link, the address in it, its
+    /// field, that it works here only, the buttons, the QR code, what the code holds, the line,
+    /// what the token alone is for, and the token. Where the tokens are wide, the code stands
+    /// left of what the link says, from the top; narrower, beside what it holds, or above it.
+    private static final Layout QR_LEFT_OF_THE_LINK = Layout.mig(
+        LayoutConstraint.of("fillx, ins 8 12 10 12, gap 16 8, hidemode 3"), LayoutConstraint.of("[][grow]"), LayoutConstraint.of("")
+    ).withChildConstraints(
+        MigAddConstraint.of("cell 1 0, growx, wmin 0"), MigAddConstraint.of("cell 1 1, growx, wmin 0, gaptop 2"),
+        MigAddConstraint.of("cell 1 2, growx, wmin 0"), MigAddConstraint.of("cell 1 3, growx, wmin 0"),
+        MigAddConstraint.of("cell 1 4, growx, wmin 0, gaptop 2"), MigAddConstraint.of("cell 0 0 1 6, aligny top"),
+        MigAddConstraint.of("cell 1 5, growx, wmin 0, aligny top"), MigAddConstraint.of("cell 0 6 2 1, growx, wmin 0, gaptop 4"),
+        MigAddConstraint.of("cell 0 7 2 1, growx, wmin 0"), MigAddConstraint.of("cell 0 8 2 1, growx, wmin 0"));
+    private static final Layout QR_BESIDE_WHAT_IT_HOLDS = qrUnderTheLink("split 2, aligny top", "growx, wmin 0, aligny top");
+    private static final Layout QR_ABOVE_WHAT_IT_HOLDS = qrUnderTheLink("", "growx, wmin 0");
+
+    private static Layout qrUnderTheLink(String qr, String holds) {
+        return Layout.mig(LayoutConstraint.of("fillx, wrap 1, ins 8 12 10 12, gap 14 8, hidemode 3"), LayoutConstraint.of("[grow]"), LayoutConstraint.of(""))
+            .withChildConstraints(
+                MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0, gaptop 2"),
+                MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"),
+                MigAddConstraint.of("growx, wmin 0, gaptop 2"), MigAddConstraint.of(qr),
+                MigAddConstraint.of(holds), MigAddConstraint.of("growx, wmin 0, gaptop 4"),
+                MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
+    }
     /// From this width up, the three parts of who may talk to it stand in a row: they fit there
     /// in German, the widest of the languages for them.
     private static final int SERVE_IN_A_ROW_FROM = 520;
@@ -96,8 +108,10 @@ final class AguiPart {
         .withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
     /// From this width up, the switch of the two ways in stands in a row.
     private static final int WAYS_IN_A_ROW_FROM = 420;
-    /// From this width up, the QR code stands beside what it says; on a narrower page, above it.
+    /// From this width of the tokens up, the QR code stands beside what it holds; narrower,
+    /// above it. From QR_LEFT_OF_THE_LINK_FROM up, it stands left of what the link says.
     private static final int QR_BESIDE_ITS_WORDS_FROM = 460;
+    private static final int QR_LEFT_OF_THE_LINK_FROM = 600;
     /// From this width up, the web pages and the names stand side by side under Advanced.
     private static final int TEXTS_SIDE_BY_SIDE_FROM = 760;
     private static final Layout TEXTS_SIDE_BY_SIDE = Layout.mig(LayoutConstraint.of("fillx, ins 0, gap 24 0, hidemode 3"), LayoutConstraint.of("[grow, fill, 0::, sg texts][grow, fill, 0::, sg texts]"), LayoutConstraint.of(""))
@@ -500,10 +514,11 @@ final class AguiPart {
                     .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::NO_TOKENS_YET), Val.of(true)))
                 )
                 .add(WHOLE,
-                    panel("fillx, wrap 1, ins 0, gap 0", "[grow]")
+                    panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 8, 6)
                     .withMinSize(0, 0)
-                    .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
-                    .addAll("growx, wmin 0", rows, row -> UI.of(UI.use(page.look, () -> hashRow(row).get(JPanel.class))))
+                    .isVisibleIf(none.viewAs(Boolean.class, it -> !it))
+                    .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).padding(2, 4, 2, 4))
+                    .addAll(rows, row -> UI.of(UI.use(page.look, () -> hashRow(row).get(JPanel.class))))
                 )
                 .add(WHOLE, newOne().isVisibleIf(fresh.viewAs(Boolean.class, it -> !it.isEmpty())))
                 .add(WHOLE,
@@ -570,12 +585,16 @@ final class AguiPart {
             .add("growx, wmin 0", field.withStyle(it -> it.padding(4, 8, 4, 8)));
     }
 
-    /// A token's hash, cut short, with a tag while it is not saved yet, and the button that
-    /// removes it while the genie sleeps.
+    /// A token's hash, cut short, or a login's username, on a chip of its own, as the chips
+    /// flow side by side: with a tag while it is not saved yet, and the button that removes it
+    /// while the genie sleeps.
     private UIForPanel<JPanel> hashRow(HashRow row) {
         return
-            panel("fillx, ins 6 12 6 8, gap 10, hidemode 3", "[][grow][]")
-            .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+            panel("ins 3 10 3 4, gap 6, hidemode 3", "[][][]")
+            .withStyle(page.palette, (p, it) -> it
+                .backgroundColor(p.SMOKE())
+                .border(1, ViewPartsUtil.withAlpha(p.BORDER(), 140))
+                .borderRadius(10))
             .add(
                 label(row.login() ? row.username() : row.hash().substring(0, Math.min(HASH_SHOWN, row.hash().length())) + "…")
                 .withTooltip(row.login() ? row.hash().substring(0, Math.min(HASH_SHOWN, row.hash().length())) + "…" : row.hash())
@@ -583,7 +602,7 @@ final class AguiPart {
                     .family(row.login() ? themed.fonts().FONT() : themed.fonts().MONO()).size(12)
                     .color(themed.item() ? themed.palette().TEXT() : themed.palette().SUBTEXT())))
             )
-            .add("growx, wmin 0",
+            .add(
                 box("ins 0").isVisibleIf(!row.saved())
                 .add(ViewPartsUtil.tag(theme, words.viewAsString(Lang.HostAccessPage::NOT_SAVED)))
             )
@@ -615,25 +634,29 @@ final class AguiPart {
     ///
     /// The two buttons under the address stand side by side at every width: they are short.
     private UIForPanel<JPanel> newOne() {
-        Val<Boolean> qrBeside = page.state.viewAs(Boolean.class, it -> HostAccessPage.wideColumnWidth(it.area().width()) >= QR_BESIDE_ITS_WORDS_FROM);
+        Val<Layout> layout = Viewable.of(Layout.class, page.state, shown, (it, on) -> {
+            int width = HostAccessPage.wideColumnWidth(it.area().width());
+            if (on && width >= QR_LEFT_OF_THE_LINK_FROM) return QR_LEFT_OF_THE_LINK;
+            return width >= QR_BESIDE_ITS_WORDS_FROM ? QR_BESIDE_WHAT_IT_HOLDS : QR_ABOVE_WHAT_IT_HOLDS;
+        });
         return
-            panel("fillx, wrap 1, ins 8 12 10 12, gap 8, hidemode 3", "[grow]")
+            panel().withLayout(layout)
             .withStyle(page.palette, (p, it) -> it
                 .backgroundColor(p.TRANSPARENT())
                 .borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140))
             )
-            .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD), Palette::BRASS, Val.of(true)))
-            .add("growx, wmin 0, gaptop 2",
+            .add(ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD), Palette::BRASS, Val.of(true)))
+            .add(
                 label(words.viewAsString(Lang.HostAccessPage::ADDRESS_IN_THE_LINK))
                 .withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT())))
             )
-            .add("growx, wmin 0",
+            .add(
                 textField(address).group(Skin.INPUT)
                 .withStyle(theme, (now, it) -> it.padding(4, 8, 4, 8).componentFont(f -> f.family(now.fonts().MONO()).size(12)))
             )
-            .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY),
+            .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY),
                 address.viewAs(Boolean.class, AguiPart::leadsHereOnly)))
-            .add("growx, wmin 0, gaptop 2",
+            .add(
                 box("ins 0, gap 8")
                 .add(
                     button(Viewable.of(String.class, linkCopied, words, (done, w) -> done ? w.COPIED() : w.COPY_THE_LINK())).group(Skin.FLAME_BUTTON)
@@ -647,17 +670,13 @@ final class AguiPart {
                     .onClick(_ -> shown.update(From.VIEW, it -> !it))
                 )
             )
-            .add("growx, wmin 0",
-                box().withLayout(qrBeside.viewAs(Layout.class, it -> it ? QR_BESIDE : QR_ABOVE))
-                .isVisibleIf(shown)
-                .add(UI.of(qr))
-                .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN), Val.of(true)))
-            )
-            .add("growx, wmin 0, gaptop 4",
+            .add(UI.of(qr).isVisibleIf(shown))
+            .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN), shown))
+            .add(
                 box("fillx, ins 0", "[grow]").withStyle(page.palette, (p, it) -> it.borderAt(UI.Edge.TOP, 1, ViewPartsUtil.withAlpha(p.BORDER(), 140)))
             )
-            .add("growx, wmin 0", ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THE_TOKEN_ALONE_FOR_A_CHAT_APP_THAT_ASKS_FOR_IT_SEPARATELY), Val.of(true)))
-            .add("growx, wmin 0",
+            .add(ViewPartsUtil.note(theme, words.viewAsString(Lang.HostAccessPage::THE_TOKEN_ALONE_FOR_A_CHAT_APP_THAT_ASKS_FOR_IT_SEPARATELY), Val.of(true)))
+            .add(
                 box("ins 0, fillx, gap 6, hidemode 3", "[grow][][]")
                 .add("growx, wmin 0",
                     passwordField(fresh).group(Skin.INPUT)
