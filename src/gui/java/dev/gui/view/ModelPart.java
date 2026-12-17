@@ -51,12 +51,15 @@ final class ModelPart {
         it.align(UI.VerticalAlignment.TOP)
         .verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(6)
     );
+    /// A label beside its field only while that half is about as wide as it would like to be:
+    /// on a wider one, its cell grows with it while the word does not, and the label would
+    /// stand far from its field, so it stands above it, as on a narrow one.
     private static final FlowCell LABEL = AUTO_SPAN(it ->
         it.align(UI.VerticalAlignment.TOP)
-        .verySmall(12).small(12).medium(12).large(12).veryLarge(4).oversize(3)
+        .verySmall(12).small(12).medium(12).large(12).veryLarge(4).oversize(12)
     );
     private static final FlowCell FIELD = AUTO_SPAN(it ->
-        it.verySmall(12).small(12).medium(12).large(12).veryLarge(8).oversize(9)
+        it.verySmall(12).small(12).medium(12).large(12).veryLarge(8).oversize(12)
     );
 
     /// Adds the model's cells to `card`, in the order the form reads: the simple way's two
