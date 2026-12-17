@@ -23,7 +23,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.gui.model.Conversations;
 import dev.gui.model.Genie;
-import dev.gui.model.HostAccess;
 import dev.gui.model.Lang;
 import dev.gui.model.Palette;
 import dev.gui.model.Settings;
@@ -97,8 +96,8 @@ public final class Shelf {
     /// The lamp directory of the genie `id`.
     public Path lampOf(UUID id) { return root.resolve("lamps").resolve(id.toString()); }
 
-    /// The genies there were when Genies last closed, all asleep, with their cards folded, and the
-    /// address of each lamp that served from anywhere. None, the first time.
+    /// The genies there were when Genies last closed, all asleep, with their cards folded. None,
+    /// the first time.
     public Tuple<Genie> genies() {
         Tuple<Genie> genies = Tuple.of(Genie.class);
         for (JsonNode entry : read("genies.json").path("genies")) {
@@ -108,7 +107,6 @@ public final class Shelf {
                 genies = genies.add(Genie.asleep(UUID.fromString(entry.path("id").asText()), entry.path("name").asText())
                                          .withElsewhere(elsewhere)
                                          .withOwnModel(ownModel)
-                                         .withHostAccess(HostAccess.UNREAD.withAguiIdentity(identityIn(entry)))
                                          .withConversations(Conversations.NONE.withFolded(true)));
             } catch (IllegalArgumentException notAnIdOrAPath) {
                 // An entry someone edited by hand into something else is skipped.
@@ -118,23 +116,13 @@ public final class Shelf {
         return genies;
     }
 
-    /// The lamp's address for the user's own devices that an entry keeps, if it is one: 52
-    /// base32 characters, as [HostAccess#aguiIdentity()] has it. One edited by hand into
-    /// something else is left out, and the genie's next wake says it again.
-    private static Optional<String> identityIn(JsonNode entry) {
-        String identity = entry.path("agui_identity").asText("");
-        return identity.matches("[a-z2-7]{52}") ? Optional.of(identity) : Optional.empty();
-    }
-
-    /// Keeps the genies, the lamp's directory of each whose lamp Genies did not make, its own
-    /// model, and its lamp's address for the user's own devices once Genies knows it.
+    /// Keeps the genies, and the lamp's directory of each whose lamp Genies did not make.
     public void keep(Tuple<Genie> genies) throws IOException {
         ArrayNode list = JSON.createArrayNode();
         for (Genie genie : genies) {
             ObjectNode entry = list.addObject().put("id", genie.id().toString()).put("name", genie.name());
             genie.elsewhere().ifPresent(lamp -> entry.put("lamp", lamp.toString()));
             genie.ownModel().ifPresent(own -> entry.set("model", settingsNode(own)));
-            genie.hostAccess().aguiIdentity().ifPresent(identity -> entry.put("agui_identity", identity));
         }
         ObjectNode file = JSON.createObjectNode();
         file.set("genies", list);
