@@ -43,6 +43,11 @@ import sprouts.Tuple;
 /// @param aguiWay   how the AG-UI part adds a way in for a chat app: a token or a login
 /// @param aguiLogin the AG-UI part's login form, as the user fills it in. Neither it nor
 ///                  [#aguiWay] is a change to save: they are not in the lamp's file
+/// @param aguiIdentity the lamp's address for the user's own devices, with [Serving#ANYWHERE]:
+///                  its identity, 52 base32 characters, as its session said last. The lamp
+///                  keeps the key it comes from, so Genies keeps it too, while the genie sleeps
+///                  and from one start of Genies to the next; empty until the genie first woke
+///                  with [Serving#ANYWHERE]
 public record HostAccess(
     boolean read,
     boolean lamp,
@@ -55,7 +60,8 @@ public record HostAccess(
     Optional<AguiServer> aguiServer,
     boolean wakeWaits,
     AguiWay aguiWay,
-    AguiLogin aguiLogin
+    AguiLogin aguiLogin,
+    Optional<String> aguiIdentity
 ) {
 
     public HostAccess {
@@ -84,7 +90,7 @@ public record HostAccess(
         }
     }
 
-    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), Optional.empty(), false, AguiWay.TOKEN, AguiLogin.EMPTY);
+    public static final HostAccess UNREAD = new HostAccess(false, false, Rules.DEFAULTS, Rules.DEFAULTS, false, Optional.empty(), Tuple.of(WebPort.class), Tuple.of(McpServer.class), Optional.empty(), false, AguiWay.TOKEN, AguiLogin.EMPTY, Optional.empty());
 
     /// What the agent may do on this computer: `may` in the lamp's file. A ladder: each step
     /// allows everything the one before it does, and more.
@@ -327,30 +333,47 @@ public record HostAccess(
         }
     }
 
-    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withDraft(Rules draft)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
     /// With `saved` as what the lamp's file has, and the page still showing its draft.
-    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
-    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
-    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
-    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
-    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withSaved(Rules saved)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
+    public HostAccess withBusy(boolean busy)       { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
+    public HostAccess withProblem(Problem problem) { return new HostAccess(read, lamp, saved, draft, busy, Optional.of(problem), webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
+    public HostAccess noProblem()                  { return new HostAccess(read, lamp, saved, draft, busy, Optional.empty(), webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
+    public HostAccess withWebPorts(Tuple<WebPort> webPorts) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
     /// With `server` as the AG-UI server the lamp's session runs now, as it said last.
-    public HostAccess withAguiServer(Optional<AguiServer> server) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, server, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withAguiServer(Optional<AguiServer> server) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, server, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
+    /// With `identity` as the lamp's address for the user's own devices: [#aguiIdentity].
+    public HostAccess withAguiIdentity(Optional<String> identity) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, aguiLogin, identity); }
+
+    /// The address a chat app probably reaches the AG-UI server at, as the page shows it: with
+    /// [Serving#ANYWHERE], `lamp:` and the lamp's [#aguiIdentity], the same wherever the chat app
+    /// is, and empty while Genies does not know it yet; otherwise [Agui#likelyAddress()].
+    public String likelyAguiAddress() {
+        if (draft.agui().serve() == Serving.ANYWHERE) return aguiIdentity.map(it -> "lamp:" + it).orElse("");
+        return draft.agui().likelyAddress();
+    }
+
+    /// Whether the page serves [Serving#ANYWHERE] and Genies does not know the lamp's address
+    /// yet, so a link to it cannot be made: the genie has to wake once with it first, and its
+    /// lamp makes its key then.
+    public boolean waitsForItsAguiAddress() {
+        return draft.agui().serve() == Serving.ANYWHERE && aguiIdentity.isEmpty();
+    }
     /// With the genie waiting, or not, to wake until the changes on the page are saved or
     /// discarded. It cannot wait while there are none.
     /// With `way` chosen for adding a way in on the AG-UI part. Leaving [AguiWay#LOGIN]
     /// forgets what the login form held, the passwords above all.
     public HostAccess withAguiWay(AguiWay way) {
         return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, way,
-            way == AguiWay.LOGIN ? aguiLogin : AguiLogin.EMPTY);
+            way == AguiWay.LOGIN ? aguiLogin : AguiLogin.EMPTY, aguiIdentity);
     }
     /// With the AG-UI part's login form as the user filled it in.
-    public HostAccess withAguiLogin(AguiLogin login) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, login); }
-    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, waits, aguiWay, aguiLogin); }
+    public HostAccess withAguiLogin(AguiLogin login) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, wakeWaits, aguiWay, login, aguiIdentity); }
+    public HostAccess withWakeWaiting(boolean waits) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, userWideMcp, aguiServer, waits, aguiWay, aguiLogin, aguiIdentity); }
 
     /// Read from the lamp, or saved to it: what the page shows is what the file has.
     public HostAccess readAs(boolean lamp, Rules rules) {
-        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, aguiServer, false, aguiWay, aguiLogin);
+        return new HostAccess(true, lamp, rules, rules, false, Optional.empty(), webPorts, userWideMcp, aguiServer, false, aguiWay, aguiLogin, aguiIdentity);
     }
 
     /// The parts of the page whose changes are not saved yet, in the order of their buttons:
@@ -394,7 +417,7 @@ public record HostAccess(
     public HostAccess withoutAguiChanges() { return withDraft(draft.withAgui(saved.agui())); }
 
     /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
-    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, aguiServer, wakeWaits, aguiWay, aguiLogin); }
+    public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
 
     /// Whether the page shows MCP servers, or tokens for them, that the lamp and Genies do not
     /// keep yet: the MCP part.
@@ -721,6 +744,9 @@ public record HostAccess(
         OFF,
         /// A server for this computer alone, on `localhost`.
         LOCAL,
+        /// A server on this computer, which the user's own devices reach from anywhere through
+        /// a meeting point, under the lamp's address: [HostAccess#aguiIdentity()].
+        ANYWHERE,
         /// A server other machines can reach too. It speaks plain HTTP, so HTTPS belongs in
         /// front of it, from a reverse proxy or a tunnel.
         OPEN
@@ -743,8 +769,8 @@ public record HostAccess(
     ///                and the SHA-256 of the token made from it and a password
     /// @param origins `allowed_web_origins`, one per line: the web pages that may use it
     /// @param hosts   `hosts`, one per line: with [Serving#OPEN], the names it answers to
-    ///                besides `localhost`; with [Serving#LOCAL] not written, as oillamp
-    ///                refuses them there
+    ///                besides `localhost`; with [Serving#LOCAL] and [Serving#ANYWHERE] not
+    ///                written, as oillamp refuses them there
     public record Agui(Serving serve, String port, Tuple<String> hashes, Tuple<LampAguiToken.Login> logins,
                        String origins, String hosts) {
 
@@ -787,13 +813,15 @@ public record HostAccess(
         }
 
         /// The address at which a chat app probably reaches the server: this computer for
-        /// [Serving#LOCAL], and the first of [#hosts()] for [Serving#OPEN]. A name with a dot is taken
-        /// for a domain with HTTPS in front, and an IP address, or a name of the local network, for
-        /// this computer itself. Empty when nothing tells. Only a guess, for the user to correct:
-        /// the lamp's file does not say how a reverse proxy passes it on.
+        /// [Serving#LOCAL], and the first of [#hosts()] for [Serving#OPEN]. A name with a dot is
+        /// taken for a domain with HTTPS in front, and an IP address, or a name of the local
+        /// network, for this computer itself. Empty when nothing tells, and for
+        /// [Serving#ANYWHERE], whose address is the lamp's own: [HostAccess#likelyAguiAddress()].
+        /// Only a guess, for the user to correct: the lamp's file does not say how a reverse
+        /// proxy passes it on.
         public String likelyAddress() {
             return switch (serve) {
-                case OFF -> "";
+                case OFF, ANYWHERE -> "";
                 case LOCAL -> "http://127.0.0.1:" + port.strip();
                 case OPEN -> lines(hosts).stream().findFirst().map(host -> {
                     boolean direct = !host.contains(".") || host.matches("[0-9.]+") || host.endsWith(".local") || host.endsWith(".lan");

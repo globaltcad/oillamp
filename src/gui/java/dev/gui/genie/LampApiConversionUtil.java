@@ -341,7 +341,8 @@ final class LampApiConversionUtil {
         var priorAgui = saved.agui();
         var agui = wanted.agui();
         if (!priorAgui.equals(agui)) {
-            var hosts = agui.serve() == HostAccess.Serving.LOCAL ? Tuple.of(String.class) : HostAccess.lines(agui.hosts());
+            var hosts = agui.serve() == HostAccess.Serving.OPEN || agui.serve() == HostAccess.Serving.OFF
+                ? HostAccess.lines(agui.hosts()) : Tuple.of(String.class);
             patch = patch.withAgui(new LampConfig.AguiPatch(
                 changed(priorAgui.serve(), agui.serve()).map(it -> LampAguiServing.valueOf(it.name())),
                 priorAgui.serve() == HostAccess.Serving.OFF && agui.serve() != HostAccess.Serving.OFF
