@@ -44,10 +44,10 @@ import sprouts.Tuple;
 /// @param aguiLogin the AG-UI part's login form, as the user fills it in. Neither it nor
 ///                  [#aguiWay] is a change to save: they are not in the lamp's file
 /// @param aguiIdentity the lamp's address for the user's own devices, with [Serving#ANYWHERE]:
-///                  its identity, 52 base32 characters, as its session said last. The lamp
-///                  keeps the key it comes from, so Genies keeps it too, while the genie sleeps
-///                  and from one start of Genies to the next; empty until the genie first woke
-///                  with [Serving#ANYWHERE]
+///                  its identity, 52 base32 characters, as the lamp's configuration said last,
+///                  read or saved, or its running session. The lamp makes its key when
+///                  [Serving#ANYWHERE] is saved, so it is known from then on, asleep too; empty
+///                  while the lamp's file serves otherwise
 public record HostAccess(
     boolean read,
     boolean lamp,
@@ -354,8 +354,8 @@ public record HostAccess(
     }
 
     /// Whether the page serves [Serving#ANYWHERE] and Genies does not know the lamp's address
-    /// yet, so a link to it cannot be made: the genie has to wake once with it first, and its
-    /// lamp makes its key then.
+    /// yet, so a link to it cannot be made until [Serving#ANYWHERE] is saved: the lamp makes its
+    /// key then, and the answer to saving names the address.
     public boolean waitsForItsAguiAddress() {
         return draft.agui().serve() == Serving.ANYWHERE && aguiIdentity.isEmpty();
     }
