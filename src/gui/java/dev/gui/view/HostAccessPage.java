@@ -140,8 +140,11 @@ final class HostAccessPage {
      *  last: from COLUMNS_FROM, in a column of their own beside the others. Its parts are
      *  [McpPart]'s.
      *
-     *  On the AG-UI part, the names the server answers to show only while it is open to other
-     *  machines, as only such a server has them. Its parts are [AguiPart]'s.
+     *  On the AG-UI part, from COLUMNS_FROM, who may talk to it and the port stand one under
+     *  the other, in a narrow column beside the tokens, which can grow tall: 5 of 12 columns,
+     *  and 4 from NARROWER_FROM. The names the server
+     *  answers to show only while it is open to other machines, as only such a server has
+     *  them. Its parts are [AguiPart]'s.
      *
      *  Each switch has its heading above it and what the chosen part means under it. Its parts
      *  stand in a row on a page at least as wide as their row, in the widest of the languages,
@@ -213,19 +216,44 @@ final class HostAccessPage {
     /// sections one under the other, so that a short section leaves no hole beside a tall one.
     /// On a narrower page, the right column stands under the left one.
     static final int COLUMNS_FROM = 1100;
-    private static final FlowCell COLUMN = AUTO_SPAN(it -> {
-        int span = it.parentSize().widthOrElse(0) >= UI.scale(COLUMNS_FROM) ? 6 : 12;
-        return
-            it.align(UI.VerticalAlignment.TOP)
-            .verySmall(span).small(span).medium(span)
-            .large(span).veryLarge(span).oversize(span);
-    });
+    /// From this width of the page, the narrow one of two uneven columns takes 4 of the 12
+    /// columns rather than 5, as what it holds needs no more room on a wider page. Its 4 are
+    /// then as wide as the three parts of who may talk to the genie in a row, in German.
+    static final int NARROWER_FROM = 1700;
+    /// Two columns as wide as each other, and two uneven ones, a narrow one beside a wide one.
+    private static final FlowCell COLUMN = column(HostAccessPage::evenSpan);
+    private static final FlowCell NARROW_COLUMN = column(HostAccessPage::narrowSpan);
+    private static final FlowCell WIDE_COLUMN = column(HostAccessPage::wideSpan);
 
-    /// About how wide a column is on a page `width` wide: the width the layouts in its sections
-    /// go by, which would otherwise take the page's width for theirs.
-    static int columnWidth(int width) {
-        return width >= COLUMNS_FROM ? (width - 3 * PAGE_GAP) / 2 : width;
+    /// How many of the 12 columns a column spans on a page `width` wide: all of them on a page
+    /// narrower than COLUMNS_FROM, where the columns stand one under the other.
+    private static int evenSpan(int width) { return width < COLUMNS_FROM ? 12 : 6; }
+    private static int narrowSpan(int width) { return width < COLUMNS_FROM ? 12 : width < NARROWER_FROM ? 5 : 4; }
+    private static int wideSpan(int width) { return width < COLUMNS_FROM ? 12 : 12 - narrowSpan(width); }
+
+    /// A column that spans as many of the 12 as `span` says for the page's width. The width
+    /// decides, not the size class, so that the layouts in it can follow it: see [#columnWidth].
+    private static FlowCell column(IntUnaryOperator span) {
+        return AUTO_SPAN(it -> {
+            int spans = span.applyAsInt(Math.round(UI.unscale(it.parentSize().widthOrElse(0))));
+            return
+                it.align(UI.VerticalAlignment.TOP)
+                .verySmall(spans).small(spans).medium(spans)
+                .large(spans).veryLarge(spans).oversize(spans);
+        });
     }
+
+    /// About how wide a column spanning `span` of the 12 is on a page `width` wide: the width
+    /// the layouts in its sections go by, which would otherwise take the page's width for theirs.
+    private static int widthOf(int width, int span) {
+        return span >= 12 ? width : (width - 3 * PAGE_GAP) * span / 12;
+    }
+
+    /// The width, as [#widthOf] has it, of one of two even columns, of the narrow one of two
+    /// uneven ones, and of the wide one, on a page `width` wide.
+    static int columnWidth(int width) { return widthOf(width, evenSpan(width)); }
+    static int narrowColumnWidth(int width) { return widthOf(width, narrowSpan(width)); }
+    static int wideColumnWidth(int width) { return widthOf(width, wideSpan(width)); }
     private static final int PAGE_LEFT = 4 - Look.CANAL;
     private static final int PAGE_RIGHT = 4;
     private static final int TITLE_HELP_GAP = Explanation.GAP;
@@ -568,12 +596,19 @@ final class HostAccessPage {
             page
             .add(WHOLE, agui.whatRunsNow().isVisibleIf(shown))
             .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", agui.whatItIs()))
-            .add(WHOLE, box().withLayout(state.viewAs(Layout.class, it -> it.area().width() >= 1100
-                    ? TIERS_SIDE_BY_SIDE : TIERS_ONE_UNDER_THE_OTHER))
+            .add(NARROW_COLUMN,
+                // As far down as the tokens' heading, which their flow layout sets off from the top.
+                box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
+                .withStyle(it -> it.paddingTop(8))
                 .isVisibleIf(shown)
-                .add(agui.whoMayTalkToIt())
-                .add(agui.port()))
-            .add(WHOLE, agui.tokens().isVisibleIf(shown))
+                .add(WHOLE, agui.whoMayTalkToIt().withStyle(it -> it.paddingBottom(PAGE_GAP)))
+                .add(WHOLE, agui.port())
+            )
+            .add(WIDE_COLUMN,
+                box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
+                .isVisibleIf(shown)
+                .add(WHOLE, agui.tokens())
+            )
             .add(WHOLE, agui.advanced().isVisibleIf(shown))
             .add(WHOLE, saving(Part.of(GeniesState.AccessTab.AGUI)).isVisibleIf(shown));
     }
@@ -945,7 +980,13 @@ final class HostAccessPage {
     /// A choice as [#choice(Val, List, Var, int, Val)], under a `heading` of its own, such as one
     /// with a `?` that explains it.
     <T> UIForBox<JBox> choice(UIForAnySwing<?, ?> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning) {
-        Val<Boolean> inARow = state.viewAs(Boolean.class, it -> it.area().width() >= inARowFrom);
+        return choice(heading, choices, chosen, inARowFrom, meaning, IntUnaryOperator.identity());
+    }
+
+    /// A choice as [#choice(UIForAnySwing, List, Var, int, Val)], its parts in a row from the
+    /// width `widthOf` gives for the page's: the page's own, or that of the column it stands in.
+    <T> UIForBox<JBox> choice(UIForAnySwing<?, ?> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning, IntUnaryOperator widthOf) {
+        Val<Boolean> inARow = state.viewAs(Boolean.class, it -> widthOf.applyAsInt(it.area().width()) >= inARowFrom);
         return
             box().withLayout(inARow.viewAs(Layout.class, it -> it ? PARTS_IN_A_ROW : PARTS_ONE_UNDER_THE_OTHER))
             .add(heading)
