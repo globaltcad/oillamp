@@ -121,7 +121,7 @@ final class HostAccessPage {
      *  The Web part reads as a connection goes: out of the sandbox, through the switch and the
      *  rules, or past them by a forward; then in, from the browser, to the web servers; and
      *  last, what the log keeps of it all. Its network parts are [NetworkPart]'s, which says
-     *  how they lay out. From WEB_COLUMNS_FROM, they stand in two columns, each with its parts
+     *  how they lay out. From COLUMNS_FROM, they stand in two columns, each with its parts
      *  one under the other, so that a short part leaves no hole beside a tall one; on a
      *  narrower page, the right column stands under the left:
      *
@@ -129,7 +129,7 @@ final class HostAccessPage {
      *      [rules ………………………………]  [ …their listed ports]
      *      [forwards ……………………]  [the network log    ]
      *
-     *  The layouts inside the parts go by the width of their column, as [#webWidth] has it, not
+     *  The layouts inside the parts go by the width of their column, as [#columnWidth] has it, not
      *  the page's. The web servers' switch and their list stand one under the other at every
      *  width, as the long question above the switch would otherwise run into the list's heading
      *  beside it.
@@ -207,23 +207,22 @@ final class HostAccessPage {
         LayoutConstraint.of("fillx, wrap 1, ins 0, gap 18 18"), LayoutConstraint.of("[grow, fill]"), LayoutConstraint.of("")
     ).withChildConstraints(MigAddConstraint.of("growx, wmin 0"), MigAddConstraint.of("growx, wmin 0"));
     private static final int PAGE_GAP = 18;
-    /// From this width of the page, the Web part stands in two columns, each with its parts one
-    /// under the other: what leaves the sandbox on the left, the internet access, the rules and
-    /// the forwards; what comes into it, the web servers, and the network log on the right. On a
-    /// narrower page, the right column stands under the left one.
-    static final int WEB_COLUMNS_FROM = 1100;
-    private static final FlowCell WEB_COLUMN = AUTO_SPAN(it -> {
-        int span = it.parentSize().widthOrElse(0) >= UI.scale(WEB_COLUMNS_FROM) ? 6 : 12;
+    /// From this width of the page, a part such as Web stands in two columns, each with its
+    /// sections one under the other, so that a short section leaves no hole beside a tall one.
+    /// On a narrower page, the right column stands under the left one.
+    static final int COLUMNS_FROM = 1100;
+    private static final FlowCell COLUMN = AUTO_SPAN(it -> {
+        int span = it.parentSize().widthOrElse(0) >= UI.scale(COLUMNS_FROM) ? 6 : 12;
         return
             it.align(UI.VerticalAlignment.TOP)
             .verySmall(span).small(span).medium(span)
             .large(span).veryLarge(span).oversize(span);
     });
 
-    /// About how wide a column of the Web part is on a page `width` wide: the width the layouts
-    /// in its parts go by, which would otherwise take the page's width for theirs.
-    static int webWidth(int width) {
-        return width >= WEB_COLUMNS_FROM ? (width - 3 * PAGE_GAP) / 2 : width;
+    /// About how wide a column is on a page `width` wide: the width the layouts in its sections
+    /// go by, which would otherwise take the page's width for theirs.
+    static int columnWidth(int width) {
+        return width >= COLUMNS_FROM ? (width - 3 * PAGE_GAP) / 2 : width;
     }
     private static final int PAGE_LEFT = 4 - Look.CANAL;
     private static final int PAGE_RIGHT = 4;
@@ -390,7 +389,7 @@ final class HostAccessPage {
         openedRows = hostAccess.viewAs(Tuple.classTyped(PortRow.class), it ->
             it.openedThisSession().mapTo(PortRow.class, port -> new PortRow("", port.sandboxPort(), port.program(), Optional.of(port.link()), true))
         );
-        portInOneLine = state.viewAs(Boolean.class, it -> webWidth(it.area().width()) >= PORT_IN_ONE_LINE_FROM);
+        portInOneLine = state.viewAs(Boolean.class, it -> columnWidth(it.area().width()) >= PORT_IN_ONE_LINE_FROM);
         // A lamp from elsewhere has no model part, and shows the first part where the user's last one was it.
         tab = state.viewAs(GeniesState.AccessTab.class, it ->
             it.accessTab() == GeniesState.AccessTab.MODEL && it.genie().fromElsewhere() ? GeniesState.AccessTab.HOST : it.accessTab()
@@ -522,14 +521,14 @@ final class HostAccessPage {
     private UIForPanel<JPanel> web(UIForPanel<JPanel> page, Val<Boolean> shown) {
         return
             page
-            .add(WEB_COLUMN,
+            .add(COLUMN,
                 box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
                 .isVisibleIf(shown)
                 .add(WHOLE, network.internetAccess().withStyle(it -> it.paddingBottom(PAGE_GAP)))
                 .add(WHOLE, network.rules().withStyle(it -> it.paddingBottom(PAGE_GAP)))
                 .add(WHOLE, network.forwards())
             )
-            .add(WEB_COLUMN,
+            .add(COLUMN,
                 box().withFlowLayout(HorizontalAlignment.LEFT, 0, 0)
                 .isVisibleIf(shown)
                 .add(WHOLE, webServers().withStyle(it -> it.paddingBottom(PAGE_GAP)))
