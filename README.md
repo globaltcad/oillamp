@@ -580,9 +580,12 @@ stops in the middle, often while the agent writes a large file.
 - **opencode** asks each model for the limit Eden AI's catalog gives it (`max_output_tokens`),
   read when the image is built, and for **8192 tokens** where the catalog gives none. (opencode
   1, if a lamp pins it, never asks for more than 32000.) `oillamp update` brings in new limits.
-- **pi**'s Eden AI extension does not read those limits and asks every model for **8192 tokens**.
+- **pi** asks each model for the limit the catalog gives it (`max_output_tokens`), read when the
+  session starts. Where the catalog gives none, it asks a reasoning model for **32 768 tokens**
+  and any other model for **8192**.
 
-For pi, ask for more when you start the session. oillamp passes the variable into the sandbox:
+To override the limit for pi, set `EDENAI_MAX_TOKENS` when you start the session. oillamp passes
+the variable into the sandbox:
 
 ```sh
 EDENAI_MAX_TOKENS=32000 oillamp at ~/lamps/first

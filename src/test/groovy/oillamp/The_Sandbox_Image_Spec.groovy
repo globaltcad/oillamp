@@ -382,6 +382,12 @@ class The_Sandbox_Image_Spec extends Specification {
         and: 'never over anything the agent already has'
             entrypoint.contains('[ -e "$target/$name" ] && continue')
 
+        and: 'refreshes an unchanged older pi-edenai clone from the image, so a persistent home gets its fixes'
+            entrypoint.contains('pkg=git/github.com/edenai/pi-edenai')
+            entrypoint.contains('git -C "$into" status --porcelain')
+            entrypoint.contains('sort -V')
+            entrypoint.contains('rm -rf "$into" && cp -a "$from" "$into"')
+
         and: 'and cannot take the session down with it'
             entrypoint.contains('seed_pi_agent_dir || true')
     }

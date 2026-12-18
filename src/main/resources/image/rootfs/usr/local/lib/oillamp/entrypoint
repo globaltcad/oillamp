@@ -170,7 +170,9 @@ chown lamp:lamp /run/lamp/wallpaper.conf
 # home, and that home is a bind mount from the lamp, so anything the image put there at build
 # time is hidden the moment the container starts. The build therefore installs into
 # /usr/local/share/oillamp/pi (via pi's own PI_CODING_AGENT_DIR) and this copies it across once
-# per session, entry by entry, never over anything the agent already has.
+# per session, entry by entry, never over anything the agent already has. The one exception is the
+# image's pi-edenai clone: when a home already has an older version of it that the agent has not
+# changed, it is refreshed from the image, so a persistent home gets fixes the image already has.
 #
 # Nothing in here may stop the sandbox. A missing extension costs the agent one model provider;
 # a desktop that failed to start over one would cost the user their whole session.
@@ -187,6 +189,19 @@ seed_pi_agent_dir() {
                 [ -e "$target/$name" ] && continue
                 cp -a "$entry" "$target/" || echo "could not add $name" >&2
             done
+            pkg=git/github.com/edenai/pi-edenai
+            from="$SOURCE/$pkg"
+            into="$target/$pkg"
+            if [ -f "$from/package.json" ] && [ -f "$into/package.json" ] &&
+               git -C "$into" rev-parse --git-dir >/dev/null 2>&1 &&
+               [ -z "$(git -C "$into" status --porcelain 2>/dev/null | grep -v "^?? package-lock.json$")" ]; then
+                want=$(sed -n "s/.*\"version\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$from/package.json" | head -n 1)
+                have=$(sed -n "s/.*\"version\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$into/package.json" | head -n 1)
+                if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ] &&
+                   [ "$(printf "%s\n%s\n" "$have" "$want" | sort -V | tail -n 1)" = "$want" ]; then
+                    rm -rf "$into" && cp -a "$from" "$into" || echo "could not refresh $pkg" >&2
+                fi
+            fi
         ' && log "pi is set up for the agent" || log "pi could not be set up - the sandbox is unaffected"
 }
 seed_pi_agent_dir || true

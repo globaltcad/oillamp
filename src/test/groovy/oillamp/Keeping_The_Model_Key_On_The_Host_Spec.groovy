@@ -313,8 +313,10 @@ class Keeping_The_Model_Key_On_The_Host_Spec extends Specification {
             settings.contains("OILLAMP_MODEL_EU_ONLY='${euOnly}'")
             guide.contains(local ? 'it is not Eden AI' : 'Only models served in the EU are offered')
 
-        and: 'either way, the guide says why a long answer stops, and what the human can do about it'
-            guide.contains('Each answer of the model is limited in length') && guide.contains('EDENAI_MAX_TOKENS')
+        and: 'either way, the guide says why a long answer stops, that pi asks for each model\'s own limit, and what the human can do about it'
+            guide.contains('Each answer of the model is limited in length')
+            guide.contains("the limit the model service's catalog gives it")
+            guide.contains('EDENAI_MAX_TOKENS')
 
         where:
             local || euOnly
