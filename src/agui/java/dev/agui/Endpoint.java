@@ -69,7 +69,7 @@ final class Endpoint implements HttpHandler {
     private final RefusedTokens refusedTokens;
     private final LampConnection connection;
     private final Clients clients;
-    private final Threads threads = new Threads();
+    private final Threads threads;
 
     /// What a request asks, by its method and path.
     private sealed interface Request {
@@ -121,11 +121,33 @@ final class Endpoint implements HttpHandler {
         }
     }
 
-    Endpoint(Access access, RefusedTokens refusedTokens, LampConnection connection, Clients clients) {
+    private final boolean torIngress;
+
+    Endpoint(Access access, RefusedTokens refusedTokens, LampConnection connection, Clients clients,
+             boolean torIngress, Threads threads) {
         this.access = access;
         this.refusedTokens = refusedTokens;
         this.connection = connection;
         this.clients = clients;
+        this.torIngress = torIngress;
+        this.threads = threads;
+    }
+
+    private Access.Verdict judge(HttpExchange exchange, Headers headers, InetAddress from) {
+        synchronized (refusedTokens) {
+            var verdict = access.judge(exchange.getRequestMethod(), header(headers, "Host"), header(headers, "Origin"),
+                    header(headers, "Authorization"), refusedTokens.holdBack(from));
+            if (verdict instanceof Access.Verdict.Refuse refuse && refuse.answer() instanceof LampAguiClient.Answer.UnknownToken)
+                refusedTokens.refused(from);
+            return verdict;
+        }
+    }
+
+    private Access.Verdict judge(HttpExchange exchange, Headers headers) {
+        // Tor does not forward a trustworthy caller address. All requests arriving on its dedicated
+        // listener count together. No HTTP header picks the bucket.
+        InetAddress from = torIngress ? exchange.getLocalAddress().getAddress() : exchange.getRemoteAddress().getAddress();
+        return judge(exchange, headers, from);
     }
 
     @Override
@@ -149,21 +171,19 @@ final class Endpoint implements HttpHandler {
         Headers headers = exchange.getRequestHeaders();
         Optional<String> origin;
         String program = header(headers, "User-Agent").orElse("");
-        InetAddress from = exchange.getRemoteAddress().getAddress();
-        switch (access.judge(exchange.getRequestMethod(), header(headers, "Host"), header(headers, "Origin"), header(headers, "Authorization"),
-                refusedTokens.holdBack(from))) {
+        switch (judge(exchange, headers)) {
             case Access.Verdict.HoldBack held -> {
                 clients.heard(program, new LampAguiClient.Answer.TooManyUnknownTokens(), Instant.now());
                 long seconds = Math.max(1, (held.retryAfter().toMillis() + 999) / 1000);
                 exchange.getResponseHeaders().set("Retry-After", Long.toString(seconds));
                 // Without this, a browser hides the header from a page of another origin.
                 exchange.getResponseHeaders().set("Access-Control-Expose-Headers", "Retry-After");
-                respond(exchange, 429, "too many unknown tokens came from this address within a minute; try again in "
+                String ingress = torIngress ? "through Tor" : "from this address";
+                respond(exchange, 429, "too many unknown tokens came " + ingress + " within a minute; try again in "
                         + seconds + (seconds == 1 ? " second" : " seconds"), held.origin());
                 return;
             }
             case Access.Verdict.Refuse refuse -> {
-                if (refuse.answer() instanceof LampAguiClient.Answer.UnknownToken) refusedTokens.refused(from);
                 clients.heard(program, refuse.answer(), Instant.now());
                 if (refuse.status() == 401) exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
                 respond(exchange, refuse.status(), refuse.why(), refuse.origin());

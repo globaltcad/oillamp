@@ -87,6 +87,9 @@ dependencies {
     // for more.
     implementation group: 'org.slf4j', name: 'slf4j-api', version: '2.0.17'
     runtimeOnly group: 'org.slf4j', name: 'slf4j-simple', version: '2.0.17'
+    // The AG-UI server's Anywhere transport.
+    aguiImplementation 'computer.iroh:iroh:1.2.0'
+    runtimeOnly 'computer.iroh:iroh:1.2.0'
 
     // TOML for oillamp.toml, JSON for lamp.json and podman's output.
     implementation group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: '2.20.0'
@@ -269,10 +272,51 @@ def jlinkRuntime = tasks.register('jlinkRuntime') {
     }
 }
 
+def torPins = new Properties()
+file('src/packaging/tor-bundles.properties').withInputStream { torPins.load(it) }
+def torArch = System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'aarch64' : 'x86_64'
+def torBundle = tasks.register('torBundle') {
+    group = 'distribution'
+    description = 'Downloads and verifies the Tor expert bundle for this processor.'
+    def services = objects.newInstance(PackagingServices)
+    def output = layout.buildDirectory.dir("tor/${torArch}")
+    inputs.property('url', torPins.getProperty(torArch))
+    inputs.property('sha256', torPins.getProperty("${torArch}.sha256"))
+    outputs.dir(output)
+    doLast {
+        def target = output.get().asFile
+        target.mkdirs()
+        def archive = new File(target, 'bundle.tar.gz')
+        def expected = torPins.getProperty("${torArch}.sha256")
+        def digestOf = { File file -> java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString() }
+        if (!archive.exists() || digestOf(archive) != expected) {
+            if (gradle.startParameter.offline)
+                throw new GradleException('The Tor expert bundle is not cached; build once without --offline')
+            def partial = new File(target, 'bundle.tar.gz.part')
+            services.files.delete { delete(partial) }
+            java.net.URI.create(torPins.getProperty(torArch)).toURL().openStream().withCloseable { input ->
+                partial.withOutputStream { outputStream -> input.transferTo(outputStream) }
+            }
+            def digest = digestOf(partial)
+            if (digest != expected) {
+                services.files.delete { delete(partial) }
+                throw new GradleException("Wrong SHA-256 for the Tor expert bundle: ${digest}")
+            }
+            java.nio.file.Files.move(partial.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+        def extracted = new File(target, 'bundle')
+        services.files.delete { delete(extracted) }
+        extracted.mkdirs()
+        services.exec.exec {
+            commandLine 'tar', '-xzf', archive.absolutePath, '-C', extracted.absolutePath, 'tor', 'data'
+        }
+    }
+}
+
 tasks.register('singleFile') {
     group = 'distribution'
     description = 'Builds build/dist/oillamp - the whole program in one executable file.'
-    dependsOn(jlinkRuntime)
+    dependsOn(jlinkRuntime, torBundle)
     def services = objects.newInstance(PackagingServices)
     def launcherSource = file('src/packaging/launcher.sh')
     def runtimeDirectory = layout.buildDirectory.dir('oillamp-runtime')
@@ -285,6 +329,7 @@ tasks.register('singleFile') {
     inputs.file(launcherSource)
     inputs.dir(runtimeDirectory)
     inputs.files(libraries)
+    inputs.dir(layout.buildDirectory.dir("tor/${torArch}/bundle"))
     inputs.file(applicationJar)
     outputs.file(result)
     doLast {
@@ -294,6 +339,7 @@ tasks.register('singleFile') {
         // The layout the launcher expects: runtime/bin/java, and every jar in lib/.
         services.files.copy { from(runtimeDirectory); into(new File(payload, 'runtime')) }
         services.files.copy { from(libraries); from(applicationJar); into(new File(payload, 'lib')) }
+        services.files.copy { from(layout.buildDirectory.dir("tor/${torArch}/bundle")); into(new File(payload, 'libexec')) }
 
         def archive = new File(stage, 'payload.tar.gz')
         services.exec.exec {

@@ -22,7 +22,7 @@ AG-UI thread is one of them.
 [agui]
 serve = "off"          # "off": no server, as if the feature did not exist (the default)
                        # "local": only programs on this computer can reach it (127.0.0.1)
-                       # "anywhere": also your own devices, from anywhere, by the lamp's address
+                       # "anywhere": own devices reach it by identity (Iroh, Tor fallback)
                        #         (the server still listens on 127.0.0.1 only)
                        # "open": reachable from other machines too, such as a reverse proxy
                        #         that serves it over HTTPS under your own domain
@@ -43,7 +43,7 @@ hosts = []             # serve = "open": the host names the server answers to be
   compares the hash with each of `tokens_as_sha256` and `logins_as_sha256`, in constant time. Only hashes are kept, so a
   shared `oillamp.toml` gives nobody access. A slow password hash is not needed: a token is 32
   random bytes. oillamp cannot tell a weak token from its hash; the TOML comment says so.
-- `"anywhere"` is for your own devices: see "Reaching a lamp from anywhere". `hosts` must be empty with it, as with `"local"`.
+- `"anywhere"` gives the lamp a stable identity so the person's own devices can reach it, with Iroh first and Tor as fallback. The HTTP server itself still listens on loopback only; see "Reaching a lamp from anywhere". `hosts` must be empty with it, as with `"local"`.
 - A token is required in `"local"` too: web pages in a browser run on the same computer.
 - `allowed_web_origins`: a request with an `Origin` header (sent by browsers, not by apps or
   scripts) is refused unless the origin is listed, even with a valid token. The server answers
@@ -565,28 +565,33 @@ byte. Left out; the chat app sees a failed TLS handshake and can say so.
 
 ## Reaching a lamp from anywhere
 
-`serve = "anywhere"` lets the person's own devices, such as a phone on mobile data on a holiday,
-reach the lamp wherever both have internet, without a domain, a reverse proxy or an open port.
+`serve = "anywhere"` gives a lamp a stable identity and lets the person's own devices reach its
+AG-UI server over the internet, without a domain, a reverse proxy or an open port. Genies shows a
+new token as a QR code containing `lamp:<identity>#token=<token>`; the phone scans it once.
 
-**The ritual.** The person sets `serve = "anywhere"` in Genies with a new token, as always, and saves.
-Genies shows one QR code with the link `lamp:<identity>#token=<token>`;
-the phone scans it, and that is all. The phone finds the lamp by its identity, from a new IP address
-or another country alike.
+**How connections arrive.** The HTTP server listens on `127.0.0.1` only, on the required `port`,
+and `hosts` is refused. The meeting point (`MeetingPoint` in `src/agui`) carries opaque TCP bytes to
+that listener on authenticated QUIC streams:
 
-**What `anywhere` means.**
-- The HTTP server listens on `127.0.0.1` only, exactly as with `"local"`, on the required `port`. From
-  outside, the only way in is the meeting point (`MeetingPoint` in `src/agui`), which hands each
-  connection to that server. Tokens, `Host`, `Origin` and plain HTTP work as they do for a program on
-  this machine: AG-UI itself is untouched, so any AG-UI client still works by URL with `local` and `open`.
-- `hosts` is refused, as with `"local"`.
-- The meeting point is planned as Iroh first, with Tor as the fallback, both under the lamp's one key.
-  Iroh comes as n0's published Java bindings, the `computer.iroh:iroh` jar from Maven Central, whose
-  native library is inside the jar and reached through JNA; Tor is the Tor Project's own `tor`
-  program, which oillamp ships, runs as a child process and drives over its control port as an onion
-  service (`ADD_ONION ED25519-V3:` with the same key). oillamp builds no native code of its own.
-- Both encrypt end to end to the lamp's key, so the plain HTTP inside is as safe as inside a tunnel,
-  unlike `"open"`. A relay sees only ciphertext, and who talks to whom.
-- The server runs on the host, outside the sandbox, so the sandbox's network policy does not apply to it.
+- **Iroh** is the preferred transport. Its endpoint uses the lamp's Ed25519 key and n0's public
+  discovery and relay preset, so the client needs only the identity from the QR code. Each peer's
+  forwarded connections leave from a distinct IPv4 loopback address derived from its Iroh identity;
+  AG-UI therefore keeps a separate unknown-token budget for each Iroh peer and for local callers.
+- **Tor** is the fallback. A dedicated Tor child registers a v3 onion service derived from the same
+  key and forwards only to a separate IPv4 loopback HTTP listener. The pinned Tor expert bundle is
+  shipped with the packages. Natter tries Iroh first and starts Tor only when Iroh fails to connect
+  or exceeds its dial budget. A failed request is never replayed automatically.
+
+Both transports encrypt end to end to the lamp's key; a relay sees ciphertext and who talks to whom.
+Tokens and username/password-derived logins work through both. A missing library, relay trouble or
+slow Tor bootstrap is logged and never stops local AG-UI.
+
+**Shared Tor lockout.** Tor does not provide a trustworthy caller address. After ten unknown tokens
+within a minute, **every Tor caller** who sends a token gets `429`, even with a correct login, until
+the oldest counted refusal is one minute old. A caller can keep Tor unavailable to other Tor callers
+by sending more guesses as the budget reopens. The Tor budget is separate from direct and Iroh
+callers, and request headers do not choose the bucket. The person may remove the phone's token to
+revoke it without changing the lamp's address.
 
 **The key.** The lamp's identity is an Ed25519 key pair, kept next to the SSH keys:
 `.oillamp/keys/agui_ed25519` (private, PKCS#8, mode 0600) and `agui_ed25519.pub` (X.509). Nothing in
@@ -598,8 +603,7 @@ says `serve = "anywhere"`, and a session does when it starts with it (for a file
   `.oillamp/history` do not contain the keys, so restoring one keeps the address.
 - It is never replaced silently. A file that is missing while the other exists, one that cannot be read,
   or a pair that does not match (oillamp signs a few bytes and verifies them) stops the session, or
-  refuses the `config apply` and leaves `oillamp.toml` as it was, with `OIL-AGUI-002`, which names both files. Deleting both makes a new address; every device must then scan
-  again.
+  refuses the `config apply` and leaves `oillamp.toml` as it was, with `OIL-AGUI-002`, which names both files. Deleting both makes a new address; every device must then scan again.
 - To lose a phone, remove its token, as always. The address need not change.
 
 **The identity** is the 32 raw bytes of the public key (the last 32 bytes of the X.509 encoding) in
@@ -609,21 +613,8 @@ configuration that `config apply` and `config show-effective` answer with, and i
 `serve = "anywhere"`, and while the key does not exist yet. The format is a contract with the Natter
 client. So Genies has the address as soon as `serve = "anywhere"` is saved, while the lamp sleeps.
 
-**Failures.** A key that cannot be used, or later a missing `tor` program or Iroh library, stops the session with an
-`OIL-AGUI-…` problem. Network trouble (relay down, Tor slow) never does: the meeting point tries again,
-and the local server keeps working.
-
-**Not built yet.**
-- The transport. `MeetingPoint` has only a stand-in that is given the key and does nothing on the network.
-  Iroh through the `computer.iroh:iroh` jar and Tor through the `tor` program arrive after a spike,
-  which checks that the jar works from plain Java on Linux x86_64 and aarch64 and whether Iroh and
-  Tor share one key or two derived from it.
-- The rate limiter. `RefusedTokens` holds back by caller address, and every caller through the
-  meeting point is `127.0.0.1`, so a stranger guessing tokens would lock out the owner too. Proposal: the
-  meeting point connects from a distinct loopback address per Iroh peer (127.x.y.z), and Tor callers
-  share one. The recent clients list needs the same fix. Open.
-- A health state next to the identity (connecting, reachable by Iroh or Tor, trouble), so that Genies
-  can say why a phone cannot connect.
+**Failures.** An unusable key is reported as `OIL-AGUI-002`. Transport failures such as a missing
+library, a down relay, or slow Tor bootstrap are logged and retried without taking down local AG-UI.
 
 ## Left out for now
 

@@ -19,13 +19,5 @@ interface MeetingPoint {
     /// @return what closes it, together with the server
     AutoCloseable open(KeyPair identity, InetSocketAddress local);
 
-    /// The meeting point of this version: it is given the key and does nothing on the network.
-    ///
-    /// The transport arrives in a later step: Iroh first, through n0's published `computer.iroh:iroh`
-    /// jar, whose native library it reaches through JNA, with Tor as the fallback, the Tor Project's
-    /// `tor` program run as a child process and driven over its control port. oillamp writes no
-    /// native code of its own. The transport replaces this stand-in here, and nothing else changes.
-    static MeetingPoint standIn() {
-        return (identity, local) -> () -> {};
-    }
+
 }

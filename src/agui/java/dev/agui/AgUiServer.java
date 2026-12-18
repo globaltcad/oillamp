@@ -16,6 +16,9 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 import com.sun.net.httpserver.HttpServer;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import dev.cli.LampAguiClient;
 import dev.cli.LampAguiToken;
@@ -34,19 +37,25 @@ import dev.lamp.LampClient;
 /// run's events come back as AG-UI events.
 public final class AgUiServer implements AutoCloseable {
 
+    private static final Logger LOG = LoggerFactory.getLogger(AgUiServer.class);
+
     private final HttpServer server;
+    private final @Nullable HttpServer torServer;
     private final ExecutorService requests;
     private final LampConnection connection;
     private final Clients clients;
     private final AutoCloseable meetingPoint;
+    private final AutoCloseable onion;
 
-    private AgUiServer(HttpServer server, ExecutorService requests, LampConnection connection, Clients clients,
-                       AutoCloseable meetingPoint) {
+    private AgUiServer(HttpServer server, @Nullable HttpServer torServer, ExecutorService requests, LampConnection connection,
+                       Clients clients, AutoCloseable meetingPoint, AutoCloseable onion) {
         this.server = server;
+        this.torServer = torServer;
         this.requests = requests;
         this.connection = connection;
         this.clients = clients;
         this.meetingPoint = meetingPoint;
+        this.onion = onion;
     }
 
     /// Starts serving the agent of `lamp` on `address`, and returns once the server listens.
@@ -74,6 +83,14 @@ public final class AgUiServer implements AutoCloseable {
                                    Map<String, String> loginSha256s, List<String> allowedWebOrigins, List<String> hosts,
                                    Clock clock, Consumer<List<LampAguiClient>> clients,
                                    Optional<KeyPair> identity) throws IOException {
+        return start(client, lamp, address, tokenSha256s, loginSha256s, allowedWebOrigins, hosts, clock, clients,
+                identity, null, TorDaemon.configured());
+    }
+
+    static AgUiServer start(LampClient client, Path lamp, InetSocketAddress address, List<String> tokenSha256s,
+                            Map<String, String> loginSha256s, List<String> allowedWebOrigins, List<String> hosts,
+                            Clock clock, Consumer<List<LampAguiClient>> clients, Optional<KeyPair> identity,
+                            @Nullable MeetingPoint transport, Optional<MeetingPoint> tor) throws IOException {
         List<LampAguiToken> tokens = new ArrayList<>();
         for (String hash : tokenSha256s) tokens.add(new LampAguiToken.Random(hash.toLowerCase(Locale.ROOT)));
         loginSha256s.forEach((username, hash) -> tokens.add(new LampAguiToken.Login(username, hash.toLowerCase(Locale.ROOT))));
@@ -82,19 +99,40 @@ public final class AgUiServer implements AutoCloseable {
         LampConnection connection = new LampConnection(client, lamp);
         HttpServer server = HttpServer.create(address, 0);
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
-        server.setExecutor(requests);
         Clients heard = new Clients(clients);
-        server.createContext("/", new Endpoint(access, new RefusedTokens(clock), connection, heard));
-        server.start();
+        Threads threads = new Threads();
+        serve(server, access, clock, connection, heard, requests, false, threads);
         AutoCloseable meetingPoint = () -> {};
-        try {
-            if (identity.isPresent()) meetingPoint = MeetingPoint.standIn().open(identity.get(), server.getAddress());
-        } catch (RuntimeException failed) {
-            // A meeting point that cannot open must not leave the server listening without an owner.
-            new AgUiServer(server, requests, connection, heard, meetingPoint).close();
-            throw failed;
+        if (identity.isPresent()) {
+            try {
+                MeetingPoint chosen = transport == null ? new IrohTransport() : transport;
+                meetingPoint = chosen.open(identity.get(), server.getAddress());
+            } catch (RuntimeException | LinkageError failed) {
+                // A missing native library or offline network must not stop local AG-UI.
+                LOG.warn("Anywhere Iroh could not start; local AG-UI keeps running", failed);
+            }
         }
-        return new AgUiServer(server, requests, connection, heard, meetingPoint);
+        HttpServer torServer = null;
+        AutoCloseable onion = () -> {};
+        if (identity.isPresent() && tor.isPresent()) {
+            try {
+                torServer = HttpServer.create(new InetSocketAddress(java.net.InetAddress.ofLiteral("127.0.0.1"), 0), 0);
+                serve(torServer, access, clock, connection, heard, requests, true, threads);
+                onion = tor.get().open(identity.get(), torServer.getAddress());
+            } catch (IOException | RuntimeException failed) {
+                if (torServer != null) torServer.stop(0);
+                torServer = null;
+                TorDaemon.unavailable("could not start its loopback listener");
+            }
+        }
+        return new AgUiServer(server, torServer, requests, connection, heard, meetingPoint, onion);
+    }
+
+    private static void serve(HttpServer server, Access access, Clock clock, LampConnection connection, Clients heard,
+                              ExecutorService requests, boolean torIngress, Threads threads) {
+        server.setExecutor(requests);
+        server.createContext("/", new Endpoint(access, new RefusedTokens(clock), connection, heard, torIngress, threads));
+        server.start();
     }
 
     /// Where the server listens.
@@ -104,11 +142,18 @@ public final class AgUiServer implements AutoCloseable {
     /// A run a client started goes on as well, and ends as the session ends.
     @Override
     public void close() {
+        // Stop ingress before releasing either loopback port, so no tunnel can reach a reused port.
+        try {
+            onion.close();
+        } catch (Exception failed) {
+            TorDaemon.unavailable("could not stop its controller");
+        }
         try {
             meetingPoint.close();
         } catch (Exception failed) {
             // The way in from outside ends with the server; there is nothing more to do for it.
         }
+        if (torServer != null) torServer.stop(0);
         server.stop(0);
         requests.shutdownNow();
         clients.close();

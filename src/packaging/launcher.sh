@@ -90,7 +90,7 @@ fi
 # Ctrl-C, so the signal has to arrive at the program itself and not at a wrapper that would have
 # to forward it.
 exec "$unpacked/runtime/bin/java" \
-     -XX:+UseSerialGC -Xshare:auto \
+     -XX:+UseSerialGC -Xshare:auto --enable-native-access=ALL-UNNAMED \
      -cp "$unpacked/lib/*" \
      dev.oillamp.OilLamp "$@"
 
