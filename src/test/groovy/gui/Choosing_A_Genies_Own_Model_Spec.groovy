@@ -249,8 +249,8 @@ class Choosing_A_Genies_Own_Model_Spec extends Specification {
 
     def 'The model page names the genie, and says which model the app default is, in every language'() {
         expect: 'each language words the page, with the genie\'s name in it'
-            Lang.values().every {
-                var page = it.MODEL_PART()
+            Lang.Spoken.values().every { spoken ->
+                var page = new Lang(spoken, Lang.Tone.PLAYFUL).MODEL_PART()
                 page.WHICH_MODEL_ANSWERS_WITH('Jafar').contains('Jafar') &&
                 page.ONLY_ANSWERS_WITH_THIS_MODEL('Jafar').contains('Jafar') &&
                 page.THE_APP_DEFAULT_IS('Jafar', 'gpt-6', page.AT_EDEN_AI()).with { text -> text.contains('Jafar') && text.contains('gpt-6') && text.contains(page.AT_EDEN_AI()) } &&

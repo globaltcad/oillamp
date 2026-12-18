@@ -160,6 +160,8 @@ final class SettingsPage {
         );
         // The language every text of the window is said in.
         Var<Lang> lang = state.zoomTo(GeniesState::lang, GeniesState::withLang);
+        // Its spoken part, as the language box chooses it, leaving the tone as it is.
+        Var<Lang.Spoken> spoken = lang.zoomTo(Lang::spoken, Lang::withSpoken);
         // Whether the personalization card is wide enough for its switch and box side by side,
         // which the card asks as it is resized, and as the words in the switch change with the
         // language.
@@ -323,7 +325,7 @@ final class SettingsPage {
                             .peek(controls::set)
                             .add(ViewPartsUtil.eitherOr(theme, words.viewAsString(Lang.SettingsPage::DARK), words.viewAsString(Lang.SettingsPage::LIGHT), light, Val.of(true), light::set))
                             .add(
-                                comboBox(lang, Lang::NAME_IN_ITSELF)
+                                comboBox(spoken, Lang.Spoken::NAME_IN_ITSELF)
                                 .withTooltip(words.viewAsString(Lang.SettingsPage::THE_LANGUAGE_GENIES_SPEAKS))
                             )
                         )
