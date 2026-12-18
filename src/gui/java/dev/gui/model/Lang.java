@@ -73,6 +73,11 @@ public record Lang(Spoken spoken, Tone tone) {
         return new Lang(spoken, tone);
     }
 
+    /// The app's name, as its window title and title bar say it.
+    public String APP_NAME() {
+        return tone == Tone.TECHNICAL ? "Oillamp - GUI" : "Genies";
+    }
+
     /// The words of the window around the genies: the list of them, and what went wrong.
     public Window WINDOW() {
         return new Window(this);
@@ -213,6 +218,15 @@ public record Lang(Spoken spoken, Tone tone) {
     /// The words of the window around the genies: the list of them, and what went wrong.
     public record Window(Lang lang) {
         public String GENIE_NUMBERED(int number) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Sandbox " + number;
+                    case GERMAN -> "Sandbox " + number;
+                    case SPANISH -> "Sandbox " + number;
+                    case JAPANESE -> "サンドボックス " + number;
+                    case CHINESE -> "沙箱 " + number;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genie " + number;
                 case GERMAN -> "Dschinn " + number;
@@ -233,6 +247,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIES_LAMP_DID_NOT_START(String status) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox's lamp did not start (" + status + ")";
+                    case GERMAN -> "Die Lampe der Sandbox ist nicht gestartet (" + status + ")";
+                    case SPANISH -> "La lámpara del sandbox no se inició (" + status + ")";
+                    case JAPANESE -> "サンドボックスのランプが起動しませんでした（" + status + "）";
+                    case CHINESE -> "沙箱的灯没有启动（" + status + "）";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie's lamp did not start (" + status + ")";
                 case GERMAN -> "Die Lampe des Dschinns ist nicht gestartet (" + status + ")";
@@ -243,6 +266,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIES_LAMP_DID_NOT_START_IN_TIME() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox's lamp did not start in time";
+                    case GERMAN -> "Die Lampe der Sandbox ist nicht rechtzeitig gestartet";
+                    case SPANISH -> "La lámpara del sandbox no se inició a tiempo";
+                    case JAPANESE -> "サンドボックスのランプが時間内に起動しませんでした";
+                    case CHINESE -> "沙箱的灯没有及时启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie's lamp did not start in time";
                 case GERMAN -> "Die Lampe des Dschinns ist nicht rechtzeitig gestartet";
@@ -253,6 +285,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_LAMP_IS_LIT_BUT_GENIES_COULD_NOT_JOIN_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Its lamp is running, but Oillamp - GUI could not join it. It continues as it is; an oillamp of another version may have started it.";
+                    case GERMAN -> "Seine Lampe läuft, aber Oillamp - GUI konnte sich nicht mit ihr verbinden. Sie läuft weiter, wie sie ist; vielleicht hat ein oillamp einer anderen Version sie gestartet.";
+                    case SPANISH -> "Su lámpara está en marcha, pero Oillamp - GUI no pudo unirse a ella. Sigue como está; quizá la inició un oillamp de otra versión.";
+                    case JAPANESE -> "ランプは起動していますが、Oillamp - GUI は接続できませんでした。ランプはそのまま動き続けます。別のバージョンの oillamp が起動したのかもしれません。";
+                    case CHINESE -> "它的灯正在运行，但 Oillamp - GUI 无法连接。灯会保持原样继续运行；可能是另一个版本的 oillamp 启动了它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Its lamp is lit, but Genies could not join it. It goes on as it is; "
                     + "an oillamp of another version may have lit it.";
@@ -264,6 +305,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_LAMP_GOES_ON_AS_IT_IS(String reason) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> reason + ". Its lamp continues as it is.";
+                    case GERMAN -> reason + ". Seine Lampe läuft weiter, wie sie ist.";
+                    case SPANISH -> reason + ". Su lámpara sigue como está.";
+                    case JAPANESE -> reason + "。ランプはそのまま動き続けます。";
+                    case CHINESE -> reason + "。它的灯会保持原样继续运行。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> reason + ". Its lamp goes on as it is.";
                 case GERMAN -> reason + ". Seine Lampe läuft weiter, wie sie ist.";
@@ -274,6 +324,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIES_SANDBOX_STOPPED(String detail) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox stopped: " + detail;
+                    case GERMAN -> "Die Sandbox hat angehalten: " + detail;
+                    case SPANISH -> "El sandbox se detuvo: " + detail;
+                    case JAPANESE -> "サンドボックスが停止しました：" + detail;
+                    case CHINESE -> "沙箱已停止：" + detail;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie's sandbox stopped: " + detail;
                 case GERMAN -> "Die Sandbox des Dschinns hat angehalten: " + detail;
@@ -284,6 +343,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LIGHTING_THE_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "starting the lamp";
+                    case GERMAN -> "startet die Lampe";
+                    case SPANISH -> "iniciando la lámpara";
+                    case JAPANESE -> "ランプを起動しています";
+                    case CHINESE -> "正在启动灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "lighting the lamp";
                 case GERMAN -> "entzündet die Lampe";
@@ -294,6 +362,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String JOINING_ITS_LAMP_LIT_ELSEWHERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "joining its lamp, started elsewhere";
+                    case GERMAN -> "verbindet sich mit seiner Lampe, die anderswo gestartet wurde";
+                    case SPANISH -> "uniéndose a su lámpara, iniciada en otro sitio";
+                    case JAPANESE -> "ほかの場所で起動されたランプに接続しています";
+                    case CHINESE -> "正在连接在别处启动的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "joining its lamp, lit elsewhere";
                 case GERMAN -> "verbindet sich mit seiner Lampe, die anderswo entzündet wurde";
@@ -304,6 +381,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String JOINING_ITS_LAMP_WHICH_WAS_LEFT_RUNNING() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "joining its lamp, which was left running";
+                    case GERMAN -> "verbindet sich mit seiner Lampe, die weiterlief";
+                    case SPANISH -> "uniéndose a su lámpara, que siguió en marcha";
+                    case JAPANESE -> "動かしたままだったランプに接続しています";
+                    case CHINESE -> "正在连接仍在运行的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "joining its lamp, which was left running";
                 case GERMAN -> "verbindet sich mit seiner Lampe, die weiterlief";
@@ -344,6 +430,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MAKING_THE_SANDBOX_THE_FIRST_TIME_TAKES_SEVERAL_MINUTES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "creating the sandbox; the first time takes several minutes";
+                    case GERMAN -> "legt die Sandbox an; beim ersten Mal dauert das einige Minuten";
+                    case SPANISH -> "creando el sandbox; la primera vez tarda varios minutos";
+                    case JAPANESE -> "サンドボックスを作成しています。初回は数分かかります";
+                    case CHINESE -> "正在创建沙箱；第一次需要几分钟";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "making the sandbox; the first time takes several minutes";
                 case GERMAN -> "legt die Sandbox an; beim ersten Mal dauert das einige Minuten";
@@ -364,6 +459,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKING_THE_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "starting the sandbox";
+                    case GERMAN -> "startet die Sandbox";
+                    case SPANISH -> "iniciando el sandbox";
+                    case JAPANESE -> "サンドボックスを起動しています";
+                    case CHINESE -> "正在启动沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "waking the genie";
                 case GERMAN -> "weckt den Dschinn";
@@ -384,6 +488,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PUTTING_OUT_THE_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "stopping the lamp";
+                    case GERMAN -> "stoppt die Lampe";
+                    case SPANISH -> "deteniendo la lámpara";
+                    case JAPANESE -> "ランプを停止しています";
+                    case CHINESE -> "正在停止灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "putting out the lamp";
                 case GERMAN -> "löscht die Lampe";
@@ -394,6 +507,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_FOLDER_IS_GONE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "its lamp folder is missing";
+                    case GERMAN -> "Lamp-Ordner fehlt";
+                    case SPANISH -> "falta la carpeta de su lámpara";
+                    case JAPANESE -> "ランプのフォルダーがありません";
+                    case CHINESE -> "灯文件夹不见了";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "its folder is gone";
                 case GERMAN -> "Ordner ist weg";
@@ -404,6 +526,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ASLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "stopped";
+                    case GERMAN -> "gestoppt";
+                    case SPANISH -> "detenido";
+                    case JAPANESE -> "停止中";
+                    case CHINESE -> "已停止";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "asleep";
                 case GERMAN -> "schläft";
@@ -444,6 +575,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NEW_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "New sandbox";
+                    case GERMAN -> "Neue Sandbox";
+                    case SPANISH -> "Nuevo sandbox";
+                    case JAPANESE -> "新しいサンドボックス";
+                    case CHINESE -> "新建沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "New genie";
                 case GERMAN -> "Neuer Dschinn";
@@ -454,6 +594,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String A_NEW_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "A new sandbox, with a desktop of its own";
+                    case GERMAN -> "Eine neue Sandbox mit einem eigenen Desktop";
+                    case SPANISH -> "Un sandbox nuevo, con su propio escritorio";
+                    case JAPANESE -> "専用のデスクトップを持つ、新しいサンドボックス";
+                    case CHINESE -> "新的沙箱，拥有自己的桌面";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "A new genie, with a sandboxed desktop of its own";
                 case GERMAN -> "Ein neuer Dschinn mit einem eigenen Desktop in einer Sandbox";
@@ -474,6 +623,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SETTINGS_THE_MODEL_EVERY_GENIE_USES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Settings: the model every sandbox uses. Pressed again, back to the sandbox";
+                    case GERMAN -> "Einstellungen: das Modell, das alle Sandboxes nutzen. Ein zweiter Klick führt zurück zur Sandbox";
+                    case SPANISH -> "Ajustes: el modelo que usan todos los sandboxes. Púlsalo otra vez para volver al sandbox";
+                    case JAPANESE -> "設定：すべてのサンドボックスが使うモデル。もう一度押すとサンドボックスに戻ります";
+                    case CHINESE -> "设置：所有沙箱使用的模型。再按一次即可回到沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Settings: the model every genie uses. Pressed again, back to the genie";
                 case GERMAN -> "Einstellungen: das Modell, das alle Dschinns nutzen. Ein zweiter Klick führt zurück zum Dschinn";
@@ -484,6 +642,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOUR_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "YOUR SANDBOXES";
+                    case GERMAN -> "DEINE SANDBOXES";
+                    case SPANISH -> "TUS SANDBOXES";
+                    case JAPANESE -> "サンドボックス";
+                    case CHINESE -> "我的沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "YOUR GENIES";
                 case GERMAN -> "DEINE DSCHINNS";
@@ -494,6 +661,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DRAG_TO_SEE_MORE_OF_YOUR_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Drag to see more sandboxes, or up to collapse them";
+                    case GERMAN -> "Ziehen, um mehr Sandboxes zu sehen, oder ganz nach oben, um sie einzuklappen";
+                    case SPANISH -> "Arrastra para ver más sandboxes, o hasta arriba para plegarlos";
+                    case JAPANESE -> "ドラッグするとサンドボックスをもっと表示します。上端までドラッグすると折りたたみます";
+                    case CHINESE -> "拖动以显示更多沙箱，拖到顶部可将其收起";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Drag to see more of your genies, or up to fold them away";
                 case GERMAN -> "Ziehen, um mehr Dschinns zu sehen, oder ganz nach oben, um sie einzuklappen";
@@ -504,6 +680,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DRAG_TO_MAKE_THE_LIST_OF_GENIES_WIDER_OR_NARROWER() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Drag to resize the list of sandboxes, or all the way left to hide it. Double-click to let Oillamp - GUI pick its width";
+                    case GERMAN -> "Ziehen, um die Liste der Sandboxes breiter oder schmaler zu machen, oder ganz nach links, um sie auszublenden. Doppelklicken, damit Oillamp - GUI die Breite wählt";
+                    case SPANISH -> "Arrastra para cambiar el ancho de la lista de sandboxes, o hasta la izquierda para ocultarla. Doble clic para que Oillamp - GUI elija su ancho";
+                    case JAPANESE -> "ドラッグするとサンドボックスの一覧の幅を変えます。左端までドラッグすると隠します。ダブルクリックすると Oillamp - GUI が幅を選びます";
+                    case CHINESE -> "拖动以调整沙箱列表的宽度，拖到最左侧可将其隐藏。双击则由 Oillamp - GUI 选择宽度";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Drag to make the list of your genies wider or narrower, or all the way left to hide it."
@@ -516,6 +701,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ADD_A_LAMP_FROM_ELSEWHERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Add a lamp from elsewhere…";
+                    case GERMAN -> "Lampe von anderswo hinzufügen…";
+                    case SPANISH -> "Añadir una lámpara de otro sitio…";
+                    case JAPANESE -> "ほかの場所のランプを追加…";
+                    case CHINESE -> "添加其他位置的灯…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Add a lamp from elsewhere…";
                 case GERMAN -> "Lampe von anderswo hinzufügen…";
@@ -526,6 +720,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_A_LAMP_YOU_MADE_WITH_OILLAMP_AT_HERE_TOO() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show a lamp created with `oillamp at` here too. Oillamp - GUI finds running lamps automatically";
+                    case GERMAN -> "Eine mit `oillamp at` erstellte Lampe auch hier zeigen. Laufende Lampen findet Oillamp - GUI von selbst";
+                    case SPANISH -> "Muestra aquí también una lámpara creada con `oillamp at`. Oillamp - GUI encuentra solo las que están en marcha";
+                    case JAPANESE -> "`oillamp at` で作成したランプをここにも表示します。起動中のランプは Oillamp - GUI が自動で見つけます";
+                    case CHINESE -> "把用 `oillamp at` 创建的灯也显示在这里。正在运行的灯 Oillamp - GUI 会自动找到";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show a lamp you made with `oillamp at` here too. Genies finds those that are lit by itself";
                 case GERMAN -> "Eine Lampe, die du mit `oillamp at` angelegt hast, auch hier zeigen. Brennende Lampen findet Genies von selbst";
@@ -536,6 +739,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THINGS_WENT_WRONG(int count) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> count == 1 ? "1 error" : count + " errors";
+                    case GERMAN -> count == 1 ? "1 Fehler" : count + " Fehler";
+                    case SPANISH -> count == 1 ? "1 error" : count + " errores";
+                    case JAPANESE -> count == 1 ? "1 件のエラー" : count + " 件のエラー";
+                    case CHINESE -> count == 1 ? "1 个错误" : count + " 个错误";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> count == 1 ? "Something went wrong" : count + " things went wrong";
                 case GERMAN -> count == 1 ? "Etwas ist schiefgelaufen" : count + " Dinge sind schiefgelaufen";
@@ -546,6 +758,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_CARRIED_ON_CLICK_TO_SEE_WHAT_HAPPENED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI kept running. Click to see what happened";
+                    case GERMAN -> "Oillamp - GUI läuft weiter. Klicken, um zu sehen, was passiert ist";
+                    case SPANISH -> "Oillamp - GUI siguió funcionando. Haz clic para ver qué pasó";
+                    case JAPANESE -> "Oillamp - GUI は動作を続けています。クリックすると何が起きたかを表示します";
+                    case CHINESE -> "Oillamp - GUI 仍在正常运行。点击查看发生了什么";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies carried on. Click to see what happened";
                 case GERMAN -> "Genies läuft weiter. Klicken, um zu sehen, was passiert ist";
@@ -556,6 +777,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LAMPS_FROM_ELSEWHERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "LAMPS FROM ELSEWHERE";
+                    case GERMAN -> "LAMPEN VON ANDERSWO";
+                    case SPANISH -> "LÁMPARAS DE OTROS SITIOS";
+                    case JAPANESE -> "ほかの場所のランプ";
+                    case CHINESE -> "其他位置的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "LAMPS FROM ELSEWHERE";
                 case GERMAN -> "LAMPEN VON ANDERSWO";
@@ -566,6 +796,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LAMPS_SOMEONE_LIT_WITH_OILLAMP_AT_OUTSIDE_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Lamps started with `oillamp at` outside Oillamp - GUI. Oillamp - GUI leaves them as they are";
+                    case GERMAN -> "Lampen, die jemand außerhalb von Oillamp - GUI mit `oillamp at` gestartet hat. Oillamp - GUI lässt sie, wie sie sind";
+                    case SPANISH -> "Lámparas que alguien inició con `oillamp at`, fuera de Oillamp - GUI. Oillamp - GUI las deja tal como están";
+                    case JAPANESE -> "Oillamp - GUI の外で `oillamp at` によって起動されたランプです。Oillamp - GUI はそのままにしておきます";
+                    case CHINESE -> "有人在 Oillamp - GUI 之外用 `oillamp at` 启动的灯。Oillamp - GUI 不会改动它们";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Lamps someone lit with `oillamp at`, outside Genies. Genies leaves them as they are";
                 case GERMAN -> "Lampen, die jemand außerhalb von Genies mit `oillamp at` entzündet hat. Genies lässt sie, wie sie sind";
@@ -576,6 +815,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIE_STATUS_AND_WHAT_IT_SHOWS_RIGHT_CLICK_FOR_MORE(String name, String status, String showing) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " — " + status + (showing.isEmpty() ? "" : ". Showing: " + showing) + ". Right-click for more.";
+                    case GERMAN -> name + " — " + status + (showing.isEmpty() ? "" : ". Angezeigt: " + showing) + ". Rechtsklick für mehr.";
+                    case SPANISH -> name + " — " + status + (showing.isEmpty() ? "" : ". Mostrando: " + showing) + ". Clic derecho para más opciones.";
+                    case JAPANESE -> name + " — " + status + (showing.isEmpty() ? "" : "。表示中：" + showing) + "。右クリックでその他の操作ができます。";
+                    case CHINESE -> name + " — " + status + (showing.isEmpty() ? "" : "。正在显示：" + showing) + "。右键单击可进行更多操作。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " — " + status + (showing.isEmpty() ? "" : ". Shows you: " + showing) + ". Right-click for more.";
                 case GERMAN -> name + " — " + status + (showing.isEmpty() ? "" : ". Zeigt dir: " + showing) + ". Rechtsklick für mehr.";
@@ -586,6 +834,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ASKS_YOU_TO_ALLOW_SOMETHING() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "requests permission";
+                    case GERMAN -> "fordert eine Berechtigung an";
+                    case SPANISH -> "solicita permiso";
+                    case JAPANESE -> "許可を求めています";
+                    case CHINESE -> "正在请求许可";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "asks you to allow something";
                 case GERMAN -> "bittet dich um eine Erlaubnis";
@@ -596,6 +853,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MAY_REACH_THIS_COMPUTER() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "has host access";
+                    case GERMAN -> "hat Zugriff auf diesen Rechner";
+                    case SPANISH -> "tiene acceso a este equipo";
+                    case JAPANESE -> "このコンピューターへのアクセス権があります";
+                    case CHINESE -> "拥有主机访问权限";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "may reach this computer";
                 case GERMAN -> "darf auf diesen Rechner zugreifen";
@@ -606,6 +872,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOWS_YOU(String showing) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "showing: " + showing;
+                    case GERMAN -> "zeigt: " + showing;
+                    case SPANISH -> "mostrando: " + showing;
+                    case JAPANESE -> "表示中：" + showing;
+                    case CHINESE -> "正在显示：" + showing;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "shows you: " + showing;
                 case GERMAN -> "zeigt dir: " + showing;
@@ -616,6 +891,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_THIS_GENIES_CONVERSATIONS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show this sandbox's conversations";
+                    case GERMAN -> "Die Gespräche dieser Sandbox zeigen";
+                    case SPANISH -> "Mostrar las conversaciones de este sandbox";
+                    case JAPANESE -> "このサンドボックスとの会話を表示";
+                    case CHINESE -> "显示此沙箱的对话";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show this genie's conversations";
                 case GERMAN -> "Die Gespräche dieses Dschinns zeigen";
@@ -626,6 +910,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FOLD_THIS_GENIES_CONVERSATIONS_AWAY() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Collapse this sandbox's conversations";
+                    case GERMAN -> "Die Gespräche dieser Sandbox einklappen";
+                    case SPANISH -> "Plegar las conversaciones de este sandbox";
+                    case JAPANESE -> "このサンドボックスとの会話を折りたたむ";
+                    case CHINESE -> "收起此沙箱的对话";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Fold this genie's conversations away";
                 case GERMAN -> "Die Gespräche dieses Dschinns einklappen";
@@ -646,6 +939,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_OR_HIDE_THE_CONVERSATIONS_OF_SCHEDULED_JOBS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show or hide the conversations from this sandbox's scheduled job runs";
+                    case GERMAN -> "Die Gespräche zeigen oder ausblenden, die bei den geplanten Aufträgen dieser Sandbox entstanden sind";
+                    case SPANISH -> "Mostrar u ocultar las conversaciones de las ejecuciones programadas de este sandbox";
+                    case JAPANESE -> "このサンドボックスのスケジュール済みジョブの実行時の会話を表示／非表示";
+                    case CHINESE -> "显示或隐藏此沙箱计划任务运行时的对话";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show or hide the conversations the runs of this genie's scheduled jobs had";
                 case GERMAN -> "Die Gespräche zeigen oder ausblenden, die dieser Dschinn bei seinen geplanten Aufträgen geführt hat";
@@ -666,6 +968,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_OR_HIDE_YOUR_CONVERSATIONS_WITH_THIS_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show or hide your conversations with this sandbox";
+                    case GERMAN -> "Deine Gespräche mit dieser Sandbox zeigen oder ausblenden";
+                    case SPANISH -> "Mostrar u ocultar tus conversaciones con este sandbox";
+                    case JAPANESE -> "このサンドボックスとの会話を表示／非表示";
+                    case CHINESE -> "显示或隐藏你与此沙箱的对话";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show or hide your conversations with this genie";
                 case GERMAN -> "Deine Gespräche mit diesem Dschinn zeigen oder ausblenden";
@@ -676,6 +987,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String START_A_NEW_CONVERSATION_WITH_THIS_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start a new conversation with this sandbox; the others are kept";
+                    case GERMAN -> "Ein neues Gespräch mit dieser Sandbox beginnen; die anderen bleiben erhalten";
+                    case SPANISH -> "Empezar una conversación nueva con este sandbox; las demás se conservan";
+                    case JAPANESE -> "このサンドボックスと新しい会話を始めます。ほかの会話は残ります";
+                    case CHINESE -> "与此沙箱开始新对话，其他对话都会保留";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Start a new conversation with this genie; the others are kept";
                 case GERMAN -> "Ein neues Gespräch mit diesem Dschinn beginnen; die anderen bleiben erhalten";
@@ -686,6 +1006,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETE_THE_CONVERSATION_THIS_GENIE_IS_IN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Delete the conversation this sandbox is in, with all its branches";
+                    case GERMAN -> "Das Gespräch, in dem diese Sandbox gerade ist, mit allen Zweigen löschen";
+                    case SPANISH -> "Eliminar la conversación en la que está este sandbox, con todas sus ramas";
+                    case JAPANESE -> "このサンドボックスが今いる会話を、すべての分岐ごと削除します";
+                    case CHINESE -> "删除此沙箱当前所在的对话及其所有分支";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Delete the conversation this genie is in, with all its branches";
                 case GERMAN -> "Das Gespräch, in dem dieser Dschinn gerade ist, mit allen Zweigen löschen";
@@ -696,6 +1025,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_FIRST_QUESTION_WAS_ASKED_DIFFERENTLY() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "its first question was edited";
+                    case GERMAN -> "die erste Frage wurde bearbeitet";
+                    case SPANISH -> "su primera pregunta se editó";
+                    case JAPANESE -> "最初の質問を編集しました";
+                    case CHINESE -> "第一个问题已被编辑";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "its first question was asked differently";
                 case GERMAN -> "die erste Frage wurde anders gestellt";
@@ -706,6 +1044,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String QUESTIONS_THEN_ASKED_DIFFERENTLY(int questions, int differently) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> (questions == 1 ? "one question" : questions + " questions") + (differently == 0 ? "" : ", then edited " + (differently == 1 ? "once" : differently + " times"));
+                    case GERMAN -> (questions == 1 ? "eine Frage" : questions + " Fragen") + (differently == 0 ? "" : ", dann " + (differently == 1 ? "einmal" : differently + "-mal") + " bearbeitet");
+                    case SPANISH -> (questions == 1 ? "una pregunta" : questions + " preguntas") + (differently == 0 ? "" : ", luego editada " + (differently == 1 ? "una vez" : differently + " veces"));
+                    case JAPANESE -> "質問 " + questions + " 件" + (differently == 0 ? "" : "、編集 " + differently + " 回");
+                    case CHINESE -> questions + " 个问题" + (differently == 0 ? "" : "，之后编辑了 " + differently + " 次");
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     (questions == 1 ? "one question" : questions + " questions")
@@ -728,6 +1075,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String HIDE_YOUR_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Hide sandboxes";
+                    case GERMAN -> "Sandboxes ausblenden";
+                    case SPANISH -> "Ocultar sandboxes";
+                    case JAPANESE -> "サンドボックスを隠す";
+                    case CHINESE -> "隐藏沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Hide your genies";
                 case GERMAN -> "Deine Dschinns ausblenden";
@@ -738,6 +1094,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_YOUR_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show sandboxes";
+                    case GERMAN -> "Sandboxes zeigen";
+                    case SPANISH -> "Mostrar sandboxes";
+                    case JAPANESE -> "サンドボックスを表示";
+                    case CHINESE -> "显示沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show your genies";
                 case GERMAN -> "Deine Dschinns zeigen";
@@ -768,6 +1133,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SAVE_NOW_ELLIPSIS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Save snapshot…";
+                    case GERMAN -> "Snapshot sichern…";
+                    case SPANISH -> "Guardar instantánea…";
+                    case JAPANESE -> "スナップショットを保存…";
+                    case CHINESE -> "保存快照…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save now…";
                 case GERMAN -> "Jetzt sichern…";
@@ -788,6 +1162,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop sandbox";
+                    case GERMAN -> "Sandbox stoppen";
+                    case SPANISH -> "Detener sandbox";
+                    case JAPANESE -> "サンドボックスを停止";
+                    case CHINESE -> "停止沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep";
                 case GERMAN -> "Schlafen legen";
@@ -798,6 +1181,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start sandbox";
+                    case GERMAN -> "Sandbox starten";
+                    case SPANISH -> "Iniciar sandbox";
+                    case JAPANESE -> "サンドボックスを起動";
+                    case CHINESE -> "启动沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
@@ -808,6 +1200,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String TRY_WAKING_AGAIN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Try starting again";
+                    case GERMAN -> "Noch einmal starten";
+                    case SPANISH -> "Intentar iniciarlo otra vez";
+                    case JAPANESE -> "もう一度起動する";
+                    case CHINESE -> "再次尝试启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Try waking again";
                 case GERMAN -> "Noch einmal wecken";
@@ -818,6 +1219,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String REMOVE_FROM_GENIES_ELLIPSIS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Remove from Oillamp - GUI…";
+                    case GERMAN -> "Aus Oillamp - GUI entfernen…";
+                    case SPANISH -> "Quitar de Oillamp - GUI…";
+                    case JAPANESE -> "Oillamp - GUI から外す…";
+                    case CHINESE -> "从 Oillamp - GUI 中移除…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Remove from Genies…";
                 case GERMAN -> "Aus Genies entfernen…";
@@ -838,6 +1248,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DOING_A_SCHEDULED_JOB() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "running a scheduled job";
+                    case GERMAN -> "führt einen geplanten Auftrag aus";
+                    case SPANISH -> "ejecutando una tarea programada";
+                    case JAPANESE -> "スケジュールされたジョブを実行中";
+                    case CHINESE -> "正在执行计划任务";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "doing a scheduled job";
                 case GERMAN -> "erledigt einen geplanten Auftrag";
@@ -862,6 +1281,15 @@ public record Lang(Spoken spoken, Tone tone) {
     /// under it.
     public record Header(Lang lang) {
         public String SOMETHING_WENT_WRONG_IN_GENIES_NOT_ONLY_IN_THIS_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Something went wrong in Oillamp - GUI, not only in this sandbox. Click to see what happened";
+                    case GERMAN -> "In Oillamp - GUI ist etwas schiefgelaufen, nicht nur bei dieser Sandbox. Klicken, um zu sehen, was passiert ist";
+                    case SPANISH -> "Algo salió mal en Oillamp - GUI, no solo en este sandbox. Haz clic para ver qué pasó";
+                    case JAPANESE -> "このサンドボックスに限らず、Oillamp - GUI で問題が発生しました。クリックすると何が起きたかを表示します";
+                    case CHINESE -> "Oillamp - GUI 出了问题，不只是这个沙箱。点击查看发生了什么";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Something went wrong in Genies, not only in this genie. Click to see what happened";
                 case GERMAN -> "In Genies ist etwas schiefgelaufen, nicht nur bei diesem Dschinn. Klicken, um zu sehen, was passiert ist";
@@ -892,6 +1320,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String TOKENS_THE_MODEL_COUNTED_FOR_THIS_GENIE_SINCE_GENIES_STARTED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Tokens the model counted for this sandbox since Oillamp - GUI started";
+                    case GERMAN -> "Tokens, die das Modell für diese Sandbox gezählt hat, seit Oillamp - GUI läuft";
+                    case SPANISH -> "Tokens que el modelo ha contado para este sandbox desde que se abrió Oillamp - GUI";
+                    case JAPANESE -> "Oillamp - GUI の起動後に、モデルがこのサンドボックスについて数えたトークン数";
+                    case CHINESE -> "自 Oillamp - GUI 启动以来，模型为此沙箱统计的 token 数";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Tokens the model counted for this genie since Genies started";
                 case GERMAN -> "Tokens, die das Modell für diesen Dschinn gezählt hat, seit Genies läuft";
@@ -912,6 +1349,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DESKTOP_WATCH_THE_GENIES_DESKTOP_AND_USE_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Desktop: view and control the sandbox's desktop";
+                    case GERMAN -> "Desktop: den Desktop der Sandbox ansehen und bedienen";
+                    case SPANISH -> "Escritorio: ver el escritorio del sandbox y usarlo";
+                    case JAPANESE -> "デスクトップ：サンドボックスのデスクトップを表示して操作します";
+                    case CHINESE -> "桌面：查看并操作沙箱的桌面";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Desktop: watch the genie's desktop, and use it";
                 case GERMAN -> "Desktop: dem Dschinn auf den Desktop schauen und ihn mitbenutzen";
@@ -932,6 +1378,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String STOP_WHAT_THE_GENIE_IS_DOING() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Cancel the current run";
+                    case GERMAN -> "Den aktuellen Lauf abbrechen";
+                    case SPANISH -> "Cancelar la ejecución actual";
+                    case JAPANESE -> "現在の実行をキャンセル";
+                    case CHINESE -> "取消当前运行";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Stop what the genie is doing";
                 case GERMAN -> "Anhalten, was der Dschinn gerade tut";
@@ -942,6 +1397,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop sandbox";
+                    case GERMAN -> "Sandbox stoppen";
+                    case SPANISH -> "Detener sandbox";
+                    case JAPANESE -> "サンドボックスを停止";
+                    case CHINESE -> "停止沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep";
                 case GERMAN -> "Schlafen legen";
@@ -952,6 +1416,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SLEEP_END_THE_GENIES_SANDBOX() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop sandbox: end the sandbox. Its home directory and this conversation are kept.";
+                    case GERMAN -> "Sandbox stoppen: die Sandbox beenden. Ihr Home-Verzeichnis und dieses Gespräch bleiben erhalten.";
+                    case SPANISH -> "Detener sandbox: detiene el sandbox. Su directorio home y esta conversación se conservan.";
+                    case JAPANESE -> "サンドボックスを停止：サンドボックスを終了します。ホームディレクトリとこの会話は残ります。";
+                    case CHINESE -> "停止沙箱：结束沙箱。它的主目录和此对话都会保留。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep: end the genie's sandbox. Its home and this conversation are kept.";
                 case GERMAN -> "Schlafen legen: die Sandbox des Dschinns beenden. Sein Zuhause und dieses Gespräch bleiben erhalten.";
@@ -962,6 +1435,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ASKS_YOU_TO_ALLOW(String who, String what) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> who + " requests permission: " + what;
+                    case GERMAN -> who + " fordert eine Berechtigung an: " + what;
+                    case SPANISH -> who + " solicita permiso para: " + what;
+                    case JAPANESE -> who + " が許可を求めています：" + what;
+                    case CHINESE -> who + " 请求许可：" + what;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> who + " asks you to allow: " + what;
                 case GERMAN -> who + " bittet dich um Erlaubnis: " + what;
@@ -1003,6 +1485,15 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
         public String ASKS_TO_PUBLISH_THE_WEB_SERVER_IT_STARTED_ON_PORT(String who, int port) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> who + " started a web server on port " + port + " and requests publishing it to your browser";
+                    case GERMAN -> who + " hat auf Port " + port + " einen Webserver gestartet und bittet darum, ihn für deinen Browser freizugeben";
+                    case SPANISH -> who + " ha iniciado un servidor web en el puerto " + port + " y pide publicarlo para tu navegador";
+                    case JAPANESE -> who + " がポート " + port + " で Web サーバーを起動し、ブラウザーに公開する許可を求めています";
+                    case CHINESE -> who + " 在端口 " + port + " 上启动了一个网页服务器，请求将它发布给你的浏览器";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> who + " started a web server on port " + port + " and asks to publish it to your browser";
                 case GERMAN -> who + " hat auf Port " + port + " einen Webserver gestartet und bittet darum, ihn für deinen Browser freizugeben";
@@ -1012,6 +1503,15 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
         public String ALLOW_GIVES_IT_A_LINK_ONLY_THIS_COMPUTERS_BROWSER_CAN_OPEN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Allow gives it a link that only your browser on this computer can open, while the sandbox is running. No answer within a minute counts as no.";
+                    case GERMAN -> "Mit Erlauben bekommt er einen Link, den nur dein Browser auf diesem Rechner öffnen kann, solange die Sandbox läuft. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
+                    case SPANISH -> "Con Permitir recibe un enlace que solo el navegador de este equipo puede abrir, mientras el sandbox esté en marcha. Si no respondes en un minuto, cuenta como un no.";
+                    case JAPANESE -> "「許可」を選ぶと、サンドボックスが起動している間だけ、このコンピューターのブラウザーでのみ開けるリンクができます。1 分以内に答えがなければ「いいえ」として扱われます。";
+                    case CHINESE -> "选择“允许”后，它会得到一个只有这台电脑上的浏览器才能打开的链接，且仅在沙箱运行期间有效。一分钟内没有回答就算作拒绝。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Allow gives it a link that only your browser on this computer can open, while the genie is awake. No answer within a minute counts as no.";
                 case GERMAN -> "Mit Erlauben bekommt er einen Link, den nur dein Browser auf diesem Rechner öffnen kann, solange der Dschinn wach ist. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
@@ -1030,6 +1530,15 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
         public String THE_LINK_IS_AN_OPENING_INTO_THE_SANDBOX() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The link is an opening into the sandbox, for the browser on this computer only, while the sandbox is running. Whatever listens on that port answers; neither Oillamp - GUI nor the lamp knows what that is.";
+                    case GERMAN -> "Der Link ist eine Öffnung in die Sandbox, nur für den Browser auf diesem Rechner und nur, solange die Sandbox läuft. Es antwortet, was auf diesem Port lauscht; weder Oillamp - GUI noch die Lampe weiß, was das ist.";
+                    case SPANISH -> "El enlace es una abertura hacia el sandbox, solo para el navegador de este equipo y mientras el sandbox esté en marcha. Responde lo que escuche en ese puerto; ni Oillamp - GUI ni la lámpara saben qué es.";
+                    case JAPANESE -> "このリンクはサンドボックスへの入り口で、サンドボックスが起動している間、このコンピューターのブラウザーからだけ開けます。応答するのはそのポートで待ち受けているものですが、それが何かは Oillamp - GUI にもランプにも分かりません。";
+                    case CHINESE -> "这个链接是通往沙箱的一个入口，仅在沙箱运行期间、仅供这台电脑上的浏览器使用。应答的是在该端口上监听的程序；Oillamp - GUI 和灯都不知道那是什么。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The link is an opening into the genie's sandbox, for the browser on this computer only, while the genie is awake. Whatever listens on that port answers; neither Genies nor the lamp knows what that is.";
                 case GERMAN -> "Der Link ist eine Öffnung in die Sandbox des Dschinns, nur für den Browser auf diesem Rechner und nur, solange der Dschinn wach ist. Es antwortet, was auf diesem Port lauscht; weder Genies noch die Lampe weiß, was das ist.";
@@ -1067,6 +1576,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MANAGE_THE_GENIES_ACTIONS_SCHEDULE_HISTORY_AND_HOST_ACCESS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Manage: the sandbox's actions, schedule, history and host access";
+                    case GERMAN -> "Verwalten: Aktionen, Zeitplan, Verlauf und Rechnerzugriff der Sandbox";
+                    case SPANISH -> "Gestionar: las acciones, la programación, el historial y el acceso al equipo del sandbox";
+                    case JAPANESE -> "管理：サンドボックスの操作、スケジュール、履歴、ホストへのアクセス";
+                    case CHINESE -> "管理：沙箱的操作、计划、历史和主机访问";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Manage: the genie's actions, schedule, history and host access";
                 case GERMAN -> "Verwalten: Aktionen, Zeitplan, Verlauf und Rechnerzugriff des Dschinns";
@@ -1127,6 +1645,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String CHAT_TALK_WITH_THE_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Chat: talk to the agent";
+                    case GERMAN -> "Chat: mit dem Agenten reden";
+                    case SPANISH -> "Chat: habla con el agente";
+                    case JAPANESE -> "チャット：エージェントと話す";
+                    case CHINESE -> "聊天：与智能体对话";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Chat: talk with the genie";
                 case GERMAN -> "Chat: mit dem Dschinn reden";
@@ -1137,6 +1664,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ACTIONS_RENAME_SAVE_WAKE_OR_SLEEP_LINK_ITS_FOLDERS_OR_DELETE_THE_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Actions: rename, save, start or stop, link its folders, or delete the sandbox";
+                    case GERMAN -> "Aktionen: die Sandbox umbenennen, sichern, starten oder stoppen, ihre Ordner verknüpfen oder sie löschen";
+                    case SPANISH -> "Acciones: cambiar el nombre del sandbox, guardarlo, iniciarlo o detenerlo, enlazar sus carpetas o eliminarlo";
+                    case JAPANESE -> "操作：サンドボックスの名前の変更、保存、起動・停止、フォルダーのリンク、削除";
+                    case CHINESE -> "操作：重命名、保存、启动或停止沙箱，链接其文件夹，或删除它";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Actions: rename, save, wake or sleep, link its folders, or delete the genie";
                 case GERMAN -> "Aktionen: den Dschinn umbenennen, sichern, wecken oder schlafen legen, seine Ordner verknüpfen oder ihn löschen";
@@ -1147,6 +1683,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SCHEDULE_WHEN_JOBS_WAKE_THE_GENIE_AND_WHAT_THEY_DID() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Schedule: when jobs start the sandbox, and what they did";
+                    case GERMAN -> "Zeitplan: wann Aufträge die Sandbox starten und was sie getan haben";
+                    case SPANISH -> "Programación: cuándo inician las tareas el sandbox y qué hicieron";
+                    case JAPANESE -> "スケジュール：ジョブがサンドボックスを起動するタイミングと、ジョブの結果";
+                    case CHINESE -> "计划：任务何时启动沙箱，以及它们做了什么";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Schedule: when jobs wake the genie, and what they did";
                 case GERMAN -> "Zeitplan: wann Aufträge den Dschinn wecken und was sie getan haben";
@@ -1157,6 +1702,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String HISTORY_THE_MOMENTS_THE_GENIES_HOME_WAS_SAVED_AT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "History: the snapshots of the sandbox's home directory, and going back to one";
+                    case GERMAN -> "Verlauf: die Snapshots des Home-Verzeichnisses der Sandbox, und zu einem davon zurückkehren";
+                    case SPANISH -> "Historial: las instantáneas del directorio home del sandbox, y volver a una de ellas";
+                    case JAPANESE -> "履歴：サンドボックスのホームディレクトリのスナップショットと、その時点に戻ること";
+                    case CHINESE -> "历史：沙箱主目录的各个快照，以及回到其中之一";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "History: the moments the genie's home was saved at, and going back to one";
                 case GERMAN -> "Verlauf: die gesicherten Stände des Dschinns, und zu einem davon zurückkehren";
@@ -1167,6 +1721,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String HOST_ACCESS_WHETHER_THE_GENIE_MAY_REACH_THIS_COMPUTER() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Host access: whether the sandbox may reach this computer, and its rules";
+                    case GERMAN -> "Rechnerzugriff: ob die Sandbox auf diesen Rechner zugreifen darf, und nach welchen Regeln";
+                    case SPANISH -> "Acceso al equipo: si el sandbox puede acceder a este equipo, y con qué reglas";
+                    case JAPANESE -> "ホストへのアクセス：サンドボックスがこのコンピューターにアクセスできるかどうかと、そのルール";
+                    case CHINESE -> "主机访问：沙箱能否访问这台电脑，以及相关规则";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Host access: whether the genie may reach this computer, and its rules";
                 case GERMAN -> "Rechnerzugriff: ob der Dschinn auf diesen Rechner zugreifen darf, und nach welchen Regeln";
@@ -1177,6 +1740,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOTIFICATIONS_WHAT_THE_GENIES_LAMP_ASKED_AND_TOLD_YOU() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Notifications: what the sandbox's lamp asked and told you";
+                    case GERMAN -> "Benachrichtigungen: was die Lampe der Sandbox dich gefragt und dir gesagt hat";
+                    case SPANISH -> "Notificaciones: lo que la lámpara del sandbox te preguntó y te contó";
+                    case JAPANESE -> "通知：サンドボックスのランプが尋ねたこと、伝えたこと";
+                    case CHINESE -> "通知：沙箱的灯问过你和告诉过你的事";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Notifications: what the genie's lamp asked and told you";
                 case GERMAN -> "Benachrichtigungen: was die Lampe des Dschinns dich gefragt und dir gesagt hat";
@@ -1210,6 +1782,17 @@ public record Lang(Spoken spoken, Tone tone) {
     /// The words of a genie's desktop, beside its chat, and of how it is shown.
     public record Desktop(Lang lang) {
         public String DRAG_TO_SHARE_THE_ROOM_BETWEEN_THE_CHAT_AND_THE_DESKTOP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH ->
+                        "Drag to share the room between the chat and the desktop, or all the way to close the desktop."
+                        + " Double-click to let Oillamp - GUI share it";
+                    case GERMAN -> "Ziehen, um den Platz zwischen Chat und Desktop aufzuteilen, oder ganz zur Seite, um den Desktop zu schließen. Doppelklicken, damit Oillamp - GUI ihn aufteilt";
+                    case SPANISH -> "Arrastra para repartir el espacio entre el chat y el escritorio, o hasta el borde para cerrar el escritorio. Doble clic para que Oillamp - GUI lo reparta";
+                    case JAPANESE -> "ドラッグしてチャットとデスクトップの幅を分けます。端までドラッグするとデスクトップを閉じます。ダブルクリックすると Oillamp - GUI が調整します";
+                    case CHINESE -> "拖动以分配聊天与桌面的空间，拖到尽头可关闭桌面。双击则由 Oillamp - GUI 自动分配";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Drag to share the room between the chat and the desktop, or all the way to close the desktop."
@@ -1252,6 +1835,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOWS_YOU(String who, String what) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> who + " shows: " + what;
+                    case GERMAN -> who + " zeigt: " + what;
+                    case SPANISH -> who + " muestra: " + what;
+                    case JAPANESE -> who + " が表示中：" + what;
+                    case CHINESE -> who + " 正在显示：" + what;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> who + " shows you: " + what;
                 case GERMAN -> who + " zeigt dir: " + what;
@@ -1272,6 +1864,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GIVE_THE_DESKTOP_THE_SIZE_OF_THIS_PANEL() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Give the desktop the size of this panel, so what the agent shows fills it. It gets its own size back when you close it.";
+                    case GERMAN -> "Dem Desktop die Größe dieses Bereichs geben, damit das, was der Agent zeigt, ihn ausfüllt. Beim Schließen bekommt er seine eigene Größe zurück.";
+                    case SPANISH -> "Da al escritorio el tamaño de este panel, para que lo que muestra el agente lo llene. Recupera su tamaño cuando lo cierras.";
+                    case JAPANESE -> "デスクトップをこのパネルの大きさにして、エージェントの表示でパネルを満たします。閉じると元の大きさに戻ります。";
+                    case CHINESE -> "让桌面采用此面板的大小，使智能体展示的内容填满面板。关闭后会恢复原有大小。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Give the desktop the size of this panel, so what the genie shows fills it."
@@ -1434,6 +2035,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_DESKTOP_SHOWS_HERE_WHILE_THE_GENIE_IS_AWAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The desktop shows here while the sandbox is running.";
+                    case GERMAN -> "Solange die Sandbox läuft, erscheint hier ihr Desktop.";
+                    case SPANISH -> "El escritorio aparece aquí mientras el sandbox está en marcha.";
+                    case JAPANESE -> "サンドボックスが起動している間、ここにデスクトップが表示されます。";
+                    case CHINESE -> "沙箱运行期间，桌面会显示在这里。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The desktop shows here while the genie is awake.";
                 case GERMAN -> "Solange der Dschinn wach ist, erscheint hier sein Desktop.";
@@ -1498,6 +2108,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOU_GAVE_THE_GENIE_THIS_FILE_IN_INBOX() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "you gave the sandbox this file, in ~/inbox";
+                    case GERMAN -> "du hast der Sandbox diese Datei gegeben, in ~/inbox";
+                    case SPANISH -> "le diste este archivo al sandbox, en ~/inbox";
+                    case JAPANESE -> "このファイルをサンドボックスに渡しました（~/inbox）";
+                    case CHINESE -> "你把这个文件交给了沙箱，在 ~/inbox 中";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "you gave the genie this file, in ~/inbox";
                 case GERMAN -> "du hast dem Dschinn diese Datei gegeben, in ~/inbox";
@@ -1508,6 +2127,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ONLY_FILES_CAN_BE_GIVEN_AND_IS_A_FOLDER(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Only files can be given to the sandbox, and " + name + " is a folder.";
+                    case GERMAN -> "An die Sandbox können nur Dateien übergeben werden, und " + name + " ist ein Ordner.";
+                    case SPANISH -> "Al sandbox solo se le pueden dar archivos, y " + name + " es una carpeta.";
+                    case JAPANESE -> "サンドボックスに渡せるのはファイルだけです。" + name + " はフォルダーです。";
+                    case CHINESE -> "只能把文件交给沙箱，而 " + name + " 是一个文件夹。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Only files can be given to the genie, and " + name + " is a folder.";
                 case GERMAN -> "Dem Dschinn lassen sich nur Dateien geben, und " + name + " ist ein Ordner.";
@@ -1518,6 +2146,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String OILLAMP_COULD_NOT_REACH_THE_MODEL_SERVICE_AT(String host, String why) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "oillamp could not reach the model service at " + host + " (" + why + "), so the agent got no answer. The service, or this computer's route to it, is down; the sandbox is fine.";
+                    case GERMAN -> "oillamp hat den Modelldienst unter " + host + " nicht erreicht (" + why + "), der Agent hat also keine Antwort bekommen. Der Dienst oder der Weg dieses Rechners dorthin ist ausgefallen; die Sandbox ist in Ordnung.";
+                    case SPANISH -> "oillamp no pudo llegar al servicio de modelos en " + host + " (" + why + "), así que el agente no recibió respuesta. El servicio, o la ruta de este equipo hasta él, no funciona; el sandbox está bien.";
+                    case JAPANESE -> "oillamp は " + host + " のモデルサービスに接続できませんでした（" + why + "）。そのためエージェントは回答を受け取れませんでした。サービスか、このコンピューターからの経路が止まっています。サンドボックスは正常です。";
+                    case CHINESE -> "oillamp 无法连接到 " + host + " 上的模型服务（" + why + "），因此智能体没有收到回答。该服务或这台电脑通往它的网络出现了故障；沙箱本身没有问题。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not reach the model service at " + host + " (" + why + "), so the genie got no answer. "
                     + "The service, or this computer's way to it, is down; the genie is fine.";
@@ -1529,6 +2166,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_CONNECTION_TO_THE_MODEL_SERVICE_BROKE_OFF_BEFORE_AN_ANSWER_CAME() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The connection to the model service broke off before an answer came, so the agent got none. The sandbox is fine.";
+                    case GERMAN -> "Die Verbindung zum Modelldienst brach ab, bevor eine Antwort kam, der Agent hat also keine bekommen. Die Sandbox ist in Ordnung.";
+                    case SPANISH -> "La conexión con el servicio de modelos se cortó antes de que llegara una respuesta, así que el agente no recibió ninguna. El sandbox está bien.";
+                    case JAPANESE -> "回答が届く前にモデルサービスとの接続が切れたため、エージェントは回答を受け取れませんでした。サンドボックスは正常です。";
+                    case CHINESE -> "在回答到达之前，与模型服务的连接中断了，因此智能体没有收到回答。沙箱本身没有问题。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The connection to the model service broke off before an answer came, so the genie got none. The genie is fine.";
                 case GERMAN -> "Die Verbindung zum Modelldienst brach ab, bevor eine Antwort kam, der Dschinn hat also keine bekommen. Dem Dschinn geht es gut.";
@@ -1609,6 +2255,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SAVED_AS_A_MOMENT_OF_THE_HISTORY(String message) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Saved as a history snapshot" + (message.isBlank() ? "" : ": " + message.strip()) + ". The history page brings the sandbox back to it.";
+                    case GERMAN -> "Als Snapshot im Verlauf gespeichert" + (message.isBlank() ? "" : ": " + message.strip()) + ". Auf der Verlaufsseite bringst du die Sandbox dorthin zurück.";
+                    case SPANISH -> "Guardado como instantánea del historial" + (message.isBlank() ? "" : ": " + message.strip()) + ". La página del historial devuelve el sandbox a ella.";
+                    case JAPANESE -> "履歴のスナップショットとして保存しました" + (message.isBlank() ? "" : "：" + message.strip()) + "。履歴ページからサンドボックスをこの時点に戻せます。";
+                    case CHINESE -> "已保存为历史记录中的一个快照" + (message.isBlank() ? "" : "：" + message.strip()) + "。可以在历史记录页面让沙箱回到这里。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Saved as a moment of the history" + (message.isBlank() ? "" : ": " + message.strip()) + ". The history page brings the genie back to it.";
                 case GERMAN -> "Als Stand im Verlauf gespeichert" + (message.isBlank() ? "" : ": " + message.strip()) + ". Auf der Verlaufsseite bringst du den Dschinn dorthin zurück.";
@@ -1629,6 +2284,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIE_COULD_NOT_BE_STOPPED(String reason) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox could not be stopped: " + reason;
+                    case GERMAN -> "Die Sandbox ließ sich nicht stoppen: " + reason;
+                    case SPANISH -> "No se pudo detener el sandbox: " + reason;
+                    case JAPANESE -> "サンドボックスを停止できませんでした：" + reason;
+                    case CHINESE -> "无法停止沙箱：" + reason;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie could not be stopped: " + reason;
                 case GERMAN -> "Der Dschinn ließ sich nicht anhalten: " + reason;
@@ -1639,6 +2303,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_DECISION_DID_NOT_REACH_THE_GENIES_LAMP(String reason) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The decision did not reach the sandbox's lamp: " + reason;
+                    case GERMAN -> "Die Entscheidung hat die Lampe der Sandbox nicht erreicht: " + reason;
+                    case SPANISH -> "La decisión no llegó a la lámpara del sandbox: " + reason;
+                    case JAPANESE -> "決定がサンドボックスのランプに届きませんでした：" + reason;
+                    case CHINESE -> "该决定未能送达沙箱的灯：" + reason;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The decision did not reach the genie's lamp: " + reason;
                 case GERMAN -> "Die Entscheidung hat die Lampe des Dschinns nicht erreicht: " + reason;
@@ -1679,6 +2352,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIE_IS_ASLEEP_WAKE_IT_FIRST() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox is stopped; start it first.";
+                    case GERMAN -> "Die Sandbox ist gestoppt; starte sie zuerst.";
+                    case SPANISH -> "El sandbox está detenido; inícialo primero.";
+                    case JAPANESE -> "サンドボックスは停止しています。先に起動してください。";
+                    case CHINESE -> "沙箱已停止；请先启动它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie is asleep; wake it first.";
                 case GERMAN -> "Der Dschinn schläft; weck ihn zuerst.";
@@ -1689,6 +2371,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIE_KEEPS_ANSWERING_WITH_UNTIL_IT_WAKES_AGAIN(String model, String reason) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The agent keeps answering with " + model + " until the sandbox restarts: " + reason;
+                    case GERMAN -> "Der Agent antwortet weiter mit " + model + ", bis die Sandbox neu startet: " + reason;
+                    case SPANISH -> "El agente sigue respondiendo con " + model + " hasta que el sandbox se reinicie: " + reason;
+                    case JAPANESE -> "エージェントはサンドボックスが再起動するまで " + model + " で答え続けます：" + reason;
+                    case CHINESE -> "在沙箱重新启动之前，智能体会继续使用 " + model + " 回答：" + reason;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie keeps answering with " + model + " until it wakes again: " + reason;
                 case GERMAN -> "Der Dschinn antwortet weiter mit " + model + ", bis er wieder aufwacht: " + reason;
@@ -1719,6 +2410,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THIS_MESSAGE_DID_NOT_REACH_THE_GENIE_SEND_IT_AGAIN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "This message did not reach the sandbox. Send it again once the problem is solved.";
+                    case GERMAN -> "Diese Nachricht hat die Sandbox nicht erreicht. Schick sie noch einmal, sobald das Problem behoben ist.";
+                    case SPANISH -> "Este mensaje no llegó al sandbox. Envíalo de nuevo cuando el problema esté resuelto.";
+                    case JAPANESE -> "このメッセージはサンドボックスに届きませんでした。問題が解決したら、もう一度送ってください。";
+                    case CHINESE -> "这条消息没有送达沙箱。问题解决后，请再发送一次。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "This message did not reach the genie. Send it again once the problem is solved.";
                 case GERMAN -> "Diese Nachricht hat den Dschinn nicht erreicht. Schick sie noch einmal, sobald das Problem behoben ist.";
@@ -1739,6 +2439,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_GENIE_COULD_NOT_TAKE_THAT(String reason) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox could not accept that: " + reason;
+                    case GERMAN -> "Die Sandbox konnte das nicht annehmen: " + reason;
+                    case SPANISH -> "El sandbox no pudo aceptar eso: " + reason;
+                    case JAPANESE -> "サンドボックスはそれを受け付けられませんでした：" + reason;
+                    case CHINESE -> "沙箱无法接受该请求：" + reason;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The genie could not take that: " + reason;
                 case GERMAN -> "Das konnte der Dschinn nicht annehmen: " + reason;
@@ -1749,6 +2458,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_LISTENING(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " is ready.";
+                    case GERMAN -> name + " ist bereit.";
+                    case SPANISH -> name + " está listo.";
+                    case JAPANESE -> name + " は待機中です。";
+                    case CHINESE -> name + " 已就绪。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " is listening.";
                 case GERMAN -> name + " hört zu.";
@@ -1759,6 +2477,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_WAKING(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " is starting.";
+                    case GERMAN -> name + " startet.";
+                    case SPANISH -> name + " se está iniciando.";
+                    case JAPANESE -> name + " を起動しています。";
+                    case CHINESE -> name + " 正在启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " is waking.";
                 case GERMAN -> name + " wacht auf.";
@@ -1769,6 +2496,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_GOING_BACK_INTO_THE_LAMP(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " is stopping.";
+                    case GERMAN -> name + " wird gestoppt.";
+                    case SPANISH -> name + " se está deteniendo.";
+                    case JAPANESE -> name + " を停止しています。";
+                    case CHINESE -> name + " 正在停止。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " is going back into the lamp.";
                 case GERMAN -> name + " kehrt in die Lampe zurück.";
@@ -1779,6 +2515,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_IN_THE_LAMP(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " is stopped.";
+                    case GERMAN -> name + " ist gestoppt.";
+                    case SPANISH -> name + " está detenido.";
+                    case JAPANESE -> name + " は停止中です。";
+                    case CHINESE -> name + " 已停止。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " is in the lamp.";
                 case GERMAN -> name + " ist in der Lampe.";
@@ -1789,6 +2534,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String COULD_NOT_WAKE(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " could not start.";
+                    case GERMAN -> name + " ließ sich nicht starten.";
+                    case SPANISH -> name + " no pudo iniciarse.";
+                    case JAPANESE -> name + " を起動できませんでした。";
+                    case CHINESE -> name + " 未能启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " could not wake.";
                 case GERMAN -> name + " ließ sich nicht wecken.";
@@ -1799,6 +2553,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ASK_FOR_ANYTHING_IT_HAS_A_DESKTOP_AND_A_SHELL_OF_ITS_OWN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Prompt the agent. It has its own desktop and shell, and hands you files it creates.";
+                    case GERMAN -> "Gib dem Agenten eine Aufgabe. Er hat einen eigenen Desktop und eine eigene Shell und gibt dir die Dateien, die er erstellt.";
+                    case SPANISH -> "Pídele algo al agente. Tiene su propio escritorio y su propia terminal, y te entrega los archivos que crea.";
+                    case JAPANESE -> "エージェントに指示してください。専用のデスクトップとシェルを持ち、作ったファイルを渡します。";
+                    case CHINESE -> "向智能体发出指令。它有自己的桌面和 shell，还会把创建的文件交给你。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Ask for anything. It has a desktop and a shell of its own, and hands you files it makes.";
                 case GERMAN -> "Bitte ihn um alles, was du brauchst. Er hat einen eigenen Desktop und eine eigene Shell und gibt dir die Dateien, die er erstellt.";
@@ -1809,6 +2572,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_SANDBOX_IS_STARTING_THE_VERY_FIRST_TIME_IT_IS_MADE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox is starting. The first time, it is created, which takes several minutes.";
+                    case GERMAN -> "Die Sandbox startet. Beim ersten Mal wird sie angelegt, das dauert einige Minuten.";
+                    case SPANISH -> "El sandbox se está iniciando. La primera vez hay que crearlo, y eso tarda varios minutos.";
+                    case JAPANESE -> "サンドボックスを起動しています。初回はサンドボックスの作成から行うため、数分かかります。";
+                    case CHINESE -> "沙箱正在启动。第一次需要先创建沙箱，这需要几分钟。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Its sandbox is starting. The very first time, the sandbox is made, which takes several minutes.";
                 case GERMAN -> "Seine Sandbox startet. Beim allerersten Mal wird sie erst angelegt, das dauert einige Minuten.";
@@ -1819,6 +2591,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_SANDBOX_IS_STOPPING_ITS_HOME_AND_CONVERSATIONS_ARE_KEPT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox is stopping. Its home directory and conversations are kept for when it starts again.";
+                    case GERMAN -> "Die Sandbox wird gestoppt. Ihr Home-Verzeichnis und die Gespräche bleiben erhalten, bis sie wieder gestartet wird.";
+                    case SPANISH -> "El sandbox se está deteniendo. Su directorio home y las conversaciones se conservan para cuando vuelva a iniciarse.";
+                    case JAPANESE -> "サンドボックスを停止しています。ホームディレクトリと会話は、次に起動するときのために残ります。";
+                    case CHINESE -> "沙箱正在停止。主目录和对话都会保留，等它再次启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Its sandbox is stopping. Its home and conversations are kept, for when it wakes again.";
                 case GERMAN -> "Seine Sandbox wird beendet. Sein Zuhause und die Gespräche bleiben erhalten, bis er wieder aufwacht.";
@@ -1829,6 +2610,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE_IT_TO_TALK_IT_KEEPS_ITS_OWN_DESKTOP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start the sandbox to prompt the agent. It keeps its own desktop, isolated from yours.";
+                    case GERMAN -> "Starte die Sandbox, um den Agenten zu beauftragen. Sie hat einen eigenen Desktop, sicher getrennt von deinem.";
+                    case SPANISH -> "Inicia el sandbox para escribir al agente. Tiene su propio escritorio, aislado del tuyo.";
+                    case JAPANESE -> "指示するにはサンドボックスを起動してください。あなたのデスクトップから分離された専用のデスクトップを持っています。";
+                    case CHINESE -> "启动沙箱即可向智能体发出指令。它有自己的桌面，与你的桌面隔离。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake it to talk. It keeps its own desktop, safely away from yours.";
                 case GERMAN -> "Wecke ihn, um mit ihm zu reden. Er hat seinen eigenen Desktop, sicher getrennt von deinem.";
@@ -2049,6 +2839,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKING(String name, String doing) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Starting " + name + ": " + doing + "…";
+                    case GERMAN -> name + " wird gestartet: " + doing + "…";
+                    case SPANISH -> "Iniciando " + name + ": " + doing + "…";
+                    case JAPANESE -> name + " を起動しています：" + doing + "…";
+                    case CHINESE -> "正在启动 " + name + "：" + doing + "…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Waking " + name + ": " + doing + "…";
                 case GERMAN -> name + " wird geweckt: " + doing + "…";
@@ -2059,6 +2858,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FALLING_ASLEEP(String name, String doing) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stopping " + name + ": " + doing + "…";
+                    case GERMAN -> name + " wird gestoppt: " + doing + "…";
+                    case SPANISH -> "Deteniendo " + name + ": " + doing + "…";
+                    case JAPANESE -> name + " を停止しています：" + doing + "…";
+                    case CHINESE -> "正在停止 " + name + "：" + doing + "…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Putting " + name + " to sleep: " + doing + "…";
                 case GERMAN -> name + " schläft ein: " + doing + "…";
@@ -2069,6 +2877,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_FOLDER_OF_ITS_LAMP_IS_GONE(String genie, String folder) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The folder of " + genie + "'s lamp is gone: " + folder + ". Once it is back, " + genie + " can be started again.";
+                    case GERMAN -> "Der Ordner der Lampe von " + genie + " ist weg: " + folder + ". Sobald er wieder da ist, kann " + genie + " wieder gestartet werden.";
+                    case SPANISH -> "La carpeta de la lámpara de " + genie + " ya no está: " + folder + ". En cuanto vuelva, se podrá iniciar " + genie + " de nuevo.";
+                    case JAPANESE -> genie + " のランプのフォルダーが見つかりません: " + folder + "。フォルダーが戻れば、" + genie + " をまた起動できます。";
+                    case CHINESE -> genie + " 的灯文件夹不见了：" + folder + "。文件夹恢复后，就可以再次启动 " + genie + "。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The folder of " + genie + "'s lamp is gone: " + folder + ". Once it is back, " + genie + " can be woken again.";
                 case GERMAN -> "Der Ordner der Lampe von " + genie + " ist weg: " + folder + ". Sobald er wieder da ist, kann " + genie + " wieder geweckt werden.";
@@ -2079,6 +2896,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_ASLEEP_ITS_SANDBOX_IS_OFF(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " is stopped. Its sandbox is off, its home directory and conversation are kept.";
+                    case GERMAN -> name + " ist gestoppt. Die Sandbox ist aus, ihr Home-Verzeichnis und das Gespräch bleiben erhalten.";
+                    case SPANISH -> name + " está detenido. Su sandbox está apagado; su directorio home y la conversación se conservan.";
+                    case JAPANESE -> name + " は停止しています。サンドボックスは止まっていますが、ホームディレクトリと会話は残っています。";
+                    case CHINESE -> name + " 已停止。它的沙箱已关闭，主目录和对话都会保留。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " is asleep. Its sandbox is off, its home and conversation are kept.";
                 case GERMAN -> name + " schläft. Seine Sandbox ist aus, sein Zuhause und das Gespräch bleiben erhalten.";
@@ -2089,6 +2915,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String COULD_NOT_WAKE_BECAUSE(String name, String why) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " could not start: " + why;
+                    case GERMAN -> name + " ließ sich nicht starten: " + why;
+                    case SPANISH -> name + " no pudo iniciarse: " + why;
+                    case JAPANESE -> name + " を起動できませんでした：" + why;
+                    case CHINESE -> name + " 未能启动：" + why;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " could not wake: " + why;
                 case GERMAN -> name + " ließ sich nicht wecken: " + why;
@@ -2109,6 +2944,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start";
+                    case GERMAN -> "Starten";
+                    case SPANISH -> "Iniciar";
+                    case JAPANESE -> "起動";
+                    case CHINESE -> "启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
@@ -2139,6 +2983,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Edit this question. What followed is kept, as a branch in the sandbox's conversations.";
+                    case GERMAN -> "Diese Frage bearbeiten. Was danach kam, bleibt als Zweig in den Gesprächen der Sandbox erhalten.";
+                    case SPANISH -> "Edita esta pregunta. Lo que siguió se conserva como una rama en las conversaciones del sandbox.";
+                    case JAPANESE -> "この質問を編集します。その後のやり取りは、サンドボックスの会話の分岐として残ります。";
+                    case CHINESE -> "编辑这个问题。之后的内容会作为分支保留在沙箱的对话中。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Ask this differently. What followed is kept, as a branch in the genie's conversations.";
                 case GERMAN -> "Anders fragen. Was danach kam, bleibt als Zweig in den Gesprächen des Dschinns erhalten.";
@@ -2189,6 +3042,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String COPY_THE_ANSWER_AS_THE_GENIE_WROTE_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Copy the answer, as the agent wrote it";
+                    case GERMAN -> "Die Antwort so kopieren, wie der Agent sie geschrieben hat";
+                    case SPANISH -> "Copiar la respuesta tal como la escribió el agente";
+                    case JAPANESE -> "エージェントが書いたとおりに回答をコピー";
+                    case CHINESE -> "按智能体写下的原样复制回答";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Copy the answer, as the genie wrote it";
                 case GERMAN -> "Die Antwort so kopieren, wie der Dschinn sie geschrieben hat";
@@ -2239,6 +3101,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String CLICK_TO_SEE_WHAT_THE_GENIE_THINKS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Click to see the agent's reasoning";
+                    case GERMAN -> "Klicken, um die Überlegungen des Agenten zu sehen";
+                    case SPANISH -> "Haz clic para ver el razonamiento del agente";
+                    case JAPANESE -> "クリックでエージェントの思考を表示";
+                    case CHINESE -> "点击查看智能体的思考过程";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Click to see what the genie thinks";
                 case GERMAN -> "Klicken, um zu sehen, was der Dschinn denkt";
@@ -2249,6 +3120,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOUR_MESSAGE_WAITS_UNTIL_THIS_JOB_IS_DONE(String job) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> job + ". The agent handles one run at a time, so your message waits until this job is done.";
+                    case GERMAN -> job + ". Der Agent führt immer einen Lauf zur Zeit aus, deshalb wartet deine Nachricht, bis dieser Auftrag fertig ist.";
+                    case SPANISH -> job + ". El agente hace una ejecución cada vez, así que tu mensaje espera a que termine esta tarea.";
+                    case JAPANESE -> job + "。エージェントは一度に 1 つの実行だけを行うため、このジョブが終わるまでメッセージは待機します。";
+                    case CHINESE -> job + "。智能体一次只处理一个运行，所以你的消息要等这项任务完成后才会处理。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> job + ". The genie does one thing at a time, so your message waits until this job is done.";
                 case GERMAN -> job + ". Der Dschinn erledigt eins nach dem anderen, deshalb wartet deine Nachricht, bis dieser Auftrag fertig ist.";
@@ -2319,6 +3199,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_DOING_A_SCHEDULED_JOB_FIRST(String name, String job) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> name + " is running a scheduled job first: " + job;
+                    case GERMAN -> name + " führt zuerst einen geplanten Auftrag aus: " + job;
+                    case SPANISH -> name + " primero está ejecutando una tarea programada: " + job;
+                    case JAPANESE -> name + " は先にスケジュールされたジョブを実行中です：" + job;
+                    case CHINESE -> name + " 正在先执行一项计划任务：" + job;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> name + " is doing a scheduled job first: " + job;
                 case GERMAN -> name + " erledigt zuerst einen geplanten Auftrag: " + job;
@@ -2402,6 +3291,15 @@ public record Lang(Spoken spoken, Tone tone) {
     /// The words of the dialogs the window asks and tells the user things in.
     public record Dialogs(Lang lang) {
         public String GENIES_IS_ALREADY_OPEN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI is already open";
+                    case GERMAN -> "Oillamp - GUI ist schon offen";
+                    case SPANISH -> "Oillamp - GUI ya está abierto";
+                    case JAPANESE -> "Oillamp - GUI はすでに開いています";
+                    case CHINESE -> "Oillamp - GUI 已经打开了";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is already open";
                 case GERMAN -> "Genies ist schon offen";
@@ -2412,6 +3310,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_IS_OPEN_ALREADY_LOOK_FOR_ITS_WINDOW() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI is already open for you, and one at a time is enough: two would take the same sandboxes from each other. Look for its window.";
+                    case GERMAN -> "Oillamp - GUI ist schon offen, und einmal reicht: Zweimal geöffnet würden sich die beiden dieselben Sandboxes gegenseitig wegnehmen. Such nach seinem Fenster.";
+                    case SPANISH -> "Oillamp - GUI ya está abierto para ti, y basta con uno: dos se quitarían los mismos sandboxes el uno al otro. Busca su ventana.";
+                    case JAPANESE -> "Oillamp - GUI はすでに開いています。開けるのは一つだけです。二つ開くと、同じサンドボックスを取り合ってしまいます。そのウィンドウを探してください。";
+                    case CHINESE -> "Oillamp - GUI 已经打开了，一次开一个就够了：开两个会争抢同样的沙箱。请找到它的窗口。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is already open for you, and one at a time is enough: two would take the same genies from each other. Look for its window.";
                 case GERMAN -> "Genies ist schon offen, und einmal reicht: Zweimal geöffnet würden sich die beiden dieselben Dschinns gegenseitig wegnehmen. Such nach seinem Fenster.";
@@ -2422,6 +3329,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_IS_STILL_CLOSING_OPEN_IT_AGAIN_ONCE_ITS_WINDOW_HAS_GONE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI is still closing. Open it again once its window has gone.";
+                    case GERMAN -> "Oillamp - GUI wird gerade noch geschlossen. Öffne es wieder, sobald sein Fenster verschwunden ist.";
+                    case SPANISH -> "Oillamp - GUI todavía se está cerrando. Ábrelo de nuevo cuando su ventana haya desaparecido.";
+                    case JAPANESE -> "Oillamp - GUI はまだ終了処理中です。ウィンドウが閉じたら、もう一度開いてください。";
+                    case CHINESE -> "Oillamp - GUI 仍在关闭中。等它的窗口消失后，再重新打开。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is still closing. Open it again once its window has gone.";
                 case GERMAN -> "Genies wird gerade noch geschlossen. Öffne es wieder, sobald sein Fenster verschwunden ist.";
@@ -2502,6 +3418,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String RENAME_A_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Rename a sandbox";
+                    case GERMAN -> "Sandbox umbenennen";
+                    case SPANISH -> "Cambiar el nombre de un sandbox";
+                    case JAPANESE -> "サンドボックスの名前の変更";
+                    case CHINESE -> "重命名沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Rename a genie";
                 case GERMAN -> "Dschinn umbenennen";
@@ -2544,6 +3469,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THINGS_WENT_WRONG_THAT_GENIES_DID_NOT_EXPECT(int count) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> count == 1 ? "An unexpected error occurred." : count + " unexpected errors occurred.";
+                    case GERMAN -> count == 1 ? "Ein unerwarteter Fehler ist aufgetreten." : count + " unerwartete Fehler sind aufgetreten.";
+                    case SPANISH -> count == 1 ? "Se produjo un error inesperado." : count + " errores inesperados.";
+                    case JAPANESE -> count == 1 ? "予期しないエラーが発生しました。" : "予期しないエラーが " + count + " 件発生しました。";
+                    case CHINESE -> count == 1 ? "发生了 1 个未预期的错误。" : "发生了 " + count + " 个未预期的错误。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     count == 1
@@ -2567,6 +3501,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_CARRIED_ON_ALL_OF_IT_IS_KEPT_IN(String log) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI kept running. All of it is kept in " + log + ", which helps whoever fixes it.";
+                    case GERMAN -> "Oillamp - GUI läuft weiter. Alles Nähere steht in " + log + " – das hilft dem, der es behebt.";
+                    case SPANISH -> "Oillamp - GUI siguió funcionando. Todo queda guardado en " + log + ", lo que ayudará a quien lo arregle.";
+                    case JAPANESE -> "Oillamp - GUI は動作を続けています。詳細はすべて " + log + " に記録されているので、修正する人の役に立ちます。";
+                    case CHINESE -> "Oillamp - GUI 仍在正常运行。完整信息已记录在 " + log + " 中，可供修复问题的人参考。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies carried on. All of it is kept in " + log + ", which helps whoever fixes it.";
                 case GERMAN -> "Genies läuft weiter. Alles Nähere steht in " + log + " – das hilft dem, der es behebt.";
@@ -2587,6 +3530,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String REMOVE_FROM_GENIES_ITS_LAMP_STAYS_WHERE_IT_IS(String name, String where) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Remove " + name + " from Oillamp - GUI? Its lamp stays where it is, at " + where + ", as it is, running if it runs.\nAdd it again with \"Add a lamp from elsewhere…\".";
+                    case GERMAN -> name + " aus Oillamp - GUI entfernen? Die Lampe bleibt, wo und wie sie ist, unter " + where + ", und läuft weiter, falls sie läuft.\nMit „Lampe von anderswo hinzufügen…“ holst du sie wieder dazu.";
+                    case SPANISH -> "¿Quitar a " + name + " de Oillamp - GUI? Su lámpara se queda donde está, en " + where + ", tal como está, y sigue en marcha si lo estaba.\nPuedes volver a añadirla con «Añadir una lámpara de otro sitio…».";
+                    case JAPANESE -> name + " を Oillamp - GUI から外しますか？ランプは " + where + " にそのまま残り、動いていれば動き続けます。\n「ほかの場所のランプを追加…」で、もう一度追加できます。";
+                    case CHINESE -> "要从 Oillamp - GUI 中移除 " + name + " 吗？它的灯会原样留在 " + where + "，如果正在运行，也会继续运行。\n可以通过“添加其他位置的灯…”重新添加。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Remove " + name + " from Genies? Its lamp stays where it is, at "
@@ -2599,6 +3551,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String REMOVE_A_LAMP_FROM_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Remove a lamp from Oillamp - GUI";
+                    case GERMAN -> "Lampe aus Oillamp - GUI entfernen";
+                    case SPANISH -> "Quitar una lámpara de Oillamp - GUI";
+                    case JAPANESE -> "ランプを Oillamp - GUI から外す";
+                    case CHINESE -> "从 Oillamp - GUI 中移除灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Remove a lamp from Genies";
                 case GERMAN -> "Lampe aus Genies entfernen";
@@ -2619,6 +3580,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETE_FOR_GOOD_ITS_HOME_AND_YOUR_CONVERSATIONS_WITH_IT(String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Delete " + name + " for good? Its home directory, everything it made and your conversations with it are deleted.";
+                    case GERMAN -> name + " endgültig löschen? Das Home-Verzeichnis, alles, was es erstellt hat, und deine Gespräche damit werden gelöscht.";
+                    case SPANISH -> "¿Eliminar a " + name + " para siempre? Se borrarán su directorio home, todo lo que ha creado y tus conversaciones con él.";
+                    case JAPANESE -> name + " を完全に削除しますか？ホームディレクトリと作ったものすべて、そしてこのサンドボックスとの会話が削除されます。";
+                    case CHINESE -> "要永久删除 " + name + " 吗？它的主目录、它创建的一切以及你与它的对话都将被删除。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + name + " for good? Its home, everything it made and your conversations with it are deleted.";
                 case GERMAN -> name + " endgültig löschen? Sein Zuhause, alles, was er gemacht hat, und deine Gespräche mit ihm werden gelöscht.";
@@ -2629,6 +3599,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETE_A_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Delete a sandbox";
+                    case GERMAN -> "Sandbox löschen";
+                    case SPANISH -> "Eliminar un sandbox";
+                    case JAPANESE -> "サンドボックスの削除";
+                    case CHINESE -> "删除沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Delete a genie";
                 case GERMAN -> "Dschinn löschen";
@@ -2639,6 +3618,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ADD_A_LAMP_MADE_WITH_OILLAMP_AT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Add a lamp made with `oillamp at`";
+                    case GERMAN -> "Eine mit `oillamp at` angelegte Lampe hinzufügen";
+                    case SPANISH -> "Añadir una lámpara creada con `oillamp at`";
+                    case JAPANESE -> "`oillamp at` で作ったランプを追加";
+                    case CHINESE -> "添加用 `oillamp at` 创建的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Add a lamp made with `oillamp at`";
                 case GERMAN -> "Eine mit `oillamp at` angelegte Lampe hinzufügen";
@@ -2659,12 +3647,59 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOT_A_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Not a lamp";
+                    case GERMAN -> "Keine Lampe";
+                    case SPANISH -> "No es una lámpara";
+                    case JAPANESE -> "ランプではありません";
+                    case CHINESE -> "不是灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Not a lamp";
                 case GERMAN -> "Keine Lampe";
                 case SPANISH -> "No es una lámpara";
                 case JAPANESE -> "ランプではありません";
                 case CHINESE -> "不是神灯";
+            };
+        }
+
+        public String IS_ALREADY_A_GENIES_LAMP(String lamp) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> lamp + " is already a sandbox lamp managed by Oillamp - GUI.";
+                    case GERMAN -> lamp + " ist bereits eine Sandbox-Lampe, verwaltet von Oillamp - GUI.";
+                    case SPANISH -> lamp + " ya es una lámpara de sandbox gestionada por Oillamp - GUI.";
+                    case JAPANESE -> lamp + " はすでに Oillamp - GUI が管理するサンドボックスのランプです。";
+                    case CHINESE -> lamp + " 已经是 Oillamp - GUI 管理的沙箱灯。";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> lamp + " is a genie's lamp already, kept by Genies itself.";
+                case GERMAN -> lamp + " ist schon die Lampe eines Dschinns, von Genies selbst verwaltet.";
+                case SPANISH -> lamp + " ya es la lámpara de un genio, guardada por Genies.";
+                case JAPANESE -> lamp + " はすでにジーニーのランプで、Genies が管理しています。";
+                case CHINESE -> lamp + " 已经是精灵的灯，由 Genies 保管。";
+            };
+        }
+
+        public String IS_NO_LAMP(String lamp) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> lamp + " is not a lamp: it has no oillamp.toml and no .oillamp folder. `oillamp at " + lamp + "` makes one there.";
+                    case GERMAN -> lamp + " ist keine Lampe: Es gibt keine oillamp.toml und keinen .oillamp-Ordner. `oillamp at " + lamp + "` legt dort eine an.";
+                    case SPANISH -> lamp + " no es una lámpara: no tiene oillamp.toml ni una carpeta .oillamp. `oillamp at " + lamp + "` crea una allí.";
+                    case JAPANESE -> lamp + " はランプではありません。oillamp.toml も .oillamp フォルダーもありません。`oillamp at " + lamp + "` で作成できます。";
+                    case CHINESE -> lamp + " 不是灯：没有 oillamp.toml，也没有 .oillamp 文件夹。`oillamp at " + lamp + "` 可以在那里创建一个。";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> lamp + " is no lamp: it has no oillamp.toml, nor a .oillamp folder. `oillamp at " + lamp + "` makes one there.";
+                case GERMAN -> lamp + " ist keine Lampe: Es hat keine oillamp.toml und keinen .oillamp-Ordner. `oillamp at " + lamp + "` legt dort eine an.";
+                case SPANISH -> lamp + " no es una lámpara: no tiene oillamp.toml ni una carpeta .oillamp. `oillamp at " + lamp + "` crea una allí.";
+                case JAPANESE -> lamp + " はランプではありません。oillamp.toml も .oillamp フォルダーもありません。`oillamp at " + lamp + "` で作成できます。";
+                case CHINESE -> lamp + " 不是神灯：没有 oillamp.toml，也没有 .oillamp 文件夹。`oillamp at " + lamp + "` 可以在那里创建一个。";
             };
         }
 
@@ -2691,6 +3726,15 @@ public record Lang(Spoken spoken, Tone tone) {
         /// What the user is asked on closing Genies with `awake`, the names of the genies awake. On
         /// two lines, since a dialog does not wrap its text.
         public String ARE_AWAKE_PUT_THEM_TO_SLEEP_OR_KEEP_THEM_RUNNING_IN_THE_BACKGROUND(List<String> awake) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> listedInEnglish(awake) + (awake.size() == 1 ? " is" : " are") + " running. Stop " + (awake.size() == 1 ? "it" : "them") + ", or keep " + (awake.size() == 1 ? "it" : "them") + " running in the background?\nKept running, " + (awake.size() == 1 ? "it finishes its current run and keeps to its" : "they finish their current runs and keep to their") + " schedule, and Oillamp - GUI finds " + (awake.size() == 1 ? "it" : "them") + " again when it opens.";
+                    case GERMAN -> awake.size() == 1 ? awake.getFirst() + " läuft. Sandbox stoppen oder im Hintergrund weiterlaufen lassen?\nLäuft sie weiter, beendet sie ihren aktuellen Lauf, hält sich an ihren Zeitplan, und Oillamp - GUI findet sie beim nächsten Öffnen wieder." : listedInGerman(awake) + " laufen. Sandboxes stoppen oder im Hintergrund weiterlaufen lassen?\nLaufen sie weiter, beenden sie ihre aktuellen Läufe, halten sich an ihren Zeitplan, und Oillamp - GUI findet sie beim nächsten Öffnen wieder.";
+                    case SPANISH -> awake.size() == 1 ? awake.getFirst() + " está en marcha. ¿Detener el sandbox o dejarlo en marcha en segundo plano?\nSi sigue en marcha, termina su ejecución actual, cumple su programación y Oillamp - GUI lo vuelve a encontrar al abrirse." : listedInSpanish(awake) + " están en marcha. ¿Detener los sandboxes o dejarlos en marcha en segundo plano?\nSi siguen en marcha, terminan sus ejecuciones actuales, cumplen su programación y Oillamp - GUI los vuelve a encontrar al abrirse.";
+                    case JAPANESE -> listedInJapanese(awake) + " は起動中です。停止しますか？それともバックグラウンドで動かしたままにしますか？\n動かしたままにすると、現在の実行を終えてスケジュールどおりに動き、次に Oillamp - GUI を開いたときにまた見つかります。";
+                    case CHINESE -> listedInChinese(awake) + " 正在运行。要停止沙箱，还是让它们在后台继续运行？\n继续运行时，会完成当前运行并按计划运行，下次打开 Oillamp - GUI 时会再次找到它们。";
+                };
+            }
             boolean one = awake.size() == 1;
             return switch (lang.spoken()) {
                 case ENGLISH -> {
@@ -2721,6 +3765,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_ARE_AWAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Sandboxes are running";
+                    case GERMAN -> "Sandboxes laufen";
+                    case SPANISH -> "Hay sandboxes en marcha";
+                    case JAPANESE -> "起動中のサンドボックスがあります";
+                    case CHINESE -> "有沙箱正在运行";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies are awake";
                 case GERMAN -> "Dschinns sind wach";
@@ -2731,6 +3784,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PUT_TO_SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop sandboxes";
+                    case GERMAN -> "Sandboxes stoppen";
+                    case SPANISH -> "Detener sandboxes";
+                    case JAPANESE -> "サンドボックスを停止";
+                    case CHINESE -> "停止沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Put to sleep";
                 case GERMAN -> "Schlafen legen";
@@ -2762,6 +3824,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The window's title while Genies closes and leaves the genies running.
         public String GENIES_LEAVING_THE_GENIES_RUNNING() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI — leaving the sandboxes running…";
+                    case GERMAN -> "Oillamp - GUI — die Sandboxes laufen weiter…";
+                    case SPANISH -> "Oillamp - GUI — los sandboxes siguen en marcha…";
+                    case JAPANESE -> "Oillamp - GUI — サンドボックスを動かしたままにしています…";
+                    case CHINESE -> "Oillamp - GUI — 沙箱将继续运行…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies — leaving the genies running…";
                 case GERMAN -> "Genies — die Dschinns laufen weiter…";
@@ -2773,6 +3844,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The window's title while Genies closes and puts the genies to sleep.
         public String GENIES_PUTTING_THE_GENIES_TO_SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI — stopping the sandboxes…";
+                    case GERMAN -> "Oillamp - GUI — die Sandboxes werden gestoppt…";
+                    case SPANISH -> "Oillamp - GUI — deteniendo los sandboxes…";
+                    case JAPANESE -> "Oillamp - GUI — サンドボックスを停止しています…";
+                    case CHINESE -> "Oillamp - GUI — 正在停止沙箱…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies — putting the genies to sleep…";
                 case GERMAN -> "Genies — die Dschinns werden schlafen gelegt…";
@@ -2876,6 +3956,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String START_AFRESH_WITH_IT_THIS_CONVERSATION_IS_KEPT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start afresh with " + genie + ", starting it first if it is stopped. This conversation is kept, to go back to.";
+                    case GERMAN -> "Mit " + genie + " neu anfangen und sie vorher starten, falls sie gestoppt ist. Dieses Gespräch bleibt erhalten, du kannst später dorthin zurück.";
+                    case SPANISH -> "Empezar de cero con " + genie + ", iniciándolo antes si está detenido. Esta conversación se conserva para poder volver a ella.";
+                    case JAPANESE -> genie + " と新しく始めます。停止していれば先に起動します。この会話は残るので、あとで戻れます。";
+                    case CHINESE -> "与 " + genie + " 重新开始，如果已停止会先启动它。此对话会保留，可以随时回来。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Start afresh with " + genie + ", waking it first if it sleeps. This conversation is kept, to go back to.";
                 case GERMAN -> "Mit " + genie + " neu anfangen und ihn vorher wecken, falls er schläft. Dieses Gespräch bleibt erhalten, du kannst später dorthin zurück.";
@@ -2896,6 +3985,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SAVE_NOW() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Save snapshot";
+                    case GERMAN -> "Snapshot sichern";
+                    case SPANISH -> "Guardar instantánea";
+                    case JAPANESE -> "スナップショットを保存";
+                    case CHINESE -> "保存快照";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save now";
                 case GERMAN -> "Jetzt sichern";
@@ -2906,6 +4004,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SAVE_ITS_HOME_AS_IT_IS_NOW(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Save " + genie + "'s home directory as it is now: a snapshot in its history to go back to.";
+                    case GERMAN -> "Das Home-Verzeichnis von " + genie + " so sichern, wie es jetzt ist: ein Snapshot im Verlauf, zu dem du zurückkehren kannst.";
+                    case SPANISH -> "Guardar el directorio home de " + genie + " tal como está ahora: una instantánea de su historial a la que volver.";
+                    case JAPANESE -> genie + " のホームディレクトリを今の状態で保存します。履歴に、あとで戻れるスナップショットが加わります。";
+                    case CHINESE -> "按当前状态保存 " + genie + " 的主目录：在历史中留下一个可以回到的快照。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save " + genie + "'s home as it is now: a moment in its history to go back to.";
                 case GERMAN -> "Das Zuhause von " + genie + " so sichern, wie es jetzt ist: ein Stand im Verlauf, zu dem du zurückkehren kannst.";
@@ -2916,6 +4023,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SAVE_NOW_ELLIPSIS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Save snapshot…";
+                    case GERMAN -> "Snapshot sichern…";
+                    case SPANISH -> "Guardar instantánea…";
+                    case JAPANESE -> "スナップショットを保存…";
+                    case CHINESE -> "保存快照…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save now…";
                 case GERMAN -> "Jetzt sichern…";
@@ -2926,6 +4042,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop sandbox";
+                    case GERMAN -> "Sandbox stoppen";
+                    case SPANISH -> "Detener sandbox";
+                    case JAPANESE -> "サンドボックスを停止";
+                    case CHINESE -> "停止沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep";
                 case GERMAN -> "Schlafen legen";
@@ -2936,6 +4061,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start sandbox";
+                    case GERMAN -> "Sandbox starten";
+                    case SPANISH -> "Iniciar sandbox";
+                    case JAPANESE -> "サンドボックスを起動";
+                    case CHINESE -> "启动沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
@@ -2946,6 +4080,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_IN_THE_LAMP_WAKING_IT_STARTS_ITS_SANDBOX(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is stopped. Starting it starts its sandbox, with its home directory as it was left.";
+                    case GERMAN -> genie + " ist gestoppt. Beim Starten wird die Sandbox gestartet, mit dem Home-Verzeichnis, wie es verlassen wurde.";
+                    case SPANISH -> genie + " está detenido. Al iniciarlo se inicia su sandbox, con su directorio home tal como lo dejó.";
+                    case JAPANESE -> genie + " は停止しています。起動するとサンドボックスが立ち上がり、ホームディレクトリは前回のままです。";
+                    case CHINESE -> genie + " 已停止。启动它会启动其沙箱，主目录保持离开时的状态。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is in the lamp. Waking it starts its sandbox, with its home as it left it.";
                 case GERMAN -> genie + " ist in der Lampe. Wecken startet seine Sandbox, mit seinem Zuhause, wie er es verlassen hat.";
@@ -2956,6 +4099,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_GOING_BACK_INTO_THE_LAMP_ITS_SANDBOX_IS_STOPPING(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is stopping. Its sandbox is stopping; its home directory is kept as it is.";
+                    case GERMAN -> genie + " wird gestoppt. Die Sandbox wird beendet; das Home-Verzeichnis bleibt, wie es ist.";
+                    case SPANISH -> genie + " se está deteniendo. Su sandbox se está deteniendo; su directorio home se conserva tal cual.";
+                    case JAPANESE -> genie + " を停止しています。サンドボックスを止めていますが、ホームディレクトリはそのまま残ります。";
+                    case CHINESE -> genie + " 正在停止。它的沙箱正在停止，主目录会原样保留。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is going back into the lamp. Its sandbox is stopping; its home is kept as it is.";
                 case GERMAN -> genie + " kehrt in die Lampe zurück. Seine Sandbox wird beendet; sein Zuhause bleibt, wie es ist.";
@@ -2966,6 +4118,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_WAKING(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is starting…";
+                    case GERMAN -> genie + " startet…";
+                    case SPANISH -> genie + " se está iniciando…";
+                    case JAPANESE -> genie + " を起動しています…";
+                    case CHINESE -> genie + " 正在启动…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking…";
                 case GERMAN -> genie + " wacht auf…";
@@ -2976,6 +4137,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DID_NOT_WAKE_ITS_HOME_IS_KEPT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " did not start. Its home directory is kept, so it can try again.";
+                    case GERMAN -> genie + " ist nicht gestartet. Das Home-Verzeichnis bleibt erhalten, ein neuer Versuch ist also möglich.";
+                    case SPANISH -> genie + " no se inició. Su directorio home se conserva, así que puede volver a intentarlo.";
+                    case JAPANESE -> genie + " は起動しませんでした。ホームディレクトリは残っているので、もう一度試せます。";
+                    case CHINESE -> genie + " 未能启动。它的主目录仍然保留，可以再试一次。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " did not wake. Its home is kept, so it can try again.";
                 case GERMAN -> genie + " ist nicht aufgewacht. Sein Zuhause bleibt erhalten, ein neuer Versuch ist also möglich.";
@@ -2986,6 +4156,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String END_ITS_SANDBOX_FOR_WHOEVER_LIT_IT_TOO(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop " + genie + "'s sandbox, for whoever started it with `oillamp at` too. Its home directory and this conversation are kept.";
+                    case GERMAN -> "Die Sandbox von " + genie + " stoppen, auch für den, der sie mit `oillamp at` gestartet hat. Das Home-Verzeichnis und dieses Gespräch bleiben erhalten.";
+                    case SPANISH -> "Detener el sandbox de " + genie + ", también para quien lo inició con `oillamp at`. Su directorio home y esta conversación se conservan.";
+                    case JAPANESE -> genie + " のサンドボックスを停止します。`oillamp at` で起動した人にとっても停止します。ホームディレクトリとこの会話は残ります。";
+                    case CHINESE -> "停止 " + genie + " 的沙箱，对用 `oillamp at` 启动它的人也同样停止。它的主目录和此对话都会保留。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "End " + genie + "'s sandbox, for whoever lit it with `oillamp at` too. Its home and this conversation are kept.";
                 case GERMAN -> "Die Sandbox von " + genie + " beenden, auch für den, der sie mit `oillamp at` entzündet hat. Sein Zuhause und dieses Gespräch bleiben erhalten.";
@@ -2996,6 +4175,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String END_ITS_SANDBOX(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop " + genie + "'s sandbox. Its home directory and this conversation are kept.";
+                    case GERMAN -> "Die Sandbox von " + genie + " stoppen. Das Home-Verzeichnis und dieses Gespräch bleiben erhalten.";
+                    case SPANISH -> "Detener el sandbox de " + genie + ". Su directorio home y esta conversación se conservan.";
+                    case JAPANESE -> genie + " のサンドボックスを停止します。ホームディレクトリとこの会話は残ります。";
+                    case CHINESE -> "停止 " + genie + " 的沙箱。它的主目录和此对话都会保留。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "End " + genie + "'s sandbox. Its home and this conversation are kept.";
                 case GERMAN -> "Die Sandbox von " + genie + " beenden. Sein Zuhause und dieses Gespräch bleiben erhalten.";
@@ -3006,6 +4194,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKING() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Starting…";
+                    case GERMAN -> "Wird gestartet…";
+                    case SPANISH -> "Iniciando…";
+                    case JAPANESE -> "起動しています…";
+                    case CHINESE -> "正在启动…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Waking…";
                 case GERMAN -> "Wird geweckt…";
@@ -3016,6 +4213,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FALLING_ASLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stopping…";
+                    case GERMAN -> "Wird gestoppt…";
+                    case SPANISH -> "Deteniendo…";
+                    case JAPANESE -> "停止しています…";
+                    case CHINESE -> "正在停止…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Going to sleep…";
                 case GERMAN -> "Schläft ein…";
@@ -3026,6 +4232,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String TRY_WAKING_AGAIN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Try starting again";
+                    case GERMAN -> "Noch einmal starten";
+                    case SPANISH -> "Intentar iniciarlo otra vez";
+                    case JAPANESE -> "もう一度起動する";
+                    case CHINESE -> "再次尝试启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Try waking again";
                 case GERMAN -> "Noch einmal wecken";
@@ -3066,6 +4281,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String REMOVE_FROM_GENIES_ITS_LAMP_WAS_MADE_ELSEWHERE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Remove " + genie + " from Oillamp - GUI. Its lamp was created elsewhere, with `oillamp at`, and stays where it is, as it is, running if it runs. You are asked first.";
+                    case GERMAN -> genie + " aus Oillamp - GUI entfernen. Die Lampe wurde anderswo mit `oillamp at` angelegt und bleibt, wo und wie sie ist, und läuft weiter, falls sie läuft. Du wirst vorher gefragt.";
+                    case SPANISH -> "Quitar a " + genie + " de Oillamp - GUI. Su lámpara se creó en otro sitio, con `oillamp at`, y se queda donde está, tal como está, y sigue en marcha si lo estaba. Antes se te pregunta.";
+                    case JAPANESE -> genie + " を Oillamp - GUI から外します。このランプはほかの場所で `oillamp at` によって作成されたもので、そのまま残り、動いていれば動き続けます。実行前に確認があります。";
+                    case CHINESE -> "从 Oillamp - GUI 中移除 " + genie + "。它的灯是在别处用 `oillamp at` 创建的，会原样保留，如果正在运行也会继续运行。操作前会先询问你。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Remove " + genie + " from Genies. Its lamp was made elsewhere, with `oillamp at`, and stays "
@@ -3078,6 +4302,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETE_FOR_GOOD_YOU_ARE_ASKED_FIRST(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Delete " + genie + " for good: its home directory, everything it made and your conversations with it. You are asked first.";
+                    case GERMAN -> genie + " endgültig löschen: das Home-Verzeichnis, alles, was es erstellt hat, und deine Gespräche damit. Du wirst vorher gefragt.";
+                    case SPANISH -> "Eliminar a " + genie + " para siempre: su directorio home, todo lo que ha creado y tus conversaciones con él. Antes se te pregunta.";
+                    case JAPANESE -> genie + " を完全に削除します。ホームディレクトリ、作ったものすべて、このサンドボックスとの会話が対象です。実行前に確認があります。";
+                    case CHINESE -> "永久删除 " + genie + "：包括它的主目录、它创建的一切以及你与它的对话。操作前会先询问你。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Delete " + genie + " for good: its home, everything it made and your "
@@ -3090,6 +4323,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String REMOVE_FROM_GENIES_ELLIPSIS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Remove from Oillamp - GUI…";
+                    case GERMAN -> "Aus Oillamp - GUI entfernen…";
+                    case SPANISH -> "Quitar de Oillamp - GUI…";
+                    case JAPANESE -> "Oillamp - GUI から外す…";
+                    case CHINESE -> "从 Oillamp - GUI 中移除…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Remove from Genies…";
                 case GERMAN -> "Aus Genies entfernen…";
@@ -3110,6 +4352,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_FOLDER_OF_ITS_LAMP_IS_GONE(String genie, String folder) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The folder of " + genie + "'s lamp is gone: " + folder + ". Once it is back, " + genie + " can be started again.";
+                    case GERMAN -> "Der Ordner der Lampe von " + genie + " ist weg: " + folder + ". Sobald er wieder da ist, kann " + genie + " wieder gestartet werden.";
+                    case SPANISH -> "La carpeta de la lámpara de " + genie + " ya no está: " + folder + ". En cuanto vuelva, se podrá iniciar " + genie + " de nuevo.";
+                    case JAPANESE -> genie + " のランプのフォルダーが見つかりません: " + folder + "。フォルダーが戻れば、" + genie + " をまた起動できます。";
+                    case CHINESE -> genie + " 的灯文件夹不见了：" + folder + "。文件夹恢复后，就可以再次启动 " + genie + "。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The folder of " + genie + "'s lamp is gone: " + folder + ". Once it is back, " + genie + " can be woken again.";
                 case GERMAN -> "Der Ordner der Lampe von " + genie + " ist weg: " + folder + ". Sobald er wieder da ist, kann " + genie + " wieder geweckt werden.";
@@ -3120,6 +4371,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String BEHIND_THE_SCENES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Diagnostics";
+                    case GERMAN -> "Diagnose";
+                    case SPANISH -> "Diagnóstico";
+                    case JAPANESE -> "診断";
+                    case CHINESE -> "诊断";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Behind the scenes";
                 case GERMAN -> "Hinter den Kulissen";
@@ -3140,6 +4400,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_IN_THE_LAMP_WAKE_IT_TO_LOOK_INTO_ITS_SANDBOX(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is stopped, and its sandbox is not running. Start it to look into it.";
+                    case GERMAN -> genie + " ist gestoppt, und die Sandbox läuft nicht. Starte sie, um hineinzuschauen.";
+                    case SPANISH -> genie + " está detenido y su sandbox no está en marcha. Inícialo para mirar dentro.";
+                    case JAPANESE -> genie + " は停止していて、サンドボックスは動いていません。起動すると中をのぞけます。";
+                    case CHINESE -> genie + " 已停止，它的沙箱没有运行。启动后即可查看。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is in the lamp, and its sandbox is not running. Wake it to look into it.";
                 case GERMAN -> genie + " ist in der Lampe, und seine Sandbox läuft nicht. Wecke ihn, um hineinzuschauen.";
@@ -3200,6 +4469,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String A_TERMINAL_THAT_SAYS_WHAT_ITS_LAMP_REPORTS(String command) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "A terminal that says what its lamp reports, as it happens. At a terminal: " + command;
+                    case GERMAN -> "Ein Terminal, das mitschreibt, was seine Lampe meldet. Im Terminal: " + command;
+                    case SPANISH -> "Una terminal que va diciendo lo que informa su lámpara. En una terminal: " + command;
+                    case JAPANESE -> "ランプの報告をその場で表示するターミナルを開きます。ターミナルでは: " + command;
+                    case CHINESE -> "打开一个终端，实时显示它的灯报告的内容。在终端中：" + command;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "A terminal that says what its lamp reports, as it happens. At a terminal: " + command;
                 case GERMAN -> "Ein Terminal, das mitschreibt, was seine Lampe meldet. Im Terminal: " + command;
@@ -3223,7 +4501,35 @@ public record Lang(Spoken spoken, Tone tone) {
     /// The words of a genie's home on its Actions page, and of linking its folders into the
     /// user's.
     public record HomeFolders(Lang lang) {
+        public String UNNAMED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The sandbox";
+                    case GERMAN -> "Die Sandbox";
+                    case SPANISH -> "El sandbox";
+                    case JAPANESE -> "サンドボックス";
+                    case CHINESE -> "该沙箱";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> "The genie";
+                case GERMAN -> "Der Dschinn";
+                case SPANISH -> "El genio";
+                case JAPANESE -> "ジーニー";
+                case CHINESE -> "精灵";
+            };
+        }
+
         public String HAS_NO_HOME_YET(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " has no home directory yet. It gets one when it first starts.";
+                    case GERMAN -> genie + " hat noch kein Home-Verzeichnis. Es wird beim ersten Start angelegt.";
+                    case SPANISH -> genie + " aún no tiene directorio home. Lo tendrá la primera vez que se inicie.";
+                    case JAPANESE -> genie + " にはまだホームディレクトリがありません。初回起動時に作成されます。";
+                    case CHINESE -> genie + " 还没有主目录。它第一次启动时会创建一个。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " has no home yet. It gets one as it first wakes.";
                 case GERMAN -> genie + " hat noch kein Zuhause. Er bekommt eins, wenn er zum ersten Mal aufwacht.";
@@ -3233,7 +4539,35 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String ITS_HOME_HAS_NO_FOLDER(String genie, String folder) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + "'s home directory has no folder " + folder + ".";
+                    case GERMAN -> genie + "s Home-Verzeichnis hat keinen Ordner " + folder + ".";
+                    case SPANISH -> "El directorio home de " + genie + " no tiene la carpeta " + folder + ".";
+                    case JAPANESE -> genie + " のホームディレクトリにフォルダー " + folder + " はありません。";
+                    case CHINESE -> genie + " 的主目录中没有文件夹 " + folder + "。";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> genie + "'s home has no folder " + folder + ".";
+                case GERMAN -> genie + "s Zuhause hat keinen Ordner " + folder + ".";
+                case SPANISH -> "El hogar de " + genie + " no tiene la carpeta " + folder + ".";
+                case JAPANESE -> genie + " のホームにフォルダー " + folder + " はありません。";
+                case CHINESE -> genie + " 的家中没有文件夹 " + folder + "。";
+            };
+        }
+
         public String ITS_HOME_IS_A_FOLDER_ON_THIS_COMPUTER_LINK_ONE_OF_ITS_FOLDERS_INTO_YOURS(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + "'s home directory is a folder on this computer. Link one of its folders into yours, to find what " + genie + " made in your file manager. A link is no copy: a change on either side is one on both.";
+                    case GERMAN -> "Das Home-Verzeichnis von " + genie + " ist ein Ordner auf diesem Rechner. Verknüpfe einen seiner Ordner mit einem von deinen, dann findest du in deinem Dateimanager, was " + genie + " erstellt hat. Eine Verknüpfung ist keine Kopie: Eine Änderung auf der einen Seite gilt für beide.";
+                    case SPANISH -> "El directorio home de " + genie + " es una carpeta de este equipo. Enlaza una de sus carpetas en las tuyas para encontrar en tu gestor de archivos lo que ha hecho " + genie + ". Un enlace no es una copia: un cambio en un lado lo es en los dos.";
+                    case JAPANESE -> genie + " のホームディレクトリは、このコンピューター上のフォルダーです。そのフォルダーの一つをあなたのフォルダーにリンクすれば、" + genie + " が作ったものをファイルマネージャーで見られます。リンクはコピーではないので、どちらで変更しても両方に反映されます。";
+                    case CHINESE -> genie + " 的主目录是这台电脑上的一个文件夹。把其中某个文件夹链接到你的文件夹里，就能在文件管理器中找到 " + genie + " 创建的内容。链接不是副本：在任一侧修改，两边都会同步变化。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s home is a folder on this computer. Link one of its folders into yours, to find what "
@@ -3296,6 +4630,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String OR_DRAG_A_FOLDER_FROM_THE_TREE_INTO_YOUR_FILE_MANAGER(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Or drag a folder from the tree into your file manager. Deleting " + genie + " leaves its links behind, leading nowhere.";
+                    case GERMAN -> "Oder zieh einen Ordner aus dem Baum in deinen Dateimanager. Wird " + genie + " gelöscht, bleiben seine Verknüpfungen zurück und führen ins Leere.";
+                    case SPANISH -> "O arrastra una carpeta del árbol a tu gestor de archivos. Si eliminas a " + genie + ", sus enlaces se quedan, pero ya no llevan a ninguna parte.";
+                    case JAPANESE -> "ツリーからフォルダーをファイルマネージャーにドラッグしても構いません。" + genie + " を削除してもリンクは残りますが、リンク先はなくなります。";
+                    case CHINESE -> "也可以把树中的文件夹拖到文件管理器里。删除 " + genie + " 后，它的链接仍会留下，但会指向不存在的位置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Or drag a folder from the tree into your file manager. "
@@ -3414,6 +4757,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Host access: what the sandbox may do on this computer";
+                    case GERMAN -> "Rechnerzugriff: was die Sandbox auf diesem Rechner darf";
+                    case SPANISH -> "Acceso al equipo: lo que el sandbox puede hacer en este equipo";
+                    case JAPANESE -> "ホストへのアクセス：サンドボックスがこのコンピューターでしてよいこと";
+                    case CHINESE -> "主机访问：沙箱在这台电脑上可以做什么";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Host access: what the genie may do on this computer";
                 case GERMAN -> "Rechnerzugriff: was der Dschinn auf diesem Rechner darf";
@@ -3456,6 +4808,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE_IT_ONCE_FIRST_ITS_SETTINGS_ARE_KEPT_IN_ITS_LAMP(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start " + genie + " once first. Its settings are kept in its lamp, which it gets when it first starts.";
+                    case GERMAN -> "Starte " + genie + " zuerst einmal. Seine Einstellungen liegen in seiner Lampe, und die bekommt es beim ersten Start.";
+                    case SPANISH -> "Inicia primero a " + genie + " una vez. Sus ajustes se guardan en su lámpara, que recibe la primera vez que se inicia.";
+                    case JAPANESE -> "まず一度 " + genie + " を起動してください。設定はランプに保存されますが、ランプは初めて起動したときに作成されます。";
+                    case CHINESE -> "请先启动 " + genie + " 一次。它的设置保存在它的灯里，而灯要在它第一次启动时才会创建。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake " + genie + " once first. Its settings are kept in its lamp, which it gets as it first wakes.";
                 case GERMAN -> "Wecke " + genie + " zuerst einmal. Seine Einstellungen liegen in seiner Lampe, und die bekommt er beim ersten Aufwachen.";
@@ -3466,6 +4827,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SEND_IT_TO_SLEEP_TO_CHANGE_THESE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop " + genie + " to change these. While it is running, it keeps the settings it started with.";
+                    case GERMAN -> "Stoppe " + genie + ", um das zu ändern. Solange es läuft, behält es die Einstellungen, mit denen es gestartet ist.";
+                    case SPANISH -> "Detén a " + genie + " para cambiar esto. Mientras está en marcha, conserva los ajustes con los que se inició.";
+                    case JAPANESE -> "変更するには " + genie + " を停止してください。実行中は、起動時の設定のままです。";
+                    case CHINESE -> "要修改这些设置，请先停止 " + genie + "。它在运行时会一直使用启动时的设置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Send " + genie + " to sleep to change these. While it is awake, it keeps the settings it woke with.";
                 case GERMAN -> "Leg " + genie + " schlafen, um das zu ändern. Solange er wach ist, behält er die Einstellungen, mit denen er aufgewacht ist.";
@@ -3806,6 +5176,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_PORTS_LISTED_BELOW_EACH_TIME_IT_WAKES_AND_NO_OTHERS(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The ports listed below, each time " + genie + " starts, and no others.";
+                    case GERMAN -> "Die unten gelisteten Ports, jedes Mal wenn " + genie + " startet, und keine anderen.";
+                    case SPANISH -> "Los puertos listados abajo, cada vez que " + genie + " se inicia, y ningún otro.";
+                    case JAPANESE -> genie + " が起動するたびに、下の一覧のポートだけを開きます。";
+                    case CHINESE -> "每次 " + genie + " 启动时，只开放下面列出的端口，不开放其他端口。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The ports listed below, each time " + genie + " wakes, and no others.";
                 case GERMAN -> "Die unten gelisteten Ports, jedes Mal wenn " + genie + " aufwacht, und keine anderen.";
@@ -3816,6 +5195,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_LISTED_PORTS_AND_EACH_WEB_SERVER_IT_STARTS_ONCE_YOU_ALLOW_IT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The listed ports, and each web server " + genie + " starts while running, once you allow it at the top of its pages. No answer within a minute counts as no.";
+                    case GERMAN -> "Die gelisteten Ports und jeden Webserver, den " + genie + " im Betrieb startet, sobald du ihn oben auf seinen Seiten erlaubst. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
+                    case SPANISH -> "Los puertos listados y cada servidor web que " + genie + " inicie mientras está en marcha, en cuanto lo permitas arriba en sus páginas. Si no respondes en un minuto, cuenta como un no.";
+                    case JAPANESE -> "一覧のポートに加え、" + genie + " が実行中に起動した Web サーバーを、ページ上部であなたが許可したときに開きます。1 分以内に答えがなければ「いいえ」として扱われます。";
+                    case CHINESE -> "列出的端口，以及 " + genie + " 运行时启动的每个网页服务器，在你于它页面顶部允许之后开放。一分钟内没有回答就算作拒绝。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The listed ports, and each web server " + genie + " starts while awake, once you allow it at the top of its pages. No answer within a minute counts as no.";
                 case GERMAN -> "Die gelisteten Ports und jeden Webserver, den " + genie + " im Wachsein startet, sobald du ihn oben auf seinen Seiten erlaubst. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
@@ -3826,6 +5214,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_LISTED_PORTS_AND_EVERY_WEB_SERVER_IT_STARTS_UNASKED(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The listed ports, and every web server " + genie + " starts while running, unasked. A page it serves runs in your browser, where it can reach your other local web servers.";
+                    case GERMAN -> "Die gelisteten Ports und jeden Webserver, den " + genie + " im Betrieb startet, ohne zu fragen. Eine Seite davon läuft in deinem Browser, wo sie deine anderen lokalen Webserver erreichen kann.";
+                    case SPANISH -> "Los puertos listados y todo servidor web que " + genie + " inicie mientras está en marcha, sin preguntar. Una página suya se ejecuta en tu navegador, desde donde puede alcanzar tus otros servidores web locales.";
+                    case JAPANESE -> "一覧のポートに加え、" + genie + " が実行中に起動したすべての Web サーバーを、確認なしで開きます。そのページはあなたのブラウザーで動き、ほかのローカル Web サーバーにもアクセスできます。";
+                    case CHINESE -> "列出的端口，以及 " + genie + " 运行时启动的所有网页服务器，无需询问。它提供的页面在你的浏览器里运行，能访问你本机的其他网页服务器。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The listed ports, and every web server " + genie + " starts while awake, unasked. A page it serves runs in your browser, where it can reach your other local web servers.";
                 case GERMAN -> "Die gelisteten Ports und jeden Webserver, den " + genie + " im Wachsein startet, ohne zu fragen. Eine Seite davon läuft in deinem Browser, wo sie deine anderen lokalen Webserver erreichen kann.";
@@ -3836,6 +5233,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LISTED_IN_ITS_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "LISTED IN ITS LAMP";
+                    case GERMAN -> "IN SEINER LAMPE GELISTET";
+                    case SPANISH -> "LISTADOS EN SU LÁMPARA";
+                    case JAPANESE -> "ランプの一覧";
+                    case CHINESE -> "灯中列出的";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "LISTED IN ITS LAMP";
                 case GERMAN -> "IN SEINER LAMPE GELISTET";
@@ -3846,6 +5252,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String EACH_A_NAME_AND_ITS_PORT_IN_THE_SANDBOX_PUBLISHED_EACH_TIME_IT_WAKES(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Each with a name that says what it is for, and its port in the sandbox. Published each time " + genie + " starts, unless None is chosen above.";
+                    case GERMAN -> "Jeder mit einem Namen, der sagt, wofür er ist, und seinem Port in der Sandbox. Freigegeben jedes Mal, wenn " + genie + " startet, außer oben ist Keine gewählt.";
+                    case SPANISH -> "Cada uno con un nombre que dice para qué es, y su puerto en el sandbox. Se publican cada vez que " + genie + " se inicia, salvo que arriba esté elegido Ninguno.";
+                    case JAPANESE -> "それぞれ用途を表す名前と、サンドボックス内のポートです。上で「なし」を選ばない限り、" + genie + " が起動するたびに公開されます。";
+                    case CHINESE -> "每个都有一个说明用途的名字，以及它在沙盒里的端口。除非上面选了“无”，每次 " + genie + " 启动都会发布。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Each with a name that says what it is for, and its port in the sandbox. Published each time " + genie + " wakes, unless None is chosen above.";
                 case GERMAN -> "Jeder mit einem Namen, der sagt, wofür er ist, und seinem Port in der Sandbox. Freigegeben jedes Mal, wenn " + genie + " aufwacht, außer oben ist Keine gewählt.";
@@ -3856,6 +5271,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PUBLISHED_AS_IT_WOKE_EACH_PORT_IN_THE_SANDBOX_AND_THE_LINK_THAT_OPENS_IT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Published as " + genie + " started: each port in the sandbox, and the link that opens it in your browser. They close when it stops.";
+                    case GERMAN -> "Freigegeben, als " + genie + " startete: jeder Port in der Sandbox und der Link, der ihn in deinem Browser öffnet. Sie schließen sich, wenn es stoppt.";
+                    case SPANISH -> "Publicados cuando " + genie + " se inició: cada puerto del sandbox y el enlace que lo abre en tu navegador. Se cierran cuando se detiene.";
+                    case JAPANESE -> genie + " の起動時に公開されました。サンドボックス内の各ポートと、それをブラウザーで開くリンクです。停止すると閉じます。";
+                    case CHINESE -> genie + " 启动时已发布：沙盒里的每个端口，以及在你的浏览器中打开它的链接。它停止时会关闭。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Published as " + genie + " woke: each port in the sandbox, and the link that opens it in your browser. They close when it sleeps.";
                 case GERMAN -> "Freigegeben, als " + genie + " aufwachte: jeder Port in der Sandbox und der Link, der ihn in deinem Browser öffnet. Sie schließen sich, wenn er schläft.";
@@ -3956,6 +5380,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WEB_SERVERS_IT_STARTED_SINCE_IT_WOKE_WITH_THE_PROGRAM_SERVING_EACH(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Web servers " + genie + " started since it started, as the choice above allows, with the program serving each. They close when it stops.";
+                    case GERMAN -> "Webserver, die " + genie + " seit dem Start gestartet hat, soweit die Wahl oben es erlaubt, jeweils mit dem Programm dahinter. Sie schließen sich, wenn es stoppt.";
+                    case SPANISH -> "Servidores web que " + genie + " ha iniciado desde que se inició, según lo permita la opción de arriba, cada uno con el programa que lo sirve. Se cierran cuando se detiene.";
+                    case JAPANESE -> genie + " の起動後に起動し、上の設定で開かれた Web サーバーです。それぞれを提供しているプログラムも表示します。停止すると閉じます。";
+                    case CHINESE -> genie + " 启动后启动、且上面的设置允许开放的网页服务器，并附上提供它的程序。它停止时会关闭。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Web servers " + genie + " started since it woke, as the choice above allows, with the program serving each. They close when it sleeps.";
                 case GERMAN -> "Webserver, die " + genie + " seit dem Aufwachen gestartet hat, soweit die Wahl oben es erlaubt, jeweils mit dem Programm dahinter. Sie schließen sich, wenn er schläft.";
@@ -4507,6 +5940,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The MCP part's button's tooltip.
         public String MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "MCP servers: tools for the agent from services elsewhere";
+                    case GERMAN -> "MCP-Server: Werkzeuge für den Agenten von Diensten anderswo";
+                    case SPANISH -> "Servidores MCP: herramientas para el agente de servicios externos";
+                    case JAPANESE -> "MCP サーバー：外部サービスからエージェントに渡すツール";
+                    case CHINESE -> "MCP 服务器：来自外部服务、供智能体使用的工具";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "MCP servers: tools for the genie from services elsewhere";
                 case GERMAN -> "MCP-Server: Werkzeuge für den Dschinn von Diensten anderswo";
@@ -4527,6 +5969,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_OWN_SERVERS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "ITS OWN SERVERS";
+                    case GERMAN -> "SEINE EIGENEN SERVER";
+                    case SPANISH -> "SUS PROPIOS SERVIDORES";
+                    case JAPANESE -> "このサンドボックスのサーバー";
+                    case CHINESE -> "它自己的服务器";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "ITS OWN SERVERS";
                 case GERMAN -> "SEINE EIGENEN SERVER";
@@ -4547,6 +5998,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String CLICK_A_SERVER_TO_CHANGE_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Kept in its lamp, apart from a pasted token. Click a server to change it.";
+                    case GERMAN -> "In seiner Lampe gespeichert, bis auf ein eingefügtes Token. Klick einen Server an, um ihn zu ändern.";
+                    case SPANISH -> "Se guardan en su lámpara, salvo un token pegado. Haz clic en un servidor para cambiarlo.";
+                    case JAPANESE -> "貼り付けたトークン以外は、ランプに保存されます。サーバーをクリックすると変更できます。";
+                    case CHINESE -> "除粘贴的令牌外，都保存在它的灯里。点击一个服务器即可修改。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Kept in its lamp, apart from a pasted token. Click a server to change it.";
                 case GERMAN -> "In seiner Lampe gespeichert, bis auf ein eingefügtes Token. Klick einen Server an, um ihn zu ändern.";
@@ -4647,6 +6107,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PASTE_IT_HERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Pasted here, Oillamp - GUI keeps it in a file only you can read, never in the lamp's file. It wins over the variable.";
+                    case GERMAN -> "Hier eingefügt, bewahrt Oillamp - GUI es in einer Datei auf, die nur du lesen kannst, nie in der Datei der Lampe. Es geht der Variable vor.";
+                    case SPANISH -> "Pegado aquí, Oillamp - GUI lo guarda en un archivo que solo tú puedes leer, nunca en el archivo de la lámpara. Tiene prioridad sobre la variable.";
+                    case JAPANESE -> "ここに貼り付けると、Oillamp - GUI はあなただけが読めるファイルに保存します。ランプのファイルには書きません。変数より優先されます。";
+                    case CHINESE -> "粘贴在这里时，Oillamp - GUI 会把它保存在只有你能读的文件里，绝不写进灯的文件。它优先于变量。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Pasted here, Genies keeps it in a file only you can read, never in the lamp's file. It wins over the variable.";
                 case GERMAN -> "Hier eingefügt, bewahrt Genies es in einer Datei auf, die nur du lesen kannst, nie in der Datei der Lampe. Es geht der Variable vor.";
@@ -4667,6 +6136,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String OILLAMP_READS_THIS_VARIABLE_WHEN_IT_WAKES(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "oillamp reads this variable from its own environment when " + genie + " starts, such as WIKI_TOKEN.";
+                    case GERMAN -> "oillamp liest diese Variable aus seiner eigenen Umgebung, wenn " + genie + " startet, etwa WIKI_TOKEN.";
+                    case SPANISH -> "oillamp lee esta variable de su propio entorno cuando " + genie + " se inicia, por ejemplo WIKI_TOKEN.";
+                    case JAPANESE -> genie + " が起動するとき、oillamp が自分の環境からこの変数を読みます。例：WIKI_TOKEN。";
+                    case CHINESE -> genie + " 启动时，oillamp 会从它自己的环境里读取这个变量，如 WIKI_TOKEN。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp reads this variable from its own environment when " + genie + " wakes, such as WIKI_TOKEN.";
                 case GERMAN -> "oillamp liest diese Variable aus seiner eigenen Umgebung, wenn " + genie + " aufwacht, etwa WIKI_TOKEN.";
@@ -4727,6 +6205,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FOR_ALL_YOUR_LAMPS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "FOR ALL YOUR LAMPS";
+                    case GERMAN -> "FÜR ALLE DEINE LAMPEN";
+                    case SPANISH -> "PARA TODAS TUS LÁMPARAS";
+                    case JAPANESE -> "すべてのランプ用";
+                    case CHINESE -> "用于你所有的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "FOR ALL YOUR LAMPS";
                 case GERMAN -> "FÜR ALLE DEINE LAMPEN";
@@ -4737,6 +6224,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FROM_YOUR_OWN_CONFIG_A_SERVER_OF_ITS_OWN_REPLACES_ONE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "From your ~/.config/oillamp/config.toml, which every lamp of yours gets; change them there. A server of its own with the same name replaces one of these.";
+                    case GERMAN -> "Aus deiner ~/.config/oillamp/config.toml, die jede deiner Lampen bekommt; ändere sie dort. Ein eigener Server mit demselben Namen ersetzt einen von diesen.";
+                    case SPANISH -> "De tu ~/.config/oillamp/config.toml, que reciben todas tus lámparas; cámbialos allí. Un servidor propio con el mismo nombre sustituye a uno de estos.";
+                    case JAPANESE -> "~/.config/oillamp/config.toml から。あなたのすべてのランプが使います。変更はそこで行ってください。同じ名前のこのサンドボックスのサーバーが、これらを置き換えます。";
+                    case CHINESE -> "来自你的 ~/.config/oillamp/config.toml，你所有的灯都会用到；请在那里修改。它自己的同名服务器会替换其中的一个。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "From your ~/.config/oillamp/config.toml, which every lamp of yours gets; change them there. A server of its own with the same name replaces one of these.";
                 case GERMAN -> "Aus deiner ~/.config/oillamp/config.toml, die jede deiner Lampen bekommt; ändere sie dort. Ein eigener Server mit demselben Namen ersetzt einen von diesen.";
@@ -4757,6 +6253,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String REPLACED_BY_ITS_OWN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "replaced by its own";
+                    case GERMAN -> "durch einen eigenen ersetzt";
+                    case SPANISH -> "sustituido por uno propio";
+                    case JAPANESE -> "このサンドボックスのもので置き換え";
+                    case CHINESE -> "被它自己的替换";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "replaced by its own";
                 case GERMAN -> "durch einen eigenen ersetzt";
@@ -4819,6 +6324,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The AG-UI part's button's tooltip.
         public String AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "AG-UI: other chat apps that talk to the agent";
+                    case GERMAN -> "AG-UI: andere Chat-Apps, die mit dem Agenten sprechen";
+                    case SPANISH -> "AG-UI: otras apps de chat que hablan con el agente";
+                    case JAPANESE -> "AG-UI：エージェントと話す他のチャットアプリ";
+                    case CHINESE -> "AG-UI：与智能体对话的其他聊天应用";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "AG-UI: other chat apps that talk to the genie";
                 case GERMAN -> "AG-UI: andere Chat-Apps, die mit dem Dschinn sprechen";
@@ -4841,6 +6355,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The model part's button's tooltip.
         public String MODEL_WHICH_MODEL_THE_GENIE_ANSWERS_WITH() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Model: which model the agent answers with";
+                    case GERMAN -> "Modell: mit welchem Modell der Agent antwortet";
+                    case SPANISH -> "Modelo: con qué modelo responde el agente";
+                    case JAPANESE -> "モデル：エージェントが応答に使うモデル";
+                    case CHINESE -> "模型：智能体用哪个模型回答";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Model: which model the genie answers with";
                 case GERMAN -> "Modell: mit welchem Modell der Dschinn antwortet";
@@ -4851,6 +6374,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String AG_UI_LETS_OTHER_CHAT_APPS_TALK_TO_IT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "AG-UI lets other chat apps, such as one on your phone, talk to " + genie + " while it is running. Whoever has one of its tokens can do whatever " + genie + " can, host access included.";
+                    case GERMAN -> "Mit AG-UI können andere Chat-Apps, etwa eine auf deinem Handy, mit " + genie + " sprechen, solange es läuft. Wer eines seiner Tokens hat, kann alles, was " + genie + " kann, auch auf diesem Rechner.";
+                    case SPANISH -> "AG-UI permite que otras apps de chat, como una en tu móvil, hablen con " + genie + " mientras está en marcha. Quien tenga uno de sus tokens puede hacer todo lo que " + genie + " puede, acceso al equipo incluido.";
+                    case JAPANESE -> "AG-UI を使うと、スマートフォンのアプリなど他のチャットアプリが、実行中の " + genie + " と話せます。トークンを持つ人は、このコンピューターへのアクセスを含め、" + genie + " にできることをすべてできます。";
+                    case CHINESE -> "借助 AG-UI，其他聊天应用（比如手机上的应用）可以在 " + genie + " 运行时与它对话。持有它的令牌的人可以做 " + genie + " 能做的一切，包括主机访问。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "AG-UI lets other chat apps, such as one on your phone, talk to " + genie + " while it is awake. Whoever has one of its tokens can do whatever " + genie + " can, host access included.";
                 case GERMAN -> "Mit AG-UI können andere Chat-Apps, etwa eine auf deinem Handy, mit " + genie + " sprechen, solange er wach ist. Wer eines seiner Tokens hat, kann alles, was " + genie + " kann, auch auf diesem Rechner.";
@@ -4921,6 +6453,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FROM_ANYWHERE_IROH_PASSES_IT_ON() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "From anywhere: it listens on this computer only, and Iroh passes on what your devices send it, with Tor as fallback. Its address is a key the lamp makes when you save this, and keeps.";
+                    case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und Iroh reicht weiter, was deine Geräte ihm schicken, mit Tor als Rückfall. Seine Adresse ist ein Schlüssel, den die Lampe beim Speichern davon erzeugt und behält.";
+                    case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, e Iroh le pasa lo que tus dispositivos le envían, con Tor como alternativa. Su dirección es una clave que la lámpara crea al guardar esto, y conserva.";
+                    case JAPANESE -> "どこからでも：このコンピューター上でのみ待ち受け、Iroh がデバイスから送られたものを中継し、Tor を予備として使います。アドレスは、これを保存したときにランプが作り、保ち続ける鍵です。";
+                    case CHINESE -> "随处可达：它只在这台计算机上监听，由 Iroh 转交你的设备发来的内容，并以 Tor 作为后备。它的地址是一把密钥，由灯在你保存此设置时生成并一直保留。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "From anywhere: it listens on this computer only, and Iroh passes on what your devices send it, with Tor as fallback. Its address is a key the lamp makes when you save this, and keeps.";
                 case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und Iroh reicht weiter, was deine Geräte ihm schicken, mit Tor als Rückfall. Seine Adresse ist ein Schlüssel, den die Lampe beim Speichern davon erzeugt und behält.";
@@ -4932,6 +6473,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// What a new token says first while it serves from anywhere and the lamp has no address yet, as before it is saved.
         public String SAVE_AND_THE_LINK_AND_ITS_CODE_APPEAR_HERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Save, and the link and its QR code appear here, with the lamp's address and this token. It is shown until you leave this page, or copy it now.";
+                    case GERMAN -> "Speicher, und der Link und sein QR-Code erscheinen hier, mit der Adresse der Lampe und diesem Token. Er wird gezeigt, bis du diese Seite verlässt, oder kopier ihn jetzt.";
+                    case SPANISH -> "Guarda, y el enlace y su código QR aparecen aquí, con la dirección de la lámpara y este token. Se muestra hasta que salgas de esta página, o cópialo ahora.";
+                    case JAPANESE -> "保存すると、ランプのアドレスとこのトークンを含むリンクと QR コードがここに表示されます。このページを離れるまで表示されます。今コピーしても構いません。";
+                    case CHINESE -> "保存后，包含灯的地址和这个令牌的链接及其二维码会出现在这里。在你离开此页面之前会一直显示，也可以现在复制。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save, and the link and its QR code appear here, with the lamp's address and this token. It is shown until you leave this page, or copy it now.";
                 case GERMAN -> "Speicher, und der Link und sein QR-Code erscheinen hier, mit der Adresse der Lampe und diesem Token. Er wird gezeigt, bis du diese Seite verlässt, oder kopier ihn jetzt.";
@@ -4953,6 +6503,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// What Copy beside the lamp's address from anywhere says to a pointer that rests on it.
         public String COPY_THE_ADDRESS_FROM_ANYWHERE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Copy the lamp's address for your own devices. The chat app then signs in with a token or a username and password.";
+                    case GERMAN -> "Die Adresse der Lampe für deine eigenen Geräte kopieren. Die Chat-App meldet sich dann mit einem Token oder mit Benutzername und Passwort an.";
+                    case SPANISH -> "Copiar la dirección de la lámpara para tus propios dispositivos. La app de chat inicia sesión luego con un token o con usuario y contraseña.";
+                    case JAPANESE -> "自分のデバイス用にランプのアドレスをコピーします。チャットアプリはその後、トークンかユーザー名とパスワードでサインインします。";
+                    case CHINESE -> "复制灯的地址，供你自己的设备使用。聊天应用随后用令牌或用户名和密码登录。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Copy the lamp's address for your own devices. The chat app then signs in with a token or a username and password.";
                 case GERMAN -> "Die Adresse der Lampe für deine eigenen Geräte kopieren. Die Chat-App meldet sich dann mit einem Token oder mit Benutzername und Passwort an.";
@@ -5056,6 +6615,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_KEEPS_ONLY_A_HASH_OF_EACH_TOKEN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Each chat app signs in with a token. Oillamp - GUI keeps only a hash of each, so it cannot show one again.";
+                    case GERMAN -> "Jede Chat-App meldet sich mit einem Token an. Oillamp - GUI behält von jedem nur einen Hash und kann es daher nicht noch einmal zeigen.";
+                    case SPANISH -> "Cada app de chat entra con un token. Oillamp - GUI guarda solo un hash de cada uno, así que no puede volver a mostrarlo.";
+                    case JAPANESE -> "チャットアプリはトークンで接続します。Oillamp - GUI は各トークンのハッシュしか残さないため、もう一度表示することはできません。";
+                    case CHINESE -> "每个聊天应用都用令牌登录。Oillamp - GUI 只保留每个令牌的哈希，因此无法再次显示它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Each chat app signs in with a token. Genies keeps only a hash of each, so it cannot show one again.";
                 case GERMAN -> "Jede Chat-App meldet sich mit einem Token an. Genies behält von jedem nur einen Hash und kann es daher nicht noch einmal zeigen.";
@@ -5370,6 +6938,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WRITE_THESE_SETTINGS_INTO_THE_GENIES_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Write these settings into the sandbox's lamp";
+                    case GERMAN -> "Diese Einstellungen in die Lampe der Sandbox schreiben";
+                    case SPANISH -> "Escribir estos ajustes en la lámpara del sandbox";
+                    case JAPANESE -> "この設定をサンドボックスのランプに書き込みます";
+                    case CHINESE -> "将这些设置写入沙箱的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Write these settings into the genie's lamp";
                 case GERMAN -> "Diese Einstellungen in die Lampe des Dschinns schreiben";
@@ -5442,6 +7019,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHEN_YOU_ARE_ASKED_THE_QUESTION_APPEARS_AT_THE_TOP_OF_THE_GENIES_PAGES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "When you are asked, the question appears at the top of the sandbox's pages, with Refuse and Allow. No answer within a minute counts as no.";
+                    case GERMAN -> "Wirst du gefragt, erscheint die Frage oben auf den Seiten der Sandbox, mit Ablehnen und Erlauben. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
+                    case SPANISH -> "Cuando se te pregunta, la pregunta aparece arriba, en las páginas del sandbox, con Rechazar y Permitir. Si no respondes en un minuto, cuenta como un no.";
+                    case JAPANESE -> "確認が必要なときは、サンドボックスのページの上部に「拒否」と「許可」付きで質問が表示されます。1 分以内に答えがなければ「いいえ」として扱われます。";
+                    case CHINESE -> "需要询问你时，问题会出现在沙箱页面的顶部，并附有“拒绝”和“允许”。一分钟内没有回答就算作拒绝。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "When you are asked, the question appears at the top of the genie's pages, with Refuse and Allow. No answer within a minute counts as no.";
                 case GERMAN -> "Wirst du gefragt, erscheint die Frage oben auf den Seiten des Dschinns, mit Ablehnen und Erlauben. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
@@ -5475,6 +7061,15 @@ public record Lang(Spoken spoken, Tone tone) {
         /// While the genie sleeps: which `parts` have changes, such as "Web and AG-UI", and that only Save
         /// puts them into effect.
         public String YOUR_CHANGES_TO_LIVE_ON_THIS_PAGE_ONLY(String parts, String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Your changes to " + parts + " are only on this page. " + genie + " starts with what is saved.";
+                    case GERMAN -> "Deine Änderungen an " + parts + " gibt es nur auf dieser Seite. " + genie + " startet mit dem, was gespeichert ist.";
+                    case SPANISH -> "Tus cambios en " + parts + " solo están en esta página. " + genie + " se inicia con lo que está guardado.";
+                    case JAPANESE -> parts + " への変更はこのページにしかありません。" + genie + " は保存された設定で起動します。";
+                    case CHINESE -> "你对" + parts + "的更改只在这个页面上。" + genie + " 启动时使用的是已保存的设置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Your changes to " + parts + " are only on this page. " + genie + " wakes with what is saved.";
                 case GERMAN -> "Deine Änderungen an " + parts + " gibt es nur auf dieser Seite. " + genie + " wacht mit dem auf, was gespeichert ist.";
@@ -5486,6 +7081,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The user asked the genie to wake while `parts` had changes not saved yet: it waits.
         public String IT_WAITS_TO_WAKE_UNTIL_YOU_SAVE_OR_DISCARD(String parts, String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " has not started yet: your changes to " + parts + " are not saved. Save them, and it starts with them; discard them, and it starts with what is saved.";
+                    case GERMAN -> genie + " ist noch nicht gestartet: Deine Änderungen an " + parts + " sind nicht gespeichert. Speichere sie, dann startet " + genie + " mit ihnen; verwirf sie, dann mit dem, was gespeichert ist.";
+                    case SPANISH -> genie + " aún no se ha iniciado: tus cambios en " + parts + " no están guardados. Guárdalos y se iniciará con ellos; descártalos y se iniciará con lo guardado.";
+                    case JAPANESE -> genie + " はまだ起動していません。" + parts + " への変更が保存されていません。保存すると変更を反映して起動し、破棄すると保存済みの設定で起動します。";
+                    case CHINESE -> genie + " 还没有启动：你对" + parts + "的更改尚未保存。保存后，它会带着这些更改启动；放弃后，它会使用已保存的设置启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " has not woken yet: your changes to " + parts + " are not saved. Save them, and it wakes with them; discard them, and it wakes with what is saved.";
                 case GERMAN -> genie + " ist noch nicht aufgewacht: Deine Änderungen an " + parts + " sind nicht gespeichert. Speichere sie, dann wacht " + genie + " mit ihnen auf; verwirf sie, dann mit dem, was gespeichert ist.";
@@ -5497,6 +7101,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The genie is awake, and `parts` have changes not saved: they do nothing.
         public String IT_WOKE_WITHOUT_YOUR_CHANGES_TO(String parts, String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " started with what is saved: your changes to " + parts + " are not saved and do nothing. Stop it to save them, or undo them.";
+                    case GERMAN -> genie + " ist mit dem gestartet, was gespeichert ist: Deine Änderungen an " + parts + " sind nicht gespeichert und wirken nicht. Stoppe " + genie + ", um sie zu speichern, oder mach sie rückgängig.";
+                    case SPANISH -> genie + " se inició con lo guardado: tus cambios en " + parts + " no están guardados y no tienen efecto. Detenlo para guardarlos, o deshazlos.";
+                    case JAPANESE -> genie + " は保存された設定で起動しました。" + parts + " への変更は保存されておらず、効果がありません。保存するには停止するか、変更を元に戻してください。";
+                    case CHINESE -> genie + " 已使用已保存的设置启动：你对" + parts + "的更改尚未保存，不会生效。停止它后再保存，或者撤销这些更改。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " woke with what is saved: your changes to " + parts + " are not saved and do nothing. Send it to sleep to save them, or undo them.";
                 case GERMAN -> genie + " ist mit dem aufgewacht, was gespeichert ist: Deine Änderungen an " + parts + " sind nicht gespeichert und wirken nicht. Schick " + genie + " schlafen, um sie zu speichern, oder mach sie rückgängig.";
@@ -5507,6 +7120,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SAVE_AND_WAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Save and start";
+                    case GERMAN -> "Speichern und starten";
+                    case SPANISH -> "Guardar e iniciar";
+                    case JAPANESE -> "保存して起動";
+                    case CHINESE -> "保存并启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save and wake";
                 case GERMAN -> "Speichern und wecken";
@@ -5517,6 +7139,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DISCARD_AND_WAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Discard and start";
+                    case GERMAN -> "Verwerfen und starten";
+                    case SPANISH -> "Descartar e iniciar";
+                    case JAPANESE -> "破棄して起動";
+                    case CHINESE -> "放弃并启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Discard and wake";
                 case GERMAN -> "Verwerfen und wecken";
@@ -5528,6 +7159,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// What the banner's Save says to a pointer that rests on it.
         public String SAVE_EVERY_PART_WITH_CHANGES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Write the changes of every part into the sandbox's lamp";
+                    case GERMAN -> "Die Änderungen aller Bereiche in die Lampe der Sandbox schreiben";
+                    case SPANISH -> "Escribir los cambios de todas las partes en la lámpara del sandbox";
+                    case JAPANESE -> "すべての項目の変更をサンドボックスのランプに書き込みます";
+                    case CHINESE -> "把所有部分的更改写入沙箱的灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Write the changes of every part into the genie's lamp";
                 case GERMAN -> "Die Änderungen aller Bereiche in die Lampe des Dschinns schreiben";
@@ -5571,6 +7211,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOT_RUNNING_IT_STARTS_WHEN_WAKES(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Not running: " + genie + " is stopped. The server starts when " + genie + " starts.";
+                    case GERMAN -> "Läuft nicht: " + genie + " ist gestoppt. Der Server startet, wenn " + genie + " startet.";
+                    case SPANISH -> "No está en marcha: " + genie + " está detenido. El servidor arranca cuando " + genie + " se inicia.";
+                    case JAPANESE -> "停止中：" + genie + " は停止しています。" + genie + " が起動するとサーバーが起動します。";
+                    case CHINESE -> "未运行：" + genie + " 已停止。" + genie + " 启动时服务器才会启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Not running: " + genie + " sleeps. The server starts when " + genie + " wakes.";
                 case GERMAN -> "Läuft nicht: " + genie + " schläft. Der Server startet, wenn " + genie + " aufwacht.";
@@ -5591,6 +7240,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOT_RUNNING_IT_WOKE_WITH_AG_UI_OFF(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Not running: " + genie + " started with AG-UI off.";
+                    case GERMAN -> "Läuft nicht: " + genie + " ist mit ausgeschaltetem AG-UI gestartet.";
+                    case SPANISH -> "No está en marcha: " + genie + " se inició con AG-UI desactivado.";
+                    case JAPANESE -> "停止中：" + genie + " は AG-UI がオフの状態で起動しました。";
+                    case CHINESE -> "未运行：" + genie + " 启动时 AG-UI 是关闭的。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Not running: " + genie + " woke with AG-UI off.";
                 case GERMAN -> "Läuft nicht: " + genie + " ist mit ausgeschaltetem AG-UI aufgewacht.";
@@ -5601,6 +7259,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOT_RUNNING_YET_IT_IS_WAKING(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Not running yet: " + genie + " is starting.";
+                    case GERMAN -> "Läuft noch nicht: " + genie + " startet gerade.";
+                    case SPANISH -> "Aún no está en marcha: " + genie + " se está iniciando.";
+                    case JAPANESE -> "まだ起動していません：" + genie + " を起動しています。";
+                    case CHINESE -> "尚未运行：" + genie + " 正在启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Not running yet: " + genie + " is waking.";
                 case GERMAN -> "Läuft noch nicht: " + genie + " wacht gerade auf.";
@@ -5613,6 +7280,15 @@ public record Lang(Spoken spoken, Tone tone) {
         /// The AG-UI server runs with other settings than the lamp's file has, as after the file was
         /// changed by hand.
         public String IT_RUNS_OTHER_SETTINGS_THAN_THESE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The server runs with the settings " + genie + " started with, which differ from these: the lamp's file changed since. These take effect when " + genie + " starts next.";
+                    case GERMAN -> "Der Server läuft mit den Einstellungen, mit denen " + genie + " gestartet ist, und die weichen von diesen ab: Die Datei der Lampe hat sich seitdem geändert. Diese gelten, wenn " + genie + " das nächste Mal startet.";
+                    case SPANISH -> "El servidor funciona con los ajustes con los que se inició " + genie + ", que no son estos: el archivo de la lámpara cambió desde entonces. Estos se aplican cuando " + genie + " se inicie la próxima vez.";
+                    case JAPANESE -> "サーバーは " + genie + " の起動時の設定で動いており、ここに表示された設定とは異なります。その後ランプのファイルが変更されました。この設定は " + genie + " が次に起動したときに有効になります。";
+                    case CHINESE -> "服务器正在使用 " + genie + " 启动时的设置运行，与这里的设置不同：灯的文件此后被修改过。这些设置将在 " + genie + " 下次启动时生效。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The server runs with the settings " + genie + " woke with, which differ from these: the lamp's file changed since. These take effect when " + genie + " wakes next.";
                 case GERMAN -> "Der Server läuft mit den Einstellungen, mit denen " + genie + " aufgewacht ist, und die weichen von diesen ab: Die Datei der Lampe hat sich seitdem geändert. Diese gelten, wenn " + genie + " das nächste Mal aufwacht.";
@@ -5633,6 +7309,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NO_CHAT_APP_HAS_REACHED_IT_SINCE_IT_WOKE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "No chat app has reached " + genie + " since it started.";
+                    case GERMAN -> "Seit " + genie + " gestartet ist, hat sich keine Chat-App gemeldet.";
+                    case SPANISH -> "Ninguna app de chat ha llegado a " + genie + " desde que se inició.";
+                    case JAPANESE -> genie + " の起動後、チャットアプリからの接続はありません。";
+                    case CHINESE -> "自 " + genie + " 启动后，还没有聊天应用连接过。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "No chat app has reached " + genie + " since it woke.";
                 case GERMAN -> "Seit " + genie + " aufgewacht ist, hat sich keine Chat-App gemeldet.";
@@ -5643,6 +7328,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_CHAT_APPS_DID_SINCE_IT_WOKE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "What chat apps did since " + genie + " started, the latest first. A refused one tells you what to change.";
+                    case GERMAN -> "Was Chat-Apps getan haben, seit " + genie + " gestartet ist, das Neueste zuerst. Eine abgewiesene sagt dir, was du ändern musst.";
+                    case SPANISH -> "Lo que hicieron las apps de chat desde que " + genie + " se inició, lo último primero. Una rechazada te dice qué cambiar.";
+                    case JAPANESE -> genie + " の起動後のチャットアプリの接続です（新しい順）。拒否された接続は、何を変えればよいかを示します。";
+                    case CHINESE -> "自 " + genie + " 启动后聊天应用的连接，最新的在前。被拒绝的连接会告诉你需要修改什么。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "What chat apps did since " + genie + " woke, the latest first. A refused one tells you what to change.";
                 case GERMAN -> "Was Chat-Apps getan haben, seit " + genie + " aufgewacht ist, das Neueste zuerst. Eine abgewiesene sagt dir, was du ändern musst.";
@@ -5736,6 +7430,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// What a new token's link says first while it serves from anywhere: the lamp's address and the token, shown until the user leaves the page.
         public String SCAN_THE_CODE_WITH_YOUR_PHONE_OR_PASTE_THE_LINK() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Scan the QR code with the chat app on your phone, or paste the link into its address field: it holds the lamp's address and the new token. It is shown until you leave this page.";
+                    case GERMAN -> "Scann den QR-Code mit der Chat-App auf deinem Handy, oder füg den Link in ihr Adressfeld ein: Er enthält die Adresse der Lampe und das neue Token. Er wird gezeigt, bis du diese Seite verlässt.";
+                    case SPANISH -> "Escanea el código QR con la app de chat de tu móvil, o pega el enlace en su campo de dirección: contiene la dirección de la lámpara y el token nuevo. Se muestra hasta que salgas de esta página.";
+                    case JAPANESE -> "スマートフォンのチャットアプリで QR コードを読み取るか、リンクをアドレス欄に貼り付けてください。ランプのアドレスと新しいトークンが含まれています。このページを離れるまで表示されます。";
+                    case CHINESE -> "用手机上的聊天应用扫描二维码，或把链接粘贴到它的地址栏：其中包含灯的地址和新令牌。在你离开此页面之前会一直显示。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Scan the QR code with the chat app on your phone, or paste the link into its address field: it holds the lamp's address and the new token. It is shown until you leave this page.";
                 case GERMAN -> "Scann den QR-Code mit der Chat-App auf deinem Handy, oder füg den Link in ihr Adressfeld ein: Er enthält die Adresse der Lampe und das neue Token. Er wird gezeigt, bis du diese Seite verlässt.";
@@ -6001,6 +7704,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_THE_LAMP_ASKED_AND_TOLD_YOU(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "What " + genie + "'s lamp asked you and told you, and what went on inside Oillamp - GUI.";
+                    case GERMAN -> "Was die Lampe von " + genie + " dich gefragt und dir gesagt hat, und was in Oillamp - GUI vor sich ging.";
+                    case SPANISH -> "Lo que la lámpara de " + genie + " te preguntó y te contó, y lo que pasó dentro de Oillamp - GUI.";
+                    case JAPANESE -> genie + " のランプがあなたに尋ねたこと、伝えたこと、そして Oillamp - GUI の中で起きたことです。";
+                    case CHINESE -> genie + " 的灯问过你什么、告诉过你什么，以及 Oillamp - GUI 内部发生了什么。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "What " + genie + "'s lamp asked you and told you, and what went on inside Genies.";
                 case GERMAN -> "Was die Lampe von " + genie + " dich gefragt und dir gesagt hat, und was in Genies vor sich ging.";
@@ -6031,6 +7743,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FROM_THE_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "From the lamp";
+                    case GERMAN -> "Von der Lampe";
+                    case SPANISH -> "De la lámpara";
+                    case JAPANESE -> "ランプから";
+                    case CHINESE -> "来自灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "From the lamp";
                 case GERMAN -> "Von der Lampe";
@@ -6051,6 +7772,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String INSIDE_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Inside Oillamp - GUI";
+                    case GERMAN -> "In Oillamp - GUI";
+                    case SPANISH -> "Dentro de Oillamp - GUI";
+                    case JAPANESE -> "Oillamp - GUI の内部";
+                    case CHINESE -> "Oillamp - GUI 内部";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Inside Genies";
                 case GERMAN -> "In Genies";
@@ -6151,6 +7881,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PORT_OPEN_TO_YOUR_BROWSER_AS_THE_LAMP_LISTS_IT(int port, String name) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Port " + port + " is open to your browser, as the lamp lists it for " + name;
+                    case GERMAN -> "Port " + port + " ist offen für deinen Browser, wie die Lampe ihn für " + name + " vorsieht";
+                    case SPANISH -> "El puerto " + port + " está abierto a tu navegador, como la lámpara lo indica para " + name;
+                    case JAPANESE -> "ランプの設定どおり、" + name + " 用のポート " + port + " がブラウザーに開かれています";
+                    case CHINESE -> "按照灯的设置，为 " + name + " 准备的端口 " + port + " 已向你的浏览器开放";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Port " + port + " is open to your browser, as the lamp lists it for " + name;
                 case GERMAN -> "Port " + port + " ist offen für deinen Browser, wie die Lampe ihn für " + name + " vorsieht";
@@ -6301,6 +8040,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_WAS_LOGGED_THE_LAST_LINES(int lines) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "What Oillamp - GUI, its libraries and the sandboxes' lamps logged: the last " + lines + " lines, the newest at the bottom.";
+                    case GERMAN -> "Was Oillamp - GUI, seine Bibliotheken und die Lampen der Sandboxes protokolliert haben: die letzten " + lines + " Zeilen, die neuesten unten.";
+                    case SPANISH -> "Lo que registraron Oillamp - GUI, sus bibliotecas y las lámparas de los sandboxes: las últimas " + lines + " líneas, las más nuevas abajo.";
+                    case JAPANESE -> "Oillamp - GUI、そのライブラリ、サンドボックスのランプが記録したものです。最新 " + lines + " 行で、新しいものが下です。";
+                    case CHINESE -> "Oillamp - GUI、它的库以及沙箱的灯记录的内容：最近 " + lines + " 行，最新的在最下面。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "What Genies, its libraries and the genies' lamps logged: the last " + lines + " lines, the newest at the bottom.";
                 case GERMAN -> "Was Genies, seine Bibliotheken und die Lampen der Dschinns protokolliert haben: die letzten " + lines + " Zeilen, die neuesten unten.";
@@ -6436,6 +8184,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String CANNOT_USE_TOOLS_SO_A_GENIE_COULD_NOT_WORK_WITH_IT(String model) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> model + " cannot use tools, so an agent could not work with it. Choose a model that can: Oillamp - GUI suggests some, and ollama.com/search?c=tools lists them all.";
+                    case GERMAN -> model + " kann keine Werkzeuge benutzen, ein Agent könnte also nicht damit arbeiten. Wähle ein Modell, das es kann: Oillamp - GUI schlägt einige vor, und ollama.com/search?c=tools listet alle auf.";
+                    case SPANISH -> model + " no puede usar herramientas, así que un agente no podría trabajar con él. Elige un modelo que pueda: Oillamp - GUI sugiere algunos, y ollama.com/search?c=tools los muestra todos.";
+                    case JAPANESE -> model + " はツールを使えないため、エージェントはこのモデルで作業できません。ツールを使えるモデルを選んでください。Oillamp - GUI がいくつか提案しており、ollama.com/search?c=tools にすべて載っています。";
+                    case CHINESE -> model + " 无法使用工具，因此智能体无法用它工作。请选择能使用工具的模型：Oillamp - GUI 推荐了一些，ollama.com/search?c=tools 列出了全部。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> model + " cannot use tools, so a genie could not work with it. Choose a model that can: "
                     + "Genies suggests some, and ollama.com/search?c=tools lists them all.";
@@ -6587,6 +8344,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PREPARING_FOR_GENIES(String model) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Preparing " + model + " for sandboxes…";
+                    case GERMAN -> "Bereite " + model + " für Sandboxes vor…";
+                    case SPANISH -> "Preparando " + model + " para los sandboxes…";
+                    case JAPANESE -> model + " をサンドボックス用に準備中…";
+                    case CHINESE -> "正在为沙箱准备 " + model + "…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Preparing " + model + " for genies…";
                 case GERMAN -> "Bereite " + model + " für Dschinns vor…";
@@ -6617,6 +8383,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOUR_GENIES_MODEL() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Model for your sandboxes";
+                    case GERMAN -> "Modell deiner Sandboxes";
+                    case SPANISH -> "Modelo de tus sandboxes";
+                    case JAPANESE -> "サンドボックスのモデル";
+                    case CHINESE -> "沙箱使用的模型";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Your genies' model";
                 case GERMAN -> "Das Modell deiner Dschinns";
@@ -6637,6 +8412,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHERE_YOUR_GENIES_MODEL_RUNS_AND_HOW_THEY_REACH_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Where your sandboxes' model runs, and how they reach it.";
+                    case GERMAN -> "Wo das Modell deiner Sandboxes läuft und wie sie es erreichen.";
+                    case SPANISH -> "Dónde funciona el modelo de tus sandboxes y cómo llegan a él.";
+                    case JAPANESE -> "サンドボックスのモデルがどこで動き、どうやって接続するか。";
+                    case CHINESE -> "沙箱的模型在哪里运行，以及它们如何连接到模型。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Where your genies' model runs, and how they reach it.";
                 case GERMAN -> "Wo das Modell deiner Dschinns läuft und wie sie es erreichen.";
@@ -6647,6 +8431,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_YOU_WITH_OLLAMA() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI sets up a model on this computer for you, with Ollama: free, and your conversations stay here.";
+                    case GERMAN -> "Oillamp - GUI richtet dir mit Ollama ein Modell auf diesem Rechner ein: kostenlos, und deine Gespräche bleiben hier.";
+                    case SPANISH -> "Oillamp - GUI te instala un modelo en este equipo con Ollama: es gratis y tus conversaciones no salen de aquí.";
+                    case JAPANESE -> "Oillamp - GUI が Ollama を使って、このコンピューターにモデルを用意します。無料で、会話が外に出ることもありません。";
+                    case CHINESE -> "Oillamp - GUI 会用 Ollama 在这台电脑上为你配置模型：免费，而且你的对话不会离开这台电脑。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies sets up a model on this computer for you, with Ollama: free, and your conversations stay here.";
                 case GERMAN -> "Genies richtet dir mit Ollama ein Modell auf diesem Rechner ein: kostenlos, und deine Gespräche bleiben hier.";
@@ -6677,6 +8470,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String BACK_TO_THE_SIMPLE_WAY_OLLAMA_SET_UP_BY_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Back to the simple way: Ollama, set up by Oillamp - GUI";
+                    case GERMAN -> "Zurück zum einfachen Weg: Ollama, eingerichtet von Oillamp - GUI";
+                    case SPANISH -> "Volver a lo sencillo: Ollama, instalado por Oillamp - GUI";
+                    case JAPANESE -> "かんたん設定に戻る：Oillamp - GUI が用意する Ollama";
+                    case CHINESE -> "回到简单方式：由 Oillamp - GUI 配置的 Ollama";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Back to the simple way: Ollama, set up by Genies";
                 case GERMAN -> "Zurück zum einfachen Weg: Ollama, eingerichtet von Genies";
@@ -6697,6 +8499,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_IS_LOOKING_WHAT_THIS_COMPUTER_HAS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI is checking what this computer has…";
+                    case GERMAN -> "Oillamp - GUI schaut, was dieser Rechner hat…";
+                    case SPANISH -> "Oillamp - GUI está mirando qué tiene este equipo…";
+                    case JAPANESE -> "Oillamp - GUI がこのコンピューターの性能を調べています…";
+                    case CHINESE -> "Oillamp - GUI 正在查看这台电脑的配置…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is looking what this computer has…";
                 case GERMAN -> "Genies schaut, was dieser Rechner hat…";
@@ -6727,6 +8538,17 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_SUGGESTS_THE_BEST_MODEL_THIS_COMPUTER_RUNS_WELL() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH ->
+                        "Oillamp - GUI suggests the best model this computer runs well. Any other "
+                        + "Ollama model that can use tools works too: ollama.com/search?c=tools lists them.";
+                    case GERMAN -> "Oillamp - GUI schlägt das beste Modell vor, das auf diesem Rechner gut läuft. Jedes andere Ollama-Modell, das Werkzeuge nutzen kann, geht auch: ollama.com/search?c=tools listet sie auf.";
+                    case SPANISH -> "Oillamp - GUI te sugiere el mejor modelo que funciona bien en este equipo. También sirve cualquier otro modelo de Ollama que sepa usar herramientas: ollama.com/search?c=tools los muestra.";
+                    case JAPANESE -> "Oillamp - GUI は、このコンピューターで快適に動く最適なモデルを提案します。ツールを使える Ollama のモデルなら、ほかのものでも使えます。一覧は ollama.com/search?c=tools にあります。";
+                    case CHINESE -> "Oillamp - GUI 会推荐这台电脑能流畅运行的最佳模型。其他支持工具调用的 Ollama 模型也可以使用，列表见 ollama.com/search?c=tools。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Genies suggests the best model this computer runs well. Any other "
@@ -6739,6 +8561,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOUR_GENIES_USE(String wanted) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Your sandboxes use " + wanted + ".";
+                    case GERMAN -> "Deine Sandboxes nutzen " + wanted + ".";
+                    case SPANISH -> "Tus sandboxes usan " + wanted + ".";
+                    case JAPANESE -> "サンドボックスは " + wanted + " を使っています。";
+                    case CHINESE -> "你的沙箱正在使用 " + wanted + "。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Your genies use " + wanted + ".";
                 case GERMAN -> "Deine Dschinns nutzen " + wanted + ".";
@@ -6769,6 +8600,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String UNTIL_THEN_YOUR_GENIES_USE_EDEN_AI() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Until then, your sandboxes use Eden AI.";
+                    case GERMAN -> "Bis dahin nutzen deine Sandboxes Eden AI.";
+                    case SPANISH -> "Hasta entonces, tus sandboxes usan Eden AI.";
+                    case JAPANESE -> "それまでは、サンドボックスは Eden AI を使います。";
+                    case CHINESE -> "在此之前，你的沙箱会使用 Eden AI。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Until then, your genies use Eden AI.";
                 case GERMAN -> "Bis dahin nutzen deine Dschinns Eden AI.";
@@ -6779,6 +8619,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(String at) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Until then, your sandboxes use the model server at " + at + ".";
+                    case GERMAN -> "Bis dahin nutzen deine Sandboxes den Modellserver unter " + at + ".";
+                    case SPANISH -> "Hasta entonces, tus sandboxes usan el servidor de modelos de " + at + ".";
+                    case JAPANESE -> "それまでは、サンドボックスは " + at + " のモデルサーバーを使います。";
+                    case CHINESE -> "在此之前，你的沙箱会使用位于 " + at + " 的模型服务器。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Until then, your genies use the model server at " + at + ".";
                 case GERMAN -> "Bis dahin nutzen deine Dschinns den Modellserver unter " + at + ".";
@@ -6879,6 +8728,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String FOUND_WHERE_GENIES_WAS_STARTED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Found where Oillamp - GUI was started.";
+                    case GERMAN -> "Dort gefunden, wo Oillamp - GUI gestartet wurde.";
+                    case SPANISH -> "Encontrada donde se inició Oillamp - GUI.";
+                    case JAPANESE -> "Oillamp - GUI を起動した環境で見つかりました。";
+                    case CHINESE -> "已在启动 Oillamp - GUI 的环境中找到。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Found where Genies was started.";
                 case GERMAN -> "Dort gefunden, wo Genies gestartet wurde.";
@@ -6889,6 +8747,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOT_SET_WHERE_GENIES_WAS_STARTED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Not set where Oillamp - GUI was started.";
+                    case GERMAN -> "Dort nicht gesetzt, wo Oillamp - GUI gestartet wurde.";
+                    case SPANISH -> "No está definida donde se inició Oillamp - GUI.";
+                    case JAPANESE -> "Oillamp - GUI を起動した環境では設定されていません。";
+                    case CHINESE -> "启动 Oillamp - GUI 的环境中未设置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Not set where Genies was started.";
                 case GERMAN -> "Dort nicht gesetzt, wo Genies gestartet wurde.";
@@ -6909,6 +8776,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_KEY_STAYS_ON_THIS_COMPUTER_GENIES_NEVER_SEE_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The key stays on this computer. The sandboxes never see it: oillamp adds it to their requests only when they leave the sandbox. An entered key is stored in a file only you can read.";
+                    case GERMAN -> "Der Schlüssel bleibt auf diesem Rechner. Die Sandboxes sehen ihn nie: oillamp fügt ihn ihren Anfragen erst hinzu, wenn sie die Sandbox verlassen. Ein eingegebener Schlüssel liegt in einer Datei, die nur du lesen kannst.";
+                    case SPANISH -> "La clave se queda en este equipo. Los sandboxes nunca la ven: oillamp la añade a sus peticiones cuando salen del sandbox. Una clave introducida se guarda en un archivo que solo tú puedes leer.";
+                    case JAPANESE -> "キーはこのコンピューターから出ません。サンドボックスがキーを見ることはなく、リクエストがサンドボックスを出るときに oillamp が付け加えます。入力したキーは、あなただけが読めるファイルに保存されます。";
+                    case CHINESE -> "密钥只保存在这台电脑上。沙箱永远看不到它：请求离开沙箱时，才由 oillamp 加上密钥。你输入的密钥会保存在只有你能读取的文件中。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "The key stays on this computer. Genies never see it: oillamp adds it to "
@@ -6985,6 +8861,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String CHANGES_TAKE_EFFECT_WHEN_A_GENIE_WAKES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Changes take effect when a sandbox starts.";
+                    case GERMAN -> "Änderungen wirken, sobald eine Sandbox startet.";
+                    case SPANISH -> "Los cambios se aplican cuando un sandbox se inicia.";
+                    case JAPANESE -> "変更はサンドボックスが起動したときに反映されます。";
+                    case CHINESE -> "更改会在沙箱启动时生效。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Changes take effect when a genie wakes.";
                 case GERMAN -> "Änderungen wirken, sobald ein Dschinn aufwacht.";
@@ -6995,6 +8880,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOUR_GENIES_CAN_REACH_THEIR_MODEL() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Your sandboxes can reach their model.";
+                    case GERMAN -> "Deine Sandboxes erreichen ihr Modell.";
+                    case SPANISH -> "Tus sandboxes pueden llegar a su modelo.";
+                    case JAPANESE -> "サンドボックスはモデルに接続できます。";
+                    case CHINESE -> "你的沙箱可以连接到它们的模型。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Your genies can reach their model.";
                 case GERMAN -> "Deine Dschinns erreichen ihr Modell.";
@@ -7015,6 +8909,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOUR_FIRST_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Your first sandbox";
+                    case GERMAN -> "Deine erste Sandbox";
+                    case SPANISH -> "Tu primer sandbox";
+                    case JAPANESE -> "最初のサンドボックス";
+                    case CHINESE -> "你的第一个沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Your first genie";
                 case GERMAN -> "Dein erster Dschinn";
@@ -7025,6 +8928,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String A_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN_THAT_WAKES_AT_ONCE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "A sandbox with its own Linux desktop that starts at once";
+                    case GERMAN -> "Eine Sandbox mit eigenem Linux-Desktop, die sofort startet";
+                    case SPANISH -> "Un sandbox con su propio escritorio Linux, que se inicia enseguida";
+                    case JAPANESE -> "専用の Linux デスクトップを持ち、すぐに起動するサンドボックス";
+                    case CHINESE -> "拥有自己 Linux 桌面、创建后立即启动的沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "A genie, with a sandboxed desktop of its own, that wakes at once";
                 case GERMAN -> "Ein Dschinn mit eigenem Desktop in einer Sandbox, der sofort aufwacht";
@@ -7045,6 +8957,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_LIGHT_AND_ITS_LANGUAGE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Theme and language.";
+                    case GERMAN -> "Design und Sprache.";
+                    case SPANISH -> "Tema e idioma.";
+                    case JAPANESE -> "テーマと言語。";
+                    case CHINESE -> "主题与语言。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Its light, and its language.";
                 case GERMAN -> "Licht und Sprache der Lampe.";
@@ -7055,6 +8976,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_LANGUAGE_GENIES_SPEAKS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The language Oillamp - GUI speaks";
+                    case GERMAN -> "Die Sprache, in der Oillamp - GUI mit dir spricht";
+                    case SPANISH -> "El idioma en el que te habla Oillamp - GUI";
+                    case JAPANESE -> "Oillamp - GUI の表示言語";
+                    case CHINESE -> "Oillamp - GUI 的界面语言";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "The language Genies speaks";
                 case GERMAN -> "Die Sprache, in der Genies mit dir spricht";
@@ -7085,6 +9015,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WELCOME_TO_GENIES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Welcome to Oillamp - GUI";
+                    case GERMAN -> "Willkommen bei Oillamp - GUI";
+                    case SPANISH -> "Te damos la bienvenida a Oillamp - GUI";
+                    case JAPANESE -> "Oillamp - GUI へようこそ";
+                    case CHINESE -> "欢迎使用 Oillamp - GUI";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Welcome to Genies";
                 case GERMAN -> "Willkommen bei Genies";
@@ -7095,6 +9034,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String A_GENIE_IS_AN_AI_HELPER_WITH_A_COMPUTER_OF_ITS_OWN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI is a graphical interface for creating and configuring sandboxes, with an out-of-the-box agent setup.";
+                    case GERMAN -> "Oillamp - GUI ist eine grafische Oberfläche zum Erstellen und Konfigurieren von Sandboxes, mit einer vorkonfigurierten Agent-Einrichtung.";
+                    case SPANISH -> "Oillamp - GUI es una interfaz gráfica para crear y configurar sandboxes, con un agente ya preparado para funcionar.";
+                    case JAPANESE -> "Oillamp - GUI は、サンドボックスを作成して設定するためのグラフィカルなインターフェースで、エージェントをすぐに使える状態で用意します。";
+                    case CHINESE -> "Oillamp - GUI 是一个用于创建和配置沙箱的图形界面，并内置开箱即用的智能体配置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A genie is an AI helper with a computer of its own: a Linux desktop in a sandbox, "
@@ -7107,6 +9055,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_FOUND_AN_EDEN_AI_KEY_WHERE_IT_WAS_STARTED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI found an Eden AI key where it was started, so your sandboxes can use Eden AI right away. Or have Oillamp - GUI set up a model on this computer instead: the simple way, below.";
+                    case GERMAN -> "Oillamp - GUI hat dort, wo es gestartet wurde, einen Eden-AI-Schlüssel gefunden, deine Sandboxes können also sofort Eden AI nutzen. Oder lass Oillamp - GUI stattdessen ein Modell auf diesem Rechner einrichten: der einfache Weg, unten.";
+                    case SPANISH -> "Oillamp - GUI encontró una clave de Eden AI donde se inició, así que tus sandboxes pueden usar Eden AI desde ya. O deja que Oillamp - GUI instale un modelo en este equipo: la forma sencilla, más abajo.";
+                    case JAPANESE -> "Oillamp - GUI を起動した環境で Eden AI のキーが見つかったので、サンドボックスはすぐに Eden AI を使えます。代わりに、このコンピューターにモデルを用意することもできます。下のかんたん設定をご覧ください。";
+                    case CHINESE -> "Oillamp - GUI 在启动环境中找到了 Eden AI 密钥，所以你的沙箱现在就能使用 Eden AI。也可以让 Oillamp - GUI 在这台电脑上配置模型：见下方的简单方式。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Genies found an Eden AI key where it was started, so your genies can think at Eden AI right away. "
@@ -7119,6 +9076,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String TO_THINK_GENIES_NEED_A_MODEL_GENIES_CAN_SET_ONE_UP_FOR_YOU() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "To answer, the agent needs a model. Oillamp - GUI can set one up for you, right here on this computer.";
+                    case GERMAN -> "Zum Antworten braucht der Agent ein Modell. Oillamp - GUI kann dir eins einrichten, direkt hier auf diesem Rechner.";
+                    case SPANISH -> "Para responder, el agente necesita un modelo. Oillamp - GUI puede instalarte uno aquí mismo, en este equipo.";
+                    case JAPANESE -> "エージェントが回答するにはモデルが必要です。Oillamp - GUI が、このコンピューターにモデルを用意できます。";
+                    case CHINESE -> "智能体需要模型才能回答。Oillamp - GUI 可以直接在这台电脑上为你配置一个。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "To think, genies need a model. Genies can set one up for you, right here on this computer.";
                 case GERMAN -> "Zum Denken brauchen Dschinns ein Modell. Genies kann dir eins einrichten, direkt hier auf diesem Rechner.";
@@ -7129,6 +9095,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_THAT_ARE_AWAKE_ANSWER_WITH_A_NEW_MODEL_FROM_THEIR_NEXT_MESSAGE_ON() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Running sandboxes answer with a new model or key from their next message on. A new place or address reaches them when they next start, and so does everything for a sandbox that kept running while Oillamp - GUI was closed.";
+                    case GERMAN -> "Laufende Sandboxes antworten ab ihrer nächsten Nachricht mit dem neuen Modell oder Schlüssel. Ein neuer Ort oder eine neue Adresse erreicht sie erst beim nächsten Start – ebenso alles für eine Sandbox, die weiterlief, während Oillamp - GUI geschlossen war.";
+                    case SPANISH -> "Los sandboxes en marcha responden con el modelo o la clave nuevos a partir de su próximo mensaje. Un sitio o una dirección nuevos les llegan la próxima vez que se inicien, y lo mismo pasa con todo para un sandbox que siguió en marcha mientras Oillamp - GUI estaba cerrado.";
+                    case JAPANESE -> "起動中のサンドボックスは、次のメッセージから新しいモデルとキーで答えます。場所・アドレスの変更は次に起動したときに反映されます。Oillamp - GUI を閉じている間も動いていたサンドボックスには、すべての変更が次に起動したときに反映されます。";
+                    case CHINESE -> "运行中的沙箱会从下一条消息起使用新模型或新密钥回答。新的位置或地址要等它们下次启动时才生效；对于在 Oillamp - GUI 关闭期间仍在运行的沙箱，所有更改也都要等下次启动才生效。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Genies that are awake answer with a new model or key from their next message on. "
@@ -7152,6 +9127,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NAME_THE_MODEL_THE_GENIES_SHOULD_USE_LOOK_UP_SHOWS_EDEN_AIS_LIST() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Name the model the sandboxes should use; Look up shows Eden AI's list.";
+                    case GERMAN -> "Gib das Modell an, das die Sandboxes nutzen sollen; „Nachsehen“ zeigt die Liste von Eden AI.";
+                    case SPANISH -> "Indica el modelo que deben usar los sandboxes; «Consultar» muestra la lista de Eden AI.";
+                    case JAPANESE -> "サンドボックスが使うモデルを指定してください。「一覧を取得」で Eden AI のモデル一覧を表示します。";
+                    case CHINESE -> "请填写沙箱要使用的模型；点击“查询”可查看 Eden AI 的模型列表。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Name the model the genies should use; Look up shows Eden AI's list.";
                 case GERMAN -> "Gib das Modell an, das die Dschinns nutzen sollen; „Nachsehen“ zeigt die Liste von Eden AI.";
@@ -7172,6 +9156,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_NOT_SET_WHERE_GENIES_WAS_STARTED_ENTER_A_KEY_IN_THE_SETTINGS(String variable) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> variable + " is not set where Oillamp - GUI was started. Enter a key in the settings, or set it and start Oillamp - GUI again.";
+                    case GERMAN -> variable + " ist dort nicht gesetzt, wo Oillamp - GUI gestartet wurde. Gib in den Einstellungen einen Schlüssel ein, oder setze die Variable und starte Oillamp - GUI neu.";
+                    case SPANISH -> variable + " no está definida donde se inició Oillamp - GUI. Introduce una clave en los ajustes, o defínela y vuelve a iniciar Oillamp - GUI.";
+                    case JAPANESE -> variable + " は Oillamp - GUI を起動した環境で設定されていません。設定でキーを入力するか、変数を設定して Oillamp - GUI を起動し直してください。";
+                    case CHINESE -> "启动 Oillamp - GUI 的环境中未设置 " + variable + "。请在设置中输入密钥，或设置该变量后重新启动 Oillamp - GUI。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> variable + " is not set where Genies was started. Enter a key in the settings, or set it and start Genies again.";
                 case GERMAN -> variable + " ist dort nicht gesetzt, wo Genies gestartet wurde. Gib in den Einstellungen einen Schlüssel ein, oder setze die Variable und starte Genies neu.";
@@ -7282,6 +9275,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_IS_LOOKING_WHETHER_OLLAMA_IS_ON_THIS_COMPUTER() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI is checking whether Ollama is on this computer…";
+                    case GERMAN -> "Oillamp - GUI schaut, ob Ollama auf diesem Rechner ist…";
+                    case SPANISH -> "Oillamp - GUI está comprobando si Ollama está en este equipo…";
+                    case JAPANESE -> "Oillamp - GUI が、このコンピューターに Ollama があるか確認しています…";
+                    case CHINESE -> "Oillamp - GUI 正在检查这台电脑上是否装有 Ollama…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is looking whether Ollama is on this computer…";
                 case GERMAN -> "Genies schaut, ob Ollama auf diesem Rechner ist…";
@@ -7302,6 +9304,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String OLLAMA_IS_INSTALLED_GENIES_STARTS_IT_WHEN_THE_GENIES_NEED_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Ollama is installed; Oillamp - GUI starts it when the sandboxes need it.";
+                    case GERMAN -> "Ollama ist installiert; Oillamp - GUI startet es, wenn die Sandboxes es brauchen.";
+                    case SPANISH -> "Ollama está instalado; Oillamp - GUI lo inicia cuando los sandboxes lo necesitan.";
+                    case JAPANESE -> "Ollama はインストール済みです。サンドボックスが必要とするときに Oillamp - GUI が起動します。";
+                    case CHINESE -> "Ollama 已安装；沙箱需要时 Oillamp - GUI 会启动它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama is installed; Genies starts it when the genies need it.";
                 case GERMAN -> "Ollama ist installiert; Genies startet es, wenn die Dschinns es brauchen.";
@@ -7312,6 +9323,17 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String OLLAMA_IS_NOT_INSTALLED_YET_GENIES_INSTALLS_IT_FOR_YOU() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH ->
+                        "Ollama is not installed yet. Oillamp - GUI installs it for you, for you alone: no password, "
+                        + "nothing changes outside its own folder. It is a download of about 1.4 GB.";
+                    case GERMAN -> "Ollama ist noch nicht installiert. Oillamp - GUI installiert es für dich, nur für dich: ohne Passwort, und außerhalb seines eigenen Ordners ändert sich nichts. Der Download ist etwa 1,4 GB groß.";
+                    case SPANISH -> "Ollama aún no está instalado. Oillamp - GUI lo instala por ti, solo para ti: sin contraseña, y sin cambiar nada fuera de su propia carpeta. Son unos 1,4 GB de descarga.";
+                    case JAPANESE -> "Ollama はまだインストールされていません。Oillamp - GUI があなた専用にインストールします。パスワードは不要で、専用フォルダーの外は何も変わりません。ダウンロードは約 1.4 GB です。";
+                    case CHINESE -> "尚未安装 Ollama。Oillamp - GUI 会为你安装，仅供你自己使用：无需密码，也不会改动它自己文件夹以外的任何内容。需要下载约 1.4 GB。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Ollama is not installed yet. Genies installs it for you, for you alone: no password, "
@@ -7324,6 +9346,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_COULD_NOT_READ_HOW_MUCH_MEMORY_THIS_COMPUTER_HAS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI could not read how much memory this computer has.";
+                    case GERMAN -> "Oillamp - GUI konnte nicht herausfinden, wie viel Arbeitsspeicher dieser Rechner hat.";
+                    case SPANISH -> "Oillamp - GUI no pudo averiguar cuánta memoria tiene este equipo.";
+                    case JAPANESE -> "Oillamp - GUI は、このコンピューターのメモリ容量を読み取れませんでした。";
+                    case CHINESE -> "Oillamp - GUI 无法读取这台电脑的内存大小。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies could not read how much memory this computer has.";
                 case GERMAN -> "Genies konnte nicht herausfinden, wie viel Arbeitsspeicher dieser Rechner hat.";
@@ -7364,6 +9395,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_NAME_DOES_NOT_SAY_HOW_LARGE_IT_IS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Its name does not say how large it is, so Oillamp - GUI cannot tell how well it runs here.";
+                    case GERMAN -> "Sein Name verrät nicht, wie groß es ist, deshalb kann Oillamp - GUI nicht sagen, wie gut es hier läuft.";
+                    case SPANISH -> "Su nombre no dice qué tamaño tiene, así que Oillamp - GUI no puede saber lo bien que funcionará aquí.";
+                    case JAPANESE -> "名前からサイズがわからないため、ここでどの程度快適に動くか Oillamp - GUI には判断できません。";
+                    case CHINESE -> "从名称看不出它的大小，所以 Oillamp - GUI 无法判断它在这里的运行效果。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Its name does not say how large it is, so Genies cannot tell how well it runs here.";
                 case GERMAN -> "Sein Name verrät nicht, wie groß es ist, deshalb kann Genies nicht sagen, wie gut es hier läuft.";
@@ -7434,6 +9474,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GUESSED_FROM_ITS_NAME() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI guessed this from its name.";
+                    case GERMAN -> "Das schätzt Oillamp - GUI anhand seines Namens.";
+                    case SPANISH -> "Oillamp - GUI lo estima a partir de su nombre.";
+                    case JAPANESE -> "これは名前からの推測です。";
+                    case CHINESE -> "这是 Oillamp - GUI 根据名称作出的估计。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies guessed this from its name.";
                 case GERMAN -> "Das schätzt Genies anhand seines Namens.";
@@ -7484,6 +9533,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ANOTHER_OLLAMA_ANSWERS_ON_THIS_COMPUTER_UPDATE_IT_THE_WAY_IT_WAS_INSTALLED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Another Ollama, which Oillamp - GUI did not install, answers on this computer. Update that one the way it was installed.";
+                    case GERMAN -> "Ein anderes Ollama, das Oillamp - GUI nicht installiert hat, antwortet auf diesem Computer. Aktualisiere es so, wie es installiert wurde.";
+                    case SPANISH -> "Responde otro Ollama en este equipo que Oillamp - GUI no instaló. Actualízalo del mismo modo en que se instaló.";
+                    case JAPANESE -> "Oillamp - GUI がインストールしていない別の Ollama がこのコンピューターで応答しています。インストールしたときと同じ方法で更新してください。";
+                    case CHINESE -> "这台电脑上有另一个不是 Oillamp - GUI 安装的 Ollama 在响应。请用安装它时的方式更新它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Another Ollama, which Genies did not install, answers on this computer. Update that one the way it was installed.";
                 case GERMAN -> "Ein anderes Ollama, das Genies nicht installiert hat, antwortet auf diesem Computer. Aktualisiere es so, wie es installiert wurde.";
@@ -7524,6 +9582,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GENIES_THAT_ARE_AWAKE_USE_OLLAMA_UPDATING_STOPS_IT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Running sandboxes use Ollama. Once the new Ollama is downloaded, updating stops the old one for a moment, which breaks off what they are writing just then.";
+                    case GERMAN -> "Laufende Sandboxes nutzen Ollama. Sobald das neue Ollama heruntergeladen ist, hält das Aktualisieren das alte kurz an und bricht ab, was sie gerade schreiben.";
+                    case SPANISH -> "Los sandboxes en marcha usan Ollama. Cuando el nuevo Ollama esté descargado, actualizar detiene el antiguo un momento e interrumpe lo que estén escribiendo.";
+                    case JAPANESE -> "起動中のサンドボックスが Ollama を使っています。新しい Ollama のダウンロード後、更新のため古い Ollama を一時停止するので、その時に書いている内容は中断されます。";
+                    case CHINESE -> "有运行中的沙箱正在使用 Ollama。新的 Ollama 下载完成后，更新会让旧的短暂停止，并打断它们当时正在写的内容。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies that are awake use Ollama. Once the new Ollama is downloaded, updating stops the old one for a moment, which breaks off what they are writing just then.";
                 case GERMAN -> "Wache Genies nutzen Ollama. Sobald das neue Ollama heruntergeladen ist, hält das Aktualisieren das alte kurz an und bricht ab, was sie gerade schreiben.";
@@ -7634,6 +9701,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NO_MODEL_MATCHES_GENIES_TAKES_WHAT_YOU_TYPED() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "No model matches. Oillamp - GUI takes the name as you typed it.";
+                    case GERMAN -> "Kein Modell passt. Oillamp - GUI nimmt den Namen so, wie du ihn eingegeben hast.";
+                    case SPANISH -> "Ningún modelo coincide. Oillamp - GUI usa el nombre tal como lo escribiste.";
+                    case JAPANESE -> "一致するモデルはありません。入力した名前をそのまま使います。";
+                    case CHINESE -> "没有匹配的模型。Oillamp - GUI 将按你输入的名称使用。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "No model matches. Genies takes the name as you typed it.";
                 case GERMAN -> "Kein Modell passt. Genies nimmt den Namen so, wie du ihn eingegeben hast.";
@@ -7747,6 +9823,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ON_JOBS_WAKE_IT_AT_THEIR_TIMES(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "On. Jobs start " + genie + " at their times, one after the other.";
+                    case GERMAN -> "An. Aufträge starten " + genie + " zu ihren Zeiten, einer nach dem anderen.";
+                    case SPANISH -> "Activada. Las tareas inician a " + genie + " a su hora, una tras otra.";
+                    case JAPANESE -> "オン。ジョブはそれぞれの時刻に " + genie + " を起動し、一つずつ実行されます。";
+                    case CHINESE -> "已开启。任务会按各自的时间依次启动 " + genie + "。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "On. Jobs wake " + genie + " at their times, one after the other.";
                 case GERMAN -> "An. Aufträge wecken " + genie + " zu ihren Zeiten, einer nach dem anderen.";
@@ -7757,6 +9842,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_WAKING_JOBS_RUN_ONCE_IT_IS_AWAKE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is starting. Jobs run once it is running.";
+                    case GERMAN -> genie + " startet. Aufträge laufen, sobald es läuft.";
+                    case SPANISH -> genie + " se está iniciando. Las tareas se ejecutan en cuanto esté en marcha.";
+                    case JAPANESE -> genie + " を起動しています。実行中になるとジョブが実行されます。";
+                    case CHINESE -> genie + " 正在启动。启动后就会运行任务。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking. Jobs run once it is awake.";
                 case GERMAN -> genie + " wacht auf. Aufträge laufen, sobald er wach ist.";
@@ -7767,6 +9861,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_ASLEEP_JOBS_RUN_ONLY_WHILE_IT_IS_AWAKE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is stopped. Jobs run only while it is running; one whose time came meanwhile runs as soon as it starts.";
+                    case GERMAN -> genie + " ist gestoppt. Aufträge laufen nur, solange es läuft; einer, dessen Zeit inzwischen gekommen ist, läuft, sobald es startet.";
+                    case SPANISH -> genie + " está detenido. Las tareas solo se ejecutan mientras está en marcha; si a una le llega la hora entretanto, se ejecuta en cuanto se inicie.";
+                    case JAPANESE -> genie + " は停止しています。ジョブは実行中だけ実行されます。停止中に時刻になったジョブは、起動するとすぐに実行されます。";
+                    case CHINESE -> genie + " 已停止。任务只在它运行时运行；停止期间到点的任务会在它启动后立即运行。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is asleep. Jobs run only while it is awake; one whose time came meanwhile runs as soon as it wakes.";
                 case GERMAN -> genie + " schläft. Aufträge laufen nur, solange er wach ist; einer, dessen Zeit inzwischen gekommen ist, läuft, sobald er aufwacht.";
@@ -7787,6 +9890,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start sandbox";
+                    case GERMAN -> "Sandbox starten";
+                    case SPANISH -> "Iniciar sandbox";
+                    case JAPANESE -> "サンドボックスを起動";
+                    case CHINESE -> "启动沙箱";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
@@ -7797,6 +9909,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String JOBS_RUN_ONLY_WHILE_THE_GENIE_IS_AWAKE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Jobs run only while the sandbox is running";
+                    case GERMAN -> "Aufträge laufen nur, solange die Sandbox läuft";
+                    case SPANISH -> "Las tareas solo se ejecutan mientras el sandbox está en marcha";
+                    case JAPANESE -> "ジョブはサンドボックスが実行中の間だけ実行されます";
+                    case CHINESE -> "任务只在沙箱运行时运行";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Jobs run only while the genie is awake";
                 case GERMAN -> "Aufträge laufen nur, solange der Dschinn wach ist";
@@ -7957,6 +10078,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String STOP_THIS_RUN_WHAT_THE_GENIE_DID_SO_FAR_IS_KEPT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop this run; what the sandbox did so far is kept, and saved";
+                    case GERMAN -> "Diesen Lauf anhalten; was die Sandbox bis dahin getan hat, bleibt erhalten und wird gesichert";
+                    case SPANISH -> "Detener esta ejecución; lo que el sandbox ha hecho hasta ahora se conserva y se guarda";
+                    case JAPANESE -> "この実行を止めます。サンドボックスがそこまでに行ったことは残り、保存されます";
+                    case CHINESE -> "停止本次运行；沙箱到目前为止所做的都会保留并保存";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Stop this run; what the genie did so far is kept, and saved";
                 case GERMAN -> "Diesen Lauf anhalten; was der Dschinn bis dahin getan hat, bleibt erhalten und wird gesichert";
@@ -7987,6 +10117,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GIVE_IT_A_TASK_AND_A_TIME(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Give " + genie + " a task and a time, once or again and again: a morning check of the build, a weekly report, a reminder to tidy up. It works on it in a conversation of its own, and you can read it here afterwards.";
+                    case GERMAN -> "Gib " + genie + " eine Aufgabe und eine Zeit, einmalig oder immer wieder: ein morgendlicher Blick auf den Build, ein Wochenbericht, eine Erinnerung zum Aufräumen. Es erledigt sie in einem eigenen Gespräch, das du hinterher hier nachlesen kannst.";
+                    case SPANISH -> "Dale a " + genie + " una tarea y una hora, una sola vez o de forma periódica: revisar la compilación cada mañana, un informe semanal, un recordatorio para ordenar. La hace en una conversación propia, que luego puedes leer aquí.";
+                    case JAPANESE -> genie + " にタスクと時刻を与えましょう。一度きりでも、繰り返しでも構いません。毎朝のビルド確認、週次レポート、片付けのリマインダーなど。サンドボックスは専用の会話で作業し、その内容はあとでここで読めます。";
+                    case CHINESE -> "给 " + genie + " 一项任务和一个时间，可以只做一次，也可以反复执行：每天早上检查构建、每周写一份报告、提醒你整理。它会在单独的对话中完成，之后你可以在这里查看。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Give " + genie + " a task and a time, "
@@ -8200,6 +10339,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IT_GETS_THE_TASK_AT_THE_TIME_YOU_CHOOSE_IN_A_CONVERSATION_OF_ITS_OWN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "It gets the task at the time you choose, in a conversation of its own, and while it is running: a job whose time came while it was stopped runs as soon as it starts.";
+                    case GERMAN -> "Es bekommt die Aufgabe zur gewählten Zeit, in einem eigenen Gespräch, und solange es läuft: Ein Auftrag, dessen Zeit kam, während es gestoppt war, läuft, sobald es startet.";
+                    case SPANISH -> "Recibe la tarea a la hora que elijas, en una conversación propia, y mientras está en marcha: una tarea cuya hora llegó mientras estaba detenido se ejecuta en cuanto se inicia.";
+                    case JAPANESE -> "選んだ時刻に、専用の会話でタスクを受け取ります。実行は起動中の間だけで、停止中に時刻になったジョブは、起動するとすぐに実行されます。";
+                    case CHINESE -> "它会在你选定的时间、在单独的对话中收到任务，但只在运行时执行：停止期间到点的任务会在它启动后立即运行。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "It gets the task at the time you choose, in a conversation of its own, "
@@ -8282,6 +10430,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String BRIEF_IT_AS_YOU_WOULD_A_COLLEAGUE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Brief it as you would a colleague: what to do, where things are, and what done looks like. Each run starts a fresh conversation; between runs, the agent keeps notes in ~/.genie/HANDOVER.md.";
+                    case GERMAN -> "Erklär es so, wie du es jemandem im Team erklären würdest: was zu tun ist, wo die Dinge liegen und woran man erkennt, dass es fertig ist. Jeder Lauf beginnt ein neues Gespräch; zwischen den Läufen führt der Agent Notizen in ~/.genie/HANDOVER.md.";
+                    case SPANISH -> "Explícaselo como a alguien de tu equipo: qué hay que hacer, dónde están las cosas y cómo sabrá que ha terminado. Cada ejecución empieza una conversación nueva; entre una y otra, el agente toma notas en ~/.genie/HANDOVER.md.";
+                    case JAPANESE -> "同僚に頼むときのように説明してください。何をするのか、どこに何があるのか、どうなれば完了なのか。実行のたびに新しい会話が始まり、実行と実行の間、エージェントは ~/.genie/HANDOVER.md にメモを残します。";
+                    case CHINESE -> "像向同事交代工作一样说明：要做什么、东西在哪里、做到什么程度算完成。每次运行都会开始新的对话；两次运行之间，智能体会在 ~/.genie/HANDOVER.md 中记笔记。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Brief it as you would a colleague: what to do, where things are, and "
@@ -8647,6 +10804,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WRITE_WHAT_THE_GENIE_SHOULD_DO() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Write what the agent should do.";
+                    case GERMAN -> "Schreib, was der Agent tun soll.";
+                    case SPANISH -> "Escribe lo que debe hacer el agente.";
+                    case JAPANESE -> "エージェントにしてほしいことを書いてください。";
+                    case CHINESE -> "请写下智能体要做的事。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Write what the genie should do.";
                 case GERMAN -> "Schreib, was der Dschinn tun soll.";
@@ -8827,6 +10993,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_TIME_CAME_IT_RUNS_AS_SOON_AS_THE_GENIE_IS_AWAKE_AND_FREE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "its time came; it runs as soon as the sandbox is running and free";
+                    case GERMAN -> "seine Zeit ist gekommen; er läuft, sobald die Sandbox läuft und frei ist";
+                    case SPANISH -> "le ha llegado la hora; se ejecuta en cuanto el sandbox esté en marcha y libre";
+                    case JAPANESE -> "時刻になりました。サンドボックスが実行中で手が空きしだい実行されます";
+                    case CHINESE -> "时间已到；沙箱运行且空闲时就会运行";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "its time came; it runs as soon as the genie is awake and free";
                 case GERMAN -> "seine Zeit ist gekommen; er läuft, sobald der Dschinn wach und frei ist";
@@ -8991,6 +11166,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String OILLAMP_COULD_NOT_DELETE_OLD_MOMENTS(String reason) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "oillamp could not delete old snapshots: " + reason;
+                    case GERMAN -> "oillamp konnte alte Snapshots nicht löschen: " + reason;
+                    case SPANISH -> "oillamp no pudo eliminar instantáneas antiguas: " + reason;
+                    case JAPANESE -> "oillamp は古いスナップショットを削除できませんでした：" + reason;
+                    case CHINESE -> "oillamp 无法删除旧的快照：" + reason;
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not delete old moments: " + reason;
                 case GERMAN -> "oillamp konnte alte Stände nicht löschen: " + reason;
@@ -9031,6 +11215,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String NOTHING_CHANGED_SINCE_THE_NEWEST_MOMENT_SO_IT_HOLDS_HOW_THE_GENIE_IS_NOW() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Nothing changed since the newest snapshot, so it already holds the sandbox as it is now.";
+                    case GERMAN -> "Seit dem neuesten Snapshot hat sich nichts geändert, er hält also schon die Sandbox fest, wie sie jetzt ist.";
+                    case SPANISH -> "Nada cambió desde la instantánea más reciente, así que ya guarda el sandbox tal como está ahora.";
+                    case JAPANESE -> "最新のスナップショットから何も変わっていないので、そのスナップショットがすでに現在のサンドボックスの状態です。";
+                    case CHINESE -> "自最新的快照以来没有任何变化，它已经保存了沙箱现在的状态。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing changed since the newest moment, so it holds how the genie is now already.";
                 case GERMAN -> "Seit dem neuesten Stand hat sich nichts geändert, er hält also schon fest, wie der Dschinn jetzt ist.";
@@ -9111,6 +11304,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETING_OLD_MOMENTS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Deleting old snapshots…";
+                    case GERMAN -> "Lösche alte Snapshots…";
+                    case SPANISH -> "Eliminando instantáneas antiguas…";
+                    case JAPANESE -> "古いスナップショットを削除中…";
+                    case CHINESE -> "正在删除旧的快照…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Deleting old moments…";
                 case GERMAN -> "Lösche alte Stände…";
@@ -9151,6 +11353,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_WAKING_GO_BACK_ONCE_IT_IS_AWAKE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is starting; go back once it is running";
+                    case GERMAN -> genie + " startet; geh zurück, sobald es läuft";
+                    case SPANISH -> genie + " se está iniciando; vuelve atrás cuando esté en marcha";
+                    case JAPANESE -> genie + " を起動しています。実行中になってから戻ってください";
+                    case CHINESE -> genie + " 正在启动；请等它运行后再回退";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking; go back once it is awake";
                 case GERMAN -> genie + " wacht auf; geh zurück, sobald er wach ist";
@@ -9161,6 +11372,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_FALLING_ASLEEP_GO_BACK_ONCE_IT_IS_ASLEEP(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is stopping; go back once it is stopped";
+                    case GERMAN -> genie + " wird gestoppt; geh zurück, sobald es gestoppt ist";
+                    case SPANISH -> genie + " se está deteniendo; vuelve atrás cuando esté detenido";
+                    case JAPANESE -> genie + " を停止しています。停止してから戻ってください";
+                    case CHINESE -> genie + " 正在停止；请等它停止后再回退";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is going to sleep; go back once it is asleep";
                 case GERMAN -> genie + " schläft ein; geh zurück, sobald er schläft";
@@ -9191,6 +11411,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SEND_IT_TO_SLEEP_FIRST_ITS_HOME_CHANGES_ONLY_WHILE_IT_SLEEPS(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop " + genie + " first: its home directory changes only while it is stopped.";
+                    case GERMAN -> "Stoppe " + genie + " zuerst: Das Home-Verzeichnis von " + genie + " ändert sich nur, während es gestoppt ist.";
+                    case SPANISH -> "Detén primero a " + genie + ": su directorio home solo cambia mientras está detenido.";
+                    case JAPANESE -> "先に " + genie + " を停止してください。ホームディレクトリは停止中しか変わりません。";
+                    case CHINESE -> "请先停止 " + genie + "：它的主目录只能在停止时更改。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Send " + genie + " to sleep first: its home changes only while it sleeps.";
                 case GERMAN -> "Leg " + genie + " zuerst schlafen: Sein Zuhause ändert sich nur, während er schläft.";
@@ -9241,6 +11470,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_WAKING_YOU_CAN_GO_BACK_ONCE_IT_IS_AWAKE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is starting. You can go back once it is running.";
+                    case GERMAN -> genie + " startet. Zurückgehen kannst du, sobald es läuft.";
+                    case SPANISH -> genie + " se está iniciando. Podrás volver atrás cuando esté en marcha.";
+                    case JAPANESE -> genie + " を起動しています。実行中になったら戻れます。";
+                    case CHINESE -> genie + " 正在启动。等它运行后你就可以回退。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking. You can go back once it is awake.";
                 case GERMAN -> genie + " wacht auf. Zurückgehen kannst du, sobald er wach ist.";
@@ -9251,6 +11489,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String IS_FALLING_ASLEEP_YOU_CAN_GO_BACK_ONCE_IT_IS_ASLEEP(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is stopping. You can go back once it is stopped.";
+                    case GERMAN -> genie + " wird gestoppt. Zurückgehen kannst du, sobald es gestoppt ist.";
+                    case SPANISH -> genie + " se está deteniendo. Podrás volver atrás cuando esté detenido.";
+                    case JAPANESE -> genie + " を停止しています。停止したら戻れます。";
+                    case CHINESE -> genie + " 正在停止。等它停止后你就可以回退。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is going to sleep. You can go back once it is asleep.";
                 case GERMAN -> genie + " schläft ein. Zurückgehen kannst du, sobald er schläft.";
@@ -9281,6 +11528,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String KEEP_HOW_IT_WAS_LAST_SAVED_AS_A_BRANCH_OF_ITS_OWN(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Keep the last snapshot of " + genie + " as a branch of its own, to try something else from there. " + genie + " stays on its current branch";
+                    case GERMAN -> "Den letzten Snapshot von " + genie + " als eigenen Zweig behalten, um von dort aus etwas anderes zu versuchen. " + genie + " bleibt auf seinem aktuellen Zweig";
+                    case SPANISH -> "Conservar la última instantánea de " + genie + " como una rama propia, para probar otra cosa desde ahí. " + genie + " se queda en su rama actual";
+                    case JAPANESE -> genie + " の最後のスナップショットを別のブランチとして残し、そこから別のことを試せるようにします。" + genie + " は現在のブランチに留まります";
+                    case CHINESE -> "将 " + genie + " 最近的快照保留为单独的分支，以便从那里尝试别的做法。" + genie + " 仍留在当前分支上";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Keep how " + genie + " was last saved as a branch of "
@@ -9303,6 +11559,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String KEEP_HOW_THE_GENIE_IS_NOW_AS_A_MOMENT_TO_COME_BACK_TO() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Keep how the sandbox is now as a snapshot to come back to, such as before a big change";
+                    case GERMAN -> "Den jetzigen Stand der Sandbox als Snapshot festhalten, um später dorthin zurückzukehren, etwa vor einer großen Änderung";
+                    case SPANISH -> "Conservar cómo está el sandbox ahora como una instantánea a la que volver, por ejemplo antes de un cambio grande";
+                    case JAPANESE -> "サンドボックスの今の状態を、あとで戻れるスナップショットとして残します。大きな変更の前などに";
+                    case CHINESE -> "将沙箱当前的状态保留为可以回来的快照，例如在做大改动之前";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Keep how the genie is now as a moment to come back to, such as before a big change";
                 case GERMAN -> "Den jetzigen Stand des Dschinns festhalten, um später dorthin zurückzukehren, etwa vor einer großen Änderung";
@@ -9363,6 +11628,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_CHANGED_SINCE_THE_NEWEST_MOMENT_WAS_NEVER_SAVED_AND_IS_LOST(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "What changed in " + genie + "'s home directory since the newest snapshot was never saved, and is lost.";
+                    case GERMAN -> "Was sich im Home-Verzeichnis von " + genie + " seit dem neuesten Snapshot geändert hat, wurde nie gesichert und ist verloren.";
+                    case SPANISH -> "Lo que cambió en el directorio home de " + genie + " desde la instantánea más reciente nunca se guardó, y se pierde.";
+                    case JAPANESE -> "最新のスナップショット以降に " + genie + " のホームディレクトリで変わった内容は保存されておらず、失われます。";
+                    case CHINESE -> genie + " 的主目录自最新快照以来的更改从未保存，将会丢失。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "What changed in " + genie + "'s home since the newest moment was never saved, and is lost.";
                 case GERMAN -> "Was sich im Zuhause von " + genie + " seit dem neuesten Stand geändert hat, wurde nie gesichert und ist verloren.";
@@ -9383,6 +11657,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MOMENTS_AFTER_IT_LEAVE(int count, String branch) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> count == 0 ? "No snapshot comes after it on " + branch + "." : count == 1 ? "The snapshot after it leaves " + branch + "." : "The " + count + " snapshots after it leave " + branch + ".";
+                    case GERMAN -> count == 0 ? "Auf " + branch + " folgt danach kein Snapshot mehr." : count == 1 ? "Der Snapshot danach verschwindet von " + branch + "." : "Die " + count + " Snapshots danach verschwinden von " + branch + ".";
+                    case SPANISH -> count == 0 ? "No hay ninguna instantánea después en " + branch + "." : count == 1 ? "La instantánea siguiente sale de " + branch + "." : "Las " + count + " instantáneas siguientes salen de " + branch + ".";
+                    case JAPANESE -> count == 0 ? branch + " には、この後のスナップショットはありません。" : "この後の " + count + " 個のスナップショットが " + branch + " から外れます。";
+                    case CHINESE -> count == 0 ? branch + " 上在它之后没有快照。" : "它之后的 " + count + " 个快照将从 " + branch + " 上移除。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     count == 0 ? "No moment comes after it on " + branch + "."
@@ -9396,6 +11679,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String A_RESET_KEEPS_NO_COPY_SO_IT_CANNOT_BE_UNDONE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "A reset keeps no copy, so it cannot be undone; snapshots also on another branch stay there. Going back instead keeps how it is now as a snapshot of its own.";
+                    case GERMAN -> "Beim Zurücksetzen bleibt keine Kopie, es lässt sich also nicht rückgängig machen; Snapshots, die auch auf einem anderen Zweig liegen, bleiben dort. Zurückgehen dagegen hält den jetzigen Stand als eigenen Snapshot fest.";
+                    case SPANISH -> "Restablecer no guarda ninguna copia, así que no se puede deshacer; las instantáneas que también están en otra rama se quedan allí. Volver atrás, en cambio, conserva cómo está ahora como una instantánea propia.";
+                    case JAPANESE -> "リセットはコピーを残さないため、元に戻せません。ほかのブランチにもあるスナップショットは、そこに残ります。代わりに「戻る」を使えば、今の状態が独立したスナップショットとして残ります。";
+                    case CHINESE -> "重置不会保留副本，因此无法撤销；同时也在其他分支上的快照会保留在那里。而回退则会把当前状态另存为一个快照。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A reset keeps no copy, so it cannot be undone; moments also on another branch stay there. "
@@ -9428,6 +11720,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MOMENTS_ON_IT_ALONE_GO_WITH_IT(int count, String branch) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> count == 0 ? "Every snapshot on it is on another branch too, so no snapshot is lost." : count == 1 ? "One snapshot is on " + branch + " alone, and goes with it." : count + " snapshots are on " + branch + " alone, and go with it.";
+                    case GERMAN -> count == 0 ? "Jeder Snapshot darauf liegt auch auf einem anderen Zweig, es geht also keiner verloren." : count == 1 ? "Ein Snapshot liegt nur auf " + branch + " und verschwindet mit ihm." : count + " Snapshots liegen nur auf " + branch + " und verschwinden mit ihm.";
+                    case SPANISH -> count == 0 ? "Todas sus instantáneas están también en otra rama, así que no se pierde ninguna." : count == 1 ? "Una instantánea solo está en " + branch + ", y se va con ella." : count + " instantáneas solo están en " + branch + ", y se van con ella.";
+                    case JAPANESE -> count == 0 ? "このブランチのスナップショットはすべてほかのブランチにもあるので、失われるスナップショットはありません。" : branch + " にしかないスナップショットが " + count + " 個あり、ブランチと一緒に削除されます。";
+                    case CHINESE -> count == 0 ? "它上面的每个快照也都在其他分支上，因此不会丢失任何快照。" : "有 " + count + " 个快照只在 " + branch + " 上，会随它一起删除。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     count == 0 ? "Every moment on it is on another branch too, so no moment is lost."
@@ -9451,6 +11752,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETE_THE_OLDEST_MOMENTS(int count) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Delete the " + (count == 1 ? "oldest snapshot" : count + " oldest snapshots") + "?";
+                    case GERMAN -> count == 1 ? "Den ältesten Snapshot löschen?" : "Die " + count + " ältesten Snapshots löschen?";
+                    case SPANISH -> count == 1 ? "¿Eliminar la instantánea más antigua?" : "¿Eliminar las " + count + " instantáneas más antiguas?";
+                    case JAPANESE -> count == 1 ? "最も古いスナップショットを削除しますか？" : "最も古い " + count + " 個のスナップショットを削除しますか？";
+                    case CHINESE -> count == 1 ? "要删除最早的快照吗？" : "要删除最早的 " + count + " 个快照吗？";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Delete the " + (count == 1 ? "oldest moment" : count + " oldest moments") + "?";
                 case GERMAN -> count == 1 ? "Den ältesten Stand löschen?" : "Die " + count + " ältesten Stände löschen?";
@@ -9461,6 +11771,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THEY_DO_NOT_FIT_WITHIN_HOW_FAR_THE_HISTORY_MAY_GROW(int count, String branches, String frees) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> (count == 1 ? "It does" : "They do") + " not fit within how far the history may grow" + (branches.isEmpty() ? "" : ", on " + branches) + ". Deleting " + (count == 1 ? "it" : "them") + " frees " + frees + ". Each branch keeps its newest snapshot, and the next save would delete them anyway.";
+                    case GERMAN -> (count == 1 ? "Er passt" : "Sie passen") + " nicht mehr in den Platz, den der Verlauf belegen darf" + (branches.isEmpty() ? "" : " (auf " + branches + ")") + ". Das Löschen gibt " + frees + " frei. Jeder Zweig behält seinen neuesten Snapshot, und die nächste Sicherung würde " + (count == 1 ? "ihn" : "sie") + " ohnehin löschen.";
+                    case SPANISH -> (count == 1 ? "No cabe" : "No caben") + " en el espacio que puede ocupar el historial" + (branches.isEmpty() ? "" : ", en " + branches) + ". " + (count == 1 ? "Eliminarla" : "Eliminarlas") + " libera " + frees + ". Cada rama conserva su instantánea más reciente, y el próximo guardado " + (count == 1 ? "la" : "las") + " eliminaría de todos modos.";
+                    case JAPANESE -> "履歴に許された容量に収まりません" + (branches.isEmpty() ? "" : "（" + branches + "）") + "。削除すると " + frees + " 空きます。各ブランチの最新のスナップショットは残ります。削除しなくても、次に保存するときに削除されます。";
+                    case CHINESE -> (count == 1 ? "它" : "它们") + "超出了历史允许占用的空间" + (branches.isEmpty() ? "" : "（位于 " + branches + "）") + "。删除后可释放 " + frees + "。每个分支都会保留最新的快照，而且下次保存时也会删除" + (count == 1 ? "它" : "它们") + "。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     (count == 1 ? "It does" : "They do") + " not fit within how far the history may grow"
@@ -9505,6 +11824,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String BRING_IT_BACK_TO_THAT_MOMENT_AND_KEEP_HOW_IT_IS_NOW() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Bring it back to that snapshot, and keep how it is now as a snapshot you can return to";
+                    case GERMAN -> "Zu diesem Snapshot zurückkehren und den jetzigen als Snapshot behalten, zu dem du zurückkannst";
+                    case SPANISH -> "Devolverlo a esa instantánea y conservar cómo está ahora como una instantánea a la que puedes volver";
+                    case JAPANESE -> "そのスナップショットに戻し、今の状態は戻れるスナップショットとして残します";
+                    case CHINESE -> "回到那个快照，并把当前状态保留为可以回来的快照";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Bring it back to that moment, and keep how it is now as a moment you can return to";
                 case GERMAN -> "Zu diesem Stand zurückkehren und den jetzigen als Stand behalten, zu dem du zurückkannst";
@@ -9515,6 +11843,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_ONLY_THE_NEWEST_MOMENTS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show only the newest snapshots";
+                    case GERMAN -> "Nur die neuesten Snapshots zeigen";
+                    case SPANISH -> "Mostrar solo las instantáneas más recientes";
+                    case JAPANESE -> "最新のスナップショットだけを表示";
+                    case CHINESE -> "只显示最新的快照";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show only the newest moments";
                 case GERMAN -> "Nur die neuesten Stände zeigen";
@@ -9525,6 +11862,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SHOW_EARLIER_MOMENTS(int count) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Show " + count + " earlier " + (count == 1 ? "snapshot" : "snapshots");
+                    case GERMAN -> count + (count == 1 ? " früheren Snapshot zeigen" : " frühere Snapshots zeigen");
+                    case SPANISH -> "Mostrar " + count + (count == 1 ? " instantánea anterior" : " instantáneas anteriores");
+                    case JAPANESE -> "以前のスナップショットを " + count + " 個表示";
+                    case CHINESE -> "显示更早的 " + count + " 个快照";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Show " + count + " earlier " + (count == 1 ? "moment" : "moments");
                 case GERMAN -> count + (count == 1 ? " früheren Stand zeigen" : " frühere Stände zeigen");
@@ -9535,6 +11881,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MOMENTS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "SNAPSHOTS";
+                    case GERMAN -> "SNAPSHOTS";
+                    case SPANISH -> "INSTANTÁNEAS";
+                    case JAPANESE -> "スナップショット";
+                    case CHINESE -> "快照";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "MOMENTS";
                 case GERMAN -> "STÄNDE";
@@ -9565,6 +11920,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_HOME_IS_SAVED_THE_FIRST_TIME_IT_WAKES(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + "'s home directory is saved the first time it starts, and from then on whenever something changed. Each save is a snapshot you can bring it back to.";
+                    case GERMAN -> "Das Home-Verzeichnis von " + genie + " wird beim ersten Start gesichert und danach immer, wenn sich etwas geändert hat. Jede Sicherung ist ein Snapshot, zu dem du es zurückbringen kannst.";
+                    case SPANISH -> "El directorio home de " + genie + " se guarda la primera vez que se inicia y, a partir de ahí, cada vez que algo cambia. Cada guardado es una instantánea a la que puedes devolverlo.";
+                    case JAPANESE -> genie + " のホームディレクトリは初めて起動したときに保存され、その後は何かが変わるたびに保存されます。保存したスナップショットには、いつでも戻せます。";
+                    case CHINESE -> genie + " 的主目录会在它第一次启动时保存，此后每当有变化时都会保存。每次保存都是一个可以回到的快照。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s home is saved the first time it wakes, and from then on "
@@ -9597,6 +11961,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LIVES_HERE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "(" + genie + " is here)";
+                    case GERMAN -> "(" + genie + " ist hier)";
+                    case SPANISH -> "(" + genie + " está aquí)";
+                    case JAPANESE -> "（" + genie + " はここにいます）";
+                    case CHINESE -> "（" + genie + " 位于此处）";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "(" + genie + " lives here)";
                 case GERMAN -> "(" + genie + " ist hier zu Hause)";
@@ -9647,6 +12020,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String CLICK_TO_GO_BACK_TO_THIS_MOMENT_START_A_BRANCH_FROM_IT_OR_OPEN_ITS_CONVERSATION() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Click to go back to this snapshot, start a branch from it, or open its conversation";
+                    case GERMAN -> "Klicken, um zu diesem Snapshot zurückzukehren, einen Zweig davon abzuleiten oder sein Gespräch zu öffnen";
+                    case SPANISH -> "Haz clic para volver a esta instantánea, empezar una rama desde ella o abrir su conversación";
+                    case JAPANESE -> "クリックすると、このスナップショットに戻る、ここからブランチを作る、このスナップショットの会話を開く、のいずれかを選べます";
+                    case CHINESE -> "点击可回到此快照、从这里创建分支，或打开它的对话";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Click to go back to this moment, start a branch from it, or open its conversation";
                 case GERMAN -> "Klicken, um zu diesem Stand zurückzukehren, einen Zweig davon abzuleiten oder sein Gespräch zu öffnen";
@@ -9657,6 +12039,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String GO_BACK_TO_THIS_MOMENT_ELLIPSIS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Go back to this snapshot…";
+                    case GERMAN -> "Zu diesem Snapshot zurück…";
+                    case SPANISH -> "Volver a esta instantánea…";
+                    case JAPANESE -> "このスナップショットに戻る…";
+                    case CHINESE -> "回到此快照…";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Go back to this moment…";
                 case GERMAN -> "Zu diesem Stand zurück…";
@@ -9687,6 +12078,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String KEEP_THIS_MOMENT_AS_A_BRANCH_OF_ITS_OWN(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Keep this snapshot as a branch of its own, to try something else from here. " + genie + " stays on its current branch";
+                    case GERMAN -> "Diesen Snapshot als eigenen Zweig behalten, um von hier aus etwas anderes zu versuchen. " + genie + " bleibt auf seinem aktuellen Zweig";
+                    case SPANISH -> "Conservar esta instantánea como una rama propia, para probar otra cosa desde aquí. " + genie + " se queda en su rama actual";
+                    case JAPANESE -> "このスナップショットを別のブランチとして残し、ここから別のことを試せるようにします。" + genie + " は現在のブランチに留まります";
+                    case CHINESE -> "将此快照保留为单独的分支，以便从这里尝试别的做法。" + genie + " 仍留在当前分支上";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Keep this moment as a branch of its own, to try something else from here. " + genie + " stays where it lives";
                 case GERMAN -> "Diesen Stand als eigenen Zweig behalten, um von hier aus etwas anderes zu versuchen. " + genie + " bleibt, wo er zu Hause ist";
@@ -9707,6 +12107,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String TAKE_EVERY_MOMENT_AFTER_THIS_ONE_OFF_THE_BRANCH_FOR_GOOD() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Take every snapshot after this one off the branch, for good. You are asked first";
+                    case GERMAN -> "Alle Snapshots nach diesem endgültig vom Zweig nehmen. Du wirst vorher gefragt";
+                    case SPANISH -> "Quitar de la rama, para siempre, todas las instantáneas posteriores a esta. Antes se te pregunta";
+                    case JAPANESE -> "このスナップショットより後のスナップショットをすべて、ブランチから完全に外します。実行前に確認があります";
+                    case CHINESE -> "将此快照之后的所有快照从分支上永久移除。操作前会先询问你";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Take every moment after this one off the branch, for good. You are asked first";
                 case GERMAN -> "Alle Stände nach diesem endgültig vom Zweig nehmen. Du wirst vorher gefragt";
@@ -9727,6 +12136,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LIVES_ON_IT_AND_EVERY_SAVE_GOES_THERE(String genie, String branch) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is on " + branch + ", and every save goes there. Click another branch, or its line, to look at it.";
+                    case GERMAN -> genie + " ist auf " + branch + ", und jede Sicherung landet dort. Klicke auf einen anderen Zweig oder seine Linie, um ihn anzusehen.";
+                    case SPANISH -> genie + " está en " + branch + ", y cada guardado va allí. Haz clic en otra rama, o en su línea, para verla.";
+                    case JAPANESE -> genie + " は " + branch + " 上にあり、保存はすべてそこに入ります。ほかのブランチやその線をクリックすると、そのブランチを見られます。";
+                    case CHINESE -> genie + " 位于 " + branch + " 上，每次保存都会存到那里。点击其他分支或它的线即可查看。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " lives on " + branch + ", and every save goes there. Click another branch, or its line, to look at it.";
                 case GERMAN -> genie + " ist auf " + branch + " zu Hause, und jede Sicherung landet dort. Klicke auf einen anderen Zweig oder seine Linie, um ihn anzusehen.";
@@ -9737,6 +12155,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String YOU_ARE_LOOKING_AT(String shown, String genie, String home) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "You are looking at " + shown + ". " + genie + " is on " + home + ", and stays there until you move it.";
+                    case GERMAN -> "Du siehst dir " + shown + " an. " + genie + " ist auf " + home + " und bleibt dort, bis du es verschiebst.";
+                    case SPANISH -> "Estás viendo " + shown + ". " + genie + " está en " + home + ", y se queda allí hasta que lo muevas.";
+                    case JAPANESE -> shown + " を表示しています。" + genie + " は " + home + " 上にあり、あなたが移すまでそこにいます。";
+                    case CHINESE -> "你正在查看 " + shown + "。" + genie + " 位于 " + home + " 上，在你移动它之前会一直留在那里。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "You are looking at " + shown + ". " + genie + " lives on " + home + ", and stays there until you move it.";
                 case GERMAN -> "Du siehst dir " + shown + " an. " + genie + " ist auf " + home + " zu Hause und bleibt dort, bis du ihn umziehen lässt.";
@@ -9757,6 +12184,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MAKE_THIS_BRANCH_THE_GENIES_HOME() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Make this branch the sandbox's home directory: its files and conversations become this branch's newest snapshot";
+                    case GERMAN -> "Diesen Zweig zum Home-Verzeichnis der Sandbox machen: Seine Dateien und Gespräche werden zum neuesten Snapshot dieses Zweigs";
+                    case SPANISH -> "Hacer de esta rama el directorio home del sandbox: sus archivos y conversaciones pasan a ser los de la instantánea más reciente de esta rama";
+                    case JAPANESE -> "このブランチをサンドボックスのホームディレクトリにします。ファイルと会話は、このブランチの最新のスナップショットのものになります";
+                    case CHINESE -> "让这个分支成为沙箱的主目录：它的文件和对话将变成此分支最新快照的内容";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Make this branch the genie's home: its files and conversations become this branch's newest moment";
                 case GERMAN -> "Diesen Zweig zum Zuhause des Dschinns machen: Seine Dateien und Gespräche werden zum neuesten Stand dieses Zweigs";
@@ -9777,6 +12213,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String DELETE_THIS_BRANCH_YOU_ARE_TOLD_FIRST_HOW_MANY_MOMENTS_ONLY_IT_HOLDS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Delete this branch. You are told first how many snapshots only it holds";
+                    case GERMAN -> "Diesen Zweig löschen. Vorher erfährst du, wie viele Snapshots nur auf ihm liegen";
+                    case SPANISH -> "Eliminar esta rama. Antes se te dice cuántas instantáneas solo están en ella";
+                    case JAPANESE -> "このブランチを削除します。その前に、このブランチにしかないスナップショットがいくつあるかを表示します";
+                    case CHINESE -> "删除此分支。删除前会告诉你有多少快照只在它上面";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Delete this branch. You are told first how many moments only it holds";
                 case GERMAN -> "Diesen Zweig löschen. Vorher erfährst du, wie viele Stände nur auf ihm liegen";
@@ -9787,6 +12232,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String LIVES_ON_THIS_BRANCH(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " is on this branch.";
+                    case GERMAN -> genie + " ist auf diesem Zweig.";
+                    case SPANISH -> genie + " está en esta rama.";
+                    case JAPANESE -> genie + " はこのブランチ上にあります。";
+                    case CHINESE -> genie + " 位于此分支上。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " lives on this branch.";
                 case GERMAN -> genie + " ist auf diesem Zweig zu Hause.";
@@ -9817,6 +12271,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKE_IT_ONCE_FIRST_ITS_SETTINGS_ARE_KEPT_IN_ITS_LAMP(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start " + genie + " once first. Its settings are kept in its lamp, which it gets when it first starts.";
+                    case GERMAN -> "Starte " + genie + " zuerst einmal. Seine Einstellungen liegen in seiner Lampe, und die bekommt es beim ersten Start.";
+                    case SPANISH -> "Inicia primero a " + genie + " una vez. Sus ajustes se guardan en su lámpara, que recibe la primera vez que se inicia.";
+                    case JAPANESE -> "まず一度 " + genie + " を起動してください。設定はランプに保存されますが、ランプは初めて起動したときに作成されます。";
+                    case CHINESE -> "请先启动 " + genie + " 一次。它的设置保存在它的灯里，而灯要在它第一次启动时才会创建。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Wake " + genie + " once first. Its settings are kept in its lamp, which it gets as it first wakes.";
                 case GERMAN -> "Wecke " + genie + " zuerst einmal. Seine Einstellungen liegen in seiner Lampe, und die bekommt er beim ersten Aufwachen.";
@@ -9837,6 +12300,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SEND_IT_TO_SLEEP_TO_CHANGE_THESE(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stop " + genie + " to change these. While it is running, it keeps what it started with.";
+                    case GERMAN -> "Stoppe " + genie + ", um das zu ändern. Solange es läuft, bleibt es so, wie es beim Start war.";
+                    case SPANISH -> "Detén a " + genie + " para cambiar esto. Mientras está en marcha, mantiene lo que tenía al iniciarse.";
+                    case JAPANESE -> "変更するには " + genie + " を停止してください。実行中は、起動時の設定のままです。";
+                    case CHINESE -> "要修改这些设置，请先停止 " + genie + "。它在运行时会一直沿用启动时的设置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Send " + genie + " to sleep to change these. While it is awake, it keeps what it woke with.";
                 case GERMAN -> "Leg " + genie + " schlafen, um das zu ändern. Solange er wach ist, bleibt es so, wie es beim Aufwachen war.";
@@ -9857,6 +12329,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String AS_IT_WAKES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "When it starts";
+                    case GERMAN -> "Beim Start";
+                    case SPANISH -> "Al iniciarse";
+                    case JAPANESE -> "起動時";
+                    case CHINESE -> "启动时";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "As it wakes";
                 case GERMAN -> "Beim Aufwachen";
@@ -9867,6 +12348,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String AFTER_IT_WENT_TO_SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "After it stopped";
+                    case GERMAN -> "Nach dem Stopp";
+                    case SPANISH -> "Después de detenerse";
+                    case JAPANESE -> "停止後";
+                    case CHINESE -> "停止后";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "After it went to sleep";
                 case GERMAN -> "Nachdem er eingeschlafen ist";
@@ -9950,6 +12440,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String QUESTIONS_ARE_SAVED_TOGETHER_ONCE_THE_CHAT_IS_QUIET(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The questions of a chat are saved together, once " + genie + " was asked nothing for this long, and also before a job begins and as it stops.";
+                    case GERMAN -> "Die Fragen eines Chats werden zusammen gesichert, sobald " + genie + " so lange nichts gefragt wurde, und außerdem vor jedem Auftrag und beim Stopp.";
+                    case SPANISH -> "Las preguntas de un chat se guardan juntas cuando " + genie + " pasa este tiempo sin que le pregunten nada, y también antes de empezar una tarea y al detenerse.";
+                    case JAPANESE -> "チャットの質問は、" + genie + " がこの時間何も聞かれなかったときにまとめて保存されます。ジョブを始める前と停止時にも保存されます。";
+                    case CHINESE -> "聊天中的问题会在 " + genie + " 这么久没被提问后一起保存；任务开始前和停止时也会保存。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "The questions of a chat are saved together, once " + genie + " was asked nothing for this "
@@ -9962,6 +12461,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String EACH_QUESTION_IS_SAVED_AS_A_JOB_IS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Each question is saved by itself, before and after, as the switches above say for a job. A large home directory makes every answer wait for it.";
+                    case GERMAN -> "Jede Frage wird einzeln gesichert, davor und danach, so wie es die Schalter oben für einen Auftrag sagen. Bei einem großen Home-Verzeichnis wartet dann jede Antwort darauf.";
+                    case SPANISH -> "Cada pregunta se guarda por separado, antes y después, como dicen los interruptores de arriba para una tarea. Con un directorio home grande, cada respuesta tiene que esperar a ese guardado.";
+                    case JAPANESE -> "質問は一つずつ、前と後に、上のスイッチがジョブについて決めているとおりに保存されます。ホームディレクトリが大きいと、答えるたびに保存を待つことになります。";
+                    case CHINESE -> "每个问题都会单独保存，前后各一次，与上面任务的开关设置相同。主目录很大时，每次回答都要等保存完成。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Each question is saved by itself, before and after, as the switches above say for a job. "
@@ -10027,6 +12535,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_A_MOMENT_HOLDS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "WHAT A SNAPSHOT HOLDS";
+                    case GERMAN -> "WAS EIN SNAPSHOT ENTHÄLT";
+                    case SPANISH -> "QUÉ GUARDA UNA INSTANTÁNEA";
+                    case JAPANESE -> "スナップショットに含まれるもの";
+                    case CHINESE -> "快照包含的内容";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "WHAT A MOMENT HOLDS";
                 case GERMAN -> "WAS EIN STAND ENTHÄLT";
@@ -10037,6 +12554,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_HOME_THE_FILES_IT_MADE_ITS_NOTES_AND_ITS_CONVERSATIONS(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + "'s home directory: the files it made, its notes and its conversations, and the settings of its lamp. Going back brings all of these back together.";
+                    case GERMAN -> "Das Home-Verzeichnis von " + genie + ": die Dateien, die es gemacht hat, seine Notizen und seine Gespräche, dazu die Einstellungen seiner Lampe. Beim Zurückgehen kommt all das gemeinsam zurück.";
+                    case SPANISH -> "El directorio home de " + genie + ": los archivos que ha creado, sus notas y sus conversaciones, y los ajustes de su lámpara. Al volver atrás, todo esto vuelve a la vez.";
+                    case JAPANESE -> genie + " のホームディレクトリ：作ったファイル、メモ、会話、そしてランプの設定。戻るときは、これらすべてが一緒に戻ります。";
+                    case CHINESE -> genie + " 的主目录：它创建的文件、它的笔记和对话，以及它灯的设置。回退时，这些内容会一起恢复。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s home: the files it made, its notes and its conversations, "
@@ -10049,6 +12575,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_SCHEDULE_STAYS_AS_IT_IS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Its schedule stays as it is, and so does everything on this computer outside the sandbox's lamp.";
+                    case GERMAN -> "Sein Zeitplan bleibt, wie er ist, und ebenso alles auf diesem Rechner außerhalb der Lampe der Sandbox.";
+                    case SPANISH -> "Su programación se queda como está, y también todo lo que hay en este equipo fuera de la lámpara del sandbox.";
+                    case JAPANESE -> "スケジュールは変わりません。サンドボックスのランプの外にある、このコンピューター上のものもすべてそのままです。";
+                    case CHINESE -> "它的计划保持不变，这台电脑上沙箱的灯之外的一切也都不变。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Its schedule stays as it is, and so does everything on this computer outside the genie's lamp.";
                 case GERMAN -> "Sein Zeitplan bleibt, wie er ist, und ebenso alles auf diesem Rechner außerhalb der Lampe des Dschinns.";
@@ -10059,6 +12594,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String A_BRANCH_IS_A_LINE_OF_MOMENTS_WITH_A_HOME_OF_ITS_OWN(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "A branch is a line of snapshots with a home directory of its own, schedule and settings included, to try something without losing the rest. " + genie + " is on one at a time.";
+                    case GERMAN -> "Ein Zweig ist eine Reihe von Snapshots mit eigenem Home-Verzeichnis, Zeitplan und Einstellungen inklusive, um etwas auszuprobieren, ohne den Rest zu verlieren. " + genie + " ist immer auf genau einem Zweig.";
+                    case SPANISH -> "Una rama es una línea de instantáneas con su propio directorio home, programación y ajustes incluidos, para probar algo sin perder lo demás. " + genie + " está en una cada vez.";
+                    case JAPANESE -> "ブランチとは、スケジュールや設定も含めた独自のホームディレクトリを持つ、スナップショットの連なりです。ほかを失わずに何かを試せます。" + genie + " は常にどれか 1 つのブランチ上にあります。";
+                    case CHINESE -> "分支是一串拥有独立主目录（包括计划和设置）的快照，让你可以尝试新做法而不丢失其他内容。" + genie + " 每次只位于一个分支上。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A branch is a line of moments with a home of its own, schedule and settings "
@@ -10091,6 +12635,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String ITS_HISTORY_MAY_GROW_BEYOND_ITS_FIRST_MOMENT(String genie, String size) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + "'s history may grow " + size + " beyond its first snapshot, on all branches together. Past that, each save deletes the snapshots saved longest ago; each branch keeps its newest.";
+                    case GERMAN -> "Der Verlauf von " + genie + " darf über seinen ersten Snapshot hinaus um " + size + " wachsen, alle Zweige zusammen. Darüber hinaus löscht jede Sicherung die ältesten Snapshots; jeder Zweig behält seinen neuesten.";
+                    case SPANISH -> "El historial de " + genie + " puede crecer " + size + " más allá de su primera instantánea, sumando todas las ramas. A partir de ahí, cada guardado elimina las instantáneas más antiguas; cada rama conserva la más reciente.";
+                    case JAPANESE -> genie + " の履歴は、最初のスナップショットに加えて、全ブランチ合計で " + size + " まで増やせます。それを超えると、保存のたびに最も古いスナップショットから削除されます。各ブランチの最新のスナップショットは残ります。";
+                    case CHINESE -> genie + " 的历史在第一个快照之外，所有分支合计最多可增长 " + size + "。超出后，每次保存都会删除最早的快照；每个分支都会保留最新的快照。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s history may grow " + size + " beyond its first moment, on all branches "
@@ -10103,6 +12656,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String THE_LAST_TIME_OILLAMP_DELETED_OLD_MOMENTS(int count, String freed, String taken, String most) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "The last time, oillamp deleted " + (count == 1 ? "one old snapshot" : count + " old snapshots") + " to stay within it, which freed " + freed + ". The history now takes " + taken + " of the " + most + " it may, its first snapshot included.";
+                    case GERMAN -> "Beim letzten Mal hat oillamp " + (count == 1 ? "einen alten Snapshot" : count + " alte Snapshots") + " gelöscht, um im Rahmen zu bleiben, und so " + freed + " freigegeben. Der Verlauf belegt jetzt " + taken + " der erlaubten " + most + ", seinen ersten Snapshot eingerechnet.";
+                    case SPANISH -> "La última vez, oillamp eliminó " + (count == 1 ? "una instantánea antigua" : count + " instantáneas antiguas") + " para no pasarse, lo que liberó " + freed + ". El historial ocupa ahora " + taken + " de los " + most + " que puede ocupar, incluida su primera instantánea.";
+                    case JAPANESE -> "前回、oillamp は上限内に収めるために古いスナップショットを " + count + " 個削除し、" + freed + " を空けました。現在、履歴は最初のスナップショットを含めて、上限 " + most + " のうち " + taken + " を使っています。";
+                    case CHINESE -> "上次 oillamp 为了不超出上限，删除了 " + count + " 个旧快照，释放了 " + freed + "。现在历史已占用上限 " + most + " 中的 " + taken + "（含第一个快照）。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "The last time, oillamp deleted " + (count == 1 ? "one old moment" : count + " old moments")
@@ -10146,6 +12708,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_SHOULD_THIS_MOMENT_BE_REMEMBERED_BY() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "What should this snapshot be remembered by? You may leave it empty.";
+                    case GERMAN -> "Woran soll dieser Snapshot erinnern? Du kannst das Feld auch leer lassen.";
+                    case SPANISH -> "¿Cómo quieres recordar esta instantánea? Puedes dejarlo vacío.";
+                    case JAPANESE -> "このスナップショットにどんな説明を付けますか？空欄のままでも構いません。";
+                    case CHINESE -> "要给这个快照写个什么说明？也可以留空。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "What should this moment be remembered by? You may leave it empty.";
                 case GERMAN -> "Woran soll dieser Stand erinnern? Du kannst das Feld auch leer lassen.";
@@ -10166,6 +12737,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WHAT_SHOULD_THE_NEW_BRANCH_BE_CALLED(String genie, String home) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "What should the new branch be called? Lowercase letters, digits, -, _ and ., such as rust-rewrite.\n" + genie + " stays on " + home + "; you can move it later, while it is stopped.";
+                    case GERMAN -> "Wie soll der neue Zweig heißen? Kleinbuchstaben, Ziffern, -, _ und ., etwa rust-rewrite.\n" + genie + " bleibt auf " + home + "; du kannst es später verschieben, während es gestoppt ist.";
+                    case SPANISH -> "¿Cómo se llamará la rama nueva? Letras minúsculas, cifras, -, _ y ., como rust-rewrite.\n" + genie + " se queda en " + home + "; puedes moverlo más tarde, mientras está detenido.";
+                    case JAPANESE -> "新しいブランチの名前は？小文字の英字、数字、-、_、. が使えます。例：rust-rewrite\n" + genie + " は " + home + " 上にあります。停止中なら、あとで移せます。";
+                    case CHINESE -> "新分支叫什么名字？可使用小写字母、数字、-、_ 和 .，例如 rust-rewrite。\n" + genie + " 仍留在 " + home + " 上；之后可以在它停止时再移动它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "What should the new branch be called? Lowercase letters, digits, -, _ and ., such as rust-rewrite.\n"
@@ -10178,6 +12758,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String START_A_BRANCH_FROM_THE_NEWEST_MOMENT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start a branch from the newest snapshot";
+                    case GERMAN -> "Einen Zweig vom neuesten Snapshot aus beginnen";
+                    case SPANISH -> "Empezar una rama desde la instantánea más reciente";
+                    case JAPANESE -> "最新のスナップショットからブランチを作成";
+                    case CHINESE -> "从最新的快照创建分支";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Start a branch from the newest moment";
                 case GERMAN -> "Einen Zweig vom neuesten Stand aus beginnen";
@@ -10188,6 +12777,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String START_A_BRANCH_FROM_THIS_MOMENT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Start a branch from this snapshot";
+                    case GERMAN -> "Einen Zweig von diesem Snapshot aus beginnen";
+                    case SPANISH -> "Empezar una rama desde esta instantánea";
+                    case JAPANESE -> "このスナップショットからブランチを作成";
+                    case CHINESE -> "从此快照创建分支";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Start a branch from this moment";
                 case GERMAN -> "Einen Zweig von diesem Stand aus beginnen";
@@ -10210,6 +12808,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SLEEPS_WHILE_IT_GOES_BACK_AND_WAKES_AGAIN_AFTER(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " stops while it goes back, and starts again after.";
+                    case GERMAN -> genie + " wird während des Zurückgehens gestoppt und danach wieder gestartet.";
+                    case SPANISH -> genie + " se detiene mientras vuelve atrás, y después se inicia de nuevo.";
+                    case JAPANESE -> genie + " は戻る間は停止し、終わったら再び起動します。";
+                    case CHINESE -> genie + " 在回退期间会停止，完成后再启动。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " sleeps while it goes back, and wakes again after.";
                 case GERMAN -> genie + " schläft, während er zurückgeht, und wacht danach wieder auf.";
@@ -10250,6 +12857,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String MOVE_IT_TO_ANOTHER_BRANCH(String genie, String to, String from) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Move " + genie + " to " + to + "?\nIts files and conversations become those of the newest snapshot on " + to + ", and every save goes to " + to + " from now on.\nWhat changed since the newest snapshot on " + from + " is saved there first, so nothing is lost.";
+                    case GERMAN -> genie + " nach " + to + " umziehen lassen?\nSeine Dateien und Gespräche werden die des neuesten Snapshots auf " + to + ", und jede Sicherung landet ab jetzt auf " + to + ".\nWas sich seit dem neuesten Snapshot auf " + from + " geändert hat, wird vorher dort gesichert, es geht also nichts verloren.";
+                    case SPANISH -> "¿Mover a " + genie + " a " + to + "?\nSus archivos y conversaciones pasan a ser los de la instantánea más reciente de " + to + ", y desde ahora cada guardado va a " + to + ".\nLo que cambió desde la instantánea más reciente de " + from + " se guarda antes allí, así que no se pierde nada.";
+                    case JAPANESE -> genie + " を " + to + " に移しますか？\nファイルと会話は " + to + " の最新のスナップショットのものになり、今後の保存はすべて " + to + " に入ります。\n" + from + " の最新のスナップショット以降に変わった内容は、先にそちらに保存されるので、何も失われません。";
+                    case CHINESE -> "要将 " + genie + " 移到 " + to + " 吗？\n它的文件和对话将变成 " + to + " 上最新快照的内容，此后每次保存都会存到 " + to + "。\n自 " + from + " 上最新快照以来的更改会先保存在那里，因此不会丢失任何内容。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Move " + genie + " to " + to + "?\n"
@@ -10284,6 +12900,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WOKE_UP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Started";
+                    case GERMAN -> "Gestartet";
+                    case SPANISH -> "Iniciado";
+                    case JAPANESE -> "起動";
+                    case CHINESE -> "已启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Woke up";
                 case GERMAN -> "Aufgewacht";
@@ -10294,6 +12919,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WENT_TO_SLEEP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Stopped";
+                    case GERMAN -> "Gestoppt";
+                    case SPANISH -> "Detenido";
+                    case JAPANESE -> "停止";
+                    case CHINESE -> "已停止";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Went to sleep";
                 case GERMAN -> "Eingeschlafen";
@@ -10414,6 +13048,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WENT_BACK_TO_AN_EARLIER_MOMENT() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Went back to an earlier snapshot";
+                    case GERMAN -> "Zu einem früheren Snapshot zurückgekehrt";
+                    case SPANISH -> "Volvió a una instantánea anterior";
+                    case JAPANESE -> "以前のスナップショットに戻った";
+                    case CHINESE -> "回到了更早的快照";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Went back to an earlier moment";
                 case GERMAN -> "Zu einem früheren Stand zurückgekehrt";
@@ -10524,6 +13167,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String WAKES() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "starts";
+                    case GERMAN -> "startet";
+                    case SPANISH -> "se inicia";
+                    case JAPANESE -> "起動する";
+                    case CHINESE -> "启动";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "wakes";
                 case GERMAN -> "aufwacht";
@@ -10554,6 +13206,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String SLEEPS() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "stops";
+                    case GERMAN -> "stoppt";
+                    case SPANISH -> "se detiene";
+                    case JAPANESE -> "停止する";
+                    case CHINESE -> "停止";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "sleeps";
                 case GERMAN -> "einschläft";
@@ -10811,6 +13472,15 @@ public record Lang(Spoken spoken, Tone tone) {
     /// one every genie shares, or one of its own.
     public record ModelPart(Lang lang) {
         public String WHICH_MODEL_ANSWERS_WITH(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Which model " + genie + " answers with: the one all your sandboxes share, or one of its own.";
+                    case GERMAN -> "Mit welchem Modell " + genie + " antwortet: mit dem, das alle deine Sandboxes teilen, oder mit einem eigenen.";
+                    case SPANISH -> "Con qué modelo responde " + genie + ": el que comparten todos tus sandboxes o uno propio.";
+                    case JAPANESE -> genie + " が応答に使うモデルです。すべてのサンドボックスで共通のモデルか、このサンドボックス専用のモデルを選べます。";
+                    case CHINESE -> genie + " 用哪个模型回答：所有沙箱共用的模型，或它自己的模型。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Which model " + genie + " answers with: the one all your genies share, or one of its own.";
                 case GERMAN -> "Mit welchem Modell " + genie + " antwortet: mit dem, das alle deine Dschinns teilen, oder mit einem eigenen.";
@@ -10845,6 +13515,15 @@ public record Lang(Spoken spoken, Tone tone) {
         /// What the app default is, for the genie that goes by it: `where` is one of [#AT_EDEN_AI],
         /// [#ON_THE_SERVER_AT] and [#ON_THIS_COMPUTER_AT].
         public String THE_APP_DEFAULT_IS(String genie, String model, String where) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " answers with " + model + " " + where + ", as the settings every sandbox shares say. Change it there.";
+                    case GERMAN -> genie + " antwortet mit " + model + " " + where + ", wie es die Einstellungen aller Sandboxes festlegen. Ändere es dort.";
+                    case SPANISH -> genie + " responde con " + model + " " + where + ", según los ajustes que comparten todos los sandboxes. Cámbialo allí.";
+                    case JAPANESE -> genie + " は、すべてのサンドボックスで共通の設定どおり、" + where + "の " + model + " で応答します。変更はそちらで行ってください。";
+                    case CHINESE -> genie + " 按所有沙箱共用的设置，使用" + where + "的 " + model + " 回答。如需更改，请到那里设置。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " answers with " + model + " " + where + ", as the settings every genie shares say. Change it there.";
                 case GERMAN -> genie + " antwortet mit " + model + " " + where + ", wie es die Einstellungen aller Dschinns festlegen. Ändere es dort.";
@@ -10856,6 +13535,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// The same, while the settings every genie shares name no model yet.
         public String THE_APP_DEFAULT_NAMES_NO_MODEL_YET(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> genie + " uses the settings every sandbox shares, which name no model yet. Choose one there.";
+                    case GERMAN -> genie + " richtet sich nach den Einstellungen aller Sandboxes, die noch kein Modell nennen. Wähle dort eines.";
+                    case SPANISH -> genie + " se rige por los ajustes que comparten todos los sandboxes, que aún no indican ningún modelo. Elige uno allí.";
+                    case JAPANESE -> genie + " は、すべてのサンドボックスで共通の設定に従いますが、そこではまだモデルが決まっていません。そちらで選んでください。";
+                    case CHINESE -> genie + " 使用所有沙箱共用的设置，但那里还没有指定模型。请先到那里选择一个。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> genie + " goes by the settings every genie shares, which name no model yet. Choose one there.";
                 case GERMAN -> genie + " richtet sich nach den Einstellungen aller Dschinns, die noch kein Modell nennen. Wähle dort eines.";
@@ -10897,6 +13585,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// What the own model means, and when a change reaches the genie.
         public String ONLY_ANSWERS_WITH_THIS_MODEL(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Only " + genie + " answers with this model; your other sandboxes keep the app default. A new model or key reaches " + genie + " from its next message on, a new place or address when it next starts.";
+                    case GERMAN -> "Nur " + genie + " antwortet mit diesem Modell; deine anderen Sandboxes behalten den App-Standard. Ein neues Modell oder ein neuer Schlüssel erreicht " + genie + " ab der nächsten Nachricht, ein neuer Ort oder eine neue Adresse, sobald sie wieder startet.";
+                    case SPANISH -> "Solo " + genie + " responde con este modelo; tus otros sandboxes conservan el valor de la app. Un modelo o una clave nuevos le llegan a " + genie + " desde su siguiente mensaje; un lugar o una dirección nuevos, cuando vuelva a iniciarse.";
+                    case JAPANESE -> "このモデルで応答するのは " + genie + " だけで、ほかのサンドボックスはアプリの既定のままです。新しいモデルとキーは次のメッセージから、新しい場所・アドレスは次に起動したときから " + genie + " に反映されます。";
+                    case CHINESE -> "只有 " + genie + " 使用这个模型，你的其他沙箱仍使用应用默认。新的模型或密钥从它的下一条消息起生效；新的位置或地址，则在它下次启动时生效。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Only " + genie + " answers with this model; your other genies keep the app default. A new model or key reaches " + genie + " from its next message on, a new place or address when it next wakes.";
                 case GERMAN -> "Nur " + genie + " antwortet mit diesem Modell; deine anderen Dschinns behalten den App-Standard. Ein neues Modell oder ein neuer Schlüssel erreicht " + genie + " ab seiner nächsten Nachricht, ein neuer Ort oder eine neue Adresse, sobald er wieder aufwacht.";
@@ -10908,6 +13605,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// Under the title of its own model's card, in the advanced way.
         public String WHERE_ITS_MODEL_RUNS_AND_HOW_IT_REACHES_IT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Where the model of " + genie + " runs, and how it reaches it.";
+                    case GERMAN -> "Wo das Modell von " + genie + " läuft und wie sie es erreicht.";
+                    case SPANISH -> "Dónde se ejecuta el modelo de " + genie + " y cómo lo alcanza.";
+                    case JAPANESE -> genie + " のモデルが動く場所と、そこへの接続方法です。";
+                    case CHINESE -> genie + " 的模型在哪里运行，以及如何连接它。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Where the model of " + genie + " runs, and how it reaches it.";
                 case GERMAN -> "Wo das Modell von " + genie + " läuft und wie er es erreicht.";
@@ -10919,6 +13625,15 @@ public record Lang(Spoken spoken, Tone tone) {
 
         /// Under the title of its own model's card, in the simple way.
         public String GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_IT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "Oillamp - GUI sets up a model on this computer for " + genie + ", with Ollama.";
+                    case GERMAN -> "Oillamp - GUI richtet für " + genie + " mit Ollama ein Modell auf diesem Rechner ein.";
+                    case SPANISH -> "Oillamp - GUI prepara con Ollama un modelo en este equipo para " + genie + ".";
+                    case JAPANESE -> "Oillamp - GUI が Ollama で、このコンピューターに " + genie + " 用のモデルを用意します。";
+                    case CHINESE -> "Oillamp - GUI 用 Ollama 在这台电脑上为 " + genie + " 准备一个模型。";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "Genies sets up a model on this computer for " + genie + ", with Ollama.";
                 case GERMAN -> "Genies richtet für " + genie + " mit Ollama ein Modell auf diesem Rechner ein.";
