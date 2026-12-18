@@ -176,6 +176,10 @@ final class AguiPart {
     private final Val<Boolean> codeShown;
     /// Whether the user copied the lamp's address from anywhere, which Copy beside it says.
     private final Var<Boolean> identityCopied = Var.of(false);
+    /// Whether the code of the lamp's address alone is on show, and that code. It holds no token,
+    /// so it may be shown at any time: a chat app that scans it asks for a token or a login next.
+    private final Var<Boolean> identityCodeShown = Var.of(false);
+    private final QrCodeView identityQr = new QrCodeView();
     private final QrCodeView qr = new QrCodeView();
     /// What the `?` beside who may talk to it, the web pages and the names unfold.
     private final Explanation howChatAppsReachIt;
@@ -273,6 +277,7 @@ final class AguiPart {
         tokenShown.set(From.VIEW, false);
         addressCopied.set(From.VIEW, false);
         identityCopied.set(From.VIEW, false);
+        identityCodeShown.set(From.VIEW, false);
     }
 
     private void showCode() { qr.show(codeShown.get() ? addressAndToken() : ""); }
@@ -322,7 +327,7 @@ final class AguiPart {
                 Explanation.Paragraph.heading(words.viewAsString(Lang.HostAccessPage::HOW_IT_WORKS)),
                 Explanation.Paragraph.strong(Viewable.of(String.class, words, genie, Lang.HostAccessPage::A_CHAT_APP_THE_ADDRESS_A_TOKEN_IT_ANSWERS)),
                 Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::ON_THIS_COMPUTER_IT_LISTENS_ON_127_0_0_1)),
-                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::FROM_ANYWHERE_A_MEETING_POINT_PASSES_IT_ON)),
+                Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::FROM_ANYWHERE_IROH_PASSES_IT_ON)),
                 Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::OPEN_IT_LISTENS_ON_EVERY_ADDRESS)),
                 Explanation.Paragraph.plain(words.viewAsString(Lang.HostAccessPage::IT_SPEAKS_PLAIN_HTTP_NOT_HTTPS)),
                 Explanation.Paragraph.plain(Viewable.of(String.class, words, genie, Lang.HostAccessPage::EVERY_REQUEST_NEEDS_ONE_OF_THE_TOKENS))
@@ -444,16 +449,21 @@ final class AguiPart {
 
     /// The lamp's address for the user's own devices, under the line above it, while the lamp's
     /// file serves from anywhere, or its session does, and Genies knows the address: cut short,
-    /// whole to the pointer, with Copy. Asleep too, for the lamp keeps it.
+    /// whole to the pointer, with its QR code on request and Copy. Asleep too, for the lamp keeps
+    /// it. The code holds the address alone, no token: whoever scans it signs in with a token or
+    /// a login from the tokens next, so it is the code to scan for a login.
     ///
-    ///     [   Address from anywhere  lamp:abcd…wxyz                                    Copy ]
+    ///     [   Address from anywhere  lamp:abcd…wxyz                         QR code  Copy ]
+    ///     [   ▒▒▒▒  This code holds the address alone, and no secret. …                    ]
     private UIForBox<JBox> addressFromAnywhere() {
         Val<String> identity = page.hostAccess.viewAs(String.class, it -> it.aguiIdentity().map(id -> "lamp:" + id).orElse(""));
         Val<Boolean> shown = page.hostAccess.viewAs(Boolean.class, it -> it.aguiIdentity().isPresent()
             && (it.saved().agui().serve() == HostAccess.Serving.ANYWHERE
                 || it.aguiServer().map(server -> server.settings().serve() == HostAccess.Serving.ANYWHERE).orElse(false)));
+        Viewable.cast(identity).onChange(From.ALL, _ -> identityQr.show(identityCodeShown.get() ? identity.get() : ""));
+        Viewable.cast(identityCodeShown).onChange(From.ALL, _ -> identityQr.show(identityCodeShown.get() ? identity.get() : ""));
         return
-            box("fillx, ins 0, gap 10, hidemode 3", "[][grow][]")
+            box("fillx, ins 0, gap 10, hidemode 3", "[][grow][][]")
             .isVisibleIf(shown)
             .add("aligny center", ViewPartsUtil.dot(page.palette.viewAs(Color.class, Palette::TRANSPARENT), 8))
             .add("growx, wmin 0, aligny center",
@@ -468,12 +478,22 @@ final class AguiPart {
                 )
             )
             .add("aligny center",
+                button(Viewable.of(String.class, identityCodeShown, words, (on, w) -> on ? w.HIDE_THE_ADDRESS_CODE() : w.SHOW_THE_ADDRESS_CODE())).group(Skin.QUIET_BUTTON)
+                .onClick(_ -> identityCodeShown.update(From.VIEW, it -> !it))
+            )
+            .add("aligny center, wrap",
                 button(Viewable.of(String.class, identityCopied, words, (done, w) -> done ? w.COPIED() : w.COPY())).group(Skin.QUIET_BUTTON)
                 .withTooltip(words.viewAsString(Lang.HostAccessPage::COPY_THE_ADDRESS_FROM_ANYWHERE))
                 .onClick(_ -> {
                     Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(identity.get()), null);
                     identityCopied.set(From.VIEW, true);
                 })
+            )
+            .add("skip 1, span 3, growx, wmin 0",
+                box("ins 0, gap 12, fillx, hidemode 3", "[][grow]")
+                .isVisibleIf(identityCodeShown)
+                .add("aligny top", UI.of(identityQr))
+                .add("growx, wmin 0, aligny top", ViewPartsUtil.wrapped(theme, words.viewAsString(Lang.HostAccessPage::THIS_CODE_HOLDS_THE_ADDRESS_ALONE), Palette::SUBTEXT, Val.of(true)))
             );
     }
 

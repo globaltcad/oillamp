@@ -4876,21 +4876,21 @@ public enum Lang {
 
         public String YOUR_DEVICES_REACH_IT_FROM_ANYWHERE(String genie) {
             return switch (lang) {
-                case ENGLISH -> "Your phone and your other devices reach " + genie + " from anywhere, through a meeting point: no domain, no router to set up. Only a device with one of its tokens gets in.";
-                case GERMAN -> "Dein Handy und deine anderen Geräte erreichen " + genie + " von überall, über einen Treffpunkt: ohne Domain, ohne Einstellungen am Router. Nur ein Gerät mit einem seiner Tokens kommt hinein.";
-                case SPANISH -> "Tu móvil y tus otros dispositivos llegan a " + genie + " desde cualquier lugar, a través de un punto de encuentro: sin dominio y sin configurar el router. Solo entra un dispositivo con uno de sus tokens.";
-                case JAPANESE -> "スマートフォンや他のデバイスが、待ち合わせ場所を通じてどこからでも " + genie + " に届きます。ドメインもルーターの設定も要りません。入れるのは、そのトークンを持つデバイスだけです。";
-                case CHINESE -> "你的手机和其他设备可以通过一个会合点，从任何地方访问 " + genie + "：无需域名，也无需设置路由器。只有持有其令牌的设备才能进入。";
+                case ENGLISH -> "Your phone and your other devices reach " + genie + " from anywhere, through Iroh with Tor as fallback: no domain, no router to set up. Only a device with one of its tokens gets in.";
+                case GERMAN -> "Dein Handy und deine anderen Geräte erreichen " + genie + " von überall, über Iroh mit Tor als Rückfall: ohne Domain, ohne Einstellungen am Router. Nur ein Gerät mit einem seiner Tokens kommt hinein.";
+                case SPANISH -> "Tu móvil y tus otros dispositivos llegan a " + genie + " desde cualquier lugar, mediante Iroh con Tor como alternativa: sin dominio y sin configurar el router. Solo entra un dispositivo con uno de sus tokens.";
+                case JAPANESE -> "スマートフォンや他のデバイスが、Iroh を使い、Tor を予備としてどこからでも " + genie + " に届きます。ドメインもルーターの設定も要りません。入れるのは、そのトークンを持つデバイスだけです。";
+                case CHINESE -> "你的手机和其他设备通过 Iroh 并以防万一的 Tor，从任何地方访问 " + genie + "：无需域名，也无需设置路由器。只有持有其令牌的设备才能进入。";
             };
         }
 
-        public String FROM_ANYWHERE_A_MEETING_POINT_PASSES_IT_ON() {
+        public String FROM_ANYWHERE_IROH_PASSES_IT_ON() {
             return switch (lang) {
-                case ENGLISH -> "From anywhere: it listens on this computer only, and a meeting point on the internet passes on what your devices send it. Its address is a key the lamp makes when you save this, and keeps.";
-                case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und ein Treffpunkt im Internet reicht weiter, was deine Geräte ihm schicken. Seine Adresse ist ein Schlüssel, den die Lampe beim Speichern davon erzeugt und behält.";
-                case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, y un punto de encuentro en internet le pasa lo que tus dispositivos le envían. Su dirección es una clave que la lámpara crea al guardar esto, y conserva.";
-                case JAPANESE -> "どこからでも：このコンピューター上でのみ待ち受け、インターネット上の待ち合わせ場所が、デバイスから送られたものを中継します。アドレスは、これを保存したときにランプが作り、保ち続ける鍵です。";
-                case CHINESE -> "随处可达：它只在这台计算机上监听，由互联网上的一个会合点转交你的设备发来的内容。它的地址是一把密钥，由灯在你保存此设置时生成并一直保留。";
+                case ENGLISH -> "From anywhere: it listens on this computer only, and Iroh passes on what your devices send it, with Tor as fallback. Its address is a key the lamp makes when you save this, and keeps.";
+                case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und Iroh reicht weiter, was deine Geräte ihm schicken, mit Tor als Rückfall. Seine Adresse ist ein Schlüssel, den die Lampe beim Speichern davon erzeugt und behält.";
+                case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, e Iroh le pasa lo que tus dispositivos le envían, con Tor como alternativa. Su dirección es una clave que la lámpara crea al guardar esto, y conserva.";
+                case JAPANESE -> "どこからでも：このコンピューター上でのみ待ち受け、Iroh がデバイスから送られたものを中継し、Tor を予備として使います。アドレスは、これを保存したときにランプが作り、保ち続ける鍵です。";
+                case CHINESE -> "随处可达：它只在这台计算机上监听，由 Iroh 转交你的设备发来的内容，并以 Tor 作为后备。它的地址是一把密钥，由灯在你保存此设置时生成并一直保留。";
             };
         }
 
@@ -4918,11 +4918,43 @@ public enum Lang {
         /// What Copy beside the lamp's address from anywhere says to a pointer that rests on it.
         public String COPY_THE_ADDRESS_FROM_ANYWHERE() {
             return switch (lang) {
-                case ENGLISH -> "Copy the lamp's address for your own devices. A chat app needs a token too: a new token's link has both.";
-                case GERMAN -> "Die Adresse der Lampe für deine eigenen Geräte kopieren. Eine Chat-App braucht auch ein Token: Der Link eines neuen Tokens hat beides.";
-                case SPANISH -> "Copiar la dirección de la lámpara para tus propios dispositivos. Una app de chat también necesita un token: el enlace de un token nuevo tiene ambos.";
-                case JAPANESE -> "自分のデバイス用にランプのアドレスをコピーします。チャットアプリにはトークンも必要です。新しいトークンのリンクには両方が入っています。";
-                case CHINESE -> "复制灯的地址，供你自己的设备使用。聊天应用还需要一个令牌：新令牌的链接两者都有。";
+                case ENGLISH -> "Copy the lamp's address for your own devices. The chat app then signs in with a token or a username and password.";
+                case GERMAN -> "Die Adresse der Lampe für deine eigenen Geräte kopieren. Die Chat-App meldet sich dann mit einem Token oder mit Benutzername und Passwort an.";
+                case SPANISH -> "Copiar la dirección de la lámpara para tus propios dispositivos. La app de chat inicia sesión luego con un token o con usuario y contraseña.";
+                case JAPANESE -> "自分のデバイス用にランプのアドレスをコピーします。チャットアプリはその後、トークンかユーザー名とパスワードでサインインします。";
+                case CHINESE -> "复制灯的地址，供你自己的设备使用。聊天应用随后用令牌或用户名和密码登录。";
+            };
+        }
+
+        /// The button beside the lamp's address from anywhere that shows its QR code, the address alone.
+        public String SHOW_THE_ADDRESS_CODE() {
+            return switch (lang) {
+                case ENGLISH -> "QR code";
+                case GERMAN -> "QR-Code";
+                case SPANISH -> "Código QR";
+                case JAPANESE -> "QR コード";
+                case CHINESE -> "二维码";
+            };
+        }
+
+        public String HIDE_THE_ADDRESS_CODE() {
+            return switch (lang) {
+                case ENGLISH -> "Hide the QR code";
+                case GERMAN -> "QR-Code verbergen";
+                case SPANISH -> "Ocultar el código QR";
+                case JAPANESE -> "QR コードを隠す";
+                case CHINESE -> "隐藏二维码";
+            };
+        }
+
+        /// What stands beside the QR code of the lamp's address alone.
+        public String THIS_CODE_HOLDS_THE_ADDRESS_ALONE() {
+            return switch (lang) {
+                case ENGLISH -> "This code holds the address alone, and no secret. After scanning it, sign in in the chat app with a token or a username and password from below.";
+                case GERMAN -> "Dieser Code enthält nur die Adresse, kein Geheimnis. Nach dem Scannen meldest du dich in der Chat-App mit einem Token oder mit Benutzername und Passwort von unten an.";
+                case SPANISH -> "Este código contiene solo la dirección, ningún secreto. Después de escanearlo, inicia sesión en la app de chat con un token o con usuario y contraseña de abajo.";
+                case JAPANESE -> "このコードにはアドレスだけが入っており、秘密は含まれません。読み取った後、チャットアプリで下のトークンかユーザー名とパスワードでサインインしてください。";
+                case CHINESE -> "此码只包含地址，不含任何机密。扫描后，在聊天应用中用下方的令牌或用户名和密码登录。";
             };
         }
 
@@ -4976,13 +5008,14 @@ public enum Lang {
             };
         }
 
+        /// The heading of the tokens and the logins: how a chat app signs in, apart from where it finds the genie.
         public String TOKENS() {
             return switch (lang) {
-                case ENGLISH -> "TOKENS";
-                case GERMAN -> "TOKENS";
-                case SPANISH -> "TOKENS";
-                case JAPANESE -> "トークン";
-                case CHINESE -> "令牌";
+                case ENGLISH -> "SIGNING IN";
+                case GERMAN -> "ANMELDUNG";
+                case SPANISH -> "INICIO DE SESIÓN";
+                case JAPANESE -> "サインイン";
+                case CHINESE -> "登录";
             };
         }
 
@@ -5018,11 +5051,11 @@ public enum Lang {
 
         public String FROM_USERNAME_AND_PASSWORD() {
             return switch (lang) {
-                case ENGLISH -> "From username and password";
-                case GERMAN -> "Aus Benutzername und Passwort";
-                case SPANISH -> "Con usuario y contraseña";
-                case JAPANESE -> "ユーザー名とパスワードから";
-                case CHINESE -> "由用户名和密码生成";
+                case ENGLISH -> "Username and password";
+                case GERMAN -> "Benutzername und Passwort";
+                case SPANISH -> "Usuario y contraseña";
+                case JAPANESE -> "ユーザー名とパスワード";
+                case CHINESE -> "用户名和密码";
             };
         }
 
@@ -5199,11 +5232,11 @@ public enum Lang {
 
         public String A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN() {
             return switch (lang) {
-                case ENGLISH -> "A chat app that scans this code gets the address and the token at once.";
-                case GERMAN -> "Eine Chat-App, die diesen Code scannt, hat Adresse und Token auf einmal.";
-                case SPANISH -> "Una app de chat que escanee este código recibe la dirección y el token a la vez.";
-                case JAPANESE -> "このコードを読み取ったチャットアプリは、アドレスとトークンを一度に受け取ります。";
-                case CHINESE -> "聊天应用扫描此码即可同时获得地址和令牌。";
+                case ENGLISH -> "Setup code with the address and the token: whoever scans it is signed in at once. Show it to your own devices only.";
+                case GERMAN -> "Einrichtungscode mit Adresse und Token: Wer ihn scannt, ist sofort angemeldet. Zeig ihn nur deinen eigenen Geräten.";
+                case SPANISH -> "Código de configuración con la dirección y el token: quien lo escanee inicia sesión al instante. Muéstralo solo a tus propios dispositivos.";
+                case JAPANESE -> "アドレスとトークンが入った設定用コードです。読み取った人はすぐにサインインできます。自分のデバイスにだけ見せてください。";
+                case CHINESE -> "包含地址和令牌的设置码：扫描者会立即登录。只给你自己的设备看。";
             };
         }
 
@@ -5698,11 +5731,11 @@ public enum Lang {
 
         public String SHOW_THE_CODE() {
             return switch (lang) {
-                case ENGLISH -> "Show the QR code";
-                case GERMAN -> "QR-Code zeigen";
-                case SPANISH -> "Mostrar el código QR";
-                case JAPANESE -> "QR コードを表示";
-                case CHINESE -> "显示二维码";
+                case ENGLISH -> "Show the setup QR code";
+                case GERMAN -> "Einrichtungs-QR-Code zeigen";
+                case SPANISH -> "Mostrar el código QR de configuración";
+                case JAPANESE -> "設定用 QR コードを表示";
+                case CHINESE -> "显示设置二维码";
             };
         }
 
