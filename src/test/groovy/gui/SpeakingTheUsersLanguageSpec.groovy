@@ -98,6 +98,23 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             [LANG: 'de_DE.UTF-8']  | Locale.forLanguageTag('es-ES')   || Lang.GERMAN
     }
 
+    def 'A shelf keeps the tone along with the language, and reads a file from before tone in the default tone'() {
+        given:
+            var shelf = new Shelf(tmp)
+
+        when: 'a language with another tone is kept'
+            shelf.keep(Lang.GERMAN.withTone(Lang.Tone.TECHNICAL))
+
+        then: 'the shelf reads both back'
+            new Shelf(tmp).lang() == Optional.of(Lang.GERMAN.withTone(Lang.Tone.TECHNICAL))
+
+        when: 'a look.json from before tone was kept names only the language'
+            Files.writeString(tmp.resolve('look.json'), '{"lang":"JAPANESE"}')
+
+        then: 'it reads in the default tone'
+            new Shelf(tmp).lang() == Optional.of(Lang.JAPANESE)
+    }
+
     def 'Genies speaks the language of the desktop until the user picks one, and theirs from then on'() {
         reportInfo """
             Let's consider a user who starts Genies for the first time on a desktop whose `LANG` is
@@ -143,33 +160,34 @@ class SpeakingTheUsersLanguageSpec extends Specification {
 
     def 'Picking a language on the settings page speaks it at once'() {
         reportInfo """
-            Let's consider a user on the settings page of Genies, which speaks English, as it does
-            on a desktop that names no language. Beside the switch between the dark and the light
-            palette is a box that lists each language by its own name: English, Deutsch, Español,
-            日本語 and 中文. Choosing Deutsch there turns the card's title from "Personalization"
-            into "Personalisierung" at once, and every other text of the window with it.
+            Let's consider a user on the settings page of Genies, which speaks English in the
+            technical tone, as it does on a desktop that names no language. Beside the switch
+            between the dark and the light palette is a box that lists each language by its own
+            name: English, Deutsch, Español, 日本語 and 中文. Choosing Deutsch there turns the
+            card's title from "Personalization" into "Personalisierung" at once, and every other
+            text of the window with it, while the tone stays technical.
         """
-        given: 'Genies on its settings page, in English'
+        given: 'Genies on its settings page, in English with the technical tone'
             var sandbox = new ScenarioHost(tmp)
             sandbox.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(80)) }
             Genies app = Genies.open(sandbox.home.resolve('genies'), Tuple.of(Genie), Settings.defaults(), sandbox.launcher, { Optional.empty() })
             GeniesView view
             SwingUtilities.invokeAndWait {
                 view = new GeniesView(app)
-                app.state().update { it.withPage(GeniesState.Page.SETTINGS) }
+                app.state().update { it.withPage(GeniesState.Page.SETTINGS).withLang(Lang.ENGLISH.withTone(Lang.Tone.TECHNICAL)) }
             }
             JComboBox languages
-            SwingUtilities.invokeAndWait { languages = descendants(view).find { it instanceof JComboBox && it.getItemAt(0) instanceof Lang } as JComboBox }
+            SwingUtilities.invokeAndWait { languages = descendants(view).find { it instanceof JComboBox && it.getItemAt(0) instanceof Lang.Spoken } as JComboBox }
 
         expect: 'the box names each language in itself, and the card speaks English'
-            (0..<languages.itemCount).collect { (languages.getItemAt(it) as Lang).NAME_IN_ITSELF() } == ['English', 'Deutsch', 'Español', '日本語', '中文']
+            (0..<languages.itemCount).collect { (languages.getItemAt(it) as Lang.Spoken).NAME_IN_ITSELF() } == ['English', 'Deutsch', 'Español', '日本語', '中文']
             labelled(view, 'Personalization')
 
         when: 'the user chooses Deutsch'
-            SwingUtilities.invokeAndWait { languages.selectedItem = Lang.GERMAN }
+            SwingUtilities.invokeAndWait { languages.selectedItem = Lang.Spoken.GERMAN }
 
         then:
-            app.state().get().lang() == Lang.GERMAN
+            app.state().get().lang() == Lang.GERMAN.withTone(Lang.Tone.TECHNICAL)
             labelled(view, 'Personalisierung')
             !labelled(view, 'Personalization')
 
