@@ -31,6 +31,12 @@ chosen, and on Look up. For Eden AI these are the models served in the EU. The S
 stays pressed in while the page is open; pressed again, like Done, it keeps the settings and goes
 back to the genie's chat.
 
+Under Personalization the user picks the palette, the language and the tone: *Playful*, the
+genie's voice, or *Technical*, which speaks of sandboxes, agents, starting and stopping. In the
+technical tone the app names itself *Oillamp - GUI*, hides the genie mascot everywhere, and
+skips the waking animation. Both language and tone are kept in `look.json`, take effect at once,
+and awake genies are given new instructions in them without their lamps going out.
+
 **The model** in the settings is the only one that decides, for every genie and every
 conversation. Genies gives it to each genie's lamp, which has every answer written by it: in a new
 conversation, and in an old one that began on another model. The earlier answers keep the model

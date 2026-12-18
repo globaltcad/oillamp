@@ -85,6 +85,8 @@ public final class GeniesView extends JPanel {
     private final Val<Palette> palette;
     /// The words of the state, and those of the window around the genies.
     private final Val<Lang> lang;
+    /// Whether the technical tone hides the genie mascot and skips the waking animation.
+    private final Val<Boolean> technical;
     private final Val<Lang.Window> windowWords;
     /// The words of the header above a genie's pages.
     private final Val<Lang.Header> headerWords;
@@ -147,6 +149,7 @@ public final class GeniesView extends JPanel {
         theme   = Theme.of(state);
         palette = Theme.paletteOf(state);
         lang        = Theme.langOf(state);
+        technical   = lang.viewAs(Boolean.class, it -> it.tone() == Lang.Tone.TECHNICAL);
         windowWords = lang.viewAs(Lang.Window.class, Lang::WINDOW);
         headerWords = Theme.langOf(state).viewAs(Lang.Header.class, Lang::HEADER);
         desktopWords = Theme.langOf(state).viewAs(Lang.Desktop.class, Lang::DESKTOP);
@@ -233,7 +236,7 @@ public final class GeniesView extends JPanel {
             }
             lastSelected = now;
         });
-        wakePicture = new WakePicture(genie, palette);
+        wakePicture = new WakePicture(genie, palette, technical);
 
         UI.use(look, () ->
             of(this).group(Skin.WINDOW)
@@ -497,15 +500,18 @@ public final class GeniesView extends JPanel {
         // Awake, the genie is out of its lamp, in the card's top right corner beside its name,
         // twice its twenty pixels. Asleep, waking or broken, it is in the lamp, so not shown, and
         // that corner has an arrow that folds the genie's conversations away, or shows them again.
-        Val<Boolean> awakeAndOut = shown.viewAs(Boolean.class, it -> it.phase().isAwake());
+        Val<Boolean> awakeAndOut = Viewable.of(Boolean.class, shown, technical, (it, tech) -> !tech && it.phase().isAwake());
         Var<Boolean> folded =
             shown.zoomTo(Genie::conversations, Genie::withConversations)
             .zoomTo(Conversations::folded, Conversations::withFolded);
         Var<Boolean> hovered = Var.of(false);
-        Val<GenieSvgUtil.Picture> picture = Viewable.of(GenieSvgUtil.Picture.class, shown, pulse, (it, progress) -> {
-            if (!it.phase().isAwake()) return GenieSvgUtil.Picture.NOBODY;
-            GenieSvgUtil.Pose pose = GenieSvgUtil.poseOf(it);
-            return GenieSvgUtil.Picture.of(GenieSvgUtil.appearanceOf(it.id()), pose, GenieSvgUtil.frameAt(pose, progress));
+        record ChipGenie(Genie genie, boolean technical) {}
+        Val<ChipGenie> chipGenie = Viewable.of(ChipGenie.class, shown, technical, (g, tech) -> new ChipGenie(g, tech));
+        Val<GenieSvgUtil.Picture> picture = Viewable.of(GenieSvgUtil.Picture.class, chipGenie, pulse, (it, progress) -> {
+            if (it.technical() || !it.genie().phase().isAwake()) return GenieSvgUtil.Picture.NOBODY;
+            Genie genie = it.genie();
+            GenieSvgUtil.Pose pose = GenieSvgUtil.poseOf(genie);
+            return GenieSvgUtil.Picture.of(GenieSvgUtil.appearanceOf(genie.id()), pose, GenieSvgUtil.frameAt(pose, progress));
         });
         return
             panel("fill, ins 7 8 7 8, gap 8, hidemode 3", "[grow][]")
@@ -1693,9 +1699,10 @@ public final class GeniesView extends JPanel {
         Val<Boolean> wakingPicture = Viewable.of(Boolean.class, phase, wakePicture.playing(), (it, playing) ->
             it.isBetween() || playing
         );
+        Val<Boolean> wakingAnimation = Viewable.of(Boolean.class, wakingPicture, technical, (waking, tech) -> !tech && waking);
         Val<Boolean> overview = genie.viewAs(Boolean.class, it -> it.conversations().overview());
         Val<Boolean> emptyOrOverview = Viewable.of(Boolean.class, empty, overview, (it, home) -> it || home);
-        Val<Boolean> pictureShown = Viewable.of(Boolean.class, emptyOrOverview, wakingPicture, (it, waking) -> it || waking);
+        Val<Boolean> pictureShown = Viewable.of(Boolean.class, emptyOrOverview, wakingAnimation, (it, waking) -> it || waking);
         Val<Boolean> livePicture = Viewable.of(Boolean.class, pictureShown, page, (shown, where) -> shown && where == GeniesState.Page.CHAT);
         // Working, with nothing streaming in: a bar says what the user waits for. The pulse, which
         // moves while the genie works, also moves on the time a job has run.
@@ -1728,9 +1735,9 @@ public final class GeniesView extends JPanel {
             )
             .add("growx, wmin 0", rows.waiting(waitingOn, waiting))
             .add("grow, push, wmin 0, align center",
-                box("wrap 1, ins 30, gap 8, align center center", "[center, grow, fill]")
+                box("wrap 1, ins 30, gap 8, hidemode 3, align center center", "[center, grow, fill]")
                 .isVisibleIf(pictureShown)
-                .add("growx, wmin 0", wakePicture.view(livePicture))
+                .add("growx, wmin 0", wakePicture.view(livePicture).isVisibleIfNot(technical))
                 .add("growx, wmin 0",
                     label(Viewable.of(String.class, genie, chatWords, (it, words) -> switch (it.phase()) {
                         case READY, WORKING -> words.IS_LISTENING(it.name());

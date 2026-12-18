@@ -102,8 +102,8 @@ class KeepingAGeniesHistorySpec extends Specification {
         and: 'it is titled by its conversation'
             var chatted = app.state().get().find(jafar).orElseThrow().history().moments().first()
             var now = LocalDateTime.ofInstant(NOW, BERLIN)
-            app.state().get().find(jafar).orElseThrow().history().title(chatted, app.state().get().find(jafar).orElseThrow(), now, Lang.ENGLISH) == 'Talked: Plot the sales figures'
-            chatted.detail(Lang.ENGLISH) == 'Saved once the chat had gone quiet'
+            app.state().get().find(jafar).orElseThrow().history().title(chatted, app.state().get().find(jafar).orElseThrow(), now, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Talked: Plot the sales figures'
+            chatted.detail(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Saved once the chat had gone quiet'
 
         when: 'the user saves with nothing changed'
             SwingUtilities.invokeAndWait { app.save(jafar, 'before the big refactor') }
@@ -112,7 +112,7 @@ class KeepingAGeniesHistorySpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().history().busy().isEmpty() && !app.state().get().find(jafar).orElseThrow().history().note().isEmpty() }
             app.state().get().find(jafar).orElseThrow().history().picked() == app.state().get().find(jafar).orElseThrow().history().moments().first().id()
             app.state().get().find(jafar).orElseThrow().history().moments().first().kind() == History.Kind.CHATTED
-            app.state().get().find(jafar).orElseThrow().transcript().entries().last().words(Lang.ENGLISH) == app.state().get().find(jafar).orElseThrow().history().note().get().words(Lang.ENGLISH)
+            app.state().get().find(jafar).orElseThrow().transcript().entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == app.state().get().find(jafar).orElseThrow().history().note().get().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         when: 'a file changes in the genie\'s home, and the user saves again'
             Files.writeString(Lamp.agentHome(app.lampOf(jafar)).orElseThrow().resolve('plan.md'), 'refactor the parser')
@@ -121,13 +121,13 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the save is the newest moment, picked, and titled by what the user wrote'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().moments().first().kind() == History.Kind.SAVED }
             var saved = app.state().get().find(jafar).orElseThrow().history().moments().first()
-            app.state().get().find(jafar).orElseThrow().history().title(saved, app.state().get().find(jafar).orElseThrow(), now, Lang.ENGLISH) == 'before the big refactor'
+            app.state().get().find(jafar).orElseThrow().history().title(saved, app.state().get().find(jafar).orElseThrow(), now, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'before the big refactor'
             waitUntil { app.state().get().find(jafar).orElseThrow().history().picked() == saved.id() }
             app.state().get().find(jafar).orElseThrow().history().note().isEmpty()
             app.state().get().find(jafar).orElseThrow().history().problem().isEmpty()
 
         and: 'the chat says so'
-            var told = app.state().get().find(jafar).orElseThrow().transcript().entries().last().words(Lang.ENGLISH)
+            var told = app.state().get().find(jafar).orElseThrow().transcript().entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
             told == 'Saved as a moment of the history: before the big refactor. The history page brings the genie back to it.'
     }
 
@@ -239,7 +239,7 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the page shows that a new lamp saves around its jobs, and a chat once quiet for ten minutes'
             waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.ASLEEP && app.state().get().find(jafar).orElseThrow().history().autosave().isPresent() }
             app.state().get().find(jafar).orElseThrow().history().autosave().get() == new History.Autosave(false, false, true, true, 10)
-            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.ENGLISH) == 'finishes a job or was asked nothing for 10 minutes'
+            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'finishes a job or was asked nothing for 10 minutes'
 
         when: 'the user switches on saving as it wakes'
             SwingUtilities.invokeAndWait { app.autosave(jafar, app.state().get().find(jafar).orElseThrow().history().autosave().get().withWaking(true)) }
@@ -247,7 +247,7 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the lamp\'s file has it'
             waitUntil { sandbox.settingsPage(app.lampOf(jafar)).autosave().startup() }
             waitUntil { app.state().get().find(jafar).orElseThrow().history().autosave().get().waking() }
-            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.ENGLISH) == 'wakes, finishes a job or was asked nothing for 10 minutes'
+            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'wakes, finishes a job or was asked nothing for 10 minutes'
             app.state().get().find(jafar).orElseThrow().history().problem().isEmpty()
 
         when: 'the user lets a chat be quiet for an hour'
@@ -256,8 +256,8 @@ class KeepingAGeniesHistorySpec extends Specification {
         then: 'the lamp\'s file has it, and the page says it'
             waitUntil { sandbox.settingsPage(app.lampOf(jafar)).autosave().chatQuietMinutes() == 60 }
             waitUntil { app.state().get().find(jafar).orElseThrow().history().autosave().get().chatQuietMinutes() == 60 }
-            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.ENGLISH) == 'wakes, finishes a job or was asked nothing for 1 hour'
-            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(Lang.GERMAN) == 'aufwacht, einen Auftrag beendet oder 1 Stunde lang nichts gefragt wurde'
+            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'wakes, finishes a job or was asked nothing for 1 hour'
+            app.state().get().find(jafar).orElseThrow().history().autosave().get().when(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'aufwacht, einen Auftrag beendet oder 1 Stunde lang nichts gefragt wurde'
 
         when: 'the genie wakes again'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
@@ -277,7 +277,7 @@ class KeepingAGeniesHistorySpec extends Specification {
             is named by its beginning.
         """
         expect:
-            new History.Autosave(waking, sleeping, beforeRun, afterRun, quiet).when(Lang.ENGLISH) == when
+            new History.Autosave(waking, sleeping, beforeRun, afterRun, quiet).when(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == when
 
         where:
             waking | sleeping | beforeRun | afterRun | quiet || when
@@ -392,7 +392,7 @@ class KeepingAGeniesHistorySpec extends Specification {
             lines.rows().find { it instanceof Lines.Row.Shown }.newestOf().toList() == ['rust-rewrite']
 
         when: 'the user types a name oillamp would refuse'
-            var refused = app.state().get().find(jafar).orElseThrow().history().branchNameProblem('Rust Rewrite', Lang.ENGLISH)
+            var refused = app.state().get().find(jafar).orElseThrow().history().branchNameProblem('Rust Rewrite', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
             SwingUtilities.invokeAndWait { app.startBranch(jafar, 'Rust Rewrite', '') }
 
         then: 'the dialog can say why before Genies calls History.Branch, and no branch is started'

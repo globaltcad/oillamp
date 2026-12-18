@@ -111,7 +111,7 @@ class KeepingAGeniesScheduleSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().schedule().jobs().size() == 1 && app.state().get().find(jafar).orElseThrow().schedule().draft().isEmpty() }
             with(app.state().get().find(jafar).orElseThrow().schedule().jobs().first()) {
                 id() == 'job-1'
-                repeats().get().describe(Lang.ENGLISH) == 'Every weekday at 09:00'
+                repeats().get().describe(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Every weekday at 09:00'
                 prompt() == 'Check the build'
                 upcoming().size() == 5
             }
@@ -175,7 +175,7 @@ class KeepingAGeniesScheduleSpec extends Specification {
 
         then:
             waitUntil { app.state().get().find(jafar).orElseThrow().schedule().jobs()*.id() == ['job-2'] && app.state().get().find(jafar).orElseThrow().schedule().draft().isEmpty() }
-            app.state().get().find(jafar).orElseThrow().schedule().jobs().first().repeats().get().describe(Lang.ENGLISH) == 'Every day at 07:00'
+            app.state().get().find(jafar).orElseThrow().schedule().jobs().first().repeats().get().describe(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Every day at 07:00'
     }
 
     def 'A job that wakes the genie shows as running, then as a run with what the genie said'() {
@@ -220,7 +220,7 @@ class KeepingAGeniesScheduleSpec extends Specification {
 
         and: 'its conversation is among the scheduled runs, not the user\'s conversations'
             waitUntil { app.state().get().find(jafar).orElseThrow().conversations().jobCount() == 1 }
-            app.state().get().find(jafar).orElseThrow().conversations().jobRuns(Lang.ENGLISH)*.id() == [app.state().get().find(jafar).orElseThrow().schedule().runs().first().conversation().get()]
+            app.state().get().find(jafar).orElseThrow().conversations().jobRuns(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))*.id() == [app.state().get().find(jafar).orElseThrow().schedule().runs().first().conversation().get()]
             app.state().get().find(jafar).orElseThrow().conversations().chatCount() == 0
 
         when: 'the user opens the run\'s conversation'

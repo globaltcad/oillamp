@@ -135,7 +135,7 @@ class ReturningToTheLampSpec extends Specification {
 {"type":"session_info","id":"n1","parentId":null,"timestamp":"2026-10-26T12:00:00Z","name":"run-1 (${conversation.job()})"}"""
                 var asked = conversation.job().isEmpty() ? 'null' : '"n1"'
                 Files.writeString(file, """{"type":"session","version":3,"id":"${conversation.id()}","timestamp":"2026-10-26T12:00:00Z","cwd":"/home/agent"}${named}
-{"type":"message","id":"q1","parentId":${asked},"timestamp":"2026-10-26T12:00:01Z","message":{"role":"user","content":[{"type":"text","text":"${conversation.title(Lang.ENGLISH)}"}]}}
+{"type":"message","id":"q1","parentId":${asked},"timestamp":"2026-10-26T12:00:01Z","message":{"role":"user","content":[{"type":"text","text":"${conversation.title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))}"}]}}
 """)
             }
             SwingUtilities.invokeAndWait { app.sleep(genie.id()) }
@@ -160,7 +160,7 @@ class ReturningToTheLampSpec extends Specification {
         then: 'the run stays selected after the user tree clears'
             !state.get().genie().conversations().overview()
             state.get().genie().conversations().here().file() == job.file()
-            state.get().genie().transcript().entries().first().text() == job.title(Lang.ENGLISH)
+            state.get().genie().transcript().entries().first().text() == job.title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
             chats.selectionCount == 0
             jobs.selectionCount == 1
 
@@ -172,7 +172,7 @@ class ReturningToTheLampSpec extends Specification {
         then: 'their conversation stays selected after the run tree clears'
             !state.get().genie().conversations().overview()
             state.get().genie().conversations().here().file() == mine.file()
-            state.get().genie().transcript().entries().first().text() == mine.title(Lang.ENGLISH)
+            state.get().genie().transcript().entries().first().text() == mine.title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
             chats.selectionCount == 1
             jobs.selectionCount == 0
     }
@@ -198,7 +198,7 @@ class ReturningToTheLampSpec extends Specification {
             heard.phase() == Genie.Phase.WORKING
             heard.transcript().entries().last().text() == 'Hello back'
             heard.conversations().overview()
-            heard.conversations().selectionIn(heard.conversations().chats(Lang.ENGLISH)).isEmpty()
+            heard.conversations().selectionIn(heard.conversations().chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))).isEmpty()
     }
 
     def 'An already awake genie keeps living on the welcome timeline without another emergence'() {

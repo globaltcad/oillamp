@@ -92,12 +92,12 @@ class SettingUpAModelSpec extends Specification {
             def gigabyte = 1L << 30
             def laptop = new Hardware(16 * gigabyte, Optional.empty())
         expect:
-            laptop.words(Lang.ENGLISH) == '16 GB of memory, and no graphics card a model can run on.'
-            new Hardware(64 * gigabyte, Optional.of(new Hardware.Graphics('NVIDIA GeForce RTX 4090', 24 * gigabyte))).words(Lang.ENGLISH) ==
+            laptop.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == '16 GB of memory, and no graphics card a model can run on.'
+            new Hardware(64 * gigabyte, Optional.of(new Hardware.Graphics('NVIDIA GeForce RTX 4090', 24 * gigabyte))).words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
                     '64 GB of memory, and the graphics card NVIDIA GeForce RTX 4090 with 24 GB.'
-            laptop.words('qwen3:8b', Lang.ENGLISH) == 'About 4.7 GB to download. It runs on the processor, at a fair pace.'
-            laptop.words('qwen3:14b', Lang.ENGLISH).startsWith('About 8.1 GB to download. Running, it needs about 13 GB of memory')
-            laptop.words('llama3.2', Lang.ENGLISH) == 'Its name does not say how large it is, so Genies cannot tell how well it runs here.'
+            laptop.words('qwen3:8b', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'About 4.7 GB to download. It runs on the processor, at a fair pace.'
+            laptop.words('qwen3:14b', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).startsWith('About 8.1 GB to download. Running, it needs about 13 GB of memory')
+            laptop.words('llama3.2', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Its name does not say how large it is, so Genies cannot tell how well it runs here.'
     }
 
     def 'Without genies, the window starts with the settings, and without the list of genies'() {
@@ -162,11 +162,11 @@ class SettingUpAModelSpec extends Specification {
                         new OllamaSetup.Found(installed, version, Tuple.of(String, *models), computer, false), Settings.defaults())
             }
         expect:
-            setup('', '', []).todo(Lang.ENGLISH) == 'Install Ollama and get qwen3:8b'
-            setup('', '0.24.0', []).todo(Lang.ENGLISH) == 'Get qwen3:8b'
-            setup('/usr/bin/ollama', '', []).todo(Lang.ENGLISH) == 'Get qwen3:8b'
-            setup('/usr/bin/ollama', '0.24.0', ['qwen3:8b']).todo(Lang.ENGLISH) == 'Use qwen3:8b'
-            setup('/usr/bin/ollama', '0.24.0', ['qwen3:latest']).withWanted('qwen3').todo(Lang.ENGLISH) == 'Use qwen3'
+            setup('', '', []).todo(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Install Ollama and get qwen3:8b'
+            setup('', '0.24.0', []).todo(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Get qwen3:8b'
+            setup('/usr/bin/ollama', '', []).todo(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Get qwen3:8b'
+            setup('/usr/bin/ollama', '0.24.0', ['qwen3:8b']).todo(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Use qwen3:8b'
+            setup('/usr/bin/ollama', '0.24.0', ['qwen3:latest']).withWanted('qwen3').todo(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Use qwen3'
     }
 
     def 'Once set up, the genies use the model as Genies prepared it'() {

@@ -128,11 +128,11 @@ public final class SystemLook {
     /// speaks it.
     private static Optional<Lang> spoken(String locale) {
         return switch (locale.split("[_.@-]", 2)[0].toLowerCase(Locale.ROOT)) {
-            case "en" -> Optional.of(Lang.ENGLISH);
-            case "de" -> Optional.of(Lang.GERMAN);
-            case "es" -> Optional.of(Lang.SPANISH);
-            case "ja" -> Optional.of(Lang.JAPANESE);
-            case "zh" -> Optional.of(Lang.CHINESE);
+            case "en" -> Optional.of(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL));
+            case "de" -> Optional.of(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL));
+            case "es" -> Optional.of(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL));
+            case "ja" -> Optional.of(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL));
+            case "zh" -> Optional.of(new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL));
             default -> Optional.empty();
         };
     }

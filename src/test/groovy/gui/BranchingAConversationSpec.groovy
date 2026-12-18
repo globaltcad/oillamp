@@ -36,7 +36,7 @@ class BranchingAConversationSpec extends Specification {
                     question('q3', 'a2', 'Still jammed'), answer('a3', 'q3'))
 
         when:
-            var chat = conversation.talk(Conversations.Here.UNKNOWN, Lang.ENGLISH)
+            var chat = conversation.talk(Conversations.Here.UNKNOWN, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         then:
             chat.title() == 'How do I fix my printer?'
@@ -61,7 +61,7 @@ class BranchingAConversationSpec extends Specification {
                     question('q2b', 'a1', 'By bike'), answer('a2b', 'q2b'))
 
         when:
-            var chat = conversation.talk(Conversations.Here.UNKNOWN, Lang.ENGLISH)
+            var chat = conversation.talk(Conversations.Here.UNKNOWN, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         then:
             chat.title() == 'Plan a trip'
@@ -84,7 +84,7 @@ class BranchingAConversationSpec extends Specification {
                     question('q1b', 'm', 'Write a limerick'), answer('a1b', 'q1b'))
 
         when:
-            var chat = conversation.talk(Conversations.Here.UNKNOWN, Lang.ENGLISH)
+            var chat = conversation.talk(Conversations.Here.UNKNOWN, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         then:
             chat.branches()*.title() == ['Write a poem', 'Write a limerick']
@@ -107,7 +107,7 @@ class BranchingAConversationSpec extends Specification {
                                                   new Conversations.Here(conversation.file(), 'a2b'))
 
         when:
-            var chat = conversations.chats(Lang.ENGLISH).first() as Talk.Chat
+            var chat = conversations.chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).first() as Talk.Chat
 
         then:
             chat.here()
@@ -164,8 +164,8 @@ class BranchingAConversationSpec extends Specification {
                                                   new Conversations.Here('.pi/agent/sessions/--home-agent--/new.jsonl', ''))
 
         expect:
-            conversations.chats(Lang.ENGLISH)*.title() == ['New conversation', 'Hi']
-            conversations.chats(Lang.ENGLISH).first().here()
+            conversations.chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))*.title() == ['New conversation', 'Hi']
+            conversations.chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).first().here()
             conversations.herePath().size() == 1
     }
 
@@ -183,14 +183,14 @@ class BranchingAConversationSpec extends Specification {
             var conversations = new Conversations(Tuple.of(Conversation, jobs, mine), new Conversations.Here(jobs.file(), ''))
 
         expect:
-            conversations.chats(Lang.ENGLISH)*.id() == ['s1']
-            conversations.jobRuns(Lang.ENGLISH)*.id() == ['s2']
+            conversations.chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))*.id() == ['s1']
+            conversations.jobRuns(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))*.id() == ['s2']
             conversations.chatCount() == 1
             conversations.jobCount() == 1
 
         and: 'the genie is in the job\'s conversation, so that tree selects it and the other nothing'
-            Conversations.pathToHere(conversations.jobRuns(Lang.ENGLISH)).toList() == ['s2']
-            Conversations.pathToHere(conversations.chats(Lang.ENGLISH)).isEmpty()
+            Conversations.pathToHere(conversations.jobRuns(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))).toList() == ['s2']
+            Conversations.pathToHere(conversations.chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))).isEmpty()
             conversations.herePath().toList() == ['s2']
     }
 
@@ -230,10 +230,10 @@ class BranchingAConversationSpec extends Specification {
             line and shortened; a conversation someone named is titled by its name.
         """
         expect:
-            conversation(question('q1', '', 'Line one\n  line two ' + 'x' * 80)).title(Lang.ENGLISH) ==~ /Line one line two x+…/
-            conversation(question('q1', '', 'Line one\n  line two ' + 'x' * 80)).title(Lang.ENGLISH).length() == 60
-            new Conversation('s1', 'f', 'Trip planning', '', Tuple.of(Conversation.Step), '').title(Lang.ENGLISH) == 'Trip planning'
-            new Conversation('s1', 'f', '', '', Tuple.of(Conversation.Step), '').title(Lang.ENGLISH) == 'New conversation'
+            conversation(question('q1', '', 'Line one\n  line two ' + 'x' * 80)).title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==~ /Line one line two x+…/
+            conversation(question('q1', '', 'Line one\n  line two ' + 'x' * 80)).title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).length() == 60
+            new Conversation('s1', 'f', 'Trip planning', '', Tuple.of(Conversation.Step), '').title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Trip planning'
+            new Conversation('s1', 'f', '', '', Tuple.of(Conversation.Step), '').title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'New conversation'
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

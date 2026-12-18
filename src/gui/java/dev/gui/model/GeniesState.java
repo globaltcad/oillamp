@@ -125,7 +125,7 @@ public record GeniesState(
             !settings.usesOllama(),
             Palette.DARK,
             Fonts.DEFAULT,
-            Lang.ENGLISH,
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL),
             AccessTab.HOST
         );
     }
@@ -465,7 +465,8 @@ public record GeniesState(
     }
 
     /// A name for a new genie that no other genie has yet, such as "Genie 2", in the language
-    /// Genies speaks now. It is the genie's name from then on, whatever language Genies speaks.
+    /// and tone Genies speaks now. It is the genie's name from then on, whatever language or
+    /// tone Genies speaks.
     public String freshName() {
         for (int number = genies.size() + 1; ; number++) {
             String name = lang.WINDOW().GENIE_NUMBERED(number);

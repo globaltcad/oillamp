@@ -316,7 +316,7 @@ class DrawingAGeniesBranchesSpec extends Specification {
             var history = History.UNREAD.readAs(1, branches(lampOn('main', moment('m', 60, 'main'))), moments(moment('m', 60, 'main')))
 
         expect:
-            history.branchNameProblem(name, Lang.ENGLISH).map { it.contains(says) }.orElse(says.isEmpty())
+            history.branchNameProblem(name, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).map { it.contains(says) }.orElse(says.isEmpty())
 
         where:
             name               | says

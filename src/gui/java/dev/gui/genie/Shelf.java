@@ -38,8 +38,8 @@ import sprouts.Tuple;
 /// - `removed-lamps.json`: the lamps from elsewhere the user removed, not to be taken in again;
 /// - `settings.json`: the model settings, readable by this user only, because it can hold a key;
 /// - `look.json`: how the window looks: the palette the user picked, dark or light, and the
-///   language they picked; until they pick either, it is not there, and the window follows the
-///   desktop ([SystemLook]);
+///   language and tone they picked; until they pick any, it is not there, and the window follows
+///   the desktop ([SystemLook]);
 /// - `lamps/<id>/`: each genie's lamp, with its home and its conversation in it;
 /// - `ollama/`: Ollama, when Genies installed it, and what Ollama says when Genies starts it;
 /// - `ollama-library.json`: the models ollama.com offered when Genies last asked it, for when it
@@ -182,7 +182,7 @@ public final class Shelf {
     /// The language the user picked; before they ever did, the `desktop`'s, if Genies speaks it;
     /// English otherwise.
     public Lang langOr(SystemLook desktop) {
-        return lang().or(desktop::lang).orElse(Lang.ENGLISH);
+        return lang().or(desktop::lang).orElse(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL));
     }
 
     public void keep(Lang lang) throws IOException {

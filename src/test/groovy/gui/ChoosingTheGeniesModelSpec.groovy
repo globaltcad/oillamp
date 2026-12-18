@@ -176,7 +176,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
 
         and: 'GPT wrote the new answer in the same conversation, and pointing at each answer says so'
             Lamp.conversations(lamp).size() == 1
-            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}", "Written by ${GPT}"]*.toString()
+            answers()*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ["Written by ${DEEPSEEK}", "Written by ${GPT}"]*.toString()
 
         and: 'the lamp stayed lit'
             host.engines.findAll { it.arguments.first() == 'at' }.size() == 1
@@ -190,7 +190,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'GPT wrote its first answer'
-            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${GPT}".toString()]
+            answers()*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ["Written by ${GPT}".toString()]
     }
 
     def 'Pointing at an answer of a conversation read back from the lamp says which model wrote it'() {
@@ -222,8 +222,8 @@ class ChoosingTheGeniesModelSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 2 }
 
         then: 'each answer names its own model, and the user\'s messages name none'
-            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}", "Written by ${GPT}"]*.toString()
-            genie.transcript().entries().findAll { it.kind() == Entry.Kind.YOU }*.writtenBy(Lang.ENGLISH) == ['', '']
+            answers()*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ["Written by ${DEEPSEEK}", "Written by ${GPT}"]*.toString()
+            genie.transcript().entries().findAll { it.kind() == Entry.Kind.YOU }*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ['', '']
     }
 
     def 'A model from another place waits until the genie wakes again'() {
@@ -248,7 +248,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'GPT still answers, and the lamp was not told of the change'
-            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${GPT}".toString()]
+            answers()*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ["Written by ${GPT}".toString()]
             !host.engines.any { it.arguments.size() > 2 && it.arguments[0] == 'agent' && it.arguments[2] == 'model' }
 
         when: 'the genie sleeps and wakes with the new settings'
@@ -294,7 +294,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'DeepSeek answers; the key was handed over only once, and the lamp stayed lit'
-            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}".toString()]
+            answers()*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ["Written by ${DEEPSEEK}".toString()]
             keysHandedOver() == ['sk-another-key']
             host.engines.findAll { it.arguments.first() == 'at' }.size() == 1
             app.desktopOf(jafar).isPresent()
@@ -331,7 +331,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             waitUntil { genie.phase() == Genie.Phase.READY && answers().size() == 1 }
 
         then: 'DeepSeek answered'
-            answers()*.writtenBy(Lang.ENGLISH) == ["Written by ${DEEPSEEK}".toString()]
+            answers()*.writtenBy(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ["Written by ${DEEPSEEK}".toString()]
     }
 
     def 'When the model service refuses a request, the chat says which model it refused it for'() {
@@ -345,17 +345,17 @@ class ChoosingTheGeniesModelSpec extends Specification {
             var refusal = '400: {"message":"OpenAIException - Invalid request","type":"invalid_request_error","param":null,"code":"invalid_parameter"}'
 
         expect: 'as the answer fails'
-            Transcript.empty().you('hi').hear(new PiEvent.Answered('', refusal, 0, DEEPSEEK)).entries().last().words(Lang.ENGLISH) ==
+            Transcript.empty().you('hi').hear(new PiEvent.Answered('', refusal, 0, DEEPSEEK)).entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
                     "${DEEPSEEK} refused the request (400): OpenAIException - Invalid request.".toString()
 
         and: 'read back from the conversation'
             Transcript.empty().hear(new PiEvent.History(Tuple.of(PiEvent.History.Line,
                     new PiEvent.History.Line(true, 'hi', 'q1', false, false, ''),
-                    new PiEvent.History.Line(false, refusal, 'a1', false, true, DEEPSEEK)), 'a1')).entries().last().words(Lang.ENGLISH) ==
+                    new PiEvent.History.Line(false, refusal, 'a1', false, true, DEEPSEEK)), 'a1')).entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
                     "${DEEPSEEK} refused the request (400): OpenAIException - Invalid request.".toString()
 
         and: 'with no model known'
-            Transcript.empty().you('hi').hear(new PiEvent.Answered('', refusal, 0, '')).entries().last().words(Lang.ENGLISH) ==
+            Transcript.empty().you('hi').hear(new PiEvent.Answered('', refusal, 0, '')).entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
                     'The model service refused the request (400): OpenAIException - Invalid request.'
     }
 
@@ -421,7 +421,7 @@ class ChoosingTheGeniesModelSpec extends Specification {
             wakes with it.
         """
         expect: 'the settings point at the name the row below describes, or not'
-            Settings.defaults().withModel(NAMES[name]).problem(Optional.of('sk-key'), Lang.ENGLISH.SETTINGS_PAGE()).orElse('').contains("A model's name has no spaces") == pointedOut
+            Settings.defaults().withModel(NAMES[name]).problem(Optional.of('sk-key'), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).SETTINGS_PAGE()).orElse('').contains("A model's name has no spaces") == pointedOut
 
         where:
             name                                       || pointedOut

@@ -104,12 +104,12 @@ public final class OllamaKeeper {
         private final transient OllamaSetup.Failure failure;
 
         Failed(OllamaSetup.Failure failure) {
-            super(failure.words(Lang.ENGLISH));
+            super(failure.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)));
             this.failure = failure;
         }
 
         Failed(OllamaSetup.Failure failure, Throwable cause) {
-            super(failure.words(Lang.ENGLISH), cause);
+            super(failure.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)), cause);
             this.failure = failure;
         }
 

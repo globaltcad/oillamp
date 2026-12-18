@@ -35,12 +35,12 @@ public interface LampLighter {
         private final transient Genie.Broke why;
 
         public Failed(Genie.Broke why) {
-            super(why.words(Lang.ENGLISH));
+            super(why.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)));
             this.why = why;
         }
 
         public Failed(Genie.Broke why, Throwable cause) {
-            super(why.words(Lang.ENGLISH), cause);
+            super(why.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)), cause);
             this.why = why;
         }
 
@@ -54,7 +54,7 @@ public interface LampLighter {
     /// Starts the lamp in `directory` and returns once its sandbox runs.
     ///
     /// @param name     the genie's name, which it is told in its instructions
-    /// @param lang     the language the genie is told to answer in
+    /// @param lang     the language and tone the genie is told to answer in
     /// @param settings the model service and the model the genie answers with
     /// @param key      the model key, which the lamp's engine keeps on the host
     /// @param wallpaper the sandbox desktop's wallpaper, for a lamp lit for the first time; a
@@ -95,7 +95,7 @@ public interface LampLighter {
         final Consumer<Starting> starting
     ) throws IOException, InterruptedException {
         Path name = directory.getFileName();
-        return light(directory, name == null ? directory.toString() : name.toString(), Lang.ENGLISH, settings, key,
+        return light(directory, name == null ? directory.toString() : name.toString(), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL), settings, key,
                      LampWallpaper.WAVES_DARK, progress, events, starting);
     }
 
