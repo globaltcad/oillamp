@@ -179,7 +179,7 @@ tasks.withType(JavaCompile) {
 // Genies holds a small live heap, about 35 MB. Since JDK 27, G1 keeps about twice as much heap
 // committed after its collections as before, so Genies took some 200 MB more of the computer's
 // memory. Keeping less free heap brings it back to what it was, at little cost in GC time.
-def geniesJvmOptions = ['-XX:MaxHeapFreeRatio=30', '-XX:MinHeapFreeRatio=10']
+def geniesJvmOptions = ['-XX:MaxHeapFreeRatio=30', '-XX:MinHeapFreeRatio=10', '--enable-native-access=ALL-UNNAMED']
 
 tasks.register('genies', JavaExec) {
     group = 'application'
@@ -491,6 +491,7 @@ def geniesIcons = tasks.register('geniesIcons') {
 // jars, lib/runtime the Java runtime.
 def geniesApp = tasks.register('geniesApp') {
     group = 'distribution'
+    dependsOn(torBundle)
     description = 'Puts Genies, its libraries and a cut-down Java runtime together in one folder.'
     def services = objects.newInstance(PackagingServices)
     def libraries = configurations.guiRuntimeClasspath
@@ -504,6 +505,7 @@ def geniesApp = tasks.register('geniesApp') {
     def theVersion = version.toString()
     def id = geniesId
     inputs.files(libraries)
+    inputs.dir(layout.buildDirectory.dir("tor/${torArch}/bundle"))
     inputs.file(applicationJar)
     inputs.file(mainJar)
     inputs.files(icons)
@@ -533,6 +535,7 @@ def geniesApp = tasks.register('geniesApp') {
                     '--jlink-options', '--strip-debug --no-header-files --no-man-pages --compress zip-6',
                     '--dest', target.absolutePath
         }
+        services.files.copy { from(layout.buildDirectory.dir("tor/${torArch}/bundle")); into(new File(target, 'genies/libexec')) }
     }
 }
 
