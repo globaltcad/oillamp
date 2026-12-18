@@ -89,7 +89,8 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
             each language.
         '''
         expect: 'each mistake has words in each language, and no two mistakes have the same words in one language'
-            Lang.values().every { lang ->
+            Lang.Spoken.values().every { spoken ->
+                var lang = new Lang(spoken, Lang.Tone.PLAYFUL)
                 var said = [new HostAccess.LoginMistake.UsernameDoesNotFit(), new HostAccess.LoginMistake.UsernameTaken(),
                             new HostAccess.LoginMistake.PasswordTooShort(), new HostAccess.LoginMistake.PasswordsDiffer()]
                             .collect { it.words(lang) }
