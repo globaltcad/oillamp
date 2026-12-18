@@ -164,10 +164,19 @@ public final class Shelf {
         write("look.json", look().put("palette", palette.isDark() ? "DARK" : "LIGHT"));
     }
 
-    /// The language the user last picked, or none, before they ever did.
+    /// The language the user last picked, or none, before they ever did. A file from before tone
+    /// was kept still reads, in the default tone.
     public Optional<Lang> lang() {
-        String name = read("look.json").path("lang").asText();
-        return Arrays.stream(Lang.values()).filter(it -> it.name().equals(name)).findFirst();
+        JsonNode look = read("look.json");
+        Optional<Lang.Spoken> spoken = Arrays.stream(Lang.Spoken.values())
+                .filter(it -> it.name().equals(look.path("lang").asText()))
+                .findFirst();
+        if (spoken.isEmpty()) return Optional.empty();
+        Lang.Tone tone = Arrays.stream(Lang.Tone.values())
+                .filter(it -> it.name().equals(look.path("tone").asText()))
+                .findFirst()
+                .orElse(Lang.Tone.PLAYFUL);
+        return spoken.map(it -> new Lang(it, tone));
     }
 
     /// The language the user picked; before they ever did, the `desktop`'s, if Genies speaks it;
@@ -177,7 +186,9 @@ public final class Shelf {
     }
 
     public void keep(Lang lang) throws IOException {
-        write("look.json", look().put("lang", lang.name()));
+        write("look.json", look()
+                .put("lang", lang.spoken().name())
+                .put("tone", lang.tone().name()));
     }
 
     /// What `look.json` holds, so that keeping the palette keeps the language, and the other way round.

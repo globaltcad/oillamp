@@ -8,8 +8,8 @@ import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
 
-/// The words of Genies: every text the window shows, in one language. A value, as [Palette] is,
-/// so that Genies can be shown in another language as it can in other colours.
+/// The words of Genies: every text the window shows, in one language and tone. A value, as
+/// [Palette] is, so that Genies can be shown in another language as it can in other colours.
 ///
 /// The texts are in a record for each part of the window, as whoever words a part finds its
 /// texts together. A part knows the language it speaks, and each of its texts is a method named
@@ -17,24 +17,60 @@ import java.util.Locale;
 /// assembled from something else, such as a count, takes that as its parameters, as languages
 /// differ in how they assemble one.
 ///
-/// A language is added as a constant here. Every text then switches over it without saying it in
-/// that language yet, and the compiler lists each of them, until all are.
-public enum Lang {
-    ENGLISH,
-    GERMAN,
-    SPANISH,
-    JAPANESE,
-    CHINESE;
+/// A language is added as a constant of [Spoken]. Every text then switches over it without saying
+/// it in that language yet, and the compiler lists each of them, until all are. [Tone] says how
+/// Genies speaks to the user: playfully, as to someone talking to a genie, or technically, as to
+/// someone configuring a sandbox.
+public record Lang(Spoken spoken, Tone tone) {
+
+    /// The languages Genies can speak.
+    public enum Spoken {
+        ENGLISH,
+        GERMAN,
+        SPANISH,
+        JAPANESE,
+        CHINESE;
+
+        /// The language's name, as it calls itself, so that whoever speaks it finds it in any other.
+        public String NAME_IN_ITSELF() {
+            return switch (this) {
+                case ENGLISH -> "English";
+                case GERMAN -> "Deutsch";
+                case SPANISH -> "Español";
+                case JAPANESE -> "日本語";
+                case CHINESE -> "中文";
+            };
+        }
+    }
+
+    /// How Genies speaks to the user.
+    public enum Tone {
+        /// For someone configuring and watching sandboxes, as with oillamp.
+        TECHNICAL,
+        /// For someone chatting with a genie, calling a podman sandbox a "Genie".
+        PLAYFUL
+    }
+
+    /// The languages in the default tone, which is how Genies spoke before tone was a choice.
+    public static final Lang ENGLISH = new Lang(Spoken.ENGLISH, Tone.PLAYFUL);
+    public static final Lang GERMAN = new Lang(Spoken.GERMAN, Tone.PLAYFUL);
+    public static final Lang SPANISH = new Lang(Spoken.SPANISH, Tone.PLAYFUL);
+    public static final Lang JAPANESE = new Lang(Spoken.JAPANESE, Tone.PLAYFUL);
+    public static final Lang CHINESE = new Lang(Spoken.CHINESE, Tone.PLAYFUL);
 
     /// The language's name, as it calls itself, so that whoever speaks it finds it in any other.
     public String NAME_IN_ITSELF() {
-        return switch (this) {
-            case ENGLISH -> "English";
-            case GERMAN -> "Deutsch";
-            case SPANISH -> "Español";
-            case JAPANESE -> "日本語";
-            case CHINESE -> "中文";
-        };
+        return spoken.NAME_IN_ITSELF();
+    }
+
+    /// This language with another spoken language, keeping the tone.
+    public Lang withSpoken(Spoken spoken) {
+        return new Lang(spoken, tone);
+    }
+
+    /// This language with another tone, keeping the spoken language.
+    public Lang withTone(Tone tone) {
+        return new Lang(spoken, tone);
     }
 
     /// The words of the window around the genies: the list of them, and what went wrong.
@@ -177,7 +213,7 @@ public enum Lang {
     /// The words of the window around the genies: the list of them, and what went wrong.
     public record Window(Lang lang) {
         public String GENIE_NUMBERED(int number) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genie " + number;
                 case GERMAN -> "Dschinn " + number;
                 case SPANISH -> "Genio " + number;
@@ -187,7 +223,7 @@ public enum Lang {
         }
 
         public String CANNOT_BE_A_MODELS_NAME(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + model + "\" cannot be a model's name: a model's name has no spaces, such as azure/gpt-6.1-sol";
                 case GERMAN -> "„" + model + "“ kann kein Modellname sein: Ein Modellname hat keine Leerzeichen, etwa azure/gpt-6.1-sol";
                 case SPANISH -> "«" + model + "» no puede ser el nombre de un modelo: el nombre de un modelo no lleva espacios, como azure/gpt-6.1-sol";
@@ -197,7 +233,7 @@ public enum Lang {
         }
 
         public String THE_GENIES_LAMP_DID_NOT_START(String status) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie's lamp did not start (" + status + ")";
                 case GERMAN -> "Die Lampe des Dschinns ist nicht gestartet (" + status + ")";
                 case SPANISH -> "La lámpara del genio no se encendió (" + status + ")";
@@ -207,7 +243,7 @@ public enum Lang {
         }
 
         public String THE_GENIES_LAMP_DID_NOT_START_IN_TIME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie's lamp did not start in time";
                 case GERMAN -> "Die Lampe des Dschinns ist nicht rechtzeitig gestartet";
                 case SPANISH -> "La lámpara del genio no se encendió a tiempo";
@@ -217,7 +253,7 @@ public enum Lang {
         }
 
         public String ITS_LAMP_IS_LIT_BUT_GENIES_COULD_NOT_JOIN_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its lamp is lit, but Genies could not join it. It goes on as it is; "
                     + "an oillamp of another version may have lit it.";
                 case GERMAN -> "Seine Lampe brennt, aber Genies konnte sich nicht mit ihr verbinden. Sie läuft weiter, wie sie ist; vielleicht hat ein oillamp einer anderen Version sie entzündet.";
@@ -228,7 +264,7 @@ public enum Lang {
         }
 
         public String ITS_LAMP_GOES_ON_AS_IT_IS(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> reason + ". Its lamp goes on as it is.";
                 case GERMAN -> reason + ". Seine Lampe läuft weiter, wie sie ist.";
                 case SPANISH -> reason + ". Su lámpara sigue como está.";
@@ -238,7 +274,7 @@ public enum Lang {
         }
 
         public String THE_GENIES_SANDBOX_STOPPED(String detail) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie's sandbox stopped: " + detail;
                 case GERMAN -> "Die Sandbox des Dschinns hat angehalten: " + detail;
                 case SPANISH -> "El sandbox del genio se detuvo: " + detail;
@@ -248,7 +284,7 @@ public enum Lang {
         }
 
         public String LIGHTING_THE_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "lighting the lamp";
                 case GERMAN -> "entzündet die Lampe";
                 case SPANISH -> "encendiendo la lámpara";
@@ -258,7 +294,7 @@ public enum Lang {
         }
 
         public String JOINING_ITS_LAMP_LIT_ELSEWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "joining its lamp, lit elsewhere";
                 case GERMAN -> "verbindet sich mit seiner Lampe, die anderswo entzündet wurde";
                 case SPANISH -> "uniéndose a su lámpara, encendida en otro sitio";
@@ -268,7 +304,7 @@ public enum Lang {
         }
 
         public String JOINING_ITS_LAMP_WHICH_WAS_LEFT_RUNNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "joining its lamp, which was left running";
                 case GERMAN -> "verbindet sich mit seiner Lampe, die weiterlief";
                 case SPANISH -> "uniéndose a su lámpara, que siguió en marcha";
@@ -278,7 +314,7 @@ public enum Lang {
         }
 
         public String CHECKING_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "checking this computer";
                 case GERMAN -> "prüft diesen Rechner";
                 case SPANISH -> "comprobando este equipo";
@@ -288,7 +324,7 @@ public enum Lang {
         }
 
         public String PREPARING_THE_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "preparing the lamp";
                 case GERMAN -> "bereitet die Lampe vor";
                 case SPANISH -> "preparando la lámpara";
@@ -298,7 +334,7 @@ public enum Lang {
         }
 
         public String CHECKING_THE_SANDBOX_IMAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "checking the sandbox image";
                 case GERMAN -> "prüft das Sandbox-Image";
                 case SPANISH -> "comprobando la imagen del sandbox";
@@ -308,7 +344,7 @@ public enum Lang {
         }
 
         public String MAKING_THE_SANDBOX_THE_FIRST_TIME_TAKES_SEVERAL_MINUTES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "making the sandbox; the first time takes several minutes";
                 case GERMAN -> "legt die Sandbox an; beim ersten Mal dauert das einige Minuten";
                 case SPANISH -> "creando el sandbox; la primera vez tarda varios minutos";
@@ -318,7 +354,7 @@ public enum Lang {
         }
 
         public String STARTING_THE_SANDBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "starting the sandbox";
                 case GERMAN -> "startet die Sandbox";
                 case SPANISH -> "iniciando el sandbox";
@@ -328,7 +364,7 @@ public enum Lang {
         }
 
         public String WAKING_THE_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "waking the genie";
                 case GERMAN -> "weckt den Dschinn";
                 case SPANISH -> "despertando al genio";
@@ -338,7 +374,7 @@ public enum Lang {
         }
 
         public String READY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "ready";
                 case GERMAN -> "bereit";
                 case SPANISH -> "listo";
@@ -348,7 +384,7 @@ public enum Lang {
         }
 
         public String PUTTING_OUT_THE_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "putting out the lamp";
                 case GERMAN -> "löscht die Lampe";
                 case SPANISH -> "apagando la lámpara";
@@ -358,7 +394,7 @@ public enum Lang {
         }
 
         public String ITS_FOLDER_IS_GONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "its folder is gone";
                 case GERMAN -> "Ordner ist weg";
                 case SPANISH -> "su carpeta ya no está";
@@ -368,7 +404,7 @@ public enum Lang {
         }
 
         public String ASLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "asleep";
                 case GERMAN -> "schläft";
                 case SPANISH -> "dormido";
@@ -378,7 +414,7 @@ public enum Lang {
         }
 
         public String THINKING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "thinking";
                 case GERMAN -> "denkt nach";
                 case SPANISH -> "pensando";
@@ -388,7 +424,7 @@ public enum Lang {
         }
 
         public String USING(String tool) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "using " + tool;
                 case GERMAN -> "benutzt " + tool;
                 case SPANISH -> "usando " + tool;
@@ -398,7 +434,7 @@ public enum Lang {
         }
 
         public String WRITING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "writing";
                 case GERMAN -> "schreibt";
                 case SPANISH -> "escribiendo";
@@ -408,7 +444,7 @@ public enum Lang {
         }
 
         public String NEW_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New genie";
                 case GERMAN -> "Neuer Dschinn";
                 case SPANISH -> "Nuevo genio";
@@ -418,7 +454,7 @@ public enum Lang {
         }
 
         public String A_NEW_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A new genie, with a sandboxed desktop of its own";
                 case GERMAN -> "Ein neuer Dschinn mit einem eigenen Desktop in einer Sandbox";
                 case SPANISH -> "Un genio nuevo, con su propio escritorio aislado";
@@ -428,7 +464,7 @@ public enum Lang {
         }
 
         public String SETTINGS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Settings";
                 case GERMAN -> "Einstellungen";
                 case SPANISH -> "Ajustes";
@@ -438,7 +474,7 @@ public enum Lang {
         }
 
         public String SETTINGS_THE_MODEL_EVERY_GENIE_USES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Settings: the model every genie uses. Pressed again, back to the genie";
                 case GERMAN -> "Einstellungen: das Modell, das alle Dschinns nutzen. Ein zweiter Klick führt zurück zum Dschinn";
                 case SPANISH -> "Ajustes: el modelo que usan todos los genios. Púlsalo otra vez para volver al genio";
@@ -448,7 +484,7 @@ public enum Lang {
         }
 
         public String YOUR_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "YOUR GENIES";
                 case GERMAN -> "DEINE DSCHINNS";
                 case SPANISH -> "TUS GENIOS";
@@ -458,7 +494,7 @@ public enum Lang {
         }
 
         public String DRAG_TO_SEE_MORE_OF_YOUR_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Drag to see more of your genies, or up to fold them away";
                 case GERMAN -> "Ziehen, um mehr Dschinns zu sehen, oder ganz nach oben, um sie einzuklappen";
                 case SPANISH -> "Arrastra para ver más genios, o hasta arriba para plegarlos";
@@ -468,7 +504,7 @@ public enum Lang {
         }
 
         public String DRAG_TO_MAKE_THE_LIST_OF_GENIES_WIDER_OR_NARROWER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Drag to make the list of your genies wider or narrower, or all the way left to hide it."
                     + " Double-click to let Genies pick its width";
@@ -480,7 +516,7 @@ public enum Lang {
         }
 
         public String ADD_A_LAMP_FROM_ELSEWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Add a lamp from elsewhere…";
                 case GERMAN -> "Lampe von anderswo hinzufügen…";
                 case SPANISH -> "Añadir una lámpara de otro sitio…";
@@ -490,7 +526,7 @@ public enum Lang {
         }
 
         public String SHOW_A_LAMP_YOU_MADE_WITH_OILLAMP_AT_HERE_TOO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show a lamp you made with `oillamp at` here too. Genies finds those that are lit by itself";
                 case GERMAN -> "Eine Lampe, die du mit `oillamp at` angelegt hast, auch hier zeigen. Brennende Lampen findet Genies von selbst";
                 case SPANISH -> "Muestra aquí también una lámpara que creaste con `oillamp at`. Genies encuentra solo las que están encendidas";
@@ -500,7 +536,7 @@ public enum Lang {
         }
 
         public String THINGS_WENT_WRONG(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 1 ? "Something went wrong" : count + " things went wrong";
                 case GERMAN -> count == 1 ? "Etwas ist schiefgelaufen" : count + " Dinge sind schiefgelaufen";
                 case SPANISH -> count == 1 ? "Algo salió mal" : count + " cosas salieron mal";
@@ -510,7 +546,7 @@ public enum Lang {
         }
 
         public String GENIES_CARRIED_ON_CLICK_TO_SEE_WHAT_HAPPENED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies carried on. Click to see what happened";
                 case GERMAN -> "Genies läuft weiter. Klicken, um zu sehen, was passiert ist";
                 case SPANISH -> "Genies sigue funcionando. Haz clic para ver qué pasó";
@@ -520,7 +556,7 @@ public enum Lang {
         }
 
         public String LAMPS_FROM_ELSEWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "LAMPS FROM ELSEWHERE";
                 case GERMAN -> "LAMPEN VON ANDERSWO";
                 case SPANISH -> "LÁMPARAS DE OTROS SITIOS";
@@ -530,7 +566,7 @@ public enum Lang {
         }
 
         public String LAMPS_SOMEONE_LIT_WITH_OILLAMP_AT_OUTSIDE_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Lamps someone lit with `oillamp at`, outside Genies. Genies leaves them as they are";
                 case GERMAN -> "Lampen, die jemand außerhalb von Genies mit `oillamp at` entzündet hat. Genies lässt sie, wie sie sind";
                 case SPANISH -> "Lámparas que alguien encendió con `oillamp at`, fuera de Genies. Genies las deja tal como están";
@@ -540,7 +576,7 @@ public enum Lang {
         }
 
         public String GENIE_STATUS_AND_WHAT_IT_SHOWS_RIGHT_CLICK_FOR_MORE(String name, String status, String showing) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " — " + status + (showing.isEmpty() ? "" : ". Shows you: " + showing) + ". Right-click for more.";
                 case GERMAN -> name + " — " + status + (showing.isEmpty() ? "" : ". Zeigt dir: " + showing) + ". Rechtsklick für mehr.";
                 case SPANISH -> name + " — " + status + (showing.isEmpty() ? "" : ". Te muestra: " + showing) + ". Clic derecho para más opciones.";
@@ -550,7 +586,7 @@ public enum Lang {
         }
 
         public String ASKS_YOU_TO_ALLOW_SOMETHING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "asks you to allow something";
                 case GERMAN -> "bittet dich um eine Erlaubnis";
                 case SPANISH -> "te pide permiso para algo";
@@ -560,7 +596,7 @@ public enum Lang {
         }
 
         public String MAY_REACH_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "may reach this computer";
                 case GERMAN -> "darf auf diesen Rechner zugreifen";
                 case SPANISH -> "puede acceder a este equipo";
@@ -570,7 +606,7 @@ public enum Lang {
         }
 
         public String SHOWS_YOU(String showing) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "shows you: " + showing;
                 case GERMAN -> "zeigt dir: " + showing;
                 case SPANISH -> "te muestra: " + showing;
@@ -580,7 +616,7 @@ public enum Lang {
         }
 
         public String SHOW_THIS_GENIES_CONVERSATIONS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show this genie's conversations";
                 case GERMAN -> "Die Gespräche dieses Dschinns zeigen";
                 case SPANISH -> "Mostrar las conversaciones de este genio";
@@ -590,7 +626,7 @@ public enum Lang {
         }
 
         public String FOLD_THIS_GENIES_CONVERSATIONS_AWAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Fold this genie's conversations away";
                 case GERMAN -> "Die Gespräche dieses Dschinns einklappen";
                 case SPANISH -> "Plegar las conversaciones de este genio";
@@ -600,7 +636,7 @@ public enum Lang {
         }
 
         public String SCHEDULED_RUNS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 0 ? "" : count == 1 ? "1 scheduled run" : count + " scheduled runs";
                 case GERMAN -> count == 0 ? "" : count == 1 ? "1 geplanter Lauf" : count + " geplante Läufe";
                 case SPANISH -> count == 0 ? "" : count == 1 ? "1 ejecución programada" : count + " ejecuciones programadas";
@@ -610,7 +646,7 @@ public enum Lang {
         }
 
         public String SHOW_OR_HIDE_THE_CONVERSATIONS_OF_SCHEDULED_JOBS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show or hide the conversations the runs of this genie's scheduled jobs had";
                 case GERMAN -> "Die Gespräche zeigen oder ausblenden, die dieser Dschinn bei seinen geplanten Aufträgen geführt hat";
                 case SPANISH -> "Mostrar u ocultar las conversaciones que tuvo este genio al hacer sus tareas programadas";
@@ -620,7 +656,7 @@ public enum Lang {
         }
 
         public String CONVERSATIONS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 0 ? "no conversations yet" : count == 1 ? "1 conversation" : count + " conversations";
                 case GERMAN -> count == 0 ? "noch keine Gespräche" : count == 1 ? "1 Gespräch" : count + " Gespräche";
                 case SPANISH -> count == 0 ? "aún no hay conversaciones" : count == 1 ? "1 conversación" : count + " conversaciones";
@@ -630,7 +666,7 @@ public enum Lang {
         }
 
         public String SHOW_OR_HIDE_YOUR_CONVERSATIONS_WITH_THIS_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show or hide your conversations with this genie";
                 case GERMAN -> "Deine Gespräche mit diesem Dschinn zeigen oder ausblenden";
                 case SPANISH -> "Mostrar u ocultar tus conversaciones con este genio";
@@ -640,7 +676,7 @@ public enum Lang {
         }
 
         public String START_A_NEW_CONVERSATION_WITH_THIS_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start a new conversation with this genie; the others are kept";
                 case GERMAN -> "Ein neues Gespräch mit diesem Dschinn beginnen; die anderen bleiben erhalten";
                 case SPANISH -> "Empezar una conversación nueva con este genio; las demás se conservan";
@@ -650,7 +686,7 @@ public enum Lang {
         }
 
         public String DELETE_THE_CONVERSATION_THIS_GENIE_IS_IN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete the conversation this genie is in, with all its branches";
                 case GERMAN -> "Das Gespräch, in dem dieser Dschinn gerade ist, mit allen Zweigen löschen";
                 case SPANISH -> "Eliminar la conversación en la que está este genio, con todas sus ramas";
@@ -660,7 +696,7 @@ public enum Lang {
         }
 
         public String ITS_FIRST_QUESTION_WAS_ASKED_DIFFERENTLY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "its first question was asked differently";
                 case GERMAN -> "die erste Frage wurde anders gestellt";
                 case SPANISH -> "su primera pregunta se planteó de otra forma";
@@ -670,7 +706,7 @@ public enum Lang {
         }
 
         public String QUESTIONS_THEN_ASKED_DIFFERENTLY(int questions, int differently) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     (questions == 1 ? "one question" : questions + " questions")
                     + (differently == 0 ? "" : ", then asked differently " + (differently == 1 ? "once" : differently + " times"));
@@ -682,7 +718,7 @@ public enum Lang {
         }
 
         public String DRAG_TO_MAKE_THIS_LIST_TALLER_OR_SHORTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Drag to make this list taller or shorter";
                 case GERMAN -> "Ziehen, um diese Liste höher oder niedriger zu machen";
                 case SPANISH -> "Arrastra para hacer esta lista más alta o más baja";
@@ -692,7 +728,7 @@ public enum Lang {
         }
 
         public String HIDE_YOUR_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hide your genies";
                 case GERMAN -> "Deine Dschinns ausblenden";
                 case SPANISH -> "Ocultar tus genios";
@@ -702,7 +738,7 @@ public enum Lang {
         }
 
         public String SHOW_YOUR_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show your genies";
                 case GERMAN -> "Deine Dschinns zeigen";
                 case SPANISH -> "Mostrar tus genios";
@@ -712,7 +748,7 @@ public enum Lang {
         }
 
         public String RENAME_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Rename…";
                 case GERMAN -> "Umbenennen…";
                 case SPANISH -> "Cambiar el nombre…";
@@ -722,7 +758,7 @@ public enum Lang {
         }
 
         public String NEW_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New conversation";
                 case GERMAN -> "Neues Gespräch";
                 case SPANISH -> "Nueva conversación";
@@ -732,7 +768,7 @@ public enum Lang {
         }
 
         public String SAVE_NOW_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save now…";
                 case GERMAN -> "Jetzt sichern…";
                 case SPANISH -> "Guardar ahora…";
@@ -742,7 +778,7 @@ public enum Lang {
         }
 
         public String LINK_ITS_WORKSPACE_INTO(String folder) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Link its workspace into " + folder;
                 case GERMAN -> "Arbeitsbereich in " + folder + " verknüpfen";
                 case SPANISH -> "Enlazar su espacio de trabajo en " + folder;
@@ -752,7 +788,7 @@ public enum Lang {
         }
 
         public String SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep";
                 case GERMAN -> "Schlafen legen";
                 case SPANISH -> "Dormir";
@@ -762,7 +798,7 @@ public enum Lang {
         }
 
         public String WAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
                 case SPANISH -> "Despertar";
@@ -772,7 +808,7 @@ public enum Lang {
         }
 
         public String TRY_WAKING_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Try waking again";
                 case GERMAN -> "Noch einmal wecken";
                 case SPANISH -> "Intentar despertarlo otra vez";
@@ -782,7 +818,7 @@ public enum Lang {
         }
 
         public String REMOVE_FROM_GENIES_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove from Genies…";
                 case GERMAN -> "Aus Genies entfernen…";
                 case SPANISH -> "Quitar de Genies…";
@@ -792,7 +828,7 @@ public enum Lang {
         }
 
         public String DELETE_GENIE_ELLIPSIS(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + name + "…";
                 case GERMAN -> name + " löschen…";
                 case SPANISH -> "Eliminar a " + name + "…";
@@ -802,7 +838,7 @@ public enum Lang {
         }
 
         public String DOING_A_SCHEDULED_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "doing a scheduled job";
                 case GERMAN -> "erledigt einen geplanten Auftrag";
                 case SPANISH -> "está haciendo una tarea programada";
@@ -812,7 +848,7 @@ public enum Lang {
         }
 
         public String A_CONVERSATION_IN_WHICH_NOTHING_WAS_ASKED_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New conversation";
                 case GERMAN -> "Neues Gespräch";
                 case SPANISH -> "Nueva conversación";
@@ -826,7 +862,7 @@ public enum Lang {
     /// under it.
     public record Header(Lang lang) {
         public String SOMETHING_WENT_WRONG_IN_GENIES_NOT_ONLY_IN_THIS_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Something went wrong in Genies, not only in this genie. Click to see what happened";
                 case GERMAN -> "In Genies ist etwas schiefgelaufen, nicht nur bei diesem Dschinn. Klicken, um zu sehen, was passiert ist";
                 case SPANISH -> "Algo salió mal en Genies, no solo en este genio. Haz clic para ver qué pasó";
@@ -836,7 +872,7 @@ public enum Lang {
         }
 
         public String DOUBLE_CLICK_TO_RENAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Double-click to rename";
                 case GERMAN -> "Doppelklicken zum Umbenennen";
                 case SPANISH -> "Doble clic para cambiar el nombre";
@@ -846,7 +882,7 @@ public enum Lang {
         }
 
         public String TOKENS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 0 ? "" : String.format("%,d tokens", count);
                 case GERMAN -> count == 0 ? "" : String.format(Locale.GERMAN, "%,d Tokens", count);
                 case SPANISH -> count == 0 ? "" : String.format(Locale.of("es"), "%,d tokens", count);
@@ -856,7 +892,7 @@ public enum Lang {
         }
 
         public String TOKENS_THE_MODEL_COUNTED_FOR_THIS_GENIE_SINCE_GENIES_STARTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Tokens the model counted for this genie since Genies started";
                 case GERMAN -> "Tokens, die das Modell für diesen Dschinn gezählt hat, seit Genies läuft";
                 case SPANISH -> "Tokens que el modelo ha contado para este genio desde que se abrió Genies";
@@ -866,7 +902,7 @@ public enum Lang {
         }
 
         public String DESKTOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Desktop";
                 case GERMAN -> "Desktop";
                 case SPANISH -> "Escritorio";
@@ -876,7 +912,7 @@ public enum Lang {
         }
 
         public String DESKTOP_WATCH_THE_GENIES_DESKTOP_AND_USE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Desktop: watch the genie's desktop, and use it";
                 case GERMAN -> "Desktop: dem Dschinn auf den Desktop schauen und ihn mitbenutzen";
                 case SPANISH -> "Escritorio: mira el escritorio del genio y úsalo";
@@ -886,7 +922,7 @@ public enum Lang {
         }
 
         public String STOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stop";
                 case GERMAN -> "Anhalten";
                 case SPANISH -> "Detener";
@@ -896,7 +932,7 @@ public enum Lang {
         }
 
         public String STOP_WHAT_THE_GENIE_IS_DOING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stop what the genie is doing";
                 case GERMAN -> "Anhalten, was der Dschinn gerade tut";
                 case SPANISH -> "Detener lo que está haciendo el genio";
@@ -906,7 +942,7 @@ public enum Lang {
         }
 
         public String SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep";
                 case GERMAN -> "Schlafen legen";
                 case SPANISH -> "Dormir";
@@ -916,7 +952,7 @@ public enum Lang {
         }
 
         public String SLEEP_END_THE_GENIES_SANDBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep: end the genie's sandbox. Its home and this conversation are kept.";
                 case GERMAN -> "Schlafen legen: die Sandbox des Dschinns beenden. Sein Zuhause und dieses Gespräch bleiben erhalten.";
                 case SPANISH -> "Dormir: cierra el sandbox del genio. Su hogar y esta conversación se conservan.";
@@ -926,7 +962,7 @@ public enum Lang {
         }
 
         public String ASKS_YOU_TO_ALLOW(String who, String what) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> who + " asks you to allow: " + what;
                 case GERMAN -> who + " bittet dich um Erlaubnis: " + what;
                 case SPANISH -> who + " te pide permiso para: " + what;
@@ -936,7 +972,7 @@ public enum Lang {
         }
 
         public String A_MODEL_ALLOWED_IT_ALREADY_THIS_ONE_NEEDS_YOU_TOO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A model allowed it already; this one needs you too. "
                     + "Nothing happens until you decide, and after a minute it is refused.";
@@ -948,7 +984,7 @@ public enum Lang {
         }
 
         public String REFUSE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refuse";
                 case GERMAN -> "Ablehnen";
                 case SPANISH -> "Rechazar";
@@ -958,7 +994,7 @@ public enum Lang {
         }
 
         public String ALLOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allow";
                 case GERMAN -> "Erlauben";
                 case SPANISH -> "Permitir";
@@ -967,7 +1003,7 @@ public enum Lang {
             };
         }
         public String ASKS_TO_PUBLISH_THE_WEB_SERVER_IT_STARTED_ON_PORT(String who, int port) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> who + " started a web server on port " + port + " and asks to publish it to your browser";
                 case GERMAN -> who + " hat auf Port " + port + " einen Webserver gestartet und bittet darum, ihn für deinen Browser freizugeben";
                 case SPANISH -> who + " ha iniciado un servidor web en el puerto " + port + " y pide publicarlo para tu navegador";
@@ -976,7 +1012,7 @@ public enum Lang {
             };
         }
         public String ALLOW_GIVES_IT_A_LINK_ONLY_THIS_COMPUTERS_BROWSER_CAN_OPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allow gives it a link that only your browser on this computer can open, while the genie is awake. No answer within a minute counts as no.";
                 case GERMAN -> "Mit Erlauben bekommt er einen Link, den nur dein Browser auf diesem Rechner öffnen kann, solange der Dschinn wach ist. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
                 case SPANISH -> "Con Permitir recibe un enlace que solo el navegador de este equipo puede abrir, mientras el genio esté despierto. Si no respondes en un minuto, cuenta como un no.";
@@ -985,7 +1021,7 @@ public enum Lang {
             };
         }
         public String LISTENS_ON_A_PORT_YOUR_BROWSER_CAN_NOW_REACH(String who, int port, String link) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> who + " listens on port " + port + " in its sandbox, which your browser can now reach: " + link;
                 case GERMAN -> who + " lauscht in seiner Sandbox auf Port " + port + ", den dein Browser jetzt erreichen kann: " + link;
                 case SPANISH -> who + " escucha en el puerto " + port + " de su sandbox, al que tu navegador ya puede llegar: " + link;
@@ -994,7 +1030,7 @@ public enum Lang {
             };
         }
         public String THE_LINK_IS_AN_OPENING_INTO_THE_SANDBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The link is an opening into the genie's sandbox, for the browser on this computer only, while the genie is awake. Whatever listens on that port answers; neither Genies nor the lamp knows what that is.";
                 case GERMAN -> "Der Link ist eine Öffnung in die Sandbox des Dschinns, nur für den Browser auf diesem Rechner und nur, solange der Dschinn wach ist. Es antwortet, was auf diesem Port lauscht; weder Genies noch die Lampe weiß, was das ist.";
                 case SPANISH -> "El enlace es una abertura hacia el sandbox del genio, solo para el navegador de este equipo y mientras el genio esté despierto. Responde lo que escuche en ese puerto; ni Genies ni la lámpara saben qué es.";
@@ -1003,7 +1039,7 @@ public enum Lang {
             };
         }
         public String OPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Open";
                 case GERMAN -> "Öffnen";
                 case SPANISH -> "Abrir";
@@ -1012,7 +1048,7 @@ public enum Lang {
             };
         }
         public String OPEN_IT_IN_YOUR_BROWSER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Open it in your browser";
                 case GERMAN -> "Im Browser öffnen";
                 case SPANISH -> "Abrirlo en tu navegador";
@@ -1021,7 +1057,7 @@ public enum Lang {
             };
         }
         public String DISMISS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Dismiss";
                 case GERMAN -> "Ausblenden";
                 case SPANISH -> "Descartar";
@@ -1031,7 +1067,7 @@ public enum Lang {
         }
 
         public String MANAGE_THE_GENIES_ACTIONS_SCHEDULE_HISTORY_AND_HOST_ACCESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Manage: the genie's actions, schedule, history and host access";
                 case GERMAN -> "Verwalten: Aktionen, Zeitplan, Verlauf und Rechnerzugriff des Dschinns";
                 case SPANISH -> "Gestionar: las acciones, la programación, el historial y el acceso al equipo del genio";
@@ -1041,7 +1077,7 @@ public enum Lang {
         }
 
         public String CHAT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Chat";
                 case GERMAN -> "Chat";
                 case SPANISH -> "Chat";
@@ -1051,7 +1087,7 @@ public enum Lang {
         }
 
         public String ACTIONS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Actions";
                 case GERMAN -> "Aktionen";
                 case SPANISH -> "Acciones";
@@ -1061,7 +1097,7 @@ public enum Lang {
         }
 
         public String SCHEDULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Schedule";
                 case GERMAN -> "Zeitplan";
                 case SPANISH -> "Programación";
@@ -1071,7 +1107,7 @@ public enum Lang {
         }
 
         public String HISTORY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "History";
                 case GERMAN -> "Verlauf";
                 case SPANISH -> "Historial";
@@ -1081,7 +1117,7 @@ public enum Lang {
         }
 
         public String ACCESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Access";
                 case GERMAN -> "Zugriff";
                 case SPANISH -> "Acceso";
@@ -1091,7 +1127,7 @@ public enum Lang {
         }
 
         public String CHAT_TALK_WITH_THE_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Chat: talk with the genie";
                 case GERMAN -> "Chat: mit dem Dschinn reden";
                 case SPANISH -> "Chat: habla con el genio";
@@ -1101,7 +1137,7 @@ public enum Lang {
         }
 
         public String ACTIONS_RENAME_SAVE_WAKE_OR_SLEEP_LINK_ITS_FOLDERS_OR_DELETE_THE_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Actions: rename, save, wake or sleep, link its folders, or delete the genie";
                 case GERMAN -> "Aktionen: den Dschinn umbenennen, sichern, wecken oder schlafen legen, seine Ordner verknüpfen oder ihn löschen";
                 case SPANISH -> "Acciones: cambiar el nombre del genio, guardarlo, despertarlo o dormirlo, enlazar sus carpetas o eliminarlo";
@@ -1111,7 +1147,7 @@ public enum Lang {
         }
 
         public String SCHEDULE_WHEN_JOBS_WAKE_THE_GENIE_AND_WHAT_THEY_DID() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Schedule: when jobs wake the genie, and what they did";
                 case GERMAN -> "Zeitplan: wann Aufträge den Dschinn wecken und was sie getan haben";
                 case SPANISH -> "Programación: cuándo despiertan las tareas al genio y qué hicieron";
@@ -1121,7 +1157,7 @@ public enum Lang {
         }
 
         public String HISTORY_THE_MOMENTS_THE_GENIES_HOME_WAS_SAVED_AT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "History: the moments the genie's home was saved at, and going back to one";
                 case GERMAN -> "Verlauf: die gesicherten Stände des Dschinns, und zu einem davon zurückkehren";
                 case SPANISH -> "Historial: los momentos en que se guardó el hogar del genio, y volver a uno de ellos";
@@ -1131,7 +1167,7 @@ public enum Lang {
         }
 
         public String HOST_ACCESS_WHETHER_THE_GENIE_MAY_REACH_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Host access: whether the genie may reach this computer, and its rules";
                 case GERMAN -> "Rechnerzugriff: ob der Dschinn auf diesen Rechner zugreifen darf, und nach welchen Regeln";
                 case SPANISH -> "Acceso al equipo: si el genio puede acceder a este equipo, y con qué reglas";
@@ -1141,7 +1177,7 @@ public enum Lang {
         }
 
         public String NOTIFICATIONS_WHAT_THE_GENIES_LAMP_ASKED_AND_TOLD_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Notifications: what the genie's lamp asked and told you";
                 case GERMAN -> "Benachrichtigungen: was die Lampe des Dschinns dich gefragt und dir gesagt hat";
                 case SPANISH -> "Notificaciones: lo que la lámpara del genio te preguntó y te contó";
@@ -1151,7 +1187,7 @@ public enum Lang {
         }
 
         public String NOTIFICATIONS_SOMETHING_NEW_NEEDS_A_LOOK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Notifications: something new needs a look";
                 case GERMAN -> "Benachrichtigungen: etwas Neues will angesehen werden";
                 case SPANISH -> "Notificaciones: hay algo nuevo que mirar";
@@ -1161,7 +1197,7 @@ public enum Lang {
         }
 
         public String BACK_FROM_THE_NOTIFICATIONS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Back to where you were";
                 case GERMAN -> "Zurück dorthin, wo du warst";
                 case SPANISH -> "Volver a donde estabas";
@@ -1174,7 +1210,7 @@ public enum Lang {
     /// The words of a genie's desktop, beside its chat, and of how it is shown.
     public record Desktop(Lang lang) {
         public String DRAG_TO_SHARE_THE_ROOM_BETWEEN_THE_CHAT_AND_THE_DESKTOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Drag to share the room between the chat and the desktop, or all the way to close the desktop."
                     + " Double-click to let Genies share it";
@@ -1186,7 +1222,7 @@ public enum Lang {
         }
 
         public String FITTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "fitted";
                 case GERMAN -> "eingepasst";
                 case SPANISH -> "ajustado";
@@ -1196,7 +1232,7 @@ public enum Lang {
         }
 
         public String RECORDED_SO_IT_KEEPS_ITS_OWN_SIZE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Recorded, so it keeps its own size";
                 case GERMAN -> "Wird aufgezeichnet und behält deshalb seine eigene Größe";
                 case SPANISH -> "Se está grabando, así que conserva su propio tamaño";
@@ -1206,7 +1242,7 @@ public enum Lang {
         }
 
         public String CLICK_THE_DESKTOP_TO_USE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click the desktop to use it";
                 case GERMAN -> "Klicke auf den Desktop, um ihn zu benutzen";
                 case SPANISH -> "Haz clic en el escritorio para usarlo";
@@ -1216,7 +1252,7 @@ public enum Lang {
         }
 
         public String SHOWS_YOU(String who, String what) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> who + " shows you: " + what;
                 case GERMAN -> who + " zeigt dir: " + what;
                 case SPANISH -> who + " te muestra: " + what;
@@ -1226,7 +1262,7 @@ public enum Lang {
         }
 
         public String FIT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Fit";
                 case GERMAN -> "Einpassen";
                 case SPANISH -> "Ajustar";
@@ -1236,7 +1272,7 @@ public enum Lang {
         }
 
         public String GIVE_THE_DESKTOP_THE_SIZE_OF_THIS_PANEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Give the desktop the size of this panel, so what the genie shows fills it."
                     + " It gets its own size back when you close it.";
@@ -1248,7 +1284,7 @@ public enum Lang {
         }
 
         public String FIXED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Fixed";
                 case GERMAN -> "Fest";
                 case SPANISH -> "Fijo";
@@ -1258,7 +1294,7 @@ public enum Lang {
         }
 
         public String SHOW_THE_WHOLE_DESKTOP_AT_ITS_OWN_SIZE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show the whole desktop at its own size, shrunk into this panel";
                 case GERMAN -> "Den ganzen Desktop in seiner eigenen Größe zeigen, verkleinert auf diesen Bereich";
                 case SPANISH -> "Mostrar el escritorio entero a su propio tamaño, reducido para que quepa en este panel";
@@ -1268,7 +1304,7 @@ public enum Lang {
         }
 
         public String SMALLER_OR_CTRL_AND_THE_MOUSE_WHEEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Smaller (or Ctrl and the mouse wheel on the desktop)";
                 case GERMAN -> "Kleiner (oder Strg und Mausrad auf dem Desktop)";
                 case SPANISH -> "Más pequeño (o Ctrl y la rueda del ratón sobre el escritorio)";
@@ -1278,7 +1314,7 @@ public enum Lang {
         }
 
         public String LARGER_OR_CTRL_AND_THE_MOUSE_WHEEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Larger (or Ctrl and the mouse wheel on the desktop)";
                 case GERMAN -> "Größer (oder Strg und Mausrad auf dem Desktop)";
                 case SPANISH -> "Más grande (o Ctrl y la rueda del ratón sobre el escritorio)";
@@ -1288,7 +1324,7 @@ public enum Lang {
         }
 
         public String KEYS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keys";
                 case GERMAN -> "Tasten";
                 case SPANISH -> "Teclas";
@@ -1298,7 +1334,7 @@ public enum Lang {
         }
 
         public String THE_KEYS_THAT_MAKE_A_WINDOW_ON_THE_DESKTOP_FULLSCREEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The keys that make a window on the desktop fullscreen, close it or minimize it";
                 case GERMAN -> "Die Tasten, mit denen du ein Fenster auf dem Desktop als Vollbild zeigst, schließt oder minimierst";
                 case SPANISH -> "Las teclas que ponen una ventana del escritorio a pantalla completa, la cierran o la minimizan";
@@ -1308,7 +1344,7 @@ public enum Lang {
         }
 
         public String KEYS_FOR_THE_DESKTOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keys for the desktop";
                 case GERMAN -> "Tasten für den Desktop";
                 case SPANISH -> "Teclas del escritorio";
@@ -1318,7 +1354,7 @@ public enum Lang {
         }
 
         public String CLICK_A_WINDOW_FIRST_SO_THAT_IT_HAS_THE_KEYBOARD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click a window first, so that it has the keyboard.";
                 case GERMAN -> "Klicke zuerst auf ein Fenster, damit die Tasten dort ankommen.";
                 case SPANISH -> "Primero haz clic en una ventana, para que reciba el teclado.";
@@ -1328,7 +1364,7 @@ public enum Lang {
         }
 
         public String FULLSCREEN_AND_BACK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Fullscreen, and back";
                 case GERMAN -> "Vollbild und zurück";
                 case SPANISH -> "Pantalla completa, y volver";
@@ -1338,7 +1374,7 @@ public enum Lang {
         }
 
         public String CLOSE_THE_WINDOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Close the window";
                 case GERMAN -> "Fenster schließen";
                 case SPANISH -> "Cerrar la ventana";
@@ -1348,7 +1384,7 @@ public enum Lang {
         }
 
         public String MINIMIZE_THE_WINDOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Minimize the window";
                 case GERMAN -> "Fenster minimieren";
                 case SPANISH -> "Minimizar la ventana";
@@ -1358,7 +1394,7 @@ public enum Lang {
         }
 
         public String BRING_EVERY_MINIMIZED_WINDOW_BACK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Bring every minimized window back";
                 case GERMAN -> "Alle minimierten Fenster zurückholen";
                 case SPANISH -> "Recuperar todas las ventanas minimizadas";
@@ -1368,7 +1404,7 @@ public enum Lang {
         }
 
         public String SUPER_IS_THE_KEY_WITH_THE_WINDOWS_LOGO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Super is the key with the Windows logo.";
                 case GERMAN -> "Super ist die Taste mit dem Windows-Logo.";
                 case SPANISH -> "Super es la tecla con el logotipo de Windows.";
@@ -1378,7 +1414,7 @@ public enum Lang {
         }
 
         public String CTRL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ctrl";
                 case GERMAN -> "Strg";
                 case SPANISH -> "Ctrl";
@@ -1388,7 +1424,7 @@ public enum Lang {
         }
 
         public String SUPER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Super";
                 case GERMAN -> "Super";
                 case SPANISH -> "Super";
@@ -1398,7 +1434,7 @@ public enum Lang {
         }
 
         public String THE_DESKTOP_SHOWS_HERE_WHILE_THE_GENIE_IS_AWAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The desktop shows here while the genie is awake.";
                 case GERMAN -> "Solange der Dschinn wach ist, erscheint hier sein Desktop.";
                 case SPANISH -> "El escritorio aparece aquí mientras el genio está despierto.";
@@ -1408,7 +1444,7 @@ public enum Lang {
         }
 
         public String CONNECTING_TO_THE_DESKTOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Connecting to the desktop…";
                 case GERMAN -> "Verbinde mit dem Desktop…";
                 case SPANISH -> "Conectando con el escritorio…";
@@ -1418,7 +1454,7 @@ public enum Lang {
         }
 
         public String THE_DESKTOP_WENT_AWAY(String why) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The desktop went away: " + why;
                 case GERMAN -> "Die Verbindung zum Desktop ist abgerissen: " + why;
                 case SPANISH -> "Se perdió la conexión con el escritorio: " + why;
@@ -1428,7 +1464,7 @@ public enum Lang {
         }
 
         public String COULD_NOT_SHOW_THE_DESKTOP(String why) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Could not show the desktop: " + why;
                 case GERMAN -> "Der Desktop ließ sich nicht anzeigen: " + why;
                 case SPANISH -> "No se pudo mostrar el escritorio: " + why;
@@ -1442,7 +1478,7 @@ public enum Lang {
     /// composer under it.
     public record Chat(Lang lang) {
         public String BYTES(long count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count + " bytes";
                 case GERMAN -> count + " Bytes";
                 case SPANISH -> count + " bytes";
@@ -1452,7 +1488,7 @@ public enum Lang {
         }
 
         public String HANDED_YOU_A_FILE(String size) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "handed you a file, " + size;
                 case GERMAN -> "hat dir eine Datei gegeben, " + size;
                 case SPANISH -> "te ha dado un archivo, " + size;
@@ -1462,7 +1498,7 @@ public enum Lang {
         }
 
         public String YOU_GAVE_THE_GENIE_THIS_FILE_IN_INBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "you gave the genie this file, in ~/inbox";
                 case GERMAN -> "du hast dem Dschinn diese Datei gegeben, in ~/inbox";
                 case SPANISH -> "le diste este archivo al genio, en ~/inbox";
@@ -1472,7 +1508,7 @@ public enum Lang {
         }
 
         public String ONLY_FILES_CAN_BE_GIVEN_AND_IS_A_FOLDER(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Only files can be given to the genie, and " + name + " is a folder.";
                 case GERMAN -> "Dem Dschinn lassen sich nur Dateien geben, und " + name + " ist ein Ordner.";
                 case SPANISH -> "Al genio solo se le pueden dar archivos, y " + name + " es una carpeta.";
@@ -1482,7 +1518,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_REACH_THE_MODEL_SERVICE_AT(String host, String why) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not reach the model service at " + host + " (" + why + "), so the genie got no answer. "
                     + "The service, or this computer's way to it, is down; the genie is fine.";
                 case GERMAN -> "oillamp hat den Modelldienst unter " + host + " nicht erreicht (" + why + "), der Dschinn hat also keine Antwort bekommen. Der Dienst oder der Weg dieses Rechners dorthin ist ausgefallen; dem Dschinn geht es gut.";
@@ -1493,7 +1529,7 @@ public enum Lang {
         }
 
         public String THE_CONNECTION_TO_THE_MODEL_SERVICE_BROKE_OFF_BEFORE_AN_ANSWER_CAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The connection to the model service broke off before an answer came, so the genie got none. The genie is fine.";
                 case GERMAN -> "Die Verbindung zum Modelldienst brach ab, bevor eine Antwort kam, der Dschinn hat also keine bekommen. Dem Dschinn geht es gut.";
                 case SPANISH -> "La conexión con el servicio de modelos se cortó antes de que llegara una respuesta, así que el genio no recibió ninguna. El genio está bien.";
@@ -1503,7 +1539,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_SERVICE_REFUSED_THE_KEY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model service refused the key";
                 case GERMAN -> "Der Modelldienst hat den Schlüssel abgelehnt";
                 case SPANISH -> "El servicio de modelos rechazó la clave";
@@ -1513,7 +1549,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_SERVICE_TAKES_NO_MORE_REQUESTS_FOR_NOW_OR_THE_KEYS_CREDIT_RAN_OUT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model service takes no more requests for now, or the key's credit ran out";
                 case GERMAN -> "Der Modelldienst nimmt gerade keine Anfragen mehr an, oder das Guthaben des Schlüssels ist aufgebraucht";
                 case SPANISH -> "El servicio de modelos no acepta más solicitudes por ahora, o se agotó el crédito de la clave";
@@ -1523,7 +1559,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_SERVICE_HAD_TROUBLE_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model service had trouble of its own";
                 case GERMAN -> "Der Modelldienst hatte selbst Probleme";
                 case SPANISH -> "El servicio de modelos tuvo problemas propios";
@@ -1533,7 +1569,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_SERVICE_REFUSED_THE_REQUEST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model service refused the request";
                 case GERMAN -> "Der Modelldienst hat die Anfrage abgelehnt";
                 case SPANISH -> "El servicio de modelos rechazó la solicitud";
@@ -1543,7 +1579,7 @@ public enum Lang {
         }
 
         public String REFUSED_THE_REQUEST(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> model + " refused the request";
                 case GERMAN -> model + " hat die Anfrage abgelehnt";
                 case SPANISH -> model + " rechazó la solicitud";
@@ -1553,7 +1589,7 @@ public enum Lang {
         }
 
         public String WITH_STATUS(String who, int code, String said) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> who + " (" + code + "): " + said;
                 case GERMAN -> who + " (" + code + "): " + said;
                 case SPANISH -> who + " (" + code + "): " + said;
@@ -1563,7 +1599,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_COULD_NOT_ANSWER(String said) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model could not answer: " + said;
                 case GERMAN -> "Das Modell konnte nicht antworten: " + said;
                 case SPANISH -> "El modelo no pudo responder: " + said;
@@ -1573,7 +1609,7 @@ public enum Lang {
         }
 
         public String SAVED_AS_A_MOMENT_OF_THE_HISTORY(String message) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved as a moment of the history" + (message.isBlank() ? "" : ": " + message.strip()) + ". The history page brings the genie back to it.";
                 case GERMAN -> "Als Stand im Verlauf gespeichert" + (message.isBlank() ? "" : ": " + message.strip()) + ". Auf der Verlaufsseite bringst du den Dschinn dorthin zurück.";
                 case SPANISH -> "Guardado como un momento del historial" + (message.isBlank() ? "" : ": " + message.strip()) + ". La página del historial devuelve al genio a él.";
@@ -1583,7 +1619,7 @@ public enum Lang {
         }
 
         public String THERE_IS_NO_MODEL_KEY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "There is no model key.";
                 case GERMAN -> "Es gibt keinen Modellschlüssel.";
                 case SPANISH -> "No hay ninguna clave del modelo.";
@@ -1593,7 +1629,7 @@ public enum Lang {
         }
 
         public String THE_GENIE_COULD_NOT_BE_STOPPED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie could not be stopped: " + reason;
                 case GERMAN -> "Der Dschinn ließ sich nicht anhalten: " + reason;
                 case SPANISH -> "No se pudo detener al genio: " + reason;
@@ -1603,7 +1639,7 @@ public enum Lang {
         }
 
         public String THE_DECISION_DID_NOT_REACH_THE_GENIES_LAMP(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The decision did not reach the genie's lamp: " + reason;
                 case GERMAN -> "Die Entscheidung hat die Lampe des Dschinns nicht erreicht: " + reason;
                 case SPANISH -> "La decisión no llegó a la lámpara del genio: " + reason;
@@ -1613,7 +1649,7 @@ public enum Lang {
         }
 
         public String THAT_CONVERSATION_IS_NOT_THERE_ANY_MORE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "That conversation is not there any more.";
                 case GERMAN -> "Dieses Gespräch gibt es nicht mehr.";
                 case SPANISH -> "Esa conversación ya no existe.";
@@ -1623,7 +1659,7 @@ public enum Lang {
         }
 
         public String THE_CONVERSATION_OF_THAT_QUESTION_IS_NOT_THERE_ANY_MORE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The conversation of that question is not there any more.";
                 case GERMAN -> "Das Gespräch zu dieser Frage gibt es nicht mehr.";
                 case SPANISH -> "La conversación de esa pregunta ya no existe.";
@@ -1633,7 +1669,7 @@ public enum Lang {
         }
 
         public String THE_CONVERSATION_COULD_NOT_BE_DELETED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The conversation could not be deleted: " + reason;
                 case GERMAN -> "Das Gespräch ließ sich nicht löschen: " + reason;
                 case SPANISH -> "No se pudo eliminar la conversación: " + reason;
@@ -1643,7 +1679,7 @@ public enum Lang {
         }
 
         public String THE_GENIE_IS_ASLEEP_WAKE_IT_FIRST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie is asleep; wake it first.";
                 case GERMAN -> "Der Dschinn schläft; weck ihn zuerst.";
                 case SPANISH -> "El genio está dormido; despiértalo primero.";
@@ -1653,7 +1689,7 @@ public enum Lang {
         }
 
         public String THE_GENIE_KEEPS_ANSWERING_WITH_UNTIL_IT_WAKES_AGAIN(String model, String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie keeps answering with " + model + " until it wakes again: " + reason;
                 case GERMAN -> "Der Dschinn antwortet weiter mit " + model + ", bis er wieder aufwacht: " + reason;
                 case SPANISH -> "El genio sigue respondiendo con " + model + " hasta que vuelva a despertar: " + reason;
@@ -1663,7 +1699,7 @@ public enum Lang {
         }
 
         public String SAVED_TO(String name, String target) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved " + name + " to " + target + ".";
                 case GERMAN -> name + " unter " + target + " gespeichert.";
                 case SPANISH -> name + " guardado en " + target + ".";
@@ -1673,7 +1709,7 @@ public enum Lang {
         }
 
         public String STOPPED_BEFORE_THE_ANSWER_WAS_DONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stopped before the answer was done.";
                 case GERMAN -> "Angehalten, bevor die Antwort fertig war.";
                 case SPANISH -> "Detenido antes de terminar la respuesta.";
@@ -1683,7 +1719,7 @@ public enum Lang {
         }
 
         public String THIS_MESSAGE_DID_NOT_REACH_THE_GENIE_SEND_IT_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This message did not reach the genie. Send it again once the problem is solved.";
                 case GERMAN -> "Diese Nachricht hat den Dschinn nicht erreicht. Schick sie noch einmal, sobald das Problem behoben ist.";
                 case SPANISH -> "Este mensaje no llegó al genio. Envíalo de nuevo cuando el problema esté resuelto.";
@@ -1693,7 +1729,7 @@ public enum Lang {
         }
 
         public String TRYING_AGAIN(int attempt, int attempts) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Trying again, " + attempt + " of " + attempts + ".";
                 case GERMAN -> "Neuer Versuch, " + attempt + " von " + attempts + ".";
                 case SPANISH -> "Intentándolo de nuevo, " + attempt + " de " + attempts + ".";
@@ -1703,7 +1739,7 @@ public enum Lang {
         }
 
         public String THE_GENIE_COULD_NOT_TAKE_THAT(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The genie could not take that: " + reason;
                 case GERMAN -> "Das konnte der Dschinn nicht annehmen: " + reason;
                 case SPANISH -> "El genio no pudo aceptar eso: " + reason;
@@ -1713,7 +1749,7 @@ public enum Lang {
         }
 
         public String IS_LISTENING(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is listening.";
                 case GERMAN -> name + " hört zu.";
                 case SPANISH -> name + " te escucha.";
@@ -1723,7 +1759,7 @@ public enum Lang {
         }
 
         public String IS_WAKING(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is waking.";
                 case GERMAN -> name + " wacht auf.";
                 case SPANISH -> name + " se está despertando.";
@@ -1733,7 +1769,7 @@ public enum Lang {
         }
 
         public String IS_GOING_BACK_INTO_THE_LAMP(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is going back into the lamp.";
                 case GERMAN -> name + " kehrt in die Lampe zurück.";
                 case SPANISH -> name + " está volviendo a la lámpara.";
@@ -1743,7 +1779,7 @@ public enum Lang {
         }
 
         public String IS_IN_THE_LAMP(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is in the lamp.";
                 case GERMAN -> name + " ist in der Lampe.";
                 case SPANISH -> name + " está en la lámpara.";
@@ -1753,7 +1789,7 @@ public enum Lang {
         }
 
         public String COULD_NOT_WAKE(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " could not wake.";
                 case GERMAN -> name + " ließ sich nicht wecken.";
                 case SPANISH -> name + " no pudo despertar.";
@@ -1763,7 +1799,7 @@ public enum Lang {
         }
 
         public String ASK_FOR_ANYTHING_IT_HAS_A_DESKTOP_AND_A_SHELL_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ask for anything. It has a desktop and a shell of its own, and hands you files it makes.";
                 case GERMAN -> "Bitte ihn um alles, was du brauchst. Er hat einen eigenen Desktop und eine eigene Shell und gibt dir die Dateien, die er erstellt.";
                 case SPANISH -> "Pídele lo que quieras. Tiene su propio escritorio y su propia terminal, y te entrega los archivos que crea.";
@@ -1773,7 +1809,7 @@ public enum Lang {
         }
 
         public String ITS_SANDBOX_IS_STARTING_THE_VERY_FIRST_TIME_IT_IS_MADE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its sandbox is starting. The very first time, the sandbox is made, which takes several minutes.";
                 case GERMAN -> "Seine Sandbox startet. Beim allerersten Mal wird sie erst angelegt, das dauert einige Minuten.";
                 case SPANISH -> "Su sandbox se está iniciando. La primera vez hay que crearlo, y eso tarda varios minutos.";
@@ -1783,7 +1819,7 @@ public enum Lang {
         }
 
         public String ITS_SANDBOX_IS_STOPPING_ITS_HOME_AND_CONVERSATIONS_ARE_KEPT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its sandbox is stopping. Its home and conversations are kept, for when it wakes again.";
                 case GERMAN -> "Seine Sandbox wird beendet. Sein Zuhause und die Gespräche bleiben erhalten, bis er wieder aufwacht.";
                 case SPANISH -> "Su sandbox se está deteniendo. Su hogar y las conversaciones se conservan para cuando vuelva a despertar.";
@@ -1793,7 +1829,7 @@ public enum Lang {
         }
 
         public String WAKE_IT_TO_TALK_IT_KEEPS_ITS_OWN_DESKTOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake it to talk. It keeps its own desktop, safely away from yours.";
                 case GERMAN -> "Wecke ihn, um mit ihm zu reden. Er hat seinen eigenen Desktop, sicher getrennt von deinem.";
                 case SPANISH -> "Despiértalo para hablar. Tiene su propio escritorio, a salvo y separado del tuyo.";
@@ -1803,7 +1839,7 @@ public enum Lang {
         }
 
         public String WHAT_WENT_WRONG_IS_SAID_BELOW_TRY_AGAIN_ONCE_THAT_IS_SORTED_OUT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What went wrong is said below. Try again once that is sorted out.";
                 case GERMAN -> "Was schiefgelaufen ist, steht unten. Versuch es noch einmal, sobald das behoben ist.";
                 case SPANISH -> "Abajo se explica qué salió mal. Vuelve a intentarlo cuando esté resuelto.";
@@ -1813,7 +1849,7 @@ public enum Lang {
         }
 
         public String OUTBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "OUTBOX";
                 case GERMAN -> "AUSGANG";
                 case SPANISH -> "BANDEJA DE SALIDA";
@@ -1823,7 +1859,7 @@ public enum Lang {
         }
 
         public String DELETE_FROM_THE_OUTBOX(String file) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + file + " from the outbox";
                 case GERMAN -> file + " aus dem Ausgang löschen";
                 case SPANISH -> "Eliminar " + file + " de la bandeja de salida";
@@ -1833,7 +1869,7 @@ public enum Lang {
         }
 
         public String SAVE_SOMEWHERE_ON_THIS_COMPUTER_OR_DRAG_IT_WHERE_YOU_WANT_IT(String file) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save " + file + " somewhere on this computer, or drag it where you want it";
                 case GERMAN -> file + " irgendwo auf diesem Rechner speichern, oder dorthin ziehen, wo du es haben willst";
                 case SPANISH -> "Guardar " + file + " en algún lugar de este equipo, o arrástralo adonde lo quieras";
@@ -1843,7 +1879,7 @@ public enum Lang {
         }
 
         public String IS_ANSWERING_IN_ANOTHER_CONVERSATION(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is answering in another conversation. Write here once it is done.";
                 case GERMAN -> name + " antwortet gerade in einem anderen Gespräch. Schreib hier, sobald das erledigt ist.";
                 case SPANISH -> name + " está respondiendo en otra conversación. Escribe aquí cuando termine.";
@@ -1853,7 +1889,7 @@ public enum Lang {
         }
 
         public String ATTACH_FILES_TO_MESSAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Attach files to message";
                 case GERMAN -> "Dateien an die Nachricht anhängen";
                 case SPANISH -> "Adjuntar archivos al mensaje";
@@ -1863,7 +1899,7 @@ public enum Lang {
         }
 
         public String GIVE_FILE_DIRECTLY_TO_INBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Put a file directly in the inbox…";
                 case GERMAN -> "Datei direkt in den Posteingang legen…";
                 case SPANISH -> "Poner un archivo directamente en la bandeja de entrada…";
@@ -1873,7 +1909,7 @@ public enum Lang {
         }
 
         public String DROP_HERE_FOR(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Drop here for " + name;
                 case GERMAN -> "Hier ablegen für " + name;
                 case SPANISH -> "Suelta aquí para " + name;
@@ -1883,7 +1919,7 @@ public enum Lang {
         }
 
         public String EACH_FILE_LANDS_IN_INBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Each file lands in ~/inbox";
                 case GERMAN -> "Jede Datei landet in ~/inbox";
                 case SPANISH -> "Cada archivo llega a ~/inbox";
@@ -1893,7 +1929,7 @@ public enum Lang {
         }
 
         public String DROP_TO_ATTACH_TO_YOUR_MESSAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Drop to attach to your message";
                 case GERMAN -> "Hier ablegen, um Dateien an deine Nachricht anzuhängen";
                 case SPANISH -> "Suelta los archivos para adjuntarlos a tu mensaje";
@@ -1903,7 +1939,7 @@ public enum Lang {
         }
 
         public String FILES_STAY_IN_YOUR_DRAFT_UNTIL_YOU_SEND() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Files stay in your draft until you send it";
                 case GERMAN -> "Die Dateien bleiben bis zum Senden im Entwurf";
                 case SPANISH -> "Los archivos quedan en el borrador hasta que lo envíes";
@@ -1913,7 +1949,7 @@ public enum Lang {
         }
 
         public String RETURN_SENDS_SHIFT_AND_RETURN_STARTS_A_NEW_LINE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Return sends; Shift and Return starts a new line";
                 case GERMAN -> "Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile";
                 case SPANISH -> "Intro envía; Mayús+Intro empieza una línea nueva";
@@ -1923,7 +1959,7 @@ public enum Lang {
         }
 
         public String SENT_ATTACHMENTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Please look at the attached files.";
                 case GERMAN -> "Bitte sieh dir die angehängten Dateien an.";
                 case SPANISH -> "Por favor, revisa los archivos adjuntos.";
@@ -1933,7 +1969,7 @@ public enum Lang {
         }
 
         public String ATTACHMENT_LIMIT_REACHED(int limit) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Up to " + limit + " attachments per message. Extra files weren’t added.";
                 case GERMAN -> "Höchstens " + limit + " Anhänge pro Nachricht. Weitere Dateien wurden nicht hinzugefügt.";
                 case SPANISH -> "Hasta " + limit + " archivos adjuntos por mensaje. No se añadieron los demás archivos.";
@@ -1943,7 +1979,7 @@ public enum Lang {
         }
 
         public String REMOVE_ATTACHMENT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove attachment";
                 case GERMAN -> "Anhang entfernen";
                 case SPANISH -> "Quitar archivo adjunto";
@@ -1953,7 +1989,7 @@ public enum Lang {
         }
 
         public String THE_FILE_COULD_NOT_BE_ATTACHED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Could not attach the file. Choose a readable file of at most 16 MiB.";
                 case GERMAN -> "Datei konnte nicht angehängt werden. Wähle eine lesbare Datei mit höchstens 16 MiB.";
                 case SPANISH -> "No se pudo adjuntar el archivo. Elige un archivo legible de hasta 16 MiB.";
@@ -1963,7 +1999,7 @@ public enum Lang {
         }
 
         public String THE_ATTACHMENTS_COULD_NOT_BE_SENT(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The message with attachments could not be sent: " + reason;
                 case GERMAN -> "Die Nachricht mit Anhängen konnte nicht gesendet werden: " + reason;
                 case SPANISH -> "No se pudo enviar el mensaje con archivos adjuntos: " + reason;
@@ -1973,7 +2009,7 @@ public enum Lang {
         }
 
         public String THE_ATTACHMENTS_COULD_NOT_BE_REMOVED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The conversation was deleted, but its attachments could not be removed: " + reason;
                 case GERMAN -> "Das Gespräch wurde gelöscht, aber seine Anhänge konnten nicht entfernt werden: " + reason;
                 case SPANISH -> "Se eliminó la conversación, pero no se pudieron borrar sus archivos adjuntos: " + reason;
@@ -1983,7 +2019,7 @@ public enum Lang {
         }
 
         public String SEND() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Send";
                 case GERMAN -> "Senden";
                 case SPANISH -> "Enviar";
@@ -1993,7 +2029,7 @@ public enum Lang {
         }
 
         public String NEW_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New conversation";
                 case GERMAN -> "Neues Gespräch";
                 case SPANISH -> "Nueva conversación";
@@ -2003,7 +2039,7 @@ public enum Lang {
         }
 
         public String START_A_NEW_CONVERSATION_OR_SELECT_ONE_IN_THE_TREE_TO_RETURN_TO_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start a new conversation, or select a conversation in the tree to return to it";
                 case GERMAN -> "Ein neues Gespräch beginnen, oder im Baum ein Gespräch auswählen, um dorthin zurückzukehren";
                 case SPANISH -> "Empieza una conversación nueva, o selecciona una en el árbol para volver a ella";
@@ -2013,7 +2049,7 @@ public enum Lang {
         }
 
         public String WAKING(String name, String doing) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Waking " + name + ": " + doing + "…";
                 case GERMAN -> name + " wird geweckt: " + doing + "…";
                 case SPANISH -> "Despertando a " + name + ": " + doing + "…";
@@ -2023,7 +2059,7 @@ public enum Lang {
         }
 
         public String FALLING_ASLEEP(String name, String doing) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Putting " + name + " to sleep: " + doing + "…";
                 case GERMAN -> name + " schläft ein: " + doing + "…";
                 case SPANISH -> "Durmiendo a " + name + ": " + doing + "…";
@@ -2033,7 +2069,7 @@ public enum Lang {
         }
 
         public String THE_FOLDER_OF_ITS_LAMP_IS_GONE(String genie, String folder) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The folder of " + genie + "'s lamp is gone: " + folder + ". Once it is back, " + genie + " can be woken again.";
                 case GERMAN -> "Der Ordner der Lampe von " + genie + " ist weg: " + folder + ". Sobald er wieder da ist, kann " + genie + " wieder geweckt werden.";
                 case SPANISH -> "La carpeta de la lámpara de " + genie + " ya no está: " + folder + ". En cuanto vuelva, se podrá despertar a " + genie + " de nuevo.";
@@ -2043,7 +2079,7 @@ public enum Lang {
         }
 
         public String IS_ASLEEP_ITS_SANDBOX_IS_OFF(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is asleep. Its sandbox is off, its home and conversation are kept.";
                 case GERMAN -> name + " schläft. Seine Sandbox ist aus, sein Zuhause und das Gespräch bleiben erhalten.";
                 case SPANISH -> name + " está dormido. Su sandbox está apagado; su hogar y la conversación se conservan.";
@@ -2053,7 +2089,7 @@ public enum Lang {
         }
 
         public String COULD_NOT_WAKE_BECAUSE(String name, String why) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " could not wake: " + why;
                 case GERMAN -> name + " ließ sich nicht wecken: " + why;
                 case SPANISH -> name + " no pudo despertar: " + why;
@@ -2063,7 +2099,7 @@ public enum Lang {
         }
 
         public String TRY_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Try again";
                 case GERMAN -> "Noch einmal versuchen";
                 case SPANISH -> "Volver a intentarlo";
@@ -2073,7 +2109,7 @@ public enum Lang {
         }
 
         public String WAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
                 case SPANISH -> "Despertar";
@@ -2083,7 +2119,7 @@ public enum Lang {
         }
 
         public String EDIT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Edit";
                 case GERMAN -> "Bearbeiten";
                 case SPANISH -> "Editar";
@@ -2093,7 +2129,7 @@ public enum Lang {
         }
 
         public String SEND_AND_FORK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Send and fork";
                 case GERMAN -> "Senden & verzweigen";
                 case SPANISH -> "Enviar y bifurcar";
@@ -2103,7 +2139,7 @@ public enum Lang {
         }
 
         public String ASK_THIS_DIFFERENTLY_WHAT_FOLLOWED_IS_KEPT_AS_A_BRANCH() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ask this differently. What followed is kept, as a branch in the genie's conversations.";
                 case GERMAN -> "Anders fragen. Was danach kam, bleibt als Zweig in den Gesprächen des Dschinns erhalten.";
                 case SPANISH -> "Pregúntalo de otra forma. Lo que siguió se conserva como una rama en las conversaciones del genio.";
@@ -2113,7 +2149,7 @@ public enum Lang {
         }
 
         public String PREVIOUS_CONVERSATION_VERSION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Previous conversation version";
                 case GERMAN -> "Vorherige Fassung des Gesprächs";
                 case SPANISH -> "Versión anterior de la conversación";
@@ -2123,7 +2159,7 @@ public enum Lang {
         }
 
         public String NEXT_CONVERSATION_VERSION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Next conversation version";
                 case GERMAN -> "Nächste Fassung des Gesprächs";
                 case SPANISH -> "Versión siguiente de la conversación";
@@ -2133,7 +2169,7 @@ public enum Lang {
         }
 
         public String COPY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy";
                 case GERMAN -> "Kopieren";
                 case SPANISH -> "Copiar";
@@ -2143,7 +2179,7 @@ public enum Lang {
         }
 
         public String COPY_YOUR_MESSAGE_AS_YOU_WROTE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy your message as you wrote it";
                 case GERMAN -> "Deine Nachricht so kopieren, wie du sie geschrieben hast";
                 case SPANISH -> "Copiar tu mensaje tal como lo escribiste";
@@ -2153,7 +2189,7 @@ public enum Lang {
         }
 
         public String COPY_THE_ANSWER_AS_THE_GENIE_WROTE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy the answer, as the genie wrote it";
                 case GERMAN -> "Die Antwort so kopieren, wie der Dschinn sie geschrieben hat";
                 case SPANISH -> "Copiar la respuesta tal como la escribió el genio";
@@ -2163,7 +2199,7 @@ public enum Lang {
         }
 
         public String THINKING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "thinking";
                 case GERMAN -> "denkt nach";
                 case SPANISH -> "pensando";
@@ -2173,7 +2209,7 @@ public enum Lang {
         }
 
         public String THOUGHT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "thought";
                 case GERMAN -> "hat nachgedacht";
                 case SPANISH -> "ha pensado";
@@ -2183,7 +2219,7 @@ public enum Lang {
         }
 
         public String THOUGHT_ENTRY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "thought";
                 case GERMAN -> "Gedanke";
                 case SPANISH -> "pensamiento";
@@ -2193,7 +2229,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_FOLD_THE_THOUGHTS_AWAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to fold the thoughts away";
                 case GERMAN -> "Klicken, um die Gedanken einzuklappen";
                 case SPANISH -> "Haz clic para plegar lo que pensó";
@@ -2203,7 +2239,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_SEE_WHAT_THE_GENIE_THINKS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to see what the genie thinks";
                 case GERMAN -> "Klicken, um zu sehen, was der Dschinn denkt";
                 case SPANISH -> "Haz clic para ver qué piensa el genio";
@@ -2213,7 +2249,7 @@ public enum Lang {
         }
 
         public String YOUR_MESSAGE_WAITS_UNTIL_THIS_JOB_IS_DONE(String job) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> job + ". The genie does one thing at a time, so your message waits until this job is done.";
                 case GERMAN -> job + ". Der Dschinn erledigt eins nach dem anderen, deshalb wartet deine Nachricht, bis dieser Auftrag fertig ist.";
                 case SPANISH -> job + ". El genio hace una cosa cada vez, así que tu mensaje espera a que termine esta tarea.";
@@ -2223,7 +2259,7 @@ public enum Lang {
         }
 
         public String RUNNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "running…";
                 case GERMAN -> "läuft…";
                 case SPANISH -> "en curso…";
@@ -2233,7 +2269,7 @@ public enum Lang {
         }
 
         public String FAILED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "failed";
                 case GERMAN -> "fehlgeschlagen";
                 case SPANISH -> "falló";
@@ -2243,7 +2279,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_SEE_ALL_OF_WHAT_IT_DOES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to see all of what it does";
                 case GERMAN -> "Klicken, um alles zu sehen, was es tut";
                 case SPANISH -> "Haz clic para ver todo lo que hace";
@@ -2253,7 +2289,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_CUT_IT_SHORT_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to cut it short again";
                 case GERMAN -> "Klicken, um es wieder zu kürzen";
                 case SPANISH -> "Haz clic para acortarlo de nuevo";
@@ -2263,7 +2299,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_SEE_WHAT_IT_PRINTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to see what it printed";
                 case GERMAN -> "Klicken, um die Ausgabe zu sehen";
                 case SPANISH -> "Haz clic para ver lo que mostró";
@@ -2273,7 +2309,7 @@ public enum Lang {
         }
 
         public String SAVE_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save…";
                 case GERMAN -> "Speichern…";
                 case SPANISH -> "Guardar…";
@@ -2283,7 +2319,7 @@ public enum Lang {
         }
 
         public String IS_DOING_A_SCHEDULED_JOB_FIRST(String name, String job) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is doing a scheduled job first: " + job;
                 case GERMAN -> name + " erledigt zuerst einen geplanten Auftrag: " + job;
                 case SPANISH -> name + " primero está haciendo una tarea programada: " + job;
@@ -2293,7 +2329,7 @@ public enum Lang {
         }
 
         public String IS_THINKING(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> name + " is thinking";
                 case GERMAN -> name + " denkt nach";
                 case SPANISH -> name + " está pensando";
@@ -2303,7 +2339,7 @@ public enum Lang {
         }
 
         public String WRITTEN_BY(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Written by " + model;
                 case GERMAN -> "Geschrieben von " + model;
                 case SPANISH -> "Escrito por " + model;
@@ -2313,7 +2349,7 @@ public enum Lang {
         }
 
         public String FIND_IN_THE_CONVERSATION_CTRL_F() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Find in the conversation (Ctrl+F)";
                 case GERMAN -> "Im Gespräch suchen (Strg+F)";
                 case SPANISH -> "Buscar en la conversación (Ctrl+F)";
@@ -2323,7 +2359,7 @@ public enum Lang {
         }
 
         public String CLOSE_THE_SEARCH_ESCAPE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Close the search (Escape)";
                 case GERMAN -> "Suche schließen (Esc)";
                 case SPANISH -> "Cerrar la búsqueda (Esc)";
@@ -2333,7 +2369,7 @@ public enum Lang {
         }
 
         public String WHAT_TO_FIND_IN_THE_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What to find in the conversation";
                 case GERMAN -> "Was im Gespräch gesucht wird";
                 case SPANISH -> "Qué buscar en la conversación";
@@ -2343,7 +2379,7 @@ public enum Lang {
         }
 
         public String PREVIOUS_MATCH_SHIFT_AND_RETURN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Previous match (Shift and Return)";
                 case GERMAN -> "Vorheriger Treffer (Umschalt+Eingabe)";
                 case SPANISH -> "Coincidencia anterior (Mayús+Intro)";
@@ -2353,7 +2389,7 @@ public enum Lang {
         }
 
         public String NEXT_MATCH_RETURN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Next match (Return)";
                 case GERMAN -> "Nächster Treffer (Eingabe)";
                 case SPANISH -> "Coincidencia siguiente (Intro)";
@@ -2366,7 +2402,7 @@ public enum Lang {
     /// The words of the dialogs the window asks and tells the user things in.
     public record Dialogs(Lang lang) {
         public String GENIES_IS_ALREADY_OPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is already open";
                 case GERMAN -> "Genies ist schon offen";
                 case SPANISH -> "Genies ya está abierto";
@@ -2376,7 +2412,7 @@ public enum Lang {
         }
 
         public String GENIES_IS_OPEN_ALREADY_LOOK_FOR_ITS_WINDOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is already open for you, and one at a time is enough: two would take the same genies from each other. Look for its window.";
                 case GERMAN -> "Genies ist schon offen, und einmal reicht: Zweimal geöffnet würden sich die beiden dieselben Dschinns gegenseitig wegnehmen. Such nach seinem Fenster.";
                 case SPANISH -> "Genies ya está abierto para ti, y basta con uno: dos se quitarían los mismos genios el uno al otro. Busca su ventana.";
@@ -2386,7 +2422,7 @@ public enum Lang {
         }
 
         public String GENIES_IS_STILL_CLOSING_OPEN_IT_AGAIN_ONCE_ITS_WINDOW_HAS_GONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is still closing. Open it again once its window has gone.";
                 case GERMAN -> "Genies wird gerade noch geschlossen. Öffne es wieder, sobald sein Fenster verschwunden ist.";
                 case SPANISH -> "Genies todavía se está cerrando. Ábrelo de nuevo cuando su ventana haya desaparecido.";
@@ -2396,7 +2432,7 @@ public enum Lang {
         }
 
         public String DELETE_THE_CONVERSATION_FOR_GOOD_WITH_ALL_ITS_BRANCHES(String title) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete the conversation \"" + title + "\" for good, with all its branches?";
                 case GERMAN -> "Das Gespräch „" + title + "“ mit allen Zweigen endgültig löschen?";
                 case SPANISH -> "¿Eliminar para siempre la conversación «" + title + "», con todas sus ramas?";
@@ -2406,7 +2442,7 @@ public enum Lang {
         }
 
         public String DELETE_FROM_GENIES_OUTBOX_FOR_GOOD_SAVED_COPIES_STAY(String file, String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete \"" + file + "\" from " + genie + "'s outbox for good? Copies you saved on this computer stay where they are.";
                 case GERMAN -> "„" + file + "“ endgültig aus dem Ausgang von " + genie + " löschen? Kopien, die du auf diesem Rechner gespeichert hast, bleiben, wo sie sind.";
                 case SPANISH -> "¿Eliminar para siempre «" + file + "» de la bandeja de salida de " + genie + "? Las copias que guardaste en este equipo se quedan donde están.";
@@ -2416,7 +2452,7 @@ public enum Lang {
         }
 
         public String DELETE_A_FILE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete a file";
                 case GERMAN -> "Datei löschen";
                 case SPANISH -> "Eliminar un archivo";
@@ -2426,7 +2462,7 @@ public enum Lang {
         }
 
         public String DELETE_A_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete a conversation";
                 case GERMAN -> "Gespräch löschen";
                 case SPANISH -> "Eliminar una conversación";
@@ -2436,7 +2472,7 @@ public enum Lang {
         }
 
         public String DELETE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete";
                 case GERMAN -> "Löschen";
                 case SPANISH -> "Eliminar";
@@ -2446,7 +2482,7 @@ public enum Lang {
         }
 
         public String KEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keep";
                 case GERMAN -> "Behalten";
                 case SPANISH -> "Conservar";
@@ -2456,7 +2492,7 @@ public enum Lang {
         }
 
         public String A_NEW_NAME_FOR(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A new name for " + name + ":";
                 case GERMAN -> "Neuer Name für " + name + ":";
                 case SPANISH -> "Nuevo nombre para " + name + ":";
@@ -2466,7 +2502,7 @@ public enum Lang {
         }
 
         public String RENAME_A_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Rename a genie";
                 case GERMAN -> "Dschinn umbenennen";
                 case SPANISH -> "Cambiar el nombre de un genio";
@@ -2476,7 +2512,7 @@ public enum Lang {
         }
 
         public String WORKSPACE_IS_IN_YOUR_FOLDER_NOW_IT_IS_A_LINK_NOT_A_COPY(String genie, boolean now, String folder, String link) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s workspace " + (now ? "is" : "was") + " in your " + folder + (now ? " now" : " already")
                     + ", as \"" + link + "\".\nIt is a link, not a copy: " + genie + " sees what you change there.";
@@ -2488,7 +2524,7 @@ public enum Lang {
         }
 
         public String LINKED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Linked";
                 case GERMAN -> "Verknüpft";
                 case SPANISH -> "Enlazado";
@@ -2498,7 +2534,7 @@ public enum Lang {
         }
 
         public String COULD_NOT_LINK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Could not link";
                 case GERMAN -> "Verknüpfen fehlgeschlagen";
                 case SPANISH -> "No se pudo enlazar";
@@ -2508,7 +2544,7 @@ public enum Lang {
         }
 
         public String THINGS_WENT_WRONG_THAT_GENIES_DID_NOT_EXPECT(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     count == 1
                     ? "Something went wrong that Genies did not expect."
@@ -2521,7 +2557,7 @@ public enum Lang {
         }
 
         public String WHAT_WENT_WRONG() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What went wrong";
                 case GERMAN -> "Was schiefgelaufen ist";
                 case SPANISH -> "Qué salió mal";
@@ -2531,7 +2567,7 @@ public enum Lang {
         }
 
         public String GENIES_CARRIED_ON_ALL_OF_IT_IS_KEPT_IN(String log) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies carried on. All of it is kept in " + log + ", which helps whoever fixes it.";
                 case GERMAN -> "Genies läuft weiter. Alles Nähere steht in " + log + " – das hilft dem, der es behebt.";
                 case SPANISH -> "Genies sigue funcionando. Todo queda guardado en " + log + ", lo que ayudará a quien lo arregle.";
@@ -2541,7 +2577,7 @@ public enum Lang {
         }
 
         public String CLOSE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Close";
                 case GERMAN -> "Schließen";
                 case SPANISH -> "Cerrar";
@@ -2551,7 +2587,7 @@ public enum Lang {
         }
 
         public String REMOVE_FROM_GENIES_ITS_LAMP_STAYS_WHERE_IT_IS(String name, String where) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Remove " + name + " from Genies? Its lamp stays where it is, at "
                     + where + ", as it is, running if it runs.\nAdd it again with \"Add a lamp from elsewhere…\".";
@@ -2563,7 +2599,7 @@ public enum Lang {
         }
 
         public String REMOVE_A_LAMP_FROM_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove a lamp from Genies";
                 case GERMAN -> "Lampe aus Genies entfernen";
                 case SPANISH -> "Quitar una lámpara de Genies";
@@ -2573,7 +2609,7 @@ public enum Lang {
         }
 
         public String REMOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove";
                 case GERMAN -> "Entfernen";
                 case SPANISH -> "Quitar";
@@ -2583,7 +2619,7 @@ public enum Lang {
         }
 
         public String DELETE_FOR_GOOD_ITS_HOME_AND_YOUR_CONVERSATIONS_WITH_IT(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + name + " for good? Its home, everything it made and your conversations with it are deleted.";
                 case GERMAN -> name + " endgültig löschen? Sein Zuhause, alles, was er gemacht hat, und deine Gespräche mit ihm werden gelöscht.";
                 case SPANISH -> "¿Eliminar a " + name + " para siempre? Se borrarán su hogar, todo lo que ha creado y tus conversaciones con él.";
@@ -2593,7 +2629,7 @@ public enum Lang {
         }
 
         public String DELETE_A_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete a genie";
                 case GERMAN -> "Dschinn löschen";
                 case SPANISH -> "Eliminar un genio";
@@ -2603,7 +2639,7 @@ public enum Lang {
         }
 
         public String ADD_A_LAMP_MADE_WITH_OILLAMP_AT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Add a lamp made with `oillamp at`";
                 case GERMAN -> "Eine mit `oillamp at` angelegte Lampe hinzufügen";
                 case SPANISH -> "Añadir una lámpara creada con `oillamp at`";
@@ -2613,7 +2649,7 @@ public enum Lang {
         }
 
         public String ADD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Add";
                 case GERMAN -> "Hinzufügen";
                 case SPANISH -> "Añadir";
@@ -2623,7 +2659,7 @@ public enum Lang {
         }
 
         public String NOT_A_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not a lamp";
                 case GERMAN -> "Keine Lampe";
                 case SPANISH -> "No es una lámpara";
@@ -2633,7 +2669,7 @@ public enum Lang {
         }
 
         public String GIVE_A_FILE(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Give " + name + " a file";
                 case GERMAN -> name + " eine Datei geben";
                 case SPANISH -> "Darle un archivo a " + name;
@@ -2643,7 +2679,7 @@ public enum Lang {
         }
 
         public String SAVE(String file) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save " + file;
                 case GERMAN -> file + " speichern";
                 case SPANISH -> "Guardar " + file;
@@ -2656,7 +2692,7 @@ public enum Lang {
         /// two lines, since a dialog does not wrap its text.
         public String ARE_AWAKE_PUT_THEM_TO_SLEEP_OR_KEEP_THEM_RUNNING_IN_THE_BACKGROUND(List<String> awake) {
             boolean one = awake.size() == 1;
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> {
                     String them = one ? "it" : "them";
                     yield listedInEnglish(awake) + (one ? " is" : " are") + " awake. Put " + them + " to sleep, or keep " + them
@@ -2685,7 +2721,7 @@ public enum Lang {
         }
 
         public String GENIES_ARE_AWAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies are awake";
                 case GERMAN -> "Dschinns sind wach";
                 case SPANISH -> "Hay genios despiertos";
@@ -2695,7 +2731,7 @@ public enum Lang {
         }
 
         public String PUT_TO_SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Put to sleep";
                 case GERMAN -> "Schlafen legen";
                 case SPANISH -> "Dormir";
@@ -2705,7 +2741,7 @@ public enum Lang {
         }
 
         public String KEEP_RUNNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keep running";
                 case GERMAN -> "Weiterlaufen lassen";
                 case SPANISH -> "Dejar en marcha";
@@ -2715,7 +2751,7 @@ public enum Lang {
         }
 
         public String CANCEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Cancel";
                 case GERMAN -> "Abbrechen";
                 case SPANISH -> "Cancelar";
@@ -2726,7 +2762,7 @@ public enum Lang {
 
         /// The window's title while Genies closes and leaves the genies running.
         public String GENIES_LEAVING_THE_GENIES_RUNNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies — leaving the genies running…";
                 case GERMAN -> "Genies — die Dschinns laufen weiter…";
                 case SPANISH -> "Genies — los genios siguen en marcha…";
@@ -2737,7 +2773,7 @@ public enum Lang {
 
         /// The window's title while Genies closes and puts the genies to sleep.
         public String GENIES_PUTTING_THE_GENIES_TO_SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies — putting the genies to sleep…";
                 case GERMAN -> "Genies — die Dschinns werden schlafen gelegt…";
                 case SPANISH -> "Genies — durmiendo a los genios…";
@@ -2750,7 +2786,7 @@ public enum Lang {
     /// The words of a genie's Actions page: what can be done with the genie as a whole.
     public record ActionsPage(Lang lang) {
         public String ACTIONS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Actions";
                 case GERMAN -> "Aktionen";
                 case SPANISH -> "Acciones";
@@ -2760,7 +2796,7 @@ public enum Lang {
         }
 
         public String WHAT_CAN_BE_DONE_WITH_IT_AS_A_WHOLE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What can be done with " + genie + " as a whole. A right-click on its card in your list offers the same.";
                 case GERMAN -> "Was du mit " + genie + " als Ganzem tun kannst. Ein Rechtsklick auf seine Karte in deiner Liste bietet dasselbe.";
                 case SPANISH -> "Lo que puedes hacer con " + genie + " en conjunto. Con clic derecho sobre su tarjeta en tu lista tienes lo mismo.";
@@ -2770,7 +2806,7 @@ public enum Lang {
         }
 
         public String NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Name";
                 case GERMAN -> "Name";
                 case SPANISH -> "Nombre";
@@ -2780,7 +2816,7 @@ public enum Lang {
         }
 
         public String ENTER_KEEPS_THE_NEW_NAME_ESCAPE_THE_ONE_IT_HAD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Enter keeps the new name, Escape the one it had.";
                 case GERMAN -> "Eingabe übernimmt den neuen Namen, Esc behält den alten.";
                 case SPANISH -> "Intro guarda el nombre nuevo; Esc conserva el que tenía.";
@@ -2790,7 +2826,7 @@ public enum Lang {
         }
 
         public String WHAT_IT_IS_CALLED_IN_YOUR_LIST_AND_ABOVE_ITS_CHAT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What it is called in your list and above its chat.";
                 case GERMAN -> "So heißt er in deiner Liste und über seinem Chat.";
                 case SPANISH -> "Cómo se llama en tu lista y encima de su chat.";
@@ -2800,7 +2836,7 @@ public enum Lang {
         }
 
         public String RENAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Rename";
                 case GERMAN -> "Umbenennen";
                 case SPANISH -> "Cambiar el nombre";
@@ -2810,7 +2846,7 @@ public enum Lang {
         }
 
         public String CANCEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Cancel";
                 case GERMAN -> "Abbrechen";
                 case SPANISH -> "Cancelar";
@@ -2820,7 +2856,7 @@ public enum Lang {
         }
 
         public String SAVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save";
                 case GERMAN -> "Speichern";
                 case SPANISH -> "Guardar";
@@ -2830,7 +2866,7 @@ public enum Lang {
         }
 
         public String NEW_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New conversation";
                 case GERMAN -> "Neues Gespräch";
                 case SPANISH -> "Nueva conversación";
@@ -2840,7 +2876,7 @@ public enum Lang {
         }
 
         public String START_AFRESH_WITH_IT_THIS_CONVERSATION_IS_KEPT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start afresh with " + genie + ", waking it first if it sleeps. This conversation is kept, to go back to.";
                 case GERMAN -> "Mit " + genie + " neu anfangen und ihn vorher wecken, falls er schläft. Dieses Gespräch bleibt erhalten, du kannst später dorthin zurück.";
                 case SPANISH -> "Empezar de cero con " + genie + ", despertándolo antes si duerme. Esta conversación se conserva para poder volver a ella.";
@@ -2850,7 +2886,7 @@ public enum Lang {
         }
 
         public String START_A_NEW_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start a new conversation";
                 case GERMAN -> "Neues Gespräch beginnen";
                 case SPANISH -> "Empezar una conversación nueva";
@@ -2860,7 +2896,7 @@ public enum Lang {
         }
 
         public String SAVE_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save now";
                 case GERMAN -> "Jetzt sichern";
                 case SPANISH -> "Guardar ahora";
@@ -2870,7 +2906,7 @@ public enum Lang {
         }
 
         public String SAVE_ITS_HOME_AS_IT_IS_NOW(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save " + genie + "'s home as it is now: a moment in its history to go back to.";
                 case GERMAN -> "Das Zuhause von " + genie + " so sichern, wie es jetzt ist: ein Stand im Verlauf, zu dem du zurückkehren kannst.";
                 case SPANISH -> "Guardar el hogar de " + genie + " tal como está ahora: un momento de su historial al que volver.";
@@ -2880,7 +2916,7 @@ public enum Lang {
         }
 
         public String SAVE_NOW_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save now…";
                 case GERMAN -> "Jetzt sichern…";
                 case SPANISH -> "Guardar ahora…";
@@ -2890,7 +2926,7 @@ public enum Lang {
         }
 
         public String SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Sleep";
                 case GERMAN -> "Schlafen legen";
                 case SPANISH -> "Dormir";
@@ -2900,7 +2936,7 @@ public enum Lang {
         }
 
         public String WAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
                 case SPANISH -> "Despertar";
@@ -2910,7 +2946,7 @@ public enum Lang {
         }
 
         public String IS_IN_THE_LAMP_WAKING_IT_STARTS_ITS_SANDBOX(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is in the lamp. Waking it starts its sandbox, with its home as it left it.";
                 case GERMAN -> genie + " ist in der Lampe. Wecken startet seine Sandbox, mit seinem Zuhause, wie er es verlassen hat.";
                 case SPANISH -> genie + " está en la lámpara. Al despertarlo se inicia su sandbox, con su hogar tal como lo dejó.";
@@ -2920,7 +2956,7 @@ public enum Lang {
         }
 
         public String IS_GOING_BACK_INTO_THE_LAMP_ITS_SANDBOX_IS_STOPPING(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is going back into the lamp. Its sandbox is stopping; its home is kept as it is.";
                 case GERMAN -> genie + " kehrt in die Lampe zurück. Seine Sandbox wird beendet; sein Zuhause bleibt, wie es ist.";
                 case SPANISH -> genie + " está volviendo a la lámpara. Su sandbox se está deteniendo; su hogar se conserva tal cual.";
@@ -2930,7 +2966,7 @@ public enum Lang {
         }
 
         public String IS_WAKING(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking…";
                 case GERMAN -> genie + " wacht auf…";
                 case SPANISH -> genie + " se está despertando…";
@@ -2940,7 +2976,7 @@ public enum Lang {
         }
 
         public String DID_NOT_WAKE_ITS_HOME_IS_KEPT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " did not wake. Its home is kept, so it can try again.";
                 case GERMAN -> genie + " ist nicht aufgewacht. Sein Zuhause bleibt erhalten, ein neuer Versuch ist also möglich.";
                 case SPANISH -> genie + " no despertó. Su hogar se conserva, así que puede volver a intentarlo.";
@@ -2950,7 +2986,7 @@ public enum Lang {
         }
 
         public String END_ITS_SANDBOX_FOR_WHOEVER_LIT_IT_TOO(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "End " + genie + "'s sandbox, for whoever lit it with `oillamp at` too. Its home and this conversation are kept.";
                 case GERMAN -> "Die Sandbox von " + genie + " beenden, auch für den, der sie mit `oillamp at` entzündet hat. Sein Zuhause und dieses Gespräch bleiben erhalten.";
                 case SPANISH -> "Cerrar el sandbox de " + genie + ", también para quien lo encendió con `oillamp at`. Su hogar y esta conversación se conservan.";
@@ -2960,7 +2996,7 @@ public enum Lang {
         }
 
         public String END_ITS_SANDBOX(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "End " + genie + "'s sandbox. Its home and this conversation are kept.";
                 case GERMAN -> "Die Sandbox von " + genie + " beenden. Sein Zuhause und dieses Gespräch bleiben erhalten.";
                 case SPANISH -> "Cerrar el sandbox de " + genie + ". Su hogar y esta conversación se conservan.";
@@ -2970,7 +3006,7 @@ public enum Lang {
         }
 
         public String WAKING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Waking…";
                 case GERMAN -> "Wird geweckt…";
                 case SPANISH -> "Despertando…";
@@ -2980,7 +3016,7 @@ public enum Lang {
         }
 
         public String FALLING_ASLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Going to sleep…";
                 case GERMAN -> "Schläft ein…";
                 case SPANISH -> "Durmiéndose…";
@@ -2990,7 +3026,7 @@ public enum Lang {
         }
 
         public String TRY_WAKING_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Try waking again";
                 case GERMAN -> "Noch einmal wecken";
                 case SPANISH -> "Intentar despertarlo otra vez";
@@ -3000,7 +3036,7 @@ public enum Lang {
         }
 
         public String FOLDERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Folders";
                 case GERMAN -> "Ordner";
                 case SPANISH -> "Carpetas";
@@ -3010,7 +3046,7 @@ public enum Lang {
         }
 
         public String REMOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove";
                 case GERMAN -> "Entfernen";
                 case SPANISH -> "Quitar";
@@ -3020,7 +3056,7 @@ public enum Lang {
         }
 
         public String DELETE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete";
                 case GERMAN -> "Löschen";
                 case SPANISH -> "Eliminar";
@@ -3030,7 +3066,7 @@ public enum Lang {
         }
 
         public String REMOVE_FROM_GENIES_ITS_LAMP_WAS_MADE_ELSEWHERE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Remove " + genie + " from Genies. Its lamp was made elsewhere, with `oillamp at`, and stays "
                     + "where it is, as it is, running if it runs. You are asked first.";
@@ -3042,7 +3078,7 @@ public enum Lang {
         }
 
         public String DELETE_FOR_GOOD_YOU_ARE_ASKED_FIRST(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Delete " + genie + " for good: its home, everything it made and your "
                     + "conversations with it. You are asked first.";
@@ -3054,7 +3090,7 @@ public enum Lang {
         }
 
         public String REMOVE_FROM_GENIES_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove from Genies…";
                 case GERMAN -> "Aus Genies entfernen…";
                 case SPANISH -> "Quitar de Genies…";
@@ -3064,7 +3100,7 @@ public enum Lang {
         }
 
         public String DELETE_GENIE_ELLIPSIS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + genie + "…";
                 case GERMAN -> genie + " löschen…";
                 case SPANISH -> "Eliminar a " + genie + "…";
@@ -3074,7 +3110,7 @@ public enum Lang {
         }
 
         public String THE_FOLDER_OF_ITS_LAMP_IS_GONE(String genie, String folder) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The folder of " + genie + "'s lamp is gone: " + folder + ". Once it is back, " + genie + " can be woken again.";
                 case GERMAN -> "Der Ordner der Lampe von " + genie + " ist weg: " + folder + ". Sobald er wieder da ist, kann " + genie + " wieder geweckt werden.";
                 case SPANISH -> "La carpeta de la lámpara de " + genie + " ya no está: " + folder + ". En cuanto vuelva, se podrá despertar a " + genie + " de nuevo.";
@@ -3084,7 +3120,7 @@ public enum Lang {
         }
 
         public String BEHIND_THE_SCENES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Behind the scenes";
                 case GERMAN -> "Hinter den Kulissen";
                 case SPANISH -> "Entre bastidores";
@@ -3094,7 +3130,7 @@ public enum Lang {
         }
 
         public String LOOK_INTO_ITS_SANDBOX_YOURSELF_EACH_IN_A_WINDOW_OF_ITS_OWN(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Look into " + genie + "'s sandbox yourself, each in a window of its own, as oillamp's commands do at a terminal.";
                 case GERMAN -> "Schau selbst in die Sandbox von " + genie + ", jeweils in einem eigenen Fenster, wie es die oillamp-Befehle im Terminal tun.";
                 case SPANISH -> "Mira tú mismo dentro del sandbox de " + genie + ", cada cosa en su propia ventana, como hacen los comandos de oillamp en una terminal.";
@@ -3104,7 +3140,7 @@ public enum Lang {
         }
 
         public String IS_IN_THE_LAMP_WAKE_IT_TO_LOOK_INTO_ITS_SANDBOX(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is in the lamp, and its sandbox is not running. Wake it to look into it.";
                 case GERMAN -> genie + " ist in der Lampe, und seine Sandbox läuft nicht. Wecke ihn, um hineinzuschauen.";
                 case SPANISH -> genie + " está en la lámpara y su sandbox no está en marcha. Despiértalo para mirar dentro.";
@@ -3114,7 +3150,7 @@ public enum Lang {
         }
 
         public String SHELL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Shell";
                 case GERMAN -> "Shell";
                 case SPANISH -> "Shell";
@@ -3124,7 +3160,7 @@ public enum Lang {
         }
 
         public String DESKTOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Desktop";
                 case GERMAN -> "Desktop";
                 case SPANISH -> "Escritorio";
@@ -3134,7 +3170,7 @@ public enum Lang {
         }
 
         public String FOLLOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Follow";
                 case GERMAN -> "Mitlesen";
                 case SPANISH -> "Seguir";
@@ -3144,7 +3180,7 @@ public enum Lang {
         }
 
         public String A_TERMINAL_WITH_A_SHELL_IN_ITS_SANDBOX(String command) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A terminal with a shell in its sandbox. At a terminal: " + command;
                 case GERMAN -> "Ein Terminal mit einer Shell in seiner Sandbox. Im Terminal: " + command;
                 case SPANISH -> "Una terminal con un shell en su sandbox. En una terminal: " + command;
@@ -3154,7 +3190,7 @@ public enum Lang {
         }
 
         public String ITS_DESKTOP_IN_A_VIEWER_WINDOW(String command) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its desktop in a viewer window of its own. At a terminal: " + command;
                 case GERMAN -> "Sein Desktop in einem eigenen Viewer-Fenster. Im Terminal: " + command;
                 case SPANISH -> "Su escritorio en una ventana de visor propia. En una terminal: " + command;
@@ -3164,7 +3200,7 @@ public enum Lang {
         }
 
         public String A_TERMINAL_THAT_SAYS_WHAT_ITS_LAMP_REPORTS(String command) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A terminal that says what its lamp reports, as it happens. At a terminal: " + command;
                 case GERMAN -> "Ein Terminal, das mitschreibt, was seine Lampe meldet. Im Terminal: " + command;
                 case SPANISH -> "Una terminal que va diciendo lo que informa su lámpara. En una terminal: " + command;
@@ -3174,7 +3210,7 @@ public enum Lang {
         }
 
         public String NO_WINDOW_OPENED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No window opened: " + reason;
                 case GERMAN -> "Es hat sich kein Fenster geöffnet: " + reason;
                 case SPANISH -> "No se abrió ninguna ventana: " + reason;
@@ -3188,7 +3224,7 @@ public enum Lang {
     /// user's.
     public record HomeFolders(Lang lang) {
         public String HAS_NO_HOME_YET(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " has no home yet. It gets one as it first wakes.";
                 case GERMAN -> genie + " hat noch kein Zuhause. Er bekommt eins, wenn er zum ersten Mal aufwacht.";
                 case SPANISH -> genie + " aún no tiene hogar. Lo tendrá la primera vez que despierte.";
@@ -3198,7 +3234,7 @@ public enum Lang {
         }
 
         public String ITS_HOME_IS_A_FOLDER_ON_THIS_COMPUTER_LINK_ONE_OF_ITS_FOLDERS_INTO_YOURS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s home is a folder on this computer. Link one of its folders into yours, to find what "
                     + genie + " made in your file manager. A link is no copy: a change on either side is one on both.";
@@ -3210,7 +3246,7 @@ public enum Lang {
         }
 
         public String ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "ON THIS COMPUTER";
                 case GERMAN -> "AUF DIESEM RECHNER";
                 case SPANISH -> "EN ESTE EQUIPO";
@@ -3220,7 +3256,7 @@ public enum Lang {
         }
 
         public String OPEN_IN_YOUR_FILE_MANAGER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Open in your file manager";
                 case GERMAN -> "Im Dateimanager öffnen";
                 case SPANISH -> "Abrir en tu gestor de archivos";
@@ -3230,7 +3266,7 @@ public enum Lang {
         }
 
         public String THE_LINKS_NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "THE LINK'S NAME";
                 case GERMAN -> "NAME DER VERKNÜPFUNG";
                 case SPANISH -> "NOMBRE DEL ENLACE";
@@ -3240,7 +3276,7 @@ public enum Lang {
         }
 
         public String LINK_INTO(String folder) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Link into " + folder;
                 case GERMAN -> "In " + folder + " verknüpfen";
                 case SPANISH -> "Enlazar en " + folder;
@@ -3250,7 +3286,7 @@ public enum Lang {
         }
 
         public String LINK_INTO_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Link into…";
                 case GERMAN -> "Verknüpfen in…";
                 case SPANISH -> "Enlazar en…";
@@ -3260,7 +3296,7 @@ public enum Lang {
         }
 
         public String OR_DRAG_A_FOLDER_FROM_THE_TREE_INTO_YOUR_FILE_MANAGER(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Or drag a folder from the tree into your file manager. "
                     + "Deleting " + genie + " leaves its links behind, leading nowhere.";
@@ -3272,7 +3308,7 @@ public enum Lang {
         }
 
         public String WHERE_TO_PUT_THE_LINK(String link) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Where to put the link \"" + link + "\"";
                 case GERMAN -> "Wohin mit der Verknüpfung „" + link + "“?";
                 case SPANISH -> "Dónde poner el enlace «" + link + "»";
@@ -3282,7 +3318,7 @@ public enum Lang {
         }
 
         public String LINK_HERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Link here";
                 case GERMAN -> "Hier verknüpfen";
                 case SPANISH -> "Enlazar aquí";
@@ -3292,7 +3328,7 @@ public enum Lang {
         }
 
         public String LINKED(String at) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Linked: " + at;
                 case GERMAN -> "Verknüpft: " + at;
                 case SPANISH -> "Enlazado: " + at;
@@ -3302,7 +3338,7 @@ public enum Lang {
         }
 
         public String IT_WAS_LINKED_ALREADY(String at) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It was linked already: " + at;
                 case GERMAN -> "War schon verknüpft: " + at;
                 case SPANISH -> "Ya estaba enlazado: " + at;
@@ -3316,7 +3352,7 @@ public enum Lang {
     /// each of its requests, its allowlists, and the instructions for the checker.
     public record HostAccessPage(Lang lang) {
         public String THE_HOST_ACCESS_COULD_NOT_BE_READ(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The host access could not be read: " + reason;
                 case GERMAN -> "Der Rechnerzugriff ließ sich nicht lesen: " + reason;
                 case SPANISH -> "No se pudo leer el acceso al equipo: " + reason;
@@ -3326,7 +3362,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_SAVE_IT(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not save it: " + reason;
                 case GERMAN -> "oillamp konnte ihn nicht speichern: " + reason;
                 case SPANISH -> "oillamp no pudo guardarlo: " + reason;
@@ -3336,7 +3372,7 @@ public enum Lang {
         }
 
         public String HOST_ACCESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Host access";
                 case GERMAN -> "Rechnerzugriff";
                 case SPANISH -> "Acceso al equipo";
@@ -3346,7 +3382,7 @@ public enum Lang {
         }
 
         public String WEB_ACCESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Web access";
                 case GERMAN -> "Webzugriff";
                 case SPANISH -> "Acceso web";
@@ -3357,7 +3393,7 @@ public enum Lang {
 
         /// The button of the part of the page that shows the host access.
         public String HOST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Host";
                 case GERMAN -> "Rechner";
                 case SPANISH -> "Equipo";
@@ -3368,7 +3404,7 @@ public enum Lang {
 
         /// The button of the part of the page that shows the web servers.
         public String WEB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Web";
                 case GERMAN -> "Web";
                 case SPANISH -> "Web";
@@ -3378,7 +3414,7 @@ public enum Lang {
         }
 
         public String HOST_ACCESS_WHAT_THE_GENIE_MAY_DO_ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Host access: what the genie may do on this computer";
                 case GERMAN -> "Rechnerzugriff: was der Dschinn auf diesem Rechner darf";
                 case SPANISH -> "Acceso al equipo: lo que el genio puede hacer en este equipo";
@@ -3388,7 +3424,7 @@ public enum Lang {
         }
 
         public String WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Web access: where its sandbox may connect to, and which of its web servers your browser may open";
                 case GERMAN -> "Webzugriff: wohin sich seine Sandbox verbinden darf, und welche ihrer Webserver dein Browser öffnen darf";
                 case SPANISH -> "Acceso web: adónde puede conectarse su sandbox, y qué servidores web de él puede abrir tu navegador";
@@ -3400,7 +3436,7 @@ public enum Lang {
         /// What a part's button says to a pointer that rests on it, `what`, while the part has
         /// changes the user did not save yet.
         public String NOT_SAVED_YET(String what) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> what + " (changes not saved yet)";
                 case GERMAN -> what + " (Änderungen noch nicht gespeichert)";
                 case SPANISH -> what + " (cambios aún sin guardar)";
@@ -3410,7 +3446,7 @@ public enum Lang {
         }
 
         public String READING_THE_HOST_ACCESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reading the host access…";
                 case GERMAN -> "Lese den Rechnerzugriff…";
                 case SPANISH -> "Leyendo el acceso al equipo…";
@@ -3420,7 +3456,7 @@ public enum Lang {
         }
 
         public String WAKE_IT_ONCE_FIRST_ITS_SETTINGS_ARE_KEPT_IN_ITS_LAMP(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake " + genie + " once first. Its settings are kept in its lamp, which it gets as it first wakes.";
                 case GERMAN -> "Wecke " + genie + " zuerst einmal. Seine Einstellungen liegen in seiner Lampe, und die bekommt er beim ersten Aufwachen.";
                 case SPANISH -> "Despierta primero a " + genie + " una vez. Sus ajustes se guardan en su lámpara, que recibe la primera vez que despierta.";
@@ -3430,7 +3466,7 @@ public enum Lang {
         }
 
         public String SEND_IT_TO_SLEEP_TO_CHANGE_THESE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Send " + genie + " to sleep to change these. While it is awake, it keeps the settings it woke with.";
                 case GERMAN -> "Leg " + genie + " schlafen, um das zu ändern. Solange er wach ist, behält er die Einstellungen, mit denen er aufgewacht ist.";
                 case SPANISH -> "Duerme a " + genie + " para cambiar esto. Mientras está despierto, conserva los ajustes con los que despertó.";
@@ -3440,7 +3476,7 @@ public enum Lang {
         }
 
         public String EXPERIMENTAL_NEVER_ALLOW_ANYTHING_ON_A_COMPUTER_WITH_SENSITIVE_DATA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Experimental. Never allow anything here on a computer with sensitive data.";
                 case GERMAN -> "Experimentell. Erlaube hier nie etwas auf einem Rechner mit sensiblen Daten.";
                 case SPANISH -> "Experimental. Nunca permitas nada aquí en un equipo con datos sensibles.";
@@ -3452,7 +3488,7 @@ public enum Lang {
         // ─── what it may do ────────────────────────────────────────────────────────────────
 
         public String WHAT_MAY_IT_DO_ON_THIS_COMPUTER(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHAT MAY " + genie + " DO ON THIS COMPUTER?";
                 case GERMAN -> "WAS DARF " + genie + " AUF DIESEM RECHNER TUN?";
                 case SPANISH -> "¿QUÉ PUEDE HACER " + genie + " EN ESTE EQUIPO?";
@@ -3462,7 +3498,7 @@ public enum Lang {
         }
 
         public String NOTHING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing";
                 case GERMAN -> "Nichts";
                 case SPANISH -> "Nada";
@@ -3472,7 +3508,7 @@ public enum Lang {
         }
 
         public String READ() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Read";
                 case GERMAN -> "Lesen";
                 case SPANISH -> "Leer";
@@ -3482,7 +3518,7 @@ public enum Lang {
         }
 
         public String READ_AND_CHANGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Read & change";
                 case GERMAN -> "Lesen & ändern";
                 case SPANISH -> "Leer y cambiar";
@@ -3492,7 +3528,7 @@ public enum Lang {
         }
 
         public String READ_CHANGE_AND_RUN_COMMANDS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Read, change & run commands";
                 case GERMAN -> "Lesen, ändern & Befehle ausführen";
                 case SPANISH -> "Leer, cambiar y ejecutar comandos";
@@ -3502,7 +3538,7 @@ public enum Lang {
         }
 
         public String IT_HAS_NO_TOOLS_TO_REACH_THIS_COMPUTER(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " has no tools to reach this computer. What is below applies once you allow something.";
                 case GERMAN -> genie + " hat keine Werkzeuge, um diesen Rechner zu erreichen. Was darunter steht, gilt erst, wenn du etwas erlaubst.";
                 case SPANISH -> genie + " no tiene herramientas para llegar a este equipo. Lo de abajo se aplica en cuanto permitas algo.";
@@ -3512,7 +3548,7 @@ public enum Lang {
         }
 
         public String IT_MAY_LIST_FOLDERS_READ_FILES_AND_COPY_ONE_INTO_ITS_SANDBOX() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It may list folders and read files, copy a file into its own sandbox, and show you a document.";
                 case GERMAN -> "Er darf Ordner auflisten und Dateien lesen, eine Datei in seine Sandbox kopieren und dir ein Dokument zeigen.";
                 case SPANISH -> "Puede listar carpetas y leer archivos, copiar un archivo a su propio sandbox y mostrarte un documento.";
@@ -3522,7 +3558,7 @@ public enum Lang {
         }
 
         public String IT_MAY_ALSO_WRITE_AND_EDIT_FILES_COPY_ITS_WORK_OVER_AND_OPEN_A_WEB_PAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It may also write and edit files, copy a file over to this computer, open a web page and show you a notification.";
                 case GERMAN -> "Er darf außerdem Dateien schreiben und bearbeiten, eine Datei auf diesen Rechner kopieren, eine Webseite öffnen und dir eine Benachrichtigung zeigen.";
                 case SPANISH -> "También puede escribir y editar archivos, copiar un archivo a este equipo, abrir una página web y mostrarte una notificación.";
@@ -3532,7 +3568,7 @@ public enum Lang {
         }
 
         public String IT_MAY_ALSO_RUN_COMMANDS_WHICH_CAN_DO_ANYTHING_YOU_CAN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It may also run commands, starting in a folder it may change. A command can do anything you can on this computer.";
                 case GERMAN -> "Er darf außerdem Befehle ausführen, die in einem Ordner starten, den er ändern darf. Ein Befehl kann auf diesem Rechner alles, was du kannst.";
                 case SPANISH -> "También puede ejecutar comandos, que empiezan en una carpeta que puede cambiar. Un comando puede hacer en este equipo todo lo que tú puedes.";
@@ -3544,7 +3580,7 @@ public enum Lang {
         // ─── what guards each request ──────────────────────────────────────────────────────
 
         public String WHAT_GUARDS_EACH_REQUEST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHAT GUARDS EACH REQUEST?";
                 case GERMAN -> "WAS PRÜFT JEDE ANFRAGE?";
                 case SPANISH -> "¿QUÉ VIGILA CADA PETICIÓN?";
@@ -3554,7 +3590,7 @@ public enum Lang {
         }
 
         public String ALLOWLISTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allowlists";
                 case GERMAN -> "Ordnerlisten";
                 case SPANISH -> "Listas de carpetas";
@@ -3564,7 +3600,7 @@ public enum Lang {
         }
 
         public String ALLOWLISTS_AND_CHECKER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allowlists + checker";
                 case GERMAN -> "Ordnerlisten + Prüfer";
                 case SPANISH -> "Listas + revisor";
@@ -3574,7 +3610,7 @@ public enum Lang {
         }
 
         public String ALLOWLISTS_CHECKER_AND_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allowlists + checker + you";
                 case GERMAN -> "Ordnerlisten + Prüfer + du";
                 case SPANISH -> "Listas + revisor + tú";
@@ -3584,7 +3620,7 @@ public enum Lang {
         }
 
         public String ONLY_THE_ALLOWLISTS_NO_MODEL_JUDGES_AND_NOBODY_ASKS_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Only the allowlists below: oillamp refuses a path outside them. No model judges a request, and nobody asks you.";
                 case GERMAN -> "Nur die Ordnerlisten unten: oillamp lehnt jeden Pfad außerhalb ab. Kein Modell beurteilt eine Anfrage, und niemand fragt dich.";
                 case SPANISH -> "Solo las listas de carpetas de abajo: oillamp rechaza una ruta fuera de ellas. Ningún modelo juzga las peticiones y nadie te pregunta.";
@@ -3594,7 +3630,7 @@ public enum Lang {
         }
 
         public String THEN_THE_CHECKER_ANOTHER_AI_MODEL_ALLOWS_OR_REFUSES_EACH_REQUEST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The allowlists first, then the checker: another AI model judges each request against your instructions below, and allows or refuses it.";
                 case GERMAN -> "Erst die Ordnerlisten, dann der Prüfer: Ein anderes KI-Modell beurteilt jede Anfrage anhand deiner Anweisungen unten und erlaubt oder verweigert sie.";
                 case SPANISH -> "Primero las listas, luego el revisor: otro modelo de IA juzga cada petición según tus instrucciones de abajo, y la permite o la rechaza.";
@@ -3604,7 +3640,7 @@ public enum Lang {
         }
 
         public String THEN_YOU_ABOUT_EVERY_COMMAND_AND_A_PATH_OUTSIDE_THE_ALLOWLISTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The allowlists, the checker, and then you: about every command, and about a path outside the allowlists, once the checker allowed it. No answer within a minute counts as no.";
                 case GERMAN -> "Die Ordnerlisten, der Prüfer und dann du: bei jedem Befehl und bei einem Pfad außerhalb der Ordnerlisten, nachdem der Prüfer ihn erlaubt hat. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
                 case SPANISH -> "Las listas, el revisor y luego tú: por cada comando, y por una ruta fuera de las listas, una vez que el revisor lo permitió. Si no respondes en un minuto, cuenta como un no.";
@@ -3614,7 +3650,7 @@ public enum Lang {
         }
 
         public String COMMANDS_RUN_UNCHECKED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Commands run unchecked";
                 case GERMAN -> "Befehle laufen ungeprüft";
                 case SPANISH -> "Los comandos se ejecutan sin revisar";
@@ -3624,7 +3660,7 @@ public enum Lang {
         }
 
         public String NOTHING_JUDGES_A_COMMAND_AND_NOBODY_ASKS_YOU(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No model judges a command " + genie + " runs, and nobody asks you. A command can do anything you can, and the allowlists only decide the folder it starts in. Add the checker unless you are sure.";
                 case GERMAN -> "Kein Modell beurteilt einen Befehl, den " + genie + " ausführt, und niemand fragt dich. Ein Befehl kann alles, was du kannst, und die Ordnerlisten bestimmen nur, in welchem Ordner er startet. Nimm den Prüfer dazu, wenn du dir nicht sicher bist.";
                 case SPANISH -> "Ningún modelo juzga los comandos que ejecuta " + genie + ", y nadie te pregunta. Un comando puede hacer todo lo que tú puedes, y las listas solo deciden la carpeta en la que empieza. Añade el revisor si no estás seguro.";
@@ -3636,7 +3672,7 @@ public enum Lang {
         // ─── the allowlists ────────────────────────────────────────────────────────────────
 
         public String FOLDERS_IT_MAY_READ() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "FOLDERS IT MAY READ";
                 case GERMAN -> "ORDNER, DIE ER LESEN DARF";
                 case SPANISH -> "CARPETAS QUE PUEDE LEER";
@@ -3646,7 +3682,7 @@ public enum Lang {
         }
 
         public String ITS_READ_ALLOWLIST_ONE_FOLDER_PER_LINE_EACH_WITH_EVERYTHING_BELOW_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its read allowlist. One folder per line, such as ~/Documents; each includes everything below it.";
                 case GERMAN -> "Seine Ordnerliste zum Lesen. Ein Ordner pro Zeile, etwa ~/Dokumente; jeder schließt alles darunter ein.";
                 case SPANISH -> "Su lista de carpetas para leer. Una carpeta por línea, como ~/Documentos; cada una incluye todo lo que hay debajo.";
@@ -3656,7 +3692,7 @@ public enum Lang {
         }
 
         public String FOLDERS_IT_MAY_READ_AND_CHANGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "FOLDERS IT MAY READ AND CHANGE";
                 case GERMAN -> "ORDNER, DIE ER LESEN UND ÄNDERN DARF";
                 case SPANISH -> "CARPETAS QUE PUEDE LEER Y CAMBIAR";
@@ -3666,7 +3702,7 @@ public enum Lang {
         }
 
         public String ITS_CHANGE_ALLOWLIST_COMMANDS_START_IN_THESE_TOO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its change allowlist, where commands may start too. One folder per line; each includes everything below it.";
                 case GERMAN -> "Seine Ordnerliste zum Ändern; hier dürfen auch Befehle starten. Ein Ordner pro Zeile; jeder schließt alles darunter ein.";
                 case SPANISH -> "Su lista de carpetas para cambiar, donde también pueden empezar los comandos. Una carpeta por línea; cada una incluye todo lo que hay debajo.";
@@ -3678,7 +3714,7 @@ public enum Lang {
         // ─── the instructions for the checker ──────────────────────────────────────────────
 
         public String INSTRUCTIONS_FOR_THE_CHECKER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "INSTRUCTIONS FOR THE CHECKER";
                 case GERMAN -> "ANWEISUNGEN FÜR DEN PRÜFER";
                 case SPANISH -> "INSTRUCCIONES PARA EL REVISOR";
@@ -3688,7 +3724,7 @@ public enum Lang {
         }
 
         public String THE_CHECKER_IS_ANOTHER_AI_MODEL_OILLAMP_ASKS_IT_ABOUT_EVERY_REQUEST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The checker is another AI model. oillamp asks it about every request, with these instructions, and it allows or refuses. Write anything, such as what must not happen: \"never open my tax returns\".";
                 case GERMAN -> "Der Prüfer ist ein anderes KI-Modell. oillamp fragt ihn bei jeder Anfrage, mit diesen Anweisungen, und er erlaubt oder verweigert. Schreib, was du willst, etwa was nicht passieren darf: „öffne nie meine Steuererklärungen“.";
                 case SPANISH -> "El revisor es otro modelo de IA. oillamp le pregunta por cada petición, con estas instrucciones, y él la permite o la rechaza. Escribe lo que quieras, como lo que no debe pasar: «nunca abras mis declaraciones de la renta».";
@@ -3698,7 +3734,7 @@ public enum Lang {
         }
 
         public String UNUSED_WITH_THE_ALLOWLISTS_ALONE_NO_CHECKER_READS_THESE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Unused: with the allowlists alone, no checker reads these. They are kept for when you add it.";
                 case GERMAN -> "Ungenutzt: Mit den Ordnerlisten allein liest kein Prüfer diese Anweisungen. Sie bleiben für den Fall, dass du ihn dazunimmst.";
                 case SPANISH -> "Sin uso: con las listas solas, ningún revisor las lee. Se guardan para cuando lo añadas.";
@@ -3710,7 +3746,7 @@ public enum Lang {
         // ─── which web servers the browser may open ────────────────────────────────────────
 
         public String WHICH_WEB_SERVERS_IN_ITS_SANDBOX_MAY_YOUR_BROWSER_OPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHICH WEB SERVERS IN ITS SANDBOX MAY YOUR BROWSER OPEN?";
                 case GERMAN -> "WELCHE WEBSERVER IN SEINER SANDBOX DARF DEIN BROWSER ÖFFNEN?";
                 case SPANISH -> "¿QUÉ SERVIDORES WEB DE SU SANDBOX PUEDE ABRIR TU NAVEGADOR?";
@@ -3720,7 +3756,7 @@ public enum Lang {
         }
 
         public String NONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "None";
                 case GERMAN -> "Keine";
                 case SPANISH -> "Ninguno";
@@ -3730,7 +3766,7 @@ public enum Lang {
         }
 
         public String LISTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Listed";
                 case GERMAN -> "Gelistete";
                 case SPANISH -> "Listados";
@@ -3740,7 +3776,7 @@ public enum Lang {
         }
 
         public String ASK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ask";
                 case GERMAN -> "Fragen";
                 case SPANISH -> "Preguntar";
@@ -3750,7 +3786,7 @@ public enum Lang {
         }
 
         public String ANY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Any";
                 case GERMAN -> "Alle";
                 case SPANISH -> "Cualquiera";
@@ -3760,7 +3796,7 @@ public enum Lang {
         }
 
         public String YOUR_BROWSER_OPENS_NOTHING_IN_ITS_SANDBOX_WHATEVER_IS_LISTED(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your browser opens nothing in " + genie + "'s sandbox, whatever is listed below.";
                 case GERMAN -> "Dein Browser öffnet nichts in der Sandbox von " + genie + ", egal was unten gelistet ist.";
                 case SPANISH -> "Tu navegador no abre nada del sandbox de " + genie + ", aunque haya puertos listados abajo.";
@@ -3770,7 +3806,7 @@ public enum Lang {
         }
 
         public String THE_PORTS_LISTED_BELOW_EACH_TIME_IT_WAKES_AND_NO_OTHERS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The ports listed below, each time " + genie + " wakes, and no others.";
                 case GERMAN -> "Die unten gelisteten Ports, jedes Mal wenn " + genie + " aufwacht, und keine anderen.";
                 case SPANISH -> "Los puertos listados abajo, cada vez que " + genie + " despierta, y ningún otro.";
@@ -3780,7 +3816,7 @@ public enum Lang {
         }
 
         public String THE_LISTED_PORTS_AND_EACH_WEB_SERVER_IT_STARTS_ONCE_YOU_ALLOW_IT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The listed ports, and each web server " + genie + " starts while awake, once you allow it at the top of its pages. No answer within a minute counts as no.";
                 case GERMAN -> "Die gelisteten Ports und jeden Webserver, den " + genie + " im Wachsein startet, sobald du ihn oben auf seinen Seiten erlaubst. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
                 case SPANISH -> "Los puertos listados y cada servidor web que " + genie + " inicie mientras está despierto, en cuanto lo permitas arriba en sus páginas. Si no respondes en un minuto, cuenta como un no.";
@@ -3790,7 +3826,7 @@ public enum Lang {
         }
 
         public String THE_LISTED_PORTS_AND_EVERY_WEB_SERVER_IT_STARTS_UNASKED(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The listed ports, and every web server " + genie + " starts while awake, unasked. A page it serves runs in your browser, where it can reach your other local web servers.";
                 case GERMAN -> "Die gelisteten Ports und jeden Webserver, den " + genie + " im Wachsein startet, ohne zu fragen. Eine Seite davon läuft in deinem Browser, wo sie deine anderen lokalen Webserver erreichen kann.";
                 case SPANISH -> "Los puertos listados y todo servidor web que " + genie + " inicie mientras está despierto, sin preguntar. Una página suya se ejecuta en tu navegador, desde donde puede alcanzar tus otros servidores web locales.";
@@ -3800,7 +3836,7 @@ public enum Lang {
         }
 
         public String LISTED_IN_ITS_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "LISTED IN ITS LAMP";
                 case GERMAN -> "IN SEINER LAMPE GELISTET";
                 case SPANISH -> "LISTADOS EN SU LÁMPARA";
@@ -3810,7 +3846,7 @@ public enum Lang {
         }
 
         public String EACH_A_NAME_AND_ITS_PORT_IN_THE_SANDBOX_PUBLISHED_EACH_TIME_IT_WAKES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Each with a name that says what it is for, and its port in the sandbox. Published each time " + genie + " wakes, unless None is chosen above.";
                 case GERMAN -> "Jeder mit einem Namen, der sagt, wofür er ist, und seinem Port in der Sandbox. Freigegeben jedes Mal, wenn " + genie + " aufwacht, außer oben ist Keine gewählt.";
                 case SPANISH -> "Cada uno con un nombre que dice para qué es, y su puerto en el sandbox. Se publican cada vez que " + genie + " despierta, salvo que arriba esté elegido Ninguno.";
@@ -3820,7 +3856,7 @@ public enum Lang {
         }
 
         public String PUBLISHED_AS_IT_WOKE_EACH_PORT_IN_THE_SANDBOX_AND_THE_LINK_THAT_OPENS_IT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Published as " + genie + " woke: each port in the sandbox, and the link that opens it in your browser. They close when it sleeps.";
                 case GERMAN -> "Freigegeben, als " + genie + " aufwachte: jeder Port in der Sandbox und der Link, der ihn in deinem Browser öffnet. Sie schließen sich, wenn er schläft.";
                 case SPANISH -> "Publicados cuando " + genie + " despertó: cada puerto del sandbox y el enlace que lo abre en tu navegador. Se cierran cuando se duerme.";
@@ -3830,7 +3866,7 @@ public enum Lang {
         }
 
         public String NOTHING_IS_LISTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing is listed.";
                 case GERMAN -> "Nichts gelistet.";
                 case SPANISH -> "No hay nada listado.";
@@ -3840,7 +3876,7 @@ public enum Lang {
         }
 
         public String NOT_PUBLISHED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "not published";
                 case GERMAN -> "nicht freigegeben";
                 case SPANISH -> "sin publicar";
@@ -3850,7 +3886,7 @@ public enum Lang {
         }
 
         public String NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Name";
                 case GERMAN -> "Name";
                 case SPANISH -> "Nombre";
@@ -3860,7 +3896,7 @@ public enum Lang {
         }
 
         public String WHAT_IT_IS_FOR_SUCH_AS_SITE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What it is for, such as site";
                 case GERMAN -> "Wofür er ist, etwa site";
                 case SPANISH -> "Para qué es, como site";
@@ -3870,7 +3906,7 @@ public enum Lang {
         }
 
         public String PORT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Port";
                 case GERMAN -> "Port";
                 case SPANISH -> "Puerto";
@@ -3880,7 +3916,7 @@ public enum Lang {
         }
 
         public String ITS_PORT_IN_THE_SANDBOX_SUCH_AS_8080() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its port in the sandbox, such as 8080";
                 case GERMAN -> "Sein Port in der Sandbox, etwa 8080";
                 case SPANISH -> "Su puerto en el sandbox, como 8080";
@@ -3890,7 +3926,7 @@ public enum Lang {
         }
 
         public String ADD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Add";
                 case GERMAN -> "Hinzufügen";
                 case SPANISH -> "Añadir";
@@ -3900,7 +3936,7 @@ public enum Lang {
         }
 
         public String REMOVE_IT_FROM_THE_LIST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove it from the list";
                 case GERMAN -> "Von der Liste nehmen";
                 case SPANISH -> "Quitarlo de la lista";
@@ -3910,7 +3946,7 @@ public enum Lang {
         }
 
         public String OPENED_THIS_SESSION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "OPENED THIS SESSION";
                 case GERMAN -> "IN DIESER SITZUNG GEÖFFNET";
                 case SPANISH -> "ABIERTOS EN ESTA SESIÓN";
@@ -3920,7 +3956,7 @@ public enum Lang {
         }
 
         public String WEB_SERVERS_IT_STARTED_SINCE_IT_WOKE_WITH_THE_PROGRAM_SERVING_EACH(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Web servers " + genie + " started since it woke, as the choice above allows, with the program serving each. They close when it sleeps.";
                 case GERMAN -> "Webserver, die " + genie + " seit dem Aufwachen gestartet hat, soweit die Wahl oben es erlaubt, jeweils mit dem Programm dahinter. Sie schließen sich, wenn er schläft.";
                 case SPANISH -> "Servidores web que " + genie + " ha iniciado desde que despertó, según lo permita la opción de arriba, cada uno con el programa que lo sirve. Se cierran cuando se duerme.";
@@ -3930,7 +3966,7 @@ public enum Lang {
         }
 
         public String NOTHING_WAS_OPENED_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing was opened yet.";
                 case GERMAN -> "Noch nichts geöffnet.";
                 case SPANISH -> "Todavía no se ha abierto nada.";
@@ -3942,7 +3978,7 @@ public enum Lang {
         // ─── what keeps them from being saved ──────────────────────────────────────────────
 
         public String IS_NOT_A_FOLDER_WRITE_ONE_STARTING_WITH_A_TILDE_OR_A_SLASH(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" is not a folder. Write ~, or a folder starting with ~/ or with /.";
                 case GERMAN -> "„" + line + "“ ist kein Ordner. Schreib ~ oder einen Ordner, der mit ~/ oder mit / beginnt.";
                 case SPANISH -> "«" + line + "» no es una carpeta. Escribe ~, o una carpeta que empiece por ~/ o por /.";
@@ -3952,7 +3988,7 @@ public enum Lang {
         }
 
         public String HOLDS_A_COLON_WHICH_A_FOLDER_HERE_CANNOT(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" holds a colon, which a folder here cannot.";
                 case GERMAN -> "„" + line + "“ enthält einen Doppelpunkt, und den darf ein Ordner hier nicht haben.";
                 case SPANISH -> "«" + line + "» contiene dos puntos, y aquí una carpeta no puede tenerlos.";
@@ -3962,7 +3998,7 @@ public enum Lang {
         }
 
         public String THE_CHECKER_NEEDS_INSTRUCTIONS_WRITE_THEM_OR_CHOOSE_ALLOWLISTS_ALONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The checker needs instructions to judge by. Write them, or choose the allowlists alone.";
                 case GERMAN -> "Der Prüfer braucht Anweisungen, nach denen er urteilt. Schreib sie, oder wähle nur die Ordnerlisten.";
                 case SPANISH -> "El revisor necesita instrucciones para juzgar. Escríbelas, o elige solo las listas de carpetas.";
@@ -3972,7 +4008,7 @@ public enum Lang {
         }
 
         public String CANNOT_NAME_A_PORT_USE_LOWERCASE_LETTERS_DIGITS_AND_DASHES(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + name + "\" cannot name a port. Use up to 32 lowercase letters, digits and dashes.";
                 case GERMAN -> "„" + name + "“ taugt nicht als Name eines Ports. Nimm bis zu 32 Kleinbuchstaben, Ziffern und Bindestriche.";
                 case SPANISH -> "«" + name + "» no sirve como nombre de puerto. Usa hasta 32 letras minúsculas, dígitos y guiones.";
@@ -3982,7 +4018,7 @@ public enum Lang {
         }
 
         public String RULE_HAS_NO_NAME_GIVE_IT_ONE(int number) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Rule " + number + " has no name. Give it one: the network log quotes it.";
                 case GERMAN -> "Regel " + number + " hat keinen Namen. Gib ihr einen: Das Netzwerkprotokoll nennt ihn.";
                 case SPANISH -> "La regla " + number + " no tiene nombre. Ponle uno: el registro de red lo cita.";
@@ -3992,7 +4028,7 @@ public enum Lang {
         }
 
         public String IS_NOT_A_HOST_WRITE_A_NAME_A_STAR_DOT_AND_A_NAME_OR_A_STAR(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" is not a host. Write a name such as pypi.org, *. and a name, or *.";
                 case GERMAN -> "„" + line + "“ ist kein Host. Schreib einen Namen wie pypi.org, *. und einen Namen, oder *.";
                 case SPANISH -> "«" + line + "» no es un host. Escribe un nombre como pypi.org, *. y un nombre, o *.";
@@ -4002,7 +4038,7 @@ public enum Lang {
         }
 
         public String IS_NOT_A_PORT_WRITE_A_NUMBER_OR_A_RANGE(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" is not a port. Write a number from 1 to 65535, or a range such as 8000-8100.";
                 case GERMAN -> "„" + line + "“ ist kein Port. Schreib eine Zahl von 1 bis 65535 oder einen Bereich wie 8000-8100.";
                 case SPANISH -> "«" + line + "» no es un puerto. Escribe un número del 1 al 65535, o un rango como 8000-8100.";
@@ -4012,7 +4048,7 @@ public enum Lang {
         }
 
         public String IS_NOT_A_NETWORK_WRITE_AN_ADDRESS_WITH_ITS_PREFIX(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" is not a network. Write an address with its prefix length, such as 10.0.0.0/8.";
                 case GERMAN -> "„" + line + "“ ist kein Netz. Schreib eine Adresse mit Präfixlänge, etwa 10.0.0.0/8.";
                 case SPANISH -> "«" + line + "» no es una red. Escribe una dirección con su prefijo, como 10.0.0.0/8.";
@@ -4022,7 +4058,7 @@ public enum Lang {
         }
 
         public String EDIT_ENTRY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Edit";
                 case GERMAN -> "Bearbeiten";
                 case SPANISH -> "Editar";
@@ -4032,7 +4068,7 @@ public enum Lang {
         }
 
         public String TOKEN_FROM_VARIABLE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Token from variable";
                 case GERMAN -> "Token aus Variable";
                 case SPANISH -> "Token de variable";
@@ -4042,7 +4078,7 @@ public enum Lang {
         }
 
         public String INTERNET_ACCESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "INTERNET ACCESS WHEN NO RULE MATCHES";
                 case GERMAN -> "INTERNETZUGANG OHNE PASSENDE REGEL";
                 case SPANISH -> "ACCESO A INTERNET SIN REGLA APLICABLE";
@@ -4053,7 +4089,7 @@ public enum Lang {
 
         /// What no rule decides: it may go out.
         public String ALLOWED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allowed";
                 case GERMAN -> "Erlaubt";
                 case SPANISH -> "Permitido";
@@ -4064,7 +4100,7 @@ public enum Lang {
 
         /// What no rule decides: it may not go out.
         public String SHUT_OFF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Denied";
                 case GERMAN -> "Verweigert";
                 case SPANISH -> "Denegado";
@@ -4074,7 +4110,7 @@ public enum Lang {
         }
 
         public String ITS_SANDBOX_MAY_REACH_ANY_SITE_THAT_NO_RULE_BELOW_REFUSES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The sandbox of " + genie + " may reach any site on the internet that no rule below refuses.";
                 case GERMAN -> "Die Sandbox von " + genie + " erreicht jede Seite im Internet, die keine Regel unten verweigert.";
                 case SPANISH -> "El sandbox de " + genie + " puede llegar a cualquier sitio de internet que ninguna regla de abajo rechace.";
@@ -4084,7 +4120,7 @@ public enum Lang {
         }
 
         public String ITS_SANDBOX_REACHES_ONLY_WHAT_A_RULE_BELOW_ALLOWS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The sandbox of " + genie + " reaches nothing on the internet but what a rule below allows. Its model, its MCP servers and the forwards still work: they do not go through the rules.";
                 case GERMAN -> "Die Sandbox von " + genie + " erreicht im Internet nur, was eine Regel unten erlaubt. Sein Modell, seine MCP-Server und die Weiterleitungen gehen weiter: Für sie gelten die Regeln nicht.";
                 case SPANISH -> "El sandbox de " + genie + " no llega a nada de internet salvo lo que permita una regla de abajo. Su modelo, sus servidores MCP y los reenvíos siguen funcionando: no pasan por las reglas.";
@@ -4094,7 +4130,7 @@ public enum Lang {
         }
 
         public String RULES_CHECKED_FROM_THE_TOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "RULES, CHECKED FROM THE TOP";
                 case GERMAN -> "REGELN, VON OBEN GEPRÜFT";
                 case SPANISH -> "REGLAS, DE ARRIBA ABAJO";
@@ -4104,7 +4140,7 @@ public enum Lang {
         }
 
         public String THE_FIRST_RULE_THAT_MATCHES_DECIDES_PUT_EXCEPTIONS_THAT_ALLOW_ABOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The first rule that matches a connection decides. Put the exceptions that allow above the rules that refuse. Click a rule to change it.";
                 case GERMAN -> "Die erste Regel, die auf eine Verbindung passt, entscheidet. Setz Ausnahmen, die erlauben, über die Regeln, die verweigern. Klick eine Regel an, um sie zu ändern.";
                 case SPANISH -> "Decide la primera regla que coincide con una conexión. Pon las excepciones que permiten por encima de las reglas que rechazan. Haz clic en una regla para cambiarla.";
@@ -4114,7 +4150,7 @@ public enum Lang {
         }
 
         public String NO_RULES_THE_CHOICE_ABOVE_DECIDES_EVERY_CONNECTION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No rules: the choice above decides every connection.";
                 case GERMAN -> "Keine Regeln: Die Wahl oben entscheidet über jede Verbindung.";
                 case SPANISH -> "Sin reglas: la elección de arriba decide cada conexión.";
@@ -4124,7 +4160,7 @@ public enum Lang {
         }
 
         public String NEW_RULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New rule";
                 case GERMAN -> "Neue Regel";
                 case SPANISH -> "Nueva regla";
@@ -4135,7 +4171,7 @@ public enum Lang {
 
         /// A rule's action.
         public String ALLOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allow";
                 case GERMAN -> "Erlauben";
                 case SPANISH -> "Permitir";
@@ -4146,7 +4182,7 @@ public enum Lang {
 
         /// A rule's action.
         public String REFUSE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refuse";
                 case GERMAN -> "Verweigern";
                 case SPANISH -> "Rechazar";
@@ -4157,7 +4193,7 @@ public enum Lang {
 
         /// What a rule without hosts, networks and ports matches.
         public String EVERY_CONNECTION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "every connection";
                 case GERMAN -> "jede Verbindung";
                 case SPANISH -> "cada conexión";
@@ -4167,7 +4203,7 @@ public enum Lang {
         }
 
         public String NO_NAME_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "no name yet";
                 case GERMAN -> "noch ohne Namen";
                 case SPANISH -> "aún sin nombre";
@@ -4177,7 +4213,7 @@ public enum Lang {
         }
 
         public String RULE_NUMBERED(int number) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "RULE " + number;
                 case GERMAN -> "REGEL " + number;
                 case SPANISH -> "REGLA " + number;
@@ -4187,7 +4223,7 @@ public enum Lang {
         }
 
         public String CHECK_IT_EARLIER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Check it earlier";
                 case GERMAN -> "Früher prüfen";
                 case SPANISH -> "Comprobarla antes";
@@ -4197,7 +4233,7 @@ public enum Lang {
         }
 
         public String CHECK_IT_LATER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Check it later";
                 case GERMAN -> "Später prüfen";
                 case SPANISH -> "Comprobarla después";
@@ -4207,7 +4243,7 @@ public enum Lang {
         }
 
         public String REMOVE_THE_RULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove the rule";
                 case GERMAN -> "Regel entfernen";
                 case SPANISH -> "Quitar la regla";
@@ -4217,7 +4253,7 @@ public enum Lang {
         }
 
         public String HOSTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hosts";
                 case GERMAN -> "Hosts";
                 case SPANISH -> "Hosts";
@@ -4227,7 +4263,7 @@ public enum Lang {
         }
 
         public String NETWORKS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Networks";
                 case GERMAN -> "Netze";
                 case SPANISH -> "Redes";
@@ -4237,7 +4273,7 @@ public enum Lang {
         }
 
         public String PORTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ports";
                 case GERMAN -> "Ports";
                 case SPANISH -> "Puertos";
@@ -4247,7 +4283,7 @@ public enum Lang {
         }
 
         public String ONE_PER_LINE_SUCH_AS_PYPI_ORG_OR_STAR_PYTHONHOSTED_ORG() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "One per line, such as pypi.org or *.pythonhosted.org";
                 case GERMAN -> "Einer pro Zeile, etwa pypi.org oder *.pythonhosted.org";
                 case SPANISH -> "Uno por línea, como pypi.org o *.pythonhosted.org";
@@ -4257,7 +4293,7 @@ public enum Lang {
         }
 
         public String ONE_PER_LINE_SUCH_AS_10_0_0_0_8() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "One per line, such as 10.0.0.0/8";
                 case GERMAN -> "Eins pro Zeile, etwa 10.0.0.0/8";
                 case SPANISH -> "Una por línea, como 10.0.0.0/8";
@@ -4267,7 +4303,7 @@ public enum Lang {
         }
 
         public String ONE_PER_LINE_SUCH_AS_443_OR_8000_8100() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "One per line, such as 443 or 8000-8100";
                 case GERMAN -> "Einer pro Zeile, etwa 443 oder 8000-8100";
                 case SPANISH -> "Uno por línea, como 443 o 8000-8100";
@@ -4277,7 +4313,7 @@ public enum Lang {
         }
 
         public String A_LIST_LEFT_EMPTY_MATCHES_ANY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A list left empty matches anything; a rule matches a connection that all its lists match.";
                 case GERMAN -> "Eine leere Liste passt auf alles; eine Regel passt auf eine Verbindung, auf die alle ihre Listen passen.";
                 case SPANISH -> "Una lista vacía coincide con todo; una regla coincide con una conexión que coincide con todas sus listas.";
@@ -4287,7 +4323,7 @@ public enum Lang {
         }
 
         public String FORWARDS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "FORWARDS";
                 case GERMAN -> "WEITERLEITUNGEN";
                 case SPANISH -> "REENVÍOS";
@@ -4297,7 +4333,7 @@ public enum Lang {
         }
 
         public String NOTHING_IS_FORWARDED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing is forwarded.";
                 case GERMAN -> "Nichts wird weitergeleitet.";
                 case SPANISH -> "No se reenvía nada.";
@@ -4307,7 +4343,7 @@ public enum Lang {
         }
 
         public String EACH_A_FIXED_WAY_FROM_A_PORT_IN_THE_SANDBOX_TO_ONE_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Each a fixed way from a port in the sandbox to one address this computer reaches, such as a company's model server. The rules above do not apply to them.";
                 case GERMAN -> "Jede ein fester Weg von einem Port in der Sandbox zu einer Adresse, die dieser Rechner erreicht, etwa dem Modellserver einer Firma. Die Regeln oben gelten für sie nicht.";
                 case SPANISH -> "Cada uno, un camino fijo de un puerto del sandbox a una dirección que este equipo alcanza, como el servidor de modelos de una empresa. Las reglas de arriba no se les aplican.";
@@ -4317,7 +4353,7 @@ public enum Lang {
         }
 
         public String TARGET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Target";
                 case GERMAN -> "Ziel";
                 case SPANISH -> "Destino";
@@ -4327,7 +4363,7 @@ public enum Lang {
         }
 
         public String WHERE_IT_LEADS_AS_HOST_AND_PORT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Where it leads, as host:port, such as llm.corp.example.com:8000";
                 case GERMAN -> "Wohin sie führt, als Host:Port, etwa llm.corp.example.com:8000";
                 case SPANISH -> "Adónde lleva, como host:puerto, por ejemplo llm.corp.example.com:8000";
@@ -4337,7 +4373,7 @@ public enum Lang {
         }
 
         public String WHAT_IT_IS_FOR_SUCH_AS_LLM() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What it is for, such as llm";
                 case GERMAN -> "Wofür sie ist, etwa llm";
                 case SPANISH -> "Para qué es, como llm";
@@ -4347,7 +4383,7 @@ public enum Lang {
         }
 
         public String REMOVE_THE_FORWARD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove the forward";
                 case GERMAN -> "Weiterleitung entfernen";
                 case SPANISH -> "Quitar el reenvío";
@@ -4357,7 +4393,7 @@ public enum Lang {
         }
 
         public String THE_NETWORK_LOG() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "THE NETWORK LOG";
                 case GERMAN -> "DAS NETZWERKPROTOKOLL";
                 case SPANISH -> "EL REGISTRO DE RED";
@@ -4367,7 +4403,7 @@ public enum Lang {
         }
 
         public String LOG_ALLOWED_CONNECTIONS_TOO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Log allowed connections too";
                 case GERMAN -> "Auch erlaubte Verbindungen protokollieren";
                 case SPANISH -> "Registrar también las conexiones permitidas";
@@ -4377,7 +4413,7 @@ public enum Lang {
         }
 
         public String REPORT_REFUSED_CONNECTIONS_AS_THEY_HAPPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Report refused connections as they happen";
                 case GERMAN -> "Verweigerte Verbindungen sofort melden";
                 case SPANISH -> "Avisar de las conexiones rechazadas al momento";
@@ -4388,7 +4424,7 @@ public enum Lang {
 
         /// Closes the open rule.
         public String DONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Done";
                 case GERMAN -> "Fertig";
                 case SPANISH -> "Listo";
@@ -4398,7 +4434,7 @@ public enum Lang {
         }
 
         public String CANNOT_NAME_AN_MCP_SERVER(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + name + "\" cannot name an MCP server. Use up to 32 lowercase letters, digits and dashes, other than oillamp.";
                 case GERMAN -> "„" + name + "“ taugt nicht als Name eines MCP-Servers. Nimm bis zu 32 Kleinbuchstaben, Ziffern und Bindestriche, aber nicht oillamp.";
                 case SPANISH -> "«" + name + "» no sirve como nombre de un servidor MCP. Usa hasta 32 minúsculas, cifras y guiones, salvo oillamp.";
@@ -4408,7 +4444,7 @@ public enum Lang {
         }
 
         public String TWO_MCP_SERVERS_ARE_CALLED(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Two MCP servers are called \"" + name + "\". Give each a name of its own.";
                 case GERMAN -> "Zwei MCP-Server heißen „" + name + "“. Gib jedem einen eigenen Namen.";
                 case SPANISH -> "Dos servidores MCP se llaman «" + name + "». Dale a cada uno su propio nombre.";
@@ -4418,7 +4454,7 @@ public enum Lang {
         }
 
         public String IS_NOT_AN_MCP_SERVERS_ADDRESS(String url) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + url + "\" is not an MCP server's address. Write one starting with https:// or http://.";
                 case GERMAN -> "„" + url + "“ ist keine Adresse eines MCP-Servers. Schreib eine, die mit https:// oder http:// beginnt.";
                 case SPANISH -> "«" + url + "» no es la dirección de un servidor MCP. Escribe una que empiece por https:// o http://.";
@@ -4428,7 +4464,7 @@ public enum Lang {
         }
 
         public String IS_NOT_THE_NAME_OF_AN_ENVIRONMENT_VARIABLE(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + name + "\" is not the name of an environment variable. Use letters, digits and underscores, such as WIKI_TOKEN.";
                 case GERMAN -> "„" + name + "“ ist kein Name einer Umgebungsvariable. Nimm Buchstaben, Ziffern und Unterstriche, etwa WIKI_TOKEN.";
                 case SPANISH -> "«" + name + "» no es el nombre de una variable de entorno. Usa letras, cifras y guiones bajos, como WIKI_TOKEN.";
@@ -4438,7 +4474,7 @@ public enum Lang {
         }
 
         public String THE_DESCRIPTION_OF_IS_TOO_LONG(String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The description of \"" + name + "\" is too long. Keep it to one line of up to 300 characters.";
                 case GERMAN -> "Die Beschreibung von „" + name + "“ ist zu lang. Halte sie bei einer Zeile mit höchstens 300 Zeichen.";
                 case SPANISH -> "La descripción de «" + name + "» es demasiado larga. Déjala en una línea de hasta 300 caracteres.";
@@ -4449,7 +4485,7 @@ public enum Lang {
 
         /// The MCP part's button.
         public String MCP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "MCP";
                 case GERMAN -> "MCP";
                 case SPANISH -> "MCP";
@@ -4460,7 +4496,7 @@ public enum Lang {
 
         /// The MCP part's title.
         public String MCP_SERVERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "MCP servers";
                 case GERMAN -> "MCP-Server";
                 case SPANISH -> "Servidores MCP";
@@ -4471,7 +4507,7 @@ public enum Lang {
 
         /// The MCP part's button's tooltip.
         public String MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "MCP servers: tools for the genie from services elsewhere";
                 case GERMAN -> "MCP-Server: Werkzeuge für den Dschinn von Diensten anderswo";
                 case SPANISH -> "Servidores MCP: herramientas para el genio de servicios externos";
@@ -4481,7 +4517,7 @@ public enum Lang {
         }
 
         public String AN_MCP_SERVER_GIVES_IT_TOOLS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "An MCP server is a service that gives " + genie + " tools it does not have built in, such as searching your team's wiki. oillamp connects to it from this computer and passes the agent's requests on, so they go out from this computer, not through the sandbox's network rules.";
                 case GERMAN -> "Ein MCP-Server ist ein Dienst, der " + genie + " Werkzeuge gibt, die er nicht eingebaut hat, etwa die Suche im Wiki deines Teams. oillamp verbindet sich von diesem Rechner aus mit ihm und reicht die Anfragen des Agenten weiter. Sie gehen also von diesem Rechner aus, nicht durch die Netzwerkregeln der Sandbox.";
                 case SPANISH -> "Un servidor MCP es un servicio que da a " + genie + " herramientas que no trae de serie, como buscar en la wiki de tu equipo. oillamp se conecta a él desde este equipo y le pasa las peticiones del agente, así que salen de este equipo, no por las reglas de red del sandbox.";
@@ -4491,7 +4527,7 @@ public enum Lang {
         }
 
         public String ITS_OWN_SERVERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "ITS OWN SERVERS";
                 case GERMAN -> "SEINE EIGENEN SERVER";
                 case SPANISH -> "SUS PROPIOS SERVIDORES";
@@ -4501,7 +4537,7 @@ public enum Lang {
         }
 
         public String NO_MCP_SERVERS_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "None of its own yet.";
                 case GERMAN -> "Noch keine eigenen.";
                 case SPANISH -> "Aún ninguno propio.";
@@ -4511,7 +4547,7 @@ public enum Lang {
         }
 
         public String CLICK_A_SERVER_TO_CHANGE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Kept in its lamp, apart from a pasted token. Click a server to change it.";
                 case GERMAN -> "In seiner Lampe gespeichert, bis auf ein eingefügtes Token. Klick einen Server an, um ihn zu ändern.";
                 case SPANISH -> "Se guardan en su lámpara, salvo un token pegado. Haz clic en un servidor para cambiarlo.";
@@ -4521,7 +4557,7 @@ public enum Lang {
         }
 
         public String NEW_SERVER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New server";
                 case GERMAN -> "Neuer Server";
                 case SPANISH -> "Nuevo servidor";
@@ -4531,7 +4567,7 @@ public enum Lang {
         }
 
         public String REMOVE_THE_SERVER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove the server";
                 case GERMAN -> "Server entfernen";
                 case SPANISH -> "Quitar el servidor";
@@ -4541,7 +4577,7 @@ public enum Lang {
         }
 
         public String NO_NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "no name yet";
                 case GERMAN -> "noch ohne Namen";
                 case SPANISH -> "aún sin nombre";
@@ -4551,7 +4587,7 @@ public enum Lang {
         }
 
         public String ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Address";
                 case GERMAN -> "Adresse";
                 case SPANISH -> "Dirección";
@@ -4561,7 +4597,7 @@ public enum Lang {
         }
 
         public String SUCH_AS_MCP_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Such as https://mcp.example.com/mcp";
                 case GERMAN -> "Etwa https://mcp.example.com/mcp";
                 case SPANISH -> "Por ejemplo https://mcp.example.com/mcp";
@@ -4571,7 +4607,7 @@ public enum Lang {
         }
 
         public String WHAT_THE_HARNESSES_CALL_IT_SUCH_AS_WIKI() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What the agent calls it, such as wiki";
                 case GERMAN -> "Wie der Agent ihn nennt, etwa wiki";
                 case SPANISH -> "Cómo lo llama el agente, por ejemplo wiki";
@@ -4581,7 +4617,7 @@ public enum Lang {
         }
 
         public String DESCRIPTION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Description";
                 case GERMAN -> "Beschreibung";
                 case SPANISH -> "Descripción";
@@ -4591,7 +4627,7 @@ public enum Lang {
         }
 
         public String WHAT_IT_OFFERS_IN_A_SENTENCE_FOR_THE_AGENT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What it offers, in a sentence, for the agent; may be empty";
                 case GERMAN -> "Was er bietet, in einem Satz, für den Agenten; darf leer bleiben";
                 case SPANISH -> "Qué ofrece, en una frase, para el agente; puede quedar vacío";
@@ -4601,7 +4637,7 @@ public enum Lang {
         }
 
         public String TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Token";
                 case GERMAN -> "Token";
                 case SPANISH -> "Token";
@@ -4611,7 +4647,7 @@ public enum Lang {
         }
 
         public String PASTE_IT_HERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Pasted here, Genies keeps it in a file only you can read, never in the lamp's file. It wins over the variable.";
                 case GERMAN -> "Hier eingefügt, bewahrt Genies es in einer Datei auf, die nur du lesen kannst, nie in der Datei der Lampe. Es geht der Variable vor.";
                 case SPANISH -> "Pegado aquí, Genies lo guarda en un archivo que solo tú puedes leer, nunca en el archivo de la lámpara. Tiene prioridad sobre la variable.";
@@ -4621,7 +4657,7 @@ public enum Lang {
         }
 
         public String OR_FROM_A_VARIABLE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Or from a variable";
                 case GERMAN -> "Oder aus einer Variable";
                 case SPANISH -> "O de una variable";
@@ -4631,7 +4667,7 @@ public enum Lang {
         }
 
         public String OILLAMP_READS_THIS_VARIABLE_WHEN_IT_WAKES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp reads this variable from its own environment when " + genie + " wakes, such as WIKI_TOKEN.";
                 case GERMAN -> "oillamp liest diese Variable aus seiner eigenen Umgebung, wenn " + genie + " aufwacht, etwa WIKI_TOKEN.";
                 case SPANISH -> "oillamp lee esta variable de su propio entorno cuando " + genie + " despierta, por ejemplo WIKI_TOKEN.";
@@ -4641,7 +4677,7 @@ public enum Lang {
         }
 
         public String SHOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show";
                 case GERMAN -> "Zeigen";
                 case SPANISH -> "Mostrar";
@@ -4651,7 +4687,7 @@ public enum Lang {
         }
 
         public String HIDE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hide";
                 case GERMAN -> "Verbergen";
                 case SPANISH -> "Ocultar";
@@ -4661,7 +4697,7 @@ public enum Lang {
         }
 
         public String TOKEN_PASTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "token pasted";
                 case GERMAN -> "Token eingefügt";
                 case SPANISH -> "token pegado";
@@ -4671,7 +4707,7 @@ public enum Lang {
         }
 
         public String TOKEN_FROM(String variable) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "token from " + variable;
                 case GERMAN -> "Token aus " + variable;
                 case SPANISH -> "token de " + variable;
@@ -4681,7 +4717,7 @@ public enum Lang {
         }
 
         public String NO_TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "no token";
                 case GERMAN -> "kein Token";
                 case SPANISH -> "sin token";
@@ -4691,7 +4727,7 @@ public enum Lang {
         }
 
         public String FOR_ALL_YOUR_LAMPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "FOR ALL YOUR LAMPS";
                 case GERMAN -> "FÜR ALLE DEINE LAMPEN";
                 case SPANISH -> "PARA TODAS TUS LÁMPARAS";
@@ -4701,7 +4737,7 @@ public enum Lang {
         }
 
         public String FROM_YOUR_OWN_CONFIG_A_SERVER_OF_ITS_OWN_REPLACES_ONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "From your ~/.config/oillamp/config.toml, which every lamp of yours gets; change them there. A server of its own with the same name replaces one of these.";
                 case GERMAN -> "Aus deiner ~/.config/oillamp/config.toml, die jede deiner Lampen bekommt; ändere sie dort. Ein eigener Server mit demselben Namen ersetzt einen von diesen.";
                 case SPANISH -> "De tu ~/.config/oillamp/config.toml, que reciben todas tus lámparas; cámbialos allí. Un servidor propio con el mismo nombre sustituye a uno de estos.";
@@ -4711,7 +4747,7 @@ public enum Lang {
         }
 
         public String NONE_FOR_ALL_YOUR_LAMPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "None: your ~/.config/oillamp/config.toml lists no MCP servers.";
                 case GERMAN -> "Keine: Deine ~/.config/oillamp/config.toml nennt keine MCP-Server.";
                 case SPANISH -> "Ninguno: tu ~/.config/oillamp/config.toml no lista servidores MCP.";
@@ -4721,7 +4757,7 @@ public enum Lang {
         }
 
         public String REPLACED_BY_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "replaced by its own";
                 case GERMAN -> "durch einen eigenen ersetzt";
                 case SPANISH -> "sustituido por uno propio";
@@ -4731,7 +4767,7 @@ public enum Lang {
         }
 
         public String IS_NOT_A_PORT_FOR_AG_UI(String port) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + port + "\" is not a port it can listen on. Write a number from 1024 to 65535.";
                 case GERMAN -> "„" + port + "“ ist kein Port, auf dem er lauschen kann. Schreib eine Zahl von 1024 bis 65535.";
                 case SPANISH -> "«" + port + "» no es un puerto en el que pueda escuchar. Escribe un número del 1024 al 65535.";
@@ -4741,7 +4777,7 @@ public enum Lang {
         }
 
         public String MAKE_A_TOKEN_FIRST_WITHOUT_ONE_NO_CHAT_APP_CAN_SIGN_IN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Make a token first: without one, no chat app can sign in.";
                 case GERMAN -> "Erstell zuerst ein Token: Ohne eines kann sich keine Chat-App anmelden.";
                 case SPANISH -> "Crea primero un token: sin uno, ninguna app de chat puede entrar.";
@@ -4751,7 +4787,7 @@ public enum Lang {
         }
 
         public String IS_NOT_A_WEB_PAGES_ORIGIN(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" is not a web page's origin. Write one such as https://chat.example.com, without a path.";
                 case GERMAN -> "„" + line + "“ ist kein Ursprung einer Webseite. Schreib einen wie https://chat.example.com, ohne Pfad.";
                 case SPANISH -> "«" + line + "» no es el origen de una página web. Escribe uno como https://chat.example.com, sin ruta.";
@@ -4761,7 +4797,7 @@ public enum Lang {
         }
 
         public String IS_NOT_A_HOST_NAME(String line) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "\"" + line + "\" is not a host name. Write one in lowercase, such as agent.example.com.";
                 case GERMAN -> "„" + line + "“ ist kein Hostname. Schreib einen in Kleinbuchstaben, etwa agent.example.com.";
                 case SPANISH -> "«" + line + "» no es un nombre de host. Escribe uno en minúsculas, como agent.example.com.";
@@ -4772,7 +4808,7 @@ public enum Lang {
 
         /// The AG-UI part's button and title.
         public String AG_UI() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "AG-UI";
                 case GERMAN -> "AG-UI";
                 case SPANISH -> "AG-UI";
@@ -4783,7 +4819,7 @@ public enum Lang {
 
         /// The AG-UI part's button's tooltip.
         public String AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "AG-UI: other chat apps that talk to the genie";
                 case GERMAN -> "AG-UI: andere Chat-Apps, die mit dem Dschinn sprechen";
                 case SPANISH -> "AG-UI: otras apps de chat que hablan con el genio";
@@ -4794,7 +4830,7 @@ public enum Lang {
 
         /// The model part's button and title.
         public String MODEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Model";
                 case GERMAN -> "Modell";
                 case SPANISH -> "Modelo";
@@ -4805,7 +4841,7 @@ public enum Lang {
 
         /// The model part's button's tooltip.
         public String MODEL_WHICH_MODEL_THE_GENIE_ANSWERS_WITH() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Model: which model the genie answers with";
                 case GERMAN -> "Modell: mit welchem Modell der Dschinn antwortet";
                 case SPANISH -> "Modelo: con qué modelo responde el genio";
@@ -4815,7 +4851,7 @@ public enum Lang {
         }
 
         public String AG_UI_LETS_OTHER_CHAT_APPS_TALK_TO_IT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "AG-UI lets other chat apps, such as one on your phone, talk to " + genie + " while it is awake. Whoever has one of its tokens can do whatever " + genie + " can, host access included.";
                 case GERMAN -> "Mit AG-UI können andere Chat-Apps, etwa eine auf deinem Handy, mit " + genie + " sprechen, solange er wach ist. Wer eines seiner Tokens hat, kann alles, was " + genie + " kann, auch auf diesem Rechner.";
                 case SPANISH -> "AG-UI permite que otras apps de chat, como una en tu móvil, hablen con " + genie + " mientras está despierto. Quien tenga uno de sus tokens puede hacer todo lo que " + genie + " puede, acceso al equipo incluido.";
@@ -4825,7 +4861,7 @@ public enum Lang {
         }
 
         public String WHO_MAY_TALK_TO_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHO MAY TALK TO IT";
                 case GERMAN -> "WER MIT IHM SPRECHEN DARF";
                 case SPANISH -> "QUIÉN PUEDE HABLAR CON ÉL";
@@ -4835,7 +4871,7 @@ public enum Lang {
         }
 
         public String OFF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Off";
                 case GERMAN -> "Aus";
                 case SPANISH -> "Apagado";
@@ -4845,7 +4881,7 @@ public enum Lang {
         }
 
         public String ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This computer";
                 case GERMAN -> "Dieser Rechner";
                 case SPANISH -> "Este equipo";
@@ -4855,7 +4891,7 @@ public enum Lang {
         }
 
         public String OPEN_TO_OTHER_MACHINES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Other machines";
                 case GERMAN -> "Andere Rechner";
                 case SPANISH -> "Otros equipos";
@@ -4865,7 +4901,7 @@ public enum Lang {
         }
 
         public String FROM_ANYWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Anywhere";
                 case GERMAN -> "Überall";
                 case SPANISH -> "Donde sea";
@@ -4875,7 +4911,7 @@ public enum Lang {
         }
 
         public String YOUR_DEVICES_REACH_IT_FROM_ANYWHERE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your phone and your other devices reach " + genie + " from anywhere, through Iroh with Tor as fallback: no domain, no router to set up. Only a device with one of its tokens gets in.";
                 case GERMAN -> "Dein Handy und deine anderen Geräte erreichen " + genie + " von überall, über Iroh mit Tor als Rückfall: ohne Domain, ohne Einstellungen am Router. Nur ein Gerät mit einem seiner Tokens kommt hinein.";
                 case SPANISH -> "Tu móvil y tus otros dispositivos llegan a " + genie + " desde cualquier lugar, mediante Iroh con Tor como alternativa: sin dominio y sin configurar el router. Solo entra un dispositivo con uno de sus tokens.";
@@ -4885,7 +4921,7 @@ public enum Lang {
         }
 
         public String FROM_ANYWHERE_IROH_PASSES_IT_ON() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "From anywhere: it listens on this computer only, and Iroh passes on what your devices send it, with Tor as fallback. Its address is a key the lamp makes when you save this, and keeps.";
                 case GERMAN -> "Von überall: Er lauscht nur auf diesem Rechner, und Iroh reicht weiter, was deine Geräte ihm schicken, mit Tor als Rückfall. Seine Adresse ist ein Schlüssel, den die Lampe beim Speichern davon erzeugt und behält.";
                 case SPANISH -> "Desde cualquier lugar: escucha solo en este equipo, e Iroh le pasa lo que tus dispositivos le envían, con Tor como alternativa. Su dirección es una clave que la lámpara crea al guardar esto, y conserva.";
@@ -4896,7 +4932,7 @@ public enum Lang {
 
         /// What a new token says first while it serves from anywhere and the lamp has no address yet, as before it is saved.
         public String SAVE_AND_THE_LINK_AND_ITS_CODE_APPEAR_HERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save, and the link and its QR code appear here, with the lamp's address and this token. It is shown until you leave this page, or copy it now.";
                 case GERMAN -> "Speicher, und der Link und sein QR-Code erscheinen hier, mit der Adresse der Lampe und diesem Token. Er wird gezeigt, bis du diese Seite verlässt, oder kopier ihn jetzt.";
                 case SPANISH -> "Guarda, y el enlace y su código QR aparecen aquí, con la dirección de la lámpara y este token. Se muestra hasta que salgas de esta página, o cópialo ahora.";
@@ -4906,7 +4942,7 @@ public enum Lang {
         }
 
         public String ADDRESS_FROM_ANYWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Address from anywhere";
                 case GERMAN -> "Adresse von überall";
                 case SPANISH -> "Dirección desde cualquier lugar";
@@ -4917,7 +4953,7 @@ public enum Lang {
 
         /// What Copy beside the lamp's address from anywhere says to a pointer that rests on it.
         public String COPY_THE_ADDRESS_FROM_ANYWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy the lamp's address for your own devices. The chat app then signs in with a token or a username and password.";
                 case GERMAN -> "Die Adresse der Lampe für deine eigenen Geräte kopieren. Die Chat-App meldet sich dann mit einem Token oder mit Benutzername und Passwort an.";
                 case SPANISH -> "Copiar la dirección de la lámpara para tus propios dispositivos. La app de chat inicia sesión luego con un token o con usuario y contraseña.";
@@ -4928,7 +4964,7 @@ public enum Lang {
 
         /// The button beside the lamp's address from anywhere that shows its QR code, the address alone.
         public String SHOW_THE_ADDRESS_CODE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "QR code";
                 case GERMAN -> "QR-Code";
                 case SPANISH -> "Código QR";
@@ -4938,7 +4974,7 @@ public enum Lang {
         }
 
         public String HIDE_THE_ADDRESS_CODE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hide the QR code";
                 case GERMAN -> "QR-Code verbergen";
                 case SPANISH -> "Ocultar el código QR";
@@ -4949,7 +4985,7 @@ public enum Lang {
 
         /// What stands beside the QR code of the lamp's address alone.
         public String THIS_CODE_HOLDS_THE_ADDRESS_ALONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This code holds the address alone, and no secret. After scanning it, sign in in the chat app with a token or a username and password from below.";
                 case GERMAN -> "Dieser Code enthält nur die Adresse, kein Geheimnis. Nach dem Scannen meldest du dich in der Chat-App mit einem Token oder mit Benutzername und Passwort von unten an.";
                 case SPANISH -> "Este código contiene solo la dirección, ningún secreto. Después de escanearlo, inicia sesión en la app de chat con un token o con usuario y contraseña de abajo.";
@@ -4959,7 +4995,7 @@ public enum Lang {
         }
 
         public String NO_OTHER_CHAT_APP_CAN_REACH_IT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No other chat app can reach " + genie + ".";
                 case GERMAN -> "Keine andere Chat-App erreicht " + genie + ".";
                 case SPANISH -> "Ninguna otra app de chat puede llegar a " + genie + ".";
@@ -4969,7 +5005,7 @@ public enum Lang {
         }
 
         public String CHAT_APPS_ON_THIS_COMPUTER_REACH_IT(String genie, String port) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Chat apps on this computer reach " + genie + " at http://localhost:" + port + ", with a token.";
                 case GERMAN -> "Chat-Apps auf diesem Rechner erreichen " + genie + " unter http://localhost:" + port + ", mit einem Token.";
                 case SPANISH -> "Las apps de chat de este equipo llegan a " + genie + " en http://localhost:" + port + ", con un token.";
@@ -4979,7 +5015,7 @@ public enum Lang {
         }
 
         public String OTHER_MACHINES_REACH_IT_TOO_PUT_HTTPS_IN_FRONT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Other machines reach " + genie + " too, with a token. oillamp speaks plain HTTP, which anyone on the way can read: put HTTPS in front of it, with a reverse proxy or a tunnel.";
                 case GERMAN -> "Auch andere Rechner erreichen " + genie + ", mit einem Token. oillamp spricht einfaches HTTP, das jeder auf dem Weg mitlesen kann: Setz HTTPS davor, mit einem Reverse-Proxy oder einem Tunnel.";
                 case SPANISH -> "Otros equipos también llegan a " + genie + ", con un token. oillamp habla HTTP simple, que cualquiera en el camino puede leer: pon HTTPS delante, con un proxy inverso o un túnel.";
@@ -4989,7 +5025,7 @@ public enum Lang {
         }
 
         public String PORT_ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "PORT";
                 case GERMAN -> "PORT";
                 case SPANISH -> "PUERTO";
@@ -4999,7 +5035,7 @@ public enum Lang {
         }
 
         public String THE_PORT_IT_LISTENS_ON_FROM_1024_TO_65535() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The port on this computer it listens on, from 1024 to 65535.";
                 case GERMAN -> "Der Port auf diesem Rechner, auf dem er lauscht, von 1024 bis 65535.";
                 case SPANISH -> "El puerto de este equipo en el que escucha, del 1024 al 65535.";
@@ -5010,7 +5046,7 @@ public enum Lang {
 
         /// The heading of the tokens and the logins: how a chat app signs in, apart from where it finds the genie.
         public String TOKENS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "SIGNING IN";
                 case GERMAN -> "ANMELDUNG";
                 case SPANISH -> "INICIO DE SESIÓN";
@@ -5020,7 +5056,7 @@ public enum Lang {
         }
 
         public String GENIES_KEEPS_ONLY_A_HASH_OF_EACH_TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Each chat app signs in with a token. Genies keeps only a hash of each, so it cannot show one again.";
                 case GERMAN -> "Jede Chat-App meldet sich mit einem Token an. Genies behält von jedem nur einen Hash und kann es daher nicht noch einmal zeigen.";
                 case SPANISH -> "Cada app de chat entra con un token. Genies guarda solo un hash de cada uno, así que no puede volver a mostrarlo.";
@@ -5030,7 +5066,7 @@ public enum Lang {
         }
 
         public String NO_TOKENS_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No tokens yet.";
                 case GERMAN -> "Noch keine Tokens.";
                 case SPANISH -> "Aún no hay tokens.";
@@ -5040,7 +5076,7 @@ public enum Lang {
         }
 
         public String NEW_TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New token";
                 case GERMAN -> "Neues Token";
                 case SPANISH -> "Nuevo token";
@@ -5050,7 +5086,7 @@ public enum Lang {
         }
 
         public String FROM_USERNAME_AND_PASSWORD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Username and password";
                 case GERMAN -> "Benutzername und Passwort";
                 case SPANISH -> "Usuario y contraseña";
@@ -5060,7 +5096,7 @@ public enum Lang {
         }
 
         public String USERNAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Username";
                 case GERMAN -> "Benutzername";
                 case SPANISH -> "Usuario";
@@ -5070,7 +5106,7 @@ public enum Lang {
         }
 
         public String PASSWORD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Password";
                 case GERMAN -> "Passwort";
                 case SPANISH -> "Contraseña";
@@ -5080,7 +5116,7 @@ public enum Lang {
         }
 
         public String REPEAT_PASSWORD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Repeat password";
                 case GERMAN -> "Passwort wiederholen";
                 case SPANISH -> "Repite la contraseña";
@@ -5090,7 +5126,7 @@ public enum Lang {
         }
 
         public String WHAT_A_LOGIN_IS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What a login is";
                 case GERMAN -> "Was eine Anmeldung ist";
                 case SPANISH -> "Qué es un acceso";
@@ -5100,7 +5136,7 @@ public enum Lang {
         }
 
         public String A_TOKEN_IS_HARD_TO_TYPE_A_LOGIN_IS_NOT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A token is easy to scan or paste, and hard to type. A login is easy to type: the chat app asks for the username and the password.";
                 case GERMAN -> "Ein Token lässt sich leicht scannen oder einfügen, aber schwer tippen. Eine Anmeldung lässt sich leicht tippen: Die Chat-App fragt nach Benutzername und Passwort.";
                 case SPANISH -> "Un token es fácil de escanear o pegar, y difícil de escribir. Un acceso es fácil de escribir: la app de chat pide el usuario y la contraseña.";
@@ -5110,7 +5146,7 @@ public enum Lang {
         }
 
         public String THE_APP_MAKES_THE_TOKEN_FROM_YOUR_USERNAME_AND_PASSWORD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The app makes the token from your username and password. Only a hash of it is kept; the password itself is never saved.";
                 case GERMAN -> "Die App erstellt das Token aus deinem Benutzernamen und Passwort. Nur ein Hash davon wird behalten; das Passwort selbst wird nie gespeichert.";
                 case SPANISH -> "La app crea el token a partir de tu usuario y contraseña. Solo se guarda un hash de él; la contraseña en sí nunca se guarda.";
@@ -5120,7 +5156,7 @@ public enum Lang {
         }
 
         public String AFTER_10_WRONG_TOKENS_FROM_ONE_ADDRESS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "After 10 wrong tokens from one address within a minute, " + genie + " refuses that address until the minute is over. Still, choose a password that is hard to guess.";
                 case GERMAN -> "Nach 10 falschen Tokens von einer Adresse innerhalb einer Minute weist " + genie + " diese Adresse ab, bis die Minute um ist. Wähl trotzdem ein Passwort, das schwer zu erraten ist.";
                 case SPANISH -> "Tras 10 tokens erróneos desde una dirección en un minuto, " + genie + " rechaza esa dirección hasta que pase el minuto. Aun así, elige una contraseña difícil de adivinar.";
@@ -5130,7 +5166,7 @@ public enum Lang {
         }
 
         public String A_USERNAME_HAS_1_TO_64_CHARACTERS_WITHOUT_A_BAR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A username has 1 to 64 characters, without |";
                 case GERMAN -> "Ein Benutzername hat 1 bis 64 Zeichen, ohne |";
                 case SPANISH -> "Un usuario tiene de 1 a 64 caracteres, sin |";
@@ -5140,7 +5176,7 @@ public enum Lang {
         }
 
         public String THIS_USERNAME_IS_TAKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This username is taken";
                 case GERMAN -> "Dieser Benutzername ist vergeben";
                 case SPANISH -> "Este usuario ya existe";
@@ -5150,7 +5186,7 @@ public enum Lang {
         }
 
         public String A_PASSWORD_HAS_AT_LEAST_12_CHARACTERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A password has at least 12 characters";
                 case GERMAN -> "Ein Passwort hat mindestens 12 Zeichen";
                 case SPANISH -> "Una contraseña tiene al menos 12 caracteres";
@@ -5160,7 +5196,7 @@ public enum Lang {
         }
 
         public String TYPE_THE_PASSWORD_TWICE_THE_SAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Type the password twice the same";
                 case GERMAN -> "Gib das Passwort zweimal gleich ein";
                 case SPANISH -> "Escribe la misma contraseña dos veces";
@@ -5170,7 +5206,7 @@ public enum Lang {
         }
 
         public String MAKING_THE_LOGIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Making the login…";
                 case GERMAN -> "Anmeldung wird erstellt…";
                 case SPANISH -> "Creando el acceso…";
@@ -5180,7 +5216,7 @@ public enum Lang {
         }
 
         public String REMOVE_THE_LOGIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove the login: a chat app that signs in with it no longer can";
                 case GERMAN -> "Anmeldung entfernen: Eine Chat-App, die sich damit anmeldet, kann es nicht mehr";
                 case SPANISH -> "Quitar el acceso: una app de chat que entre con él ya no podrá";
@@ -5190,7 +5226,7 @@ public enum Lang {
         }
 
         public String REMOVE_THE_TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove the token: a chat app that signs in with it no longer can";
                 case GERMAN -> "Token entfernen: Eine Chat-App, die sich damit anmeldet, kann es nicht mehr";
                 case SPANISH -> "Quitar el token: una app de chat que entre con él ya no podrá";
@@ -5201,7 +5237,7 @@ public enum Lang {
 
         /// A token's tag while its hash is not saved yet.
         public String NOT_SAVED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "not saved yet";
                 case GERMAN -> "noch nicht gespeichert";
                 case SPANISH -> "aún sin guardar";
@@ -5211,7 +5247,7 @@ public enum Lang {
         }
 
         public String COPY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy";
                 case GERMAN -> "Kopieren";
                 case SPANISH -> "Copiar";
@@ -5221,7 +5257,7 @@ public enum Lang {
         }
 
         public String COPIED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copied";
                 case GERMAN -> "Kopiert";
                 case SPANISH -> "Copiado";
@@ -5231,7 +5267,7 @@ public enum Lang {
         }
 
         public String A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Setup code with the address and the token: whoever scans it is signed in at once. Show it to your own devices only.";
                 case GERMAN -> "Einrichtungscode mit Adresse und Token: Wer ihn scannt, ist sofort angemeldet. Zeig ihn nur deinen eigenen Geräten.";
                 case SPANISH -> "Código de configuración con la dirección y el token: quien lo escanee inicia sesión al instante. Muéstralo solo a tus propios dispositivos.";
@@ -5242,7 +5278,7 @@ public enum Lang {
 
         /// What follows [#A_CHAT_APP_THAT_SCANS_THIS_GETS_THE_ADDRESS_AND_THE_TOKEN] for an address the user may correct; not for the lamp's own address from anywhere.
         public String CORRECT_THE_ADDRESS_IF_THE_APP_HAS_TO_USE_ANOTHER_ONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Correct the address if the app has to use another one.";
                 case GERMAN -> "Korrigiere die Adresse, wenn die App eine andere braucht.";
                 case SPANISH -> "Corrige la dirección si la app necesita otra.";
@@ -5252,7 +5288,7 @@ public enum Lang {
         }
 
         public String THIS_ADDRESS_WORKS_ON_THIS_COMPUTER_ONLY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This address works on this computer only. For a phone, choose that it is open to other machines.";
                 case GERMAN -> "Diese Adresse funktioniert nur auf diesem Computer. Für ein Handy muss er für andere Geräte offen sein.";
                 case SPANISH -> "Esta dirección solo funciona en este ordenador. Para un móvil, elige que esté abierto a otras máquinas.";
@@ -5262,7 +5298,7 @@ public enum Lang {
         }
 
         public String WEB_PAGES_THAT_MAY_USE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WEB PAGES THAT MAY USE IT";
                 case GERMAN -> "WEBSEITEN, DIE IHN NUTZEN DÜRFEN";
                 case SPANISH -> "PÁGINAS WEB QUE PUEDEN USARLO";
@@ -5272,7 +5308,7 @@ public enum Lang {
         }
 
         public String ONE_PER_LINE_SUCH_AS_HTTPS_CHAT_EXAMPLE_COM() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "One per line, such as https://chat.example.com. Apps and scripts need none.";
                 case GERMAN -> "Eine pro Zeile, etwa https://chat.example.com. Apps und Skripte brauchen keine.";
                 case SPANISH -> "Una por línea, como https://chat.example.com. Las apps y los scripts no necesitan ninguna.";
@@ -5282,7 +5318,7 @@ public enum Lang {
         }
 
         public String NAMES_IT_ANSWERS_TO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "NAMES IT ANSWERS TO";
                 case GERMAN -> "NAMEN, AUF DIE ER HÖRT";
                 case SPANISH -> "NOMBRES A LOS QUE RESPONDE";
@@ -5292,7 +5328,7 @@ public enum Lang {
         }
 
         public String BESIDES_LOCALHOST_ONE_PER_LINE_SUCH_AS_AGENT_EXAMPLE_COM() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Besides localhost, one per line, such as agent.example.com: the names other machines reach it by.";
                 case GERMAN -> "Außer localhost, einer pro Zeile, etwa agent.example.com: die Namen, unter denen andere Rechner ihn erreichen.";
                 case SPANISH -> "Además de localhost, uno por línea, como agent.example.com: los nombres con los que lo alcanzan otros equipos.";
@@ -5304,7 +5340,7 @@ public enum Lang {
         // ─── saving ────────────────────────────────────────────────────────────────────────
 
         public String UNDO_CHANGES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Undo changes";
                 case GERMAN -> "Änderungen verwerfen";
                 case SPANISH -> "Deshacer los cambios";
@@ -5314,7 +5350,7 @@ public enum Lang {
         }
 
         public String SAVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save";
                 case GERMAN -> "Speichern";
                 case SPANISH -> "Guardar";
@@ -5324,7 +5360,7 @@ public enum Lang {
         }
 
         public String SAVING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saving…";
                 case GERMAN -> "Speichere…";
                 case SPANISH -> "Guardando…";
@@ -5334,7 +5370,7 @@ public enum Lang {
         }
 
         public String WRITE_THESE_SETTINGS_INTO_THE_GENIES_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Write these settings into the genie's lamp";
                 case GERMAN -> "Diese Einstellungen in die Lampe des Dschinns schreiben";
                 case SPANISH -> "Escribir estos ajustes en la lámpara del genio";
@@ -5346,7 +5382,7 @@ public enum Lang {
         // ─── how it works ──────────────────────────────────────────────────────────────────
 
         public String HOW_HOST_ACCESS_WORKS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "How host access works";
                 case GERMAN -> "So funktioniert der Rechnerzugriff";
                 case SPANISH -> "Cómo funciona el acceso al equipo";
@@ -5356,7 +5392,7 @@ public enum Lang {
         }
 
         public String FOLD_THE_EXPLANATION_AWAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Fold the explanation away";
                 case GERMAN -> "Erklärung einklappen";
                 case SPANISH -> "Ocultar la explicación";
@@ -5366,7 +5402,7 @@ public enum Lang {
         }
 
         public String HOW_IT_WORKS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "HOW IT WORKS";
                 case GERMAN -> "SO FUNKTIONIERT ES";
                 case SPANISH -> "CÓMO FUNCIONA";
@@ -5376,7 +5412,7 @@ public enum Lang {
         }
 
         public String A_REQUEST_THE_ALLOWLISTS_THE_CHECKER_YOU_WHERE_ASKED_IT_HAPPENS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A request  →  the allowlists  →  the checker  →  you, where asked  →  it happens";
                 case GERMAN -> "Eine Anfrage  →  die Ordnerlisten  →  der Prüfer  →  du, wo du gefragt wirst  →  sie wird ausgeführt";
                 case SPANISH -> "Una petición  →  las listas de carpetas  →  el revisor  →  tú, donde se te pregunta  →  se lleva a cabo";
@@ -5386,7 +5422,7 @@ public enum Lang {
         }
 
         public String THE_ALLOWLISTS_ARE_CHECKED_BY_OILLAMP_ITSELF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The allowlists are checked by oillamp itself, not by a model. A path outside them is refused at once, unless you are asked. Each folder includes everything below it, and a link cannot lead out of one. A folder it may change, it may read too.";
                 case GERMAN -> "Die Ordnerlisten prüft oillamp selbst, kein Modell. Ein Pfad außerhalb wird sofort abgelehnt, außer du wirst gefragt. Jeder Ordner schließt alles darunter ein, und ein Link führt nicht aus ihm hinaus. Einen Ordner, den er ändern darf, darf er auch lesen.";
                 case SPANISH -> "Las listas de carpetas las comprueba el propio oillamp, no un modelo. Una ruta fuera de ellas se rechaza enseguida, salvo que se te pregunte. Cada carpeta incluye todo lo que hay debajo, y un enlace no puede sacar de ella. Una carpeta que puede cambiar, también puede leerla.";
@@ -5396,7 +5432,7 @@ public enum Lang {
         }
 
         public String THE_CHECKER_IS_ANOTHER_AI_MODEL_IT_SEES_YOUR_INSTRUCTIONS_AND_WHAT_THE_GENIE_DOES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The checker is another AI model. oillamp asks it about every request, with your instructions, what you asked " + genie + " and what it just did, and the checker allows or refuses. What " + genie + " writes is only information to it: nothing " + genie + " writes can change your instructions.";
                 case GERMAN -> "Der Prüfer ist ein anderes KI-Modell. oillamp fragt ihn bei jeder Anfrage, mit deinen Anweisungen, deinem Auftrag an " + genie + " und dem, was er gerade getan hat, und der Prüfer erlaubt oder verweigert. Was " + genie + " schreibt, ist für ihn nur Information: Nichts davon kann deine Anweisungen ändern.";
                 case SPANISH -> "El revisor es otro modelo de IA. oillamp le pregunta por cada petición, con tus instrucciones, lo que le pediste a " + genie + " y lo que acaba de hacer, y el revisor la permite o la rechaza. Lo que escribe " + genie + " es solo información para él: nada de lo que escriba puede cambiar tus instrucciones.";
@@ -5406,7 +5442,7 @@ public enum Lang {
         }
 
         public String WHEN_YOU_ARE_ASKED_THE_QUESTION_APPEARS_AT_THE_TOP_OF_THE_GENIES_PAGES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "When you are asked, the question appears at the top of the genie's pages, with Refuse and Allow. No answer within a minute counts as no.";
                 case GERMAN -> "Wirst du gefragt, erscheint die Frage oben auf den Seiten des Dschinns, mit Ablehnen und Erlauben. Kommt binnen einer Minute keine Antwort, gilt das als Nein.";
                 case SPANISH -> "Cuando se te pregunta, la pregunta aparece arriba, en las páginas del genio, con Rechazar y Permitir. Si no respondes en un minuto, cuenta como un no.";
@@ -5416,7 +5452,7 @@ public enum Lang {
         }
 
         public String A_COMMAND_ONCE_ALLOWED_IS_NOT_FENCED_BY_THE_ALLOWLISTS_BEYOND_WHERE_IT_STARTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "One limit to know: a command, once allowed, is not fenced by the allowlists beyond the folder it starts in. It can do anything you can, so only the checker and you stand between a command and your files.";
                 case GERMAN -> "Eine Grenze solltest du kennen: Ein erlaubter Befehl wird von den Ordnerlisten nur darin begrenzt, wo er startet. Er kann alles, was du kannst, also stehen nur der Prüfer und du zwischen einem Befehl und deinen Dateien.";
                 case SPANISH -> "Un límite que conviene saber: un comando, una vez permitido, no queda cercado por las listas más allá de la carpeta en la que empieza. Puede hacer todo lo que tú puedes, así que entre un comando y tus archivos solo estáis el revisor y tú.";
@@ -5427,7 +5463,7 @@ public enum Lang {
 
         /// The heading of the banner that says the page has changes not saved yet.
         public String NOT_SAVED_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not saved yet";
                 case GERMAN -> "Noch nicht gespeichert";
                 case SPANISH -> "Aún sin guardar";
@@ -5439,7 +5475,7 @@ public enum Lang {
         /// While the genie sleeps: which `parts` have changes, such as "Web and AG-UI", and that only Save
         /// puts them into effect.
         public String YOUR_CHANGES_TO_LIVE_ON_THIS_PAGE_ONLY(String parts, String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your changes to " + parts + " are only on this page. " + genie + " wakes with what is saved.";
                 case GERMAN -> "Deine Änderungen an " + parts + " gibt es nur auf dieser Seite. " + genie + " wacht mit dem auf, was gespeichert ist.";
                 case SPANISH -> "Tus cambios en " + parts + " solo están en esta página. " + genie + " despierta con lo que está guardado.";
@@ -5450,7 +5486,7 @@ public enum Lang {
 
         /// The user asked the genie to wake while `parts` had changes not saved yet: it waits.
         public String IT_WAITS_TO_WAKE_UNTIL_YOU_SAVE_OR_DISCARD(String parts, String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " has not woken yet: your changes to " + parts + " are not saved. Save them, and it wakes with them; discard them, and it wakes with what is saved.";
                 case GERMAN -> genie + " ist noch nicht aufgewacht: Deine Änderungen an " + parts + " sind nicht gespeichert. Speichere sie, dann wacht " + genie + " mit ihnen auf; verwirf sie, dann mit dem, was gespeichert ist.";
                 case SPANISH -> genie + " aún no ha despertado: tus cambios en " + parts + " no están guardados. Guárdalos y despertará con ellos; descártalos y despertará con lo guardado.";
@@ -5461,7 +5497,7 @@ public enum Lang {
 
         /// The genie is awake, and `parts` have changes not saved: they do nothing.
         public String IT_WOKE_WITHOUT_YOUR_CHANGES_TO(String parts, String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " woke with what is saved: your changes to " + parts + " are not saved and do nothing. Send it to sleep to save them, or undo them.";
                 case GERMAN -> genie + " ist mit dem aufgewacht, was gespeichert ist: Deine Änderungen an " + parts + " sind nicht gespeichert und wirken nicht. Schick " + genie + " schlafen, um sie zu speichern, oder mach sie rückgängig.";
                 case SPANISH -> genie + " despertó con lo guardado: tus cambios en " + parts + " no están guardados y no tienen efecto. Mándalo a dormir para guardarlos, o deshazlos.";
@@ -5471,7 +5507,7 @@ public enum Lang {
         }
 
         public String SAVE_AND_WAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save and wake";
                 case GERMAN -> "Speichern und wecken";
                 case SPANISH -> "Guardar y despertar";
@@ -5481,7 +5517,7 @@ public enum Lang {
         }
 
         public String DISCARD_AND_WAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Discard and wake";
                 case GERMAN -> "Verwerfen und wecken";
                 case SPANISH -> "Descartar y despertar";
@@ -5492,7 +5528,7 @@ public enum Lang {
 
         /// What the banner's Save says to a pointer that rests on it.
         public String SAVE_EVERY_PART_WITH_CHANGES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Write the changes of every part into the genie's lamp";
                 case GERMAN -> "Die Änderungen aller Bereiche in die Lampe des Dschinns schreiben";
                 case SPANISH -> "Escribir los cambios de todas las partes en la lámpara del genio";
@@ -5503,7 +5539,7 @@ public enum Lang {
 
         /// `names` in a row, the last two joined with "and", such as "Web and AG-UI".
         public String AND(java.util.List<String> names) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> joined(names, ", ", " and ");
                 case GERMAN -> joined(names, ", ", " und ");
                 case SPANISH -> joined(names, ", ", " y ");
@@ -5514,7 +5550,7 @@ public enum Lang {
 
         /// Before the address the AG-UI server listens at, while it runs.
         public String LISTENING_AT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Listening at";
                 case GERMAN -> "Erreichbar unter";
                 case SPANISH -> "Escuchando en";
@@ -5525,7 +5561,7 @@ public enum Lang {
 
         /// What Copy beside the server's address says to a pointer that rests on it.
         public String COPY_THE_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy the address, for a chat app on this computer";
                 case GERMAN -> "Die Adresse kopieren, für eine Chat-App auf diesem Computer";
                 case SPANISH -> "Copiar la dirección, para una app de chat en este ordenador";
@@ -5535,7 +5571,7 @@ public enum Lang {
         }
 
         public String NOT_RUNNING_IT_STARTS_WHEN_WAKES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not running: " + genie + " sleeps. The server starts when " + genie + " wakes.";
                 case GERMAN -> "Läuft nicht: " + genie + " schläft. Der Server startet, wenn " + genie + " aufwacht.";
                 case SPANISH -> "No está en marcha: " + genie + " duerme. El servidor arranca cuando " + genie + " despierta.";
@@ -5545,7 +5581,7 @@ public enum Lang {
         }
 
         public String NOT_RUNNING_AG_UI_IS_OFF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not running: AG-UI is off.";
                 case GERMAN -> "Läuft nicht: AG-UI ist aus.";
                 case SPANISH -> "No está en marcha: AG-UI está desactivado.";
@@ -5555,7 +5591,7 @@ public enum Lang {
         }
 
         public String NOT_RUNNING_IT_WOKE_WITH_AG_UI_OFF(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not running: " + genie + " woke with AG-UI off.";
                 case GERMAN -> "Läuft nicht: " + genie + " ist mit ausgeschaltetem AG-UI aufgewacht.";
                 case SPANISH -> "No está en marcha: " + genie + " despertó con AG-UI desactivado.";
@@ -5565,7 +5601,7 @@ public enum Lang {
         }
 
         public String NOT_RUNNING_YET_IT_IS_WAKING(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not running yet: " + genie + " is waking.";
                 case GERMAN -> "Läuft noch nicht: " + genie + " wacht gerade auf.";
                 case SPANISH -> "Aún no está en marcha: " + genie + " está despertando.";
@@ -5577,7 +5613,7 @@ public enum Lang {
         /// The AG-UI server runs with other settings than the lamp's file has, as after the file was
         /// changed by hand.
         public String IT_RUNS_OTHER_SETTINGS_THAN_THESE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The server runs with the settings " + genie + " woke with, which differ from these: the lamp's file changed since. These take effect when " + genie + " wakes next.";
                 case GERMAN -> "Der Server läuft mit den Einstellungen, mit denen " + genie + " aufgewacht ist, und die weichen von diesen ab: Die Datei der Lampe hat sich seitdem geändert. Diese gelten, wenn " + genie + " das nächste Mal aufwacht.";
                 case SPANISH -> "El servidor funciona con los ajustes con los que despertó " + genie + ", que no son estos: el archivo de la lámpara cambió desde entonces. Estos se aplican cuando " + genie + " despierte la próxima vez.";
@@ -5587,7 +5623,7 @@ public enum Lang {
         }
 
         public String RECENT_CHAT_APPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "RECENT CHAT APPS";
                 case GERMAN -> "LETZTE CHAT-APPS";
                 case SPANISH -> "APPS DE CHAT RECIENTES";
@@ -5597,7 +5633,7 @@ public enum Lang {
         }
 
         public String NO_CHAT_APP_HAS_REACHED_IT_SINCE_IT_WOKE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No chat app has reached " + genie + " since it woke.";
                 case GERMAN -> "Seit " + genie + " aufgewacht ist, hat sich keine Chat-App gemeldet.";
                 case SPANISH -> "Ninguna app de chat ha llegado a " + genie + " desde que despertó.";
@@ -5607,7 +5643,7 @@ public enum Lang {
         }
 
         public String WHAT_CHAT_APPS_DID_SINCE_IT_WOKE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What chat apps did since " + genie + " woke, the latest first. A refused one tells you what to change.";
                 case GERMAN -> "Was Chat-Apps getan haben, seit " + genie + " aufgewacht ist, das Neueste zuerst. Eine abgewiesene sagt dir, was du ändern musst.";
                 case SPANISH -> "Lo que hicieron las apps de chat desde que " + genie + " despertó, lo último primero. Una rechazada te dice qué cambiar.";
@@ -5617,7 +5653,7 @@ public enum Lang {
         }
 
         public String A_PROGRAM_WITHOUT_A_NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A program without a name";
                 case GERMAN -> "Ein Programm ohne Namen";
                 case SPANISH -> "Un programa sin nombre";
@@ -5628,7 +5664,7 @@ public enum Lang {
 
         /// A chat app the server took, with the token whose SHA-256 begins with `token`.
         public String CONNECTED_WITH_THE_TOKEN(String token) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Connected, with the token " + token + "…";
                 case GERMAN -> "Verbunden, mit dem Token " + token + "…";
                 case SPANISH -> "Conectada, con el token " + token + "…";
@@ -5638,7 +5674,7 @@ public enum Lang {
         }
 
         public String REFUSED_IT_SENT_NO_TOKEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refused: it sent no token";
                 case GERMAN -> "Abgewiesen: Sie hat kein Token geschickt";
                 case SPANISH -> "Rechazada: no envió ningún token";
@@ -5649,7 +5685,7 @@ public enum Lang {
 
         /// A chat app the AG-UI server refused, as its token is none of those of the genie.
         public String CONNECTED_AS(String username) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Connected as " + username;
                 case GERMAN -> "Verbunden als " + username;
                 case SPANISH -> "Conectada como " + username;
@@ -5659,7 +5695,7 @@ public enum Lang {
         }
 
         public String REFUSED_TOO_MANY_WRONG_TOKENS_FROM_ITS_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refused: too many wrong tokens from its address; it waits a minute";
                 case GERMAN -> "Abgewiesen: zu viele falsche Tokens von seiner Adresse; es wartet eine Minute";
                 case SPANISH -> "Rechazada: demasiados tokens erróneos desde su dirección; espera un minuto";
@@ -5669,7 +5705,7 @@ public enum Lang {
         }
 
         public String REFUSED_A_TOKEN_IT_DOES_NOT_KNOW(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refused: a token " + genie + " does not know";
                 case GERMAN -> "Abgewiesen: ein Token, das " + genie + " nicht kennt";
                 case SPANISH -> "Rechazada: un token que " + genie + " no conoce";
@@ -5679,7 +5715,7 @@ public enum Lang {
         }
 
         public String REFUSED_THE_WEB_PAGE_MAY_NOT_USE_IT(String origin) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refused: the web page " + origin + " may not use it";
                 case GERMAN -> "Abgewiesen: Die Webseite " + origin + " darf ihn nicht nutzen";
                 case SPANISH -> "Rechazada: la página web " + origin + " no puede usarlo";
@@ -5689,7 +5725,7 @@ public enum Lang {
         }
 
         public String REFUSED_ADDRESSED_TO_A_NAME_IT_DOES_NOT_ANSWER_TO(String host) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refused: addressed to " + host + ", a name it does not answer to";
                 case GERMAN -> "Abgewiesen: an " + host + " gerichtet, einen Namen, auf den er nicht antwortet";
                 case SPANISH -> "Rechazada: dirigida a " + host + ", un nombre al que no responde";
@@ -5700,7 +5736,7 @@ public enum Lang {
 
         /// What a new token's link says first while it serves from anywhere: the lamp's address and the token, shown until the user leaves the page.
         public String SCAN_THE_CODE_WITH_YOUR_PHONE_OR_PASTE_THE_LINK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Scan the QR code with the chat app on your phone, or paste the link into its address field: it holds the lamp's address and the new token. It is shown until you leave this page.";
                 case GERMAN -> "Scann den QR-Code mit der Chat-App auf deinem Handy, oder füg den Link in ihr Adressfeld ein: Er enthält die Adresse der Lampe und das neue Token. Er wird gezeigt, bis du diese Seite verlässt.";
                 case SPANISH -> "Escanea el código QR con la app de chat de tu móvil, o pega el enlace en su campo de dirección: contiene la dirección de la lámpara y el token nuevo. Se muestra hasta que salgas de esta página.";
@@ -5710,7 +5746,7 @@ public enum Lang {
         }
 
         public String PASTE_THE_LINK_INTO_THE_CHAT_APPS_ADDRESS_FIELD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Paste this link into the chat app's address field: it holds the address and the new token, and sets the app up in one go. Copy it before you save.";
                 case GERMAN -> "Füg diesen Link in das Adressfeld der Chat-App ein: Er enthält die Adresse und das neue Token und richtet die App in einem Schritt ein. Kopier ihn vor dem Speichern.";
                 case SPANISH -> "Pega este enlace en el campo de dirección de la app de chat: contiene la dirección y el token nuevo, y configura la app de una vez. Cópialo antes de guardar.";
@@ -5720,7 +5756,7 @@ public enum Lang {
         }
 
         public String COPY_THE_LINK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Copy the link";
                 case GERMAN -> "Link kopieren";
                 case SPANISH -> "Copiar el enlace";
@@ -5730,7 +5766,7 @@ public enum Lang {
         }
 
         public String SHOW_THE_CODE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show the setup QR code";
                 case GERMAN -> "Einrichtungs-QR-Code zeigen";
                 case SPANISH -> "Mostrar el código QR de configuración";
@@ -5740,7 +5776,7 @@ public enum Lang {
         }
 
         public String HIDE_THE_CODE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hide the QR code";
                 case GERMAN -> "QR-Code verbergen";
                 case SPANISH -> "Ocultar el código QR";
@@ -5750,7 +5786,7 @@ public enum Lang {
         }
 
         public String ADDRESS_IN_THE_LINK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Address in the link";
                 case GERMAN -> "Adresse im Link";
                 case SPANISH -> "Dirección del enlace";
@@ -5760,7 +5796,7 @@ public enum Lang {
         }
 
         public String THE_TOKEN_ALONE_FOR_A_CHAT_APP_THAT_ASKS_FOR_IT_SEPARATELY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The token alone, for a chat app that asks for the address and the token separately.";
                 case GERMAN -> "Nur das Token, für eine Chat-App, die Adresse und Token getrennt abfragt.";
                 case SPANISH -> "Solo el token, para una app de chat que pide la dirección y el token por separado.";
@@ -5770,7 +5806,7 @@ public enum Lang {
         }
 
         public String ADVANCED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Advanced";
                 case GERMAN -> "Erweitert";
                 case SPANISH -> "Avanzado";
@@ -5781,7 +5817,7 @@ public enum Lang {
 
         /// What the folded Advanced part holds, beside its button.
         public String WEB_PAGES_AND_NAMES_ONLY_FOR_BROWSERS_AND_PROXIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Web pages that may use it, and the names it answers to. Most chat apps need neither.";
                 case GERMAN -> "Webseiten, die ihn nutzen dürfen, und die Namen, auf die er antwortet. Die meisten Chat-Apps brauchen beides nicht.";
                 case SPANISH -> "Páginas web que pueden usarlo y nombres a los que responde. La mayoría de las apps de chat no necesitan ninguno.";
@@ -5791,7 +5827,7 @@ public enum Lang {
         }
 
         public String HOW_CHAT_APPS_REACH_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "How chat apps reach it";
                 case GERMAN -> "Wie Chat-Apps ihn erreichen";
                 case SPANISH -> "Cómo lo alcanzan las apps de chat";
@@ -5801,7 +5837,7 @@ public enum Lang {
         }
 
         public String A_CHAT_APP_THE_ADDRESS_A_TOKEN_IT_ANSWERS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A chat app  →  http://address:port  →  a token  →  " + genie + " answers";
                 case GERMAN -> "Eine Chat-App  →  http://Adresse:Port  →  ein Token  →  " + genie + " antwortet";
                 case SPANISH -> "Una app de chat  →  http://dirección:puerto  →  un token  →  " + genie + " responde";
@@ -5811,7 +5847,7 @@ public enum Lang {
         }
 
         public String ON_THIS_COMPUTER_IT_LISTENS_ON_127_0_0_1() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "On this computer: the server listens on 127.0.0.1, the address by which this computer reaches itself. Only programs on this computer reach it, such as a chat app or a browser here.";
                 case GERMAN -> "Auf diesem Rechner: Der Server lauscht auf 127.0.0.1, der Adresse, unter der dieser Rechner sich selbst erreicht. Nur Programme auf diesem Rechner erreichen ihn, etwa eine Chat-App oder ein Browser hier.";
                 case SPANISH -> "En este ordenador: el servidor escucha en 127.0.0.1, la dirección con la que este ordenador se alcanza a sí mismo. Solo lo alcanzan los programas de este ordenador, como una app de chat o un navegador.";
@@ -5821,7 +5857,7 @@ public enum Lang {
         }
 
         public String OPEN_IT_LISTENS_ON_EVERY_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Open to other machines: it listens on every address of this computer, so a phone or another computer reaches it too, through your network or a tunnel.";
                 case GERMAN -> "Offen für andere Rechner: Er lauscht auf jeder Adresse dieses Rechners, also erreicht ihn auch ein Handy oder ein anderer Rechner, über dein Netzwerk oder einen Tunnel.";
                 case SPANISH -> "Abierto a otras máquinas: escucha en todas las direcciones de este ordenador, así que también lo alcanza un móvil u otro ordenador, a través de tu red o de un túnel.";
@@ -5831,7 +5867,7 @@ public enum Lang {
         }
 
         public String IT_SPEAKS_PLAIN_HTTP_NOT_HTTPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The server speaks plain HTTP, never HTTPS: an address that begins with https:// does not reach it. On this computer that is safe. For other machines, put a reverse proxy in front of it, such as Caddy or nginx, or a tunnel that brings HTTPS, and give the chat app the proxy's https:// address.";
                 case GERMAN -> "Der Server spricht einfaches HTTP, nie HTTPS: Eine Adresse, die mit https:// beginnt, erreicht ihn nicht. Auf diesem Rechner ist das sicher. Für andere Rechner setz einen Reverse-Proxy davor, etwa Caddy oder nginx, oder einen Tunnel, der HTTPS mitbringt, und gib der Chat-App die https://-Adresse des Proxys.";
                 case SPANISH -> "El servidor habla HTTP sin cifrar, nunca HTTPS: una dirección que empieza por https:// no lo alcanza. En este ordenador es seguro. Para otras máquinas, pon delante un proxy inverso, como Caddy o nginx, o un túnel que aporte HTTPS, y da a la app de chat la dirección https:// del proxy.";
@@ -5841,7 +5877,7 @@ public enum Lang {
         }
 
         public String EVERY_REQUEST_NEEDS_ONE_OF_THE_TOKENS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every request needs one of the tokens below. Whoever holds one can do what " + genie + " can do.";
                 case GERMAN -> "Jede Anfrage braucht eines der Tokens unten. Wer eines hat, kann alles, was " + genie + " kann.";
                 case SPANISH -> "Cada petición necesita uno de los tokens de abajo. Quien tenga uno puede hacer lo que " + genie + " puede hacer.";
@@ -5851,7 +5887,7 @@ public enum Lang {
         }
 
         public String WHAT_A_WEB_PAGES_ORIGIN_IS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What a web page's origin is";
                 case GERMAN -> "Was der Ursprung einer Webseite ist";
                 case SPANISH -> "Qué es el origen de una página web";
@@ -5861,7 +5897,7 @@ public enum Lang {
         }
 
         public String WHEN_YOU_NEED_THIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHEN YOU NEED THIS";
                 case GERMAN -> "WANN DU DAS BRAUCHST";
                 case SPANISH -> "CUÁNDO LO NECESITAS";
@@ -5871,7 +5907,7 @@ public enum Lang {
         }
 
         public String ONLY_FOR_A_CHAT_APP_THAT_IS_A_WEB_PAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Only for a chat app that is a web page in a browser. Apps on a computer or a phone, and scripts, need nothing here.";
                 case GERMAN -> "Nur für eine Chat-App, die eine Webseite im Browser ist. Apps auf einem Rechner oder Handy und Skripte brauchen hier nichts.";
                 case SPANISH -> "Solo para una app de chat que es una página web en un navegador. Las apps de un ordenador o un móvil, y los scripts, no necesitan nada aquí.";
@@ -5881,7 +5917,7 @@ public enum Lang {
         }
 
         public String AN_ORIGIN_IS_THE_BEGINNING_OF_AN_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A web page's origin is the beginning of its address: the scheme, the host name and the port, if there is one, such as https://chat.example.com or http://localhost:5173. No path, and no / at the end.";
                 case GERMAN -> "Der Ursprung einer Webseite ist der Anfang ihrer Adresse: Schema, Hostname und, falls vorhanden, Port, etwa https://chat.example.com oder http://localhost:5173. Kein Pfad und kein / am Ende.";
                 case SPANISH -> "El origen de una página web es el principio de su dirección: el esquema, el nombre del host y el puerto, si lo hay, como https://chat.example.com o http://localhost:5173. Sin ruta, y sin / al final.";
@@ -5891,7 +5927,7 @@ public enum Lang {
         }
 
         public String A_BROWSER_NAMES_THE_ORIGIN_OF_EVERY_PAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A browser tells the server the origin of every page that sends it a request, and the page cannot change that. The server refuses pages from an origin not listed here, even with a token: so a page that got hold of a token still cannot use it from your browser.";
                 case GERMAN -> "Ein Browser nennt dem Server den Ursprung jeder Seite, die ihm eine Anfrage schickt, und die Seite kann das nicht ändern. Der Server weist Seiten ab, deren Ursprung hier nicht steht, auch mit Token: So kann eine Seite, die an ein Token gekommen ist, es trotzdem nicht aus deinem Browser nutzen.";
                 case SPANISH -> "Un navegador le dice al servidor el origen de cada página que le envía una petición, y la página no puede cambiarlo. El servidor rechaza las páginas de un origen que no esté aquí, aunque traigan un token: así, una página que consiguió un token no puede usarlo desde tu navegador.";
@@ -5901,7 +5937,7 @@ public enum Lang {
         }
 
         public String THIS_IS_NOT_THE_SERVERS_OWN_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This is not the server's own address: that one goes into the chat app.";
                 case GERMAN -> "Das ist nicht die Adresse des Servers selbst: Die kommt in die Chat-App.";
                 case SPANISH -> "Esta no es la dirección del propio servidor: esa va en la app de chat.";
@@ -5911,7 +5947,7 @@ public enum Lang {
         }
 
         public String WHAT_THESE_NAMES_ARE_FOR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What these names are for";
                 case GERMAN -> "Wofür diese Namen sind";
                 case SPANISH -> "Para qué sirven estos nombres";
@@ -5921,7 +5957,7 @@ public enum Lang {
         }
 
         public String ONLY_WHEN_IT_IS_REACHED_UNDER_A_NAME_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Only when a reverse proxy, or another machine, reaches the server under a name of its own, such as agent.example.com.";
                 case GERMAN -> "Nur wenn ein Reverse-Proxy oder ein anderer Rechner den Server unter einem eigenen Namen erreicht, etwa agent.example.com.";
                 case SPANISH -> "Solo cuando un proxy inverso, u otra máquina, alcanza el servidor con un nombre propio, como agent.example.com.";
@@ -5931,7 +5967,7 @@ public enum Lang {
         }
 
         public String EVERY_REQUEST_NAMES_THE_HOST_IT_IS_ADDRESSED_TO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every request names the host it is addressed to. The server answers localhost, 127.0.0.1 and [::1], and the names listed here, and refuses any other: so a web page that points a name of its own at this computer cannot talk to it.";
                 case GERMAN -> "Jede Anfrage nennt den Host, an den sie gerichtet ist. Der Server antwortet localhost, 127.0.0.1 und [::1] und den Namen hier, und weist jeden anderen ab: So kann eine Webseite, die einen eigenen Namen auf diesen Rechner zeigen lässt, nicht mit ihm sprechen.";
                 case SPANISH -> "Cada petición nombra el host al que va dirigida. El servidor responde a localhost, 127.0.0.1 y [::1], y a los nombres de aquí, y rechaza cualquier otro: así, una página web que apunta un nombre propio a este ordenador no puede hablar con él.";
@@ -5941,7 +5977,7 @@ public enum Lang {
         }
 
         public String WRITE_THE_HOST_NAME_ALONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Write the host name alone: no https://, no port, no path.";
                 case GERMAN -> "Schreib nur den Hostnamen: kein https://, kein Port, kein Pfad.";
                 case SPANISH -> "Escribe solo el nombre del host: sin https://, sin puerto y sin ruta.";
@@ -5955,7 +5991,7 @@ public enum Lang {
     /// went wrong in Genies, and its log.
     public record NotificationsPage(Lang lang) {
         public String NOTIFICATIONS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Notifications";
                 case GERMAN -> "Benachrichtigungen";
                 case SPANISH -> "Notificaciones";
@@ -5965,7 +6001,7 @@ public enum Lang {
         }
 
         public String WHAT_THE_LAMP_ASKED_AND_TOLD_YOU(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What " + genie + "'s lamp asked you and told you, and what went on inside Genies.";
                 case GERMAN -> "Was die Lampe von " + genie + " dich gefragt und dir gesagt hat, und was in Genies vor sich ging.";
                 case SPANISH -> "Lo que la lámpara de " + genie + " te preguntó y te contó, y lo que pasó dentro de Genies.";
@@ -5975,7 +6011,7 @@ public enum Lang {
         }
 
         public String ASKED_OF_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Asked of you";
                 case GERMAN -> "Fragen an dich";
                 case SPANISH -> "Preguntas para ti";
@@ -5985,7 +6021,7 @@ public enum Lang {
         }
 
         public String NOTHING_WAS_ASKED_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing was asked yet.";
                 case GERMAN -> "Bisher wurde nichts gefragt.";
                 case SPANISH -> "Aún no se ha preguntado nada.";
@@ -5995,7 +6031,7 @@ public enum Lang {
         }
 
         public String FROM_THE_LAMP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "From the lamp";
                 case GERMAN -> "Von der Lampe";
                 case SPANISH -> "De la lámpara";
@@ -6005,7 +6041,7 @@ public enum Lang {
         }
 
         public String NOTHING_WAS_REPORTED_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing was reported yet.";
                 case GERMAN -> "Bisher wurde nichts gemeldet.";
                 case SPANISH -> "Aún no se ha informado nada.";
@@ -6015,7 +6051,7 @@ public enum Lang {
         }
 
         public String INSIDE_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Inside Genies";
                 case GERMAN -> "In Genies";
                 case SPANISH -> "Dentro de Genies";
@@ -6025,7 +6061,7 @@ public enum Lang {
         }
 
         public String NOTHING_WENT_WRONG() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing went wrong.";
                 case GERMAN -> "Nichts ist schiefgelaufen.";
                 case SPANISH -> "Nada salió mal.";
@@ -6035,7 +6071,7 @@ public enum Lang {
         }
 
         public String CLEAR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Clear";
                 case GERMAN -> "Leeren";
                 case SPANISH -> "Vaciar";
@@ -6045,7 +6081,7 @@ public enum Lang {
         }
 
         public String REMOVE_ALL_BUT_THE_QUESTIONS_STILL_WAITING_FOR_YOUR_ANSWER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove all of these, but the questions still waiting for your answer";
                 case GERMAN -> "Alle entfernen, außer den Fragen, die noch auf deine Antwort warten";
                 case SPANISH -> "Quitar todo, salvo las preguntas que aún esperan tu respuesta";
@@ -6055,7 +6091,7 @@ public enum Lang {
         }
 
         public String REMOVE_WHAT_WENT_WRONG_THE_ERROR_LOG_KEEPS_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove what went wrong from here; the error log keeps it";
                 case GERMAN -> "Entfernt, was schiefgelaufen ist, von hier; das Fehlerprotokoll behält es";
                 case SPANISH -> "Quita de aquí lo que salió mal; el registro de errores lo conserva";
@@ -6065,7 +6101,7 @@ public enum Lang {
         }
 
         public String REMOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove";
                 case GERMAN -> "Entfernen";
                 case SPANISH -> "Quitar";
@@ -6075,7 +6111,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_SHOW_OR_HIDE_THE_DETAILS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to show or hide the details";
                 case GERMAN -> "Klicken, um die Details zu zeigen oder auszublenden";
                 case SPANISH -> "Haz clic para mostrar u ocultar los detalles";
@@ -6085,7 +6121,7 @@ public enum Lang {
         }
 
         public String ASKED_YOU(String what) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Asked you: " + what;
                 case GERMAN -> "Hat dich gefragt: " + what;
                 case SPANISH -> "Te preguntó: " + what;
@@ -6095,7 +6131,7 @@ public enum Lang {
         }
 
         public String ASKED_TO_PUBLISH_THE_WEB_SERVER_ON_PORT(int port) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Asked to publish the web server on port " + port;
                 case GERMAN -> "Wollte den Webserver auf Port " + port + " veröffentlichen";
                 case SPANISH -> "Pidió publicar el servidor web del puerto " + port;
@@ -6105,7 +6141,7 @@ public enum Lang {
         }
 
         public String LISTENS_ON_PORT_NOW_OPEN_TO_YOUR_BROWSER(int port) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Listens on port " + port + ", now open to your browser";
                 case GERMAN -> "Lauscht auf Port " + port + ", jetzt offen für deinen Browser";
                 case SPANISH -> "Escucha en el puerto " + port + ", ahora abierto a tu navegador";
@@ -6115,7 +6151,7 @@ public enum Lang {
         }
 
         public String PORT_OPEN_TO_YOUR_BROWSER_AS_THE_LAMP_LISTS_IT(int port, String name) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Port " + port + " is open to your browser, as the lamp lists it for " + name;
                 case GERMAN -> "Port " + port + " ist offen für deinen Browser, wie die Lampe ihn für " + name + " vorsieht";
                 case SPANISH -> "El puerto " + port + " está abierto a tu navegador, como la lámpara lo indica para " + name;
@@ -6125,7 +6161,7 @@ public enum Lang {
         }
 
         public String THE_LINK_LEADS_TO_PORT_IN_THE_SANDBOX(String link, int port) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> link + " leads to port " + port + " in the sandbox. Whatever listens there answers, if anything does.";
                 case GERMAN -> link + " führt zu Port " + port + " in der Sandbox. Dort antwortet, was auf ihm lauscht, falls etwas lauscht.";
                 case SPANISH -> link + " lleva al puerto " + port + " del sandbox. Responde lo que escuche allí, si es que algo escucha.";
@@ -6135,7 +6171,7 @@ public enum Lang {
         }
 
         public String THE_CHECKER_ALLOWED(String tool) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The checker allowed " + tool;
                 case GERMAN -> "Das prüfende Modell hat " + tool + " erlaubt";
                 case SPANISH -> "El modelo que juzga permitió " + tool;
@@ -6145,7 +6181,7 @@ public enum Lang {
         }
 
         public String THE_CHECKER_REFUSED(String tool) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The checker refused " + tool;
                 case GERMAN -> "Das prüfende Modell hat " + tool + " abgelehnt";
                 case SPANISH -> "El modelo que juzga rechazó " + tool;
@@ -6155,7 +6191,7 @@ public enum Lang {
         }
 
         public String REFUSED_A_REQUEST_FOR(String tool) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A request for " + tool + " was refused";
                 case GERMAN -> "Eine Anfrage für " + tool + " wurde abgelehnt";
                 case SPANISH -> "Se rechazó una petición de " + tool;
@@ -6165,7 +6201,7 @@ public enum Lang {
         }
 
         public String WAITS_FOR_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Waits for you";
                 case GERMAN -> "Wartet auf dich";
                 case SPANISH -> "Te espera";
@@ -6175,7 +6211,7 @@ public enum Lang {
         }
 
         public String ALLOWED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Allowed";
                 case GERMAN -> "Erlaubt";
                 case SPANISH -> "Permitido";
@@ -6185,7 +6221,7 @@ public enum Lang {
         }
 
         public String REFUSED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Refused";
                 case GERMAN -> "Abgelehnt";
                 case SPANISH -> "Rechazado";
@@ -6195,7 +6231,7 @@ public enum Lang {
         }
 
         public String UNANSWERED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Unanswered";
                 case GERMAN -> "Unbeantwortet";
                 case SPANISH -> "Sin respuesta";
@@ -6205,7 +6241,7 @@ public enum Lang {
         }
 
         public String LINK_OPEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Link open";
                 case GERMAN -> "Link offen";
                 case SPANISH -> "Enlace abierto";
@@ -6215,7 +6251,7 @@ public enum Lang {
         }
 
         public String LINK_GONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Link gone";
                 case GERMAN -> "Link weg";
                 case SPANISH -> "Enlace caducado";
@@ -6225,7 +6261,7 @@ public enum Lang {
         }
 
         public String WARNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Warning";
                 case GERMAN -> "Warnung";
                 case SPANISH -> "Aviso";
@@ -6235,7 +6271,7 @@ public enum Lang {
         }
 
         public String SHOW_THE_LOG() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show the log";
                 case GERMAN -> "Protokoll zeigen";
                 case SPANISH -> "Mostrar el registro";
@@ -6245,7 +6281,7 @@ public enum Lang {
         }
 
         public String HIDE_THE_LOG() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hide the log";
                 case GERMAN -> "Protokoll ausblenden";
                 case SPANISH -> "Ocultar el registro";
@@ -6255,7 +6291,7 @@ public enum Lang {
         }
 
         public String FILTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Filter…";
                 case GERMAN -> "Filtern…";
                 case SPANISH -> "Filtrar…";
@@ -6265,7 +6301,7 @@ public enum Lang {
         }
 
         public String WHAT_WAS_LOGGED_THE_LAST_LINES(int lines) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What Genies, its libraries and the genies' lamps logged: the last " + lines + " lines, the newest at the bottom.";
                 case GERMAN -> "Was Genies, seine Bibliotheken und die Lampen der Dschinns protokolliert haben: die letzten " + lines + " Zeilen, die neuesten unten.";
                 case SPANISH -> "Lo que registraron Genies, sus bibliotecas y las lámparas de los genios: las últimas " + lines + " líneas, las más nuevas abajo.";
@@ -6275,7 +6311,7 @@ public enum Lang {
         }
 
         public String NO_LINE_MATCHES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No line matches.";
                 case GERMAN -> "Keine Zeile passt.";
                 case SPANISH -> "Ninguna línea coincide.";
@@ -6285,7 +6321,7 @@ public enum Lang {
         }
 
         public String SHOW_LINES_OF_THIS_LEVEL_AND_ABOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show the lines of this level and above";
                 case GERMAN -> "Zeilen dieser Stufe und darüber zeigen";
                 case SPANISH -> "Mostrar las líneas de este nivel y superiores";
@@ -6300,7 +6336,7 @@ public enum Lang {
     /// are no genies.
     public record SettingsPage(Lang lang) {
         public String ASKING_FOR_THE_MODELS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Asking for the models…";
                 case GERMAN -> "Frage nach den Modellen…";
                 case SPANISH -> "Consultando los modelos…";
@@ -6310,7 +6346,7 @@ public enum Lang {
         }
 
         public String EDEN_AI_OFFERS_NO_MODELS_IN_THE_EU_JUST_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Eden AI offers no models in the EU just now.";
                 case GERMAN -> "Eden AI bietet in der EU gerade keine Modelle an.";
                 case SPANISH -> "Eden AI no ofrece ahora mismo ningún modelo en la UE.";
@@ -6320,7 +6356,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_SERVER_OFFERS_NO_MODELS_YET_PULL_ONE_FIRST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model server offers no models yet; pull one first, such as `ollama pull qwen2.5:7b`.";
                 case GERMAN -> "Der Modellserver bietet noch keine Modelle an; lade zuerst eines, etwa mit `ollama pull qwen2.5:7b`.";
                 case SPANISH -> "El servidor de modelos aún no ofrece ningún modelo; descarga uno primero, por ejemplo con `ollama pull qwen2.5:7b`.";
@@ -6330,7 +6366,7 @@ public enum Lang {
         }
 
         public String EDEN_AI_OFFERS_MODELS_IN_THE_EU(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 1 ? "Eden AI offers one model in the EU." : "Eden AI offers " + count + " models in the EU.";
                 case GERMAN -> count == 1 ? "Eden AI bietet in der EU ein Modell an." : "Eden AI bietet in der EU " + count + " Modelle an.";
                 case SPANISH -> count == 1 ? "Eden AI ofrece un modelo en la UE." : "Eden AI ofrece " + count + " modelos en la UE.";
@@ -6340,7 +6376,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_SERVER_OFFERS_MODELS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 1 ? "The model server offers one model." : "The model server offers " + count + " models.";
                 case GERMAN -> count == 1 ? "Der Modellserver bietet ein Modell an." : "Der Modellserver bietet " + count + " Modelle an.";
                 case SPANISH -> count == 1 ? "El servidor de modelos ofrece un modelo." : "El servidor de modelos ofrece " + count + " modelos.";
@@ -6350,7 +6386,7 @@ public enum Lang {
         }
 
         public String OLLAMA_IS_NOT_INSTALLED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama is not installed.";
                 case GERMAN -> "Ollama ist nicht installiert.";
                 case SPANISH -> "Ollama no está instalado.";
@@ -6360,7 +6396,7 @@ public enum Lang {
         }
 
         public String OLLAMA_DID_NOT_START_WITHIN(long seconds, String log) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama did not start within " + seconds + " seconds. What it said is in " + log + ".";
                 case GERMAN -> "Ollama ist nicht innerhalb von " + seconds + " Sekunden gestartet. Was es ausgegeben hat, steht in " + log + ".";
                 case SPANISH -> "Ollama no arrancó en " + seconds + " segundos. Lo que dijo está en " + log + ".";
@@ -6370,7 +6406,7 @@ public enum Lang {
         }
 
         public String OLLAMA_HAS_NO_MODEL_CALLED(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama has no model called " + model + ". Check its name on ollama.com/library.";
                 case GERMAN -> "Ollama kennt kein Modell namens " + model + ". Prüfe den Namen auf ollama.com/library.";
                 case SPANISH -> "Ollama no tiene ningún modelo llamado " + model + ". Comprueba el nombre en ollama.com/library.";
@@ -6380,7 +6416,7 @@ public enum Lang {
         }
 
         public String OLLAMA_COULD_NOT_DOWNLOAD(String model, String said) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama could not download " + model + ": " + said;
                 case GERMAN -> "Ollama konnte " + model + " nicht herunterladen: " + said;
                 case SPANISH -> "Ollama no pudo descargar " + model + ": " + said;
@@ -6390,7 +6426,7 @@ public enum Lang {
         }
 
         public String OLLAMA_STOPPED_DOWNLOADING_WITHOUT_SAYING_WHY(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama stopped downloading " + model + " without saying why.";
                 case GERMAN -> "Ollama hat das Herunterladen von " + model + " abgebrochen, ohne zu sagen, warum.";
                 case SPANISH -> "Ollama dejó de descargar " + model + " sin decir por qué.";
@@ -6400,7 +6436,7 @@ public enum Lang {
         }
 
         public String CANNOT_USE_TOOLS_SO_A_GENIE_COULD_NOT_WORK_WITH_IT(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> model + " cannot use tools, so a genie could not work with it. Choose a model that can: "
                     + "Genies suggests some, and ollama.com/search?c=tools lists them all.";
                 case GERMAN -> model + " kann keine Werkzeuge benutzen, ein Dschinn könnte also nicht damit arbeiten. Wähle ein Modell, das es kann: Genies schlägt einige vor, und ollama.com/search?c=tools listet alle auf.";
@@ -6411,7 +6447,7 @@ public enum Lang {
         }
 
         public String OLLAMA_COM_ANSWERED_FOR(int status, String archive) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "ollama.com answered " + status + " for " + archive + ".";
                 case GERMAN -> "ollama.com antwortete auf " + archive + " mit " + status + ".";
                 case SPANISH -> "ollama.com respondió " + status + " para " + archive + ".";
@@ -6421,7 +6457,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING_OLLAMA_FAILED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading Ollama failed: " + reason;
                 case GERMAN -> "Das Herunterladen von Ollama ist fehlgeschlagen: " + reason;
                 case SPANISH -> "La descarga de Ollama falló: " + reason;
@@ -6431,7 +6467,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING_WHAT_OLLAMA_NEEDS_FOR_AMD_GRAPHICS_CARDS_FAILED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading what Ollama needs for AMD graphics cards failed: " + reason;
                 case GERMAN -> "Das Herunterladen dessen, was Ollama für AMD-Grafikkarten braucht, ist fehlgeschlagen: " + reason;
                 case SPANISH -> "La descarga de lo que Ollama necesita para tarjetas gráficas AMD falló: " + reason;
@@ -6441,7 +6477,7 @@ public enum Lang {
         }
 
         public String UNPACKING_OLLAMA_FAILED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Unpacking Ollama failed: " + reason;
                 case GERMAN -> "Das Entpacken von Ollama ist fehlgeschlagen: " + reason;
                 case SPANISH -> "No se pudo desempaquetar Ollama: " + reason;
@@ -6451,7 +6487,7 @@ public enum Lang {
         }
 
         public String OLLAMA_ANSWERED(int status) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama answered " + status + ".";
                 case GERMAN -> "Ollama antwortete mit " + status + ".";
                 case SPANISH -> "Ollama respondió " + status + ".";
@@ -6461,7 +6497,7 @@ public enum Lang {
         }
 
         public String OLLAMA_DOES_NOT_ANSWER_ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama does not answer on this computer.";
                 case GERMAN -> "Ollama antwortet auf diesem Rechner nicht.";
                 case SPANISH -> "Ollama no responde en este equipo.";
@@ -6471,7 +6507,7 @@ public enum Lang {
         }
 
         public String LOOKING_AT_WHAT_IS_LEFT_TO_DO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Looking at what is left to do…";
                 case GERMAN -> "Sehe nach, was noch zu tun ist…";
                 case SPANISH -> "Mirando qué queda por hacer…";
@@ -6481,7 +6517,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING_OLLAMA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading Ollama…";
                 case GERMAN -> "Lade Ollama herunter…";
                 case SPANISH -> "Descargando Ollama…";
@@ -6491,7 +6527,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING_OLLAMA_SO_FAR(String amount) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading Ollama: " + amount + ".";
                 case GERMAN -> "Lade Ollama herunter: " + amount + ".";
                 case SPANISH -> "Descargando Ollama: " + amount + ".";
@@ -6501,7 +6537,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING_WHAT_OLLAMA_NEEDS_FOR_AMD_GRAPHICS_CARDS(String amount) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading what Ollama needs for AMD graphics cards: " + amount + ".";
                 case GERMAN -> "Lade herunter, was Ollama für AMD-Grafikkarten braucht: " + amount + ".";
                 case SPANISH -> "Descargando lo que Ollama necesita para tarjetas gráficas AMD: " + amount + ".";
@@ -6511,7 +6547,7 @@ public enum Lang {
         }
 
         public String STARTING_OLLAMA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Starting Ollama…";
                 case GERMAN -> "Starte Ollama…";
                 case SPANISH -> "Iniciando Ollama…";
@@ -6521,7 +6557,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading " + model + "…";
                 case GERMAN -> "Lade " + model + " herunter…";
                 case SPANISH -> "Descargando " + model + "…";
@@ -6531,7 +6567,7 @@ public enum Lang {
         }
 
         public String DOWNLOADING_SO_FAR(String model, String amount) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Downloading " + model + ": " + amount + ".";
                 case GERMAN -> "Lade " + model + " herunter: " + amount + ".";
                 case SPANISH -> "Descargando " + model + ": " + amount + ".";
@@ -6541,7 +6577,7 @@ public enum Lang {
         }
 
         public String AMOUNT_OF(String done, String total) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> done + " of " + total;
                 case GERMAN -> done + " von " + total;
                 case SPANISH -> done + " de " + total;
@@ -6551,7 +6587,7 @@ public enum Lang {
         }
 
         public String PREPARING_FOR_GENIES(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Preparing " + model + " for genies…";
                 case GERMAN -> "Bereite " + model + " für Dschinns vor…";
                 case SPANISH -> "Preparando " + model + " para los genios…";
@@ -6561,7 +6597,7 @@ public enum Lang {
         }
 
         public String TRYING_ITS_FIRST_ANSWER_LOADS_IT_WHICH_CAN_TAKE_A_FEW_MINUTES(String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Trying " + model + ". Its first answer loads it, which can take a few minutes…";
                 case GERMAN -> "Probiere " + model + " aus. Die erste Antwort lädt das Modell, das kann ein paar Minuten dauern…";
                 case SPANISH -> "Probando " + model + ". Su primera respuesta lo carga, lo que puede tardar unos minutos…";
@@ -6571,7 +6607,7 @@ public enum Lang {
         }
 
         public String STOPPED_WHAT_WAS_DOWNLOADED_OF_A_MODEL_IS_KEPT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stopped. What was downloaded of a model is kept, and getting it again goes on from there.";
                 case GERMAN -> "Angehalten. Was von einem Modell schon heruntergeladen ist, bleibt erhalten, und beim nächsten Mal geht es dort weiter.";
                 case SPANISH -> "Detenido. Lo que se descargó de un modelo se conserva, y al volver a pedirlo se sigue desde ahí.";
@@ -6581,7 +6617,7 @@ public enum Lang {
         }
 
         public String YOUR_GENIES_MODEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your genies' model";
                 case GERMAN -> "Das Modell deiner Dschinns";
                 case SPANISH -> "El modelo de tus genios";
@@ -6591,7 +6627,7 @@ public enum Lang {
         }
 
         public String SETTINGS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Settings";
                 case GERMAN -> "Einstellungen";
                 case SPANISH -> "Ajustes";
@@ -6601,7 +6637,7 @@ public enum Lang {
         }
 
         public String WHERE_YOUR_GENIES_MODEL_RUNS_AND_HOW_THEY_REACH_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Where your genies' model runs, and how they reach it.";
                 case GERMAN -> "Wo das Modell deiner Dschinns läuft und wie sie es erreichen.";
                 case SPANISH -> "Dónde funciona el modelo de tus genios y cómo llegan a él.";
@@ -6611,7 +6647,7 @@ public enum Lang {
         }
 
         public String GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_YOU_WITH_OLLAMA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies sets up a model on this computer for you, with Ollama: free, and your conversations stay here.";
                 case GERMAN -> "Genies richtet dir mit Ollama ein Modell auf diesem Rechner ein: kostenlos, und deine Gespräche bleiben hier.";
                 case SPANISH -> "Genies te instala un modelo en este equipo con Ollama: es gratis y tus conversaciones no salen de aquí.";
@@ -6621,7 +6657,7 @@ public enum Lang {
         }
 
         public String ADVANCED_EDEN_AI_OR_A_MODEL_SERVER_OF_YOUR_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Advanced: Eden AI, or a model server of your own";
                 case GERMAN -> "Erweitert: Eden AI oder ein eigener Modellserver";
                 case SPANISH -> "Avanzado: Eden AI o un servidor de modelos propio";
@@ -6631,7 +6667,7 @@ public enum Lang {
         }
 
         public String FOR_A_MODEL_ELSEWHERE_OR_A_MODEL_SERVER_OTHER_THAN_OLLAMA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "For a model elsewhere, or a model server on this computer other than Ollama";
                 case GERMAN -> "Für ein Modell anderswo, oder einen anderen Modellserver als Ollama auf diesem Rechner";
                 case SPANISH -> "Para un modelo en otro sitio, o un servidor de modelos en este equipo que no sea Ollama";
@@ -6641,7 +6677,7 @@ public enum Lang {
         }
 
         public String BACK_TO_THE_SIMPLE_WAY_OLLAMA_SET_UP_BY_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Back to the simple way: Ollama, set up by Genies";
                 case GERMAN -> "Zurück zum einfachen Weg: Ollama, eingerichtet von Genies";
                 case SPANISH -> "Volver a lo sencillo: Ollama, instalado por Genies";
@@ -6651,7 +6687,7 @@ public enum Lang {
         }
 
         public String THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This computer";
                 case GERMAN -> "Dieser Rechner";
                 case SPANISH -> "Este equipo";
@@ -6661,7 +6697,7 @@ public enum Lang {
         }
 
         public String GENIES_IS_LOOKING_WHAT_THIS_COMPUTER_HAS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is looking what this computer has…";
                 case GERMAN -> "Genies schaut, was dieser Rechner hat…";
                 case SPANISH -> "Genies está mirando qué tiene este equipo…";
@@ -6671,7 +6707,7 @@ public enum Lang {
         }
 
         public String OLLAMA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama";
                 case GERMAN -> "Ollama";
                 case SPANISH -> "Ollama";
@@ -6681,7 +6717,7 @@ public enum Lang {
         }
 
         public String MODEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Model";
                 case GERMAN -> "Modell";
                 case SPANISH -> "Modelo";
@@ -6691,7 +6727,7 @@ public enum Lang {
         }
 
         public String GENIES_SUGGESTS_THE_BEST_MODEL_THIS_COMPUTER_RUNS_WELL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Genies suggests the best model this computer runs well. Any other "
                     + "Ollama model that can use tools works too: ollama.com/search?c=tools lists them.";
@@ -6703,7 +6739,7 @@ public enum Lang {
         }
 
         public String YOUR_GENIES_USE(String wanted) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your genies use " + wanted + ".";
                 case GERMAN -> "Deine Dschinns nutzen " + wanted + ".";
                 case SPANISH -> "Tus genios usan " + wanted + ".";
@@ -6713,7 +6749,7 @@ public enum Lang {
         }
 
         public String STOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stop";
                 case GERMAN -> "Anhalten";
                 case SPANISH -> "Detener";
@@ -6723,7 +6759,7 @@ public enum Lang {
         }
 
         public String STOP_SETTING_UP_A_MODELS_DOWNLOAD_GOES_ON_THE_NEXT_TIME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stop setting up. A model's download goes on from where it was the next time";
                 case GERMAN -> "Einrichtung anhalten. Der Download eines Modells geht beim nächsten Mal dort weiter, wo er war";
                 case SPANISH -> "Detener la instalación. La descarga de un modelo seguirá donde se quedó la próxima vez";
@@ -6733,7 +6769,7 @@ public enum Lang {
         }
 
         public String UNTIL_THEN_YOUR_GENIES_USE_EDEN_AI() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Until then, your genies use Eden AI.";
                 case GERMAN -> "Bis dahin nutzen deine Dschinns Eden AI.";
                 case SPANISH -> "Hasta entonces, tus genios usan Eden AI.";
@@ -6743,7 +6779,7 @@ public enum Lang {
         }
 
         public String UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(String at) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Until then, your genies use the model server at " + at + ".";
                 case GERMAN -> "Bis dahin nutzen deine Dschinns den Modellserver unter " + at + ".";
                 case SPANISH -> "Hasta entonces, tus genios usan el servidor de modelos de " + at + ".";
@@ -6753,7 +6789,7 @@ public enum Lang {
         }
 
         public String THE_MODEL_RUNS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The model runs";
                 case GERMAN -> "Das Modell läuft";
                 case SPANISH -> "El modelo funciona";
@@ -6763,7 +6799,7 @@ public enum Lang {
         }
 
         public String AT_EDEN_AI() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "at Eden AI";
                 case GERMAN -> "bei Eden AI";
                 case SPANISH -> "en Eden AI";
@@ -6773,7 +6809,7 @@ public enum Lang {
         }
 
         public String IN_THE_EU_WITH_YOUR_EDEN_AI_KEY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "In the EU, with your Eden AI key.";
                 case GERMAN -> "In der EU, mit deinem Eden-AI-Schlüssel.";
                 case SPANISH -> "En la UE, con tu clave de Eden AI.";
@@ -6783,7 +6819,7 @@ public enum Lang {
         }
 
         public String ON_A_SERVER_ELSEWHERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "on a server elsewhere";
                 case GERMAN -> "auf einem Server anderswo";
                 case SPANISH -> "en un servidor de otro sitio";
@@ -6793,7 +6829,7 @@ public enum Lang {
         }
 
         public String A_MODEL_SERVER_OF_YOUR_OWN_ON_ANOTHER_MACHINE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A model server of your own on another machine, such as Ollama behind a proxy that asks for a key.";
                 case GERMAN -> "Ein eigener Modellserver auf einem anderen Rechner, etwa Ollama hinter einem Proxy, der einen Schlüssel verlangt.";
                 case SPANISH -> "Un servidor de modelos propio en otra máquina, como Ollama detrás de un proxy que pide una clave.";
@@ -6803,7 +6839,7 @@ public enum Lang {
         }
 
         public String ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "on this computer";
                 case GERMAN -> "auf diesem Rechner";
                 case SPANISH -> "en este equipo";
@@ -6813,7 +6849,7 @@ public enum Lang {
         }
 
         public String A_MODEL_SERVER_SUCH_AS_OLLAMA_LM_STUDIO_OR_LLAMA_CPP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A model server such as Ollama, LM Studio or llama.cpp.";
                 case GERMAN -> "Ein Modellserver wie Ollama, LM Studio oder llama.cpp.";
                 case SPANISH -> "Un servidor de modelos como Ollama, LM Studio o llama.cpp.";
@@ -6823,7 +6859,7 @@ public enum Lang {
         }
 
         public String KEY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Key";
                 case GERMAN -> "Schlüssel";
                 case SPANISH -> "Clave";
@@ -6833,7 +6869,7 @@ public enum Lang {
         }
 
         public String USE(String variable) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Use " + variable;
                 case GERMAN -> variable + " verwenden";
                 case SPANISH -> "Usar " + variable;
@@ -6843,7 +6879,7 @@ public enum Lang {
         }
 
         public String FOUND_WHERE_GENIES_WAS_STARTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Found where Genies was started.";
                 case GERMAN -> "Dort gefunden, wo Genies gestartet wurde.";
                 case SPANISH -> "Encontrada donde se inició Genies.";
@@ -6853,7 +6889,7 @@ public enum Lang {
         }
 
         public String NOT_SET_WHERE_GENIES_WAS_STARTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not set where Genies was started.";
                 case GERMAN -> "Dort nicht gesetzt, wo Genies gestartet wurde.";
                 case SPANISH -> "No está definida donde se inició Genies.";
@@ -6863,7 +6899,7 @@ public enum Lang {
         }
 
         public String USE_THIS_KEY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Use this key:";
                 case GERMAN -> "Diesen Schlüssel verwenden:";
                 case SPANISH -> "Usar esta clave:";
@@ -6873,7 +6909,7 @@ public enum Lang {
         }
 
         public String THE_KEY_STAYS_ON_THIS_COMPUTER_GENIES_NEVER_SEE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "The key stays on this computer. Genies never see it: oillamp adds it to "
                     + "their requests as they leave the sandbox. An entered key is kept in a file only you can read.";
@@ -6885,7 +6921,7 @@ public enum Lang {
         }
 
         public String ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Address";
                 case GERMAN -> "Adresse";
                 case SPANISH -> "Dirección";
@@ -6895,7 +6931,7 @@ public enum Lang {
         }
 
         public String WHERE_THE_SERVERS_API_IS_IT_MUST_BE_HTTPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Where the server's OpenAI-style API is, such as "
                     + "https://ollama.example.com/v1. It must be https://, because the key goes with every request.";
@@ -6907,7 +6943,7 @@ public enum Lang {
         }
 
         public String LEAVE_IT_EMPTY_IF_THE_SERVER_ASKS_FOR_NONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Leave it empty if the server asks for none.";
                 case GERMAN -> "Leer lassen, wenn der Server keinen verlangt.";
                 case SPANISH -> "Déjala vacía si el servidor no pide ninguna.";
@@ -6917,7 +6953,7 @@ public enum Lang {
         }
 
         public String WHERE_THE_SERVERS_API_IS_ON_THIS_COMPUTER_NO_KEY_IS_NEEDED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Where the server's OpenAI-style API is: http://127.0.0.1:11434/v1 for Ollama, "
                     + "http://127.0.0.1:1234/v1 for LM Studio, http://127.0.0.1:8080/v1 for llama.cpp. No key is needed.";
@@ -6929,7 +6965,7 @@ public enum Lang {
         }
 
         public String LOOK_UP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Look up";
                 case GERMAN -> "Nachsehen";
                 case SPANISH -> "Consultar";
@@ -6939,7 +6975,7 @@ public enum Lang {
         }
 
         public String ASK_THE_SERVICE_WHICH_MODELS_IT_OFFERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ask the service which models it offers";
                 case GERMAN -> "Den Dienst fragen, welche Modelle er anbietet";
                 case SPANISH -> "Preguntar al servicio qué modelos ofrece";
@@ -6949,7 +6985,7 @@ public enum Lang {
         }
 
         public String CHANGES_TAKE_EFFECT_WHEN_A_GENIE_WAKES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Changes take effect when a genie wakes.";
                 case GERMAN -> "Änderungen wirken, sobald ein Dschinn aufwacht.";
                 case SPANISH -> "Los cambios se aplican cuando un genio despierta.";
@@ -6959,7 +6995,7 @@ public enum Lang {
         }
 
         public String YOUR_GENIES_CAN_REACH_THEIR_MODEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your genies can reach their model.";
                 case GERMAN -> "Deine Dschinns erreichen ihr Modell.";
                 case SPANISH -> "Tus genios pueden llegar a su modelo.";
@@ -6969,7 +7005,7 @@ public enum Lang {
         }
 
         public String DONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Done";
                 case GERMAN -> "Fertig";
                 case SPANISH -> "Listo";
@@ -6979,7 +7015,7 @@ public enum Lang {
         }
 
         public String YOUR_FIRST_GENIE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Your first genie";
                 case GERMAN -> "Dein erster Dschinn";
                 case SPANISH -> "Tu primer genio";
@@ -6989,7 +7025,7 @@ public enum Lang {
         }
 
         public String A_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN_THAT_WAKES_AT_ONCE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A genie, with a sandboxed desktop of its own, that wakes at once";
                 case GERMAN -> "Ein Dschinn mit eigenem Desktop in einer Sandbox, der sofort aufwacht";
                 case SPANISH -> "Un genio con su propio escritorio aislado, que despierta enseguida";
@@ -6999,7 +7035,7 @@ public enum Lang {
         }
 
         public String PERSONALIZATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Personalization";
                 case GERMAN -> "Personalisierung";
                 case SPANISH -> "Personalización";
@@ -7009,7 +7045,7 @@ public enum Lang {
         }
 
         public String ITS_LIGHT_AND_ITS_LANGUAGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its light, and its language.";
                 case GERMAN -> "Licht und Sprache der Lampe.";
                 case SPANISH -> "Luz e idioma de la lámpara.";
@@ -7019,7 +7055,7 @@ public enum Lang {
         }
 
         public String THE_LANGUAGE_GENIES_SPEAKS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The language Genies speaks";
                 case GERMAN -> "Die Sprache, in der Genies mit dir spricht";
                 case SPANISH -> "El idioma en el que te habla Genies";
@@ -7029,7 +7065,7 @@ public enum Lang {
         }
 
         public String DARK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Dark";
                 case GERMAN -> "Dunkel";
                 case SPANISH -> "Oscuro";
@@ -7039,7 +7075,7 @@ public enum Lang {
         }
 
         public String LIGHT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Light";
                 case GERMAN -> "Hell";
                 case SPANISH -> "Claro";
@@ -7049,7 +7085,7 @@ public enum Lang {
         }
 
         public String WELCOME_TO_GENIES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Welcome to Genies";
                 case GERMAN -> "Willkommen bei Genies";
                 case SPANISH -> "Te damos la bienvenida a Genies";
@@ -7059,7 +7095,7 @@ public enum Lang {
         }
 
         public String A_GENIE_IS_AN_AI_HELPER_WITH_A_COMPUTER_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A genie is an AI helper with a computer of its own: a Linux desktop in a sandbox, "
                     + "where it can browse the web, run programs and make files, without ever touching yours.";
@@ -7071,7 +7107,7 @@ public enum Lang {
         }
 
         public String GENIES_FOUND_AN_EDEN_AI_KEY_WHERE_IT_WAS_STARTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Genies found an Eden AI key where it was started, so your genies can think at Eden AI right away. "
                     + "Or have Genies set up a model on this computer instead: the simple way, below.";
@@ -7083,7 +7119,7 @@ public enum Lang {
         }
 
         public String TO_THINK_GENIES_NEED_A_MODEL_GENIES_CAN_SET_ONE_UP_FOR_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "To think, genies need a model. Genies can set one up for you, right here on this computer.";
                 case GERMAN -> "Zum Denken brauchen Dschinns ein Modell. Genies kann dir eins einrichten, direkt hier auf diesem Rechner.";
                 case SPANISH -> "Para pensar, los genios necesitan un modelo. Genies puede instalarte uno aquí mismo, en este equipo.";
@@ -7093,7 +7129,7 @@ public enum Lang {
         }
 
         public String GENIES_THAT_ARE_AWAKE_ANSWER_WITH_A_NEW_MODEL_FROM_THEIR_NEXT_MESSAGE_ON() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Genies that are awake answer with a new model or key from their next message on. "
                     + "A new place or address reaches them when they next wake, and so does "
@@ -7106,7 +7142,7 @@ public enum Lang {
         }
 
         public String A_MODELS_NAME_HAS_NO_SPACES_AND_ONLY_PLAIN_LETTERS_DIGITS_AND_SIGNS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A model's name has no spaces and only plain letters, digits and signs, such as azure/gpt-6.1-sol.";
                 case GERMAN -> "Der Name eines Modells hat keine Leerzeichen, nur einfache Buchstaben, Ziffern und Zeichen, etwa azure/gpt-6.1-sol.";
                 case SPANISH -> "El nombre de un modelo no lleva espacios, solo letras sencillas, cifras y signos, como azure/gpt-6.1-sol.";
@@ -7116,7 +7152,7 @@ public enum Lang {
         }
 
         public String NAME_THE_MODEL_THE_GENIES_SHOULD_USE_LOOK_UP_SHOWS_EDEN_AIS_LIST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Name the model the genies should use; Look up shows Eden AI's list.";
                 case GERMAN -> "Gib das Modell an, das die Dschinns nutzen sollen; „Nachsehen“ zeigt die Liste von Eden AI.";
                 case SPANISH -> "Indica el modelo que deben usar los genios; «Consultar» muestra la lista de Eden AI.";
@@ -7126,7 +7162,7 @@ public enum Lang {
         }
 
         public String ENTER_A_KEY_OR_USE_THE_ONE_IN(String variable) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Enter a key, or use the one in " + variable + ".";
                 case GERMAN -> "Gib einen Schlüssel ein, oder nimm den aus " + variable + ".";
                 case SPANISH -> "Introduce una clave, o usa la de " + variable + ".";
@@ -7136,7 +7172,7 @@ public enum Lang {
         }
 
         public String IS_NOT_SET_WHERE_GENIES_WAS_STARTED_ENTER_A_KEY_IN_THE_SETTINGS(String variable) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> variable + " is not set where Genies was started. Enter a key in the settings, or set it and start Genies again.";
                 case GERMAN -> variable + " ist dort nicht gesetzt, wo Genies gestartet wurde. Gib in den Einstellungen einen Schlüssel ein, oder setze die Variable und starte Genies neu.";
                 case SPANISH -> variable + " no está definida donde se inició Genies. Introduce una clave en los ajustes, o defínela y vuelve a iniciar Genies.";
@@ -7146,7 +7182,7 @@ public enum Lang {
         }
 
         public String ENTER_THE_SERVERS_ADDRESS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Enter the server's address, such as https://ollama.example.com/v1.";
                 case GERMAN -> "Gib die Adresse des Servers ein, etwa https://ollama.example.com/v1.";
                 case SPANISH -> "Introduce la dirección del servidor, como https://ollama.example.com/v1.";
@@ -7156,7 +7192,7 @@ public enum Lang {
         }
 
         public String NAME_THE_MODEL_AS_THE_SERVER_LISTS_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Name the model, as the server lists it; Look up shows its list.";
                 case GERMAN -> "Gib das Modell so an, wie der Server es auflistet; „Nachsehen“ zeigt seine Liste.";
                 case SPANISH -> "Indica el modelo tal como lo muestra el servidor; «Consultar» muestra su lista.";
@@ -7166,7 +7202,7 @@ public enum Lang {
         }
 
         public String A_MODEL_SERVER_ON_THIS_COMPUTER_IS_REACHED_AT_127_0_0_1_OR_LOCALHOST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A model server on this computer is reached at 127.0.0.1 or localhost, such as http://127.0.0.1:11434/v1.";
                 case GERMAN -> "Einen Modellserver auf diesem Rechner erreichst du unter 127.0.0.1 oder localhost, etwa http://127.0.0.1:11434/v1.";
                 case SPANISH -> "A un servidor de modelos de este equipo se llega por 127.0.0.1 o localhost, como http://127.0.0.1:11434/v1.";
@@ -7176,7 +7212,7 @@ public enum Lang {
         }
 
         public String NAME_THE_MODEL_AS_THE_MODEL_SERVER_LISTS_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Name the model, as the model server lists it; Look up shows its list.";
                 case GERMAN -> "Gib das Modell so an, wie der Modellserver es auflistet; „Nachsehen“ zeigt seine Liste.";
                 case SPANISH -> "Indica el modelo tal como lo muestra el servidor de modelos; «Consultar» muestra su lista.";
@@ -7186,7 +7222,7 @@ public enum Lang {
         }
 
         public String THE_ADDRESS_SHOULD_LOOK_LIKE_AN_ADDRESS_OF_A_MODEL_SERVER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The address should look like https://ollama.example.com/v1 or http://127.0.0.1:11434/v1.";
                 case GERMAN -> "Die Adresse sollte aussehen wie https://ollama.example.com/v1 oder http://127.0.0.1:11434/v1.";
                 case SPANISH -> "La dirección debería parecerse a https://ollama.example.com/v1 o http://127.0.0.1:11434/v1.";
@@ -7196,7 +7232,7 @@ public enum Lang {
         }
 
         public String THE_ADDRESS_SHOULD_BE_A_SCHEME_A_HOST_AND_PERHAPS_A_PORT_AND_A_PATH() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The address should be a scheme, a host, and perhaps a port and a path, such as https://ollama.example.com/v1 or http://127.0.0.1:11434/v1.";
                 case GERMAN -> "Die Adresse besteht aus einem Schema, einem Host und gegebenenfalls einem Port und einem Pfad, etwa https://ollama.example.com/v1 oder http://127.0.0.1:11434/v1.";
                 case SPANISH -> "La dirección debe tener un esquema, un host y, si acaso, un puerto y una ruta, como https://ollama.example.com/v1 o http://127.0.0.1:11434/v1.";
@@ -7206,7 +7242,7 @@ public enum Lang {
         }
 
         public String THE_KEY_IS_SENT_TO_THE_SERVER_SO_IT_MUST_USE_HTTPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The key is sent to the server, so it must use https:// (http:// only on this computer).";
                 case GERMAN -> "Der Schlüssel wird an den Server geschickt, darum muss er https:// verwenden (http:// nur auf diesem Rechner).";
                 case SPANISH -> "La clave se envía al servidor, así que debe usar https:// (http:// solo en este equipo).";
@@ -7216,7 +7252,7 @@ public enum Lang {
         }
 
         public String INSTALL_OLLAMA_AND_GET(String wanted) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Install Ollama and get " + wanted;
                 case GERMAN -> "Ollama installieren und " + wanted + " holen";
                 case SPANISH -> "Instalar Ollama y descargar " + wanted;
@@ -7226,7 +7262,7 @@ public enum Lang {
         }
 
         public String GET(String wanted) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Get " + wanted;
                 case GERMAN -> wanted + " holen";
                 case SPANISH -> "Descargar " + wanted;
@@ -7236,7 +7272,7 @@ public enum Lang {
         }
 
         public String USE_MODEL(String wanted) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Use " + wanted;
                 case GERMAN -> wanted + " verwenden";
                 case SPANISH -> "Usar " + wanted;
@@ -7246,7 +7282,7 @@ public enum Lang {
         }
 
         public String GENIES_IS_LOOKING_WHETHER_OLLAMA_IS_ON_THIS_COMPUTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies is looking whether Ollama is on this computer…";
                 case GERMAN -> "Genies schaut, ob Ollama auf diesem Rechner ist…";
                 case SPANISH -> "Genies está comprobando si Ollama está en este equipo…";
@@ -7256,7 +7292,7 @@ public enum Lang {
         }
 
         public String OLLAMA_RUNS_ON_THIS_COMPUTER(String version) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama " + version + " runs on this computer.";
                 case GERMAN -> "Ollama " + version + " läuft auf diesem Rechner.";
                 case SPANISH -> "Ollama " + version + " funciona en este equipo.";
@@ -7266,7 +7302,7 @@ public enum Lang {
         }
 
         public String OLLAMA_IS_INSTALLED_GENIES_STARTS_IT_WHEN_THE_GENIES_NEED_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama is installed; Genies starts it when the genies need it.";
                 case GERMAN -> "Ollama ist installiert; Genies startet es, wenn die Dschinns es brauchen.";
                 case SPANISH -> "Ollama está instalado; Genies lo inicia cuando los genios lo necesitan.";
@@ -7276,7 +7312,7 @@ public enum Lang {
         }
 
         public String OLLAMA_IS_NOT_INSTALLED_YET_GENIES_INSTALLS_IT_FOR_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Ollama is not installed yet. Genies installs it for you, for you alone: no password, "
                     + "nothing changes outside its own folder. It is a download of about 1.4 GB.";
@@ -7288,7 +7324,7 @@ public enum Lang {
         }
 
         public String GENIES_COULD_NOT_READ_HOW_MUCH_MEMORY_THIS_COMPUTER_HAS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies could not read how much memory this computer has.";
                 case GERMAN -> "Genies konnte nicht herausfinden, wie viel Arbeitsspeicher dieser Rechner hat.";
                 case SPANISH -> "Genies no pudo averiguar cuánta memoria tiene este equipo.";
@@ -7298,7 +7334,7 @@ public enum Lang {
         }
 
         public String MEMORY_AND_NO_GRAPHICS_CARD_A_MODEL_CAN_RUN_ON(String memory) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> memory + " of memory, and no graphics card a model can run on.";
                 case GERMAN -> memory + " Arbeitsspeicher und keine Grafikkarte, auf der ein Modell laufen kann.";
                 case SPANISH -> memory + " de memoria, y ninguna tarjeta gráfica en la que pueda funcionar un modelo.";
@@ -7308,7 +7344,7 @@ public enum Lang {
         }
 
         public String MEMORY_AND_THE_GRAPHICS_CARD(String memory, String card, String cardMemory) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> memory + " of memory, and the graphics card " + card + " with " + cardMemory + ".";
                 case GERMAN -> memory + " Arbeitsspeicher und die Grafikkarte " + card + " mit " + cardMemory + ".";
                 case SPANISH -> memory + " de memoria, y la tarjeta gráfica " + card + " con " + cardMemory + ".";
@@ -7318,7 +7354,7 @@ public enum Lang {
         }
 
         public String ABOUT_SO_MUCH_TO_DOWNLOAD(String size) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "About " + size + " to download.";
                 case GERMAN -> "Etwa " + size + " zum Herunterladen.";
                 case SPANISH -> "Unos " + size + " de descarga.";
@@ -7328,7 +7364,7 @@ public enum Lang {
         }
 
         public String ITS_NAME_DOES_NOT_SAY_HOW_LARGE_IT_IS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its name does not say how large it is, so Genies cannot tell how well it runs here.";
                 case GERMAN -> "Sein Name verrät nicht, wie groß es ist, deshalb kann Genies nicht sagen, wie gut es hier läuft.";
                 case SPANISH -> "Su nombre no dice qué tamaño tiene, así que Genies no puede saber lo bien que funcionará aquí.";
@@ -7338,7 +7374,7 @@ public enum Lang {
         }
 
         public String IT_RUNS_ON_THE_GRAPHICS_CARD_SO_IT_ANSWERS_QUICKLY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It runs on the graphics card, so it answers quickly.";
                 case GERMAN -> "Es läuft auf der Grafikkarte und antwortet daher schnell.";
                 case SPANISH -> "Funciona en la tarjeta gráfica, así que responde rápido.";
@@ -7348,7 +7384,7 @@ public enum Lang {
         }
 
         public String IT_RUNS_ON_THE_PROCESSOR_AT_A_FAIR_PACE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It runs on the processor, at a fair pace.";
                 case GERMAN -> "Es läuft auf dem Prozessor, in ordentlichem Tempo.";
                 case SPANISH -> "Funciona en el procesador, a buen ritmo.";
@@ -7358,7 +7394,7 @@ public enum Lang {
         }
 
         public String IT_RUNS_ON_THE_PROCESSOR_SO_IT_ANSWERS_SLOWLY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It runs on the processor, so it answers slowly.";
                 case GERMAN -> "Es läuft auf dem Prozessor und antwortet daher langsam.";
                 case SPANISH -> "Funciona en el procesador, así que responde despacio.";
@@ -7368,7 +7404,7 @@ public enum Lang {
         }
 
         public String IT_RUNS_PARTLY_ON_THE_GRAPHICS_CARD_AT_A_FAIR_PACE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It runs partly on the graphics card and partly on the processor, at a fair pace.";
                 case GERMAN -> "Es läuft teils auf der Grafikkarte, teils auf dem Prozessor, in ordentlichem Tempo.";
                 case SPANISH -> "Funciona en parte en la tarjeta gráfica y en parte en el procesador, a buen ritmo.";
@@ -7378,7 +7414,7 @@ public enum Lang {
         }
 
         public String IT_RUNS_PARTLY_ON_THE_GRAPHICS_CARD_SO_IT_ANSWERS_SLOWLY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "It runs partly on the graphics card and partly on the processor, so it answers slowly.";
                 case GERMAN -> "Es läuft teils auf der Grafikkarte, teils auf dem Prozessor und antwortet daher langsam.";
                 case SPANISH -> "Funciona en parte en la tarjeta gráfica y en parte en el procesador, así que responde despacio.";
@@ -7388,7 +7424,7 @@ public enum Lang {
         }
 
         public String ITS_N_GRAM_TABLES_STAY_ON_THE_DISK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its n-gram tables do not fit in memory, so they stay on the disk, which slows it only a little.";
                 case GERMAN -> "Seine N-Gramm-Tabellen passen nicht in den Arbeitsspeicher und bleiben auf der Festplatte, was es nur wenig bremst.";
                 case SPANISH -> "Sus tablas de n-gramas no caben en la memoria, así que se quedan en el disco, lo que apenas lo frena.";
@@ -7398,7 +7434,7 @@ public enum Lang {
         }
 
         public String GUESSED_FROM_ITS_NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies guessed this from its name.";
                 case GERMAN -> "Das schätzt Genies anhand seines Namens.";
                 case SPANISH -> "Genies lo estima a partir de su nombre.";
@@ -7408,7 +7444,7 @@ public enum Lang {
         }
 
         public String LOOK_FOR_NEW_MODELS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Look for new models";
                 case GERMAN -> "Nach neuen Modellen sehen";
                 case SPANISH -> "Buscar modelos nuevos";
@@ -7418,7 +7454,7 @@ public enum Lang {
         }
 
         public String ASK_OLLAMA_COM_FOR_ITS_NEWEST_MODELS_AND_WHETHER_A_NEWER_OLLAMA_IS_OUT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Asks ollama.com for its newest models, and whether a newer Ollama is out.";
                 case GERMAN -> "Fragt ollama.com nach den neuesten Modellen und danach, ob es ein neueres Ollama gibt.";
                 case SPANISH -> "Pregunta a ollama.com por sus modelos más nuevos y si hay un Ollama más reciente.";
@@ -7428,7 +7464,7 @@ public enum Lang {
         }
 
         public String UPDATE_OLLAMA_TO(String version) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Update Ollama to " + version;
                 case GERMAN -> "Ollama auf " + version + " aktualisieren";
                 case SPANISH -> "Actualizar Ollama a la " + version;
@@ -7438,7 +7474,7 @@ public enum Lang {
         }
 
         public String OLLAMA_IS_OUT_UPDATE_IT_THE_WAY_YOU_INSTALLED_IT(String version) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama " + version + " is out. Update it the way you installed it.";
                 case GERMAN -> "Ollama " + version + " ist erschienen. Aktualisiere es so, wie du es installiert hast.";
                 case SPANISH -> "Ya está disponible Ollama " + version + ". Actualízalo del mismo modo en que lo instalaste.";
@@ -7448,7 +7484,7 @@ public enum Lang {
         }
 
         public String ANOTHER_OLLAMA_ANSWERS_ON_THIS_COMPUTER_UPDATE_IT_THE_WAY_IT_WAS_INSTALLED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Another Ollama, which Genies did not install, answers on this computer. Update that one the way it was installed.";
                 case GERMAN -> "Ein anderes Ollama, das Genies nicht installiert hat, antwortet auf diesem Computer. Aktualisiere es so, wie es installiert wurde.";
                 case SPANISH -> "Responde otro Ollama en este equipo que Genies no instaló. Actualízalo del mismo modo en que se instaló.";
@@ -7458,7 +7494,7 @@ public enum Lang {
         }
 
         public String OLLAMA_STILL_SAYS_IT_IS_VERSION(String version) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "After updating, Ollama still says it is version " + version + ".";
                 case GERMAN -> "Nach dem Aktualisieren meldet Ollama noch immer die Version " + version + ".";
                 case SPANISH -> "Tras actualizarlo, Ollama sigue diciendo que es la versión " + version + ".";
@@ -7468,7 +7504,7 @@ public enum Lang {
         }
 
         public String STOPPING_OLLAMA_TO_UPDATE_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stopping Ollama, to update it.";
                 case GERMAN -> "Halte Ollama an, um es zu aktualisieren.";
                 case SPANISH -> "Deteniendo Ollama para actualizarlo.";
@@ -7478,7 +7514,7 @@ public enum Lang {
         }
 
         public String UPDATE_OLLAMA() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Update Ollama";
                 case GERMAN -> "Ollama aktualisieren";
                 case SPANISH -> "Actualizar Ollama";
@@ -7488,7 +7524,7 @@ public enum Lang {
         }
 
         public String GENIES_THAT_ARE_AWAKE_USE_OLLAMA_UPDATING_STOPS_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies that are awake use Ollama. Once the new Ollama is downloaded, updating stops the old one for a moment, which breaks off what they are writing just then.";
                 case GERMAN -> "Wache Genies nutzen Ollama. Sobald das neue Ollama heruntergeladen ist, hält das Aktualisieren das alte kurz an und bricht ab, was sie gerade schreiben.";
                 case SPANISH -> "Hay genios despiertos que usan Ollama. Cuando el nuevo Ollama esté descargado, actualizar detiene el antiguo un momento e interrumpe lo que estén escribiendo.";
@@ -7498,7 +7534,7 @@ public enum Lang {
         }
 
         public String UPDATE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Update";
                 case GERMAN -> "Aktualisieren";
                 case SPANISH -> "Actualizar";
@@ -7508,7 +7544,7 @@ public enum Lang {
         }
 
         public String NOT_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Not now";
                 case GERMAN -> "Jetzt nicht";
                 case SPANISH -> "Ahora no";
@@ -7518,7 +7554,7 @@ public enum Lang {
         }
 
         public String QUICK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "quick";
                 case GERMAN -> "schnell";
                 case SPANISH -> "rápido";
@@ -7528,7 +7564,7 @@ public enum Lang {
         }
 
         public String FAIR_PACE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "fair pace";
                 case GERMAN -> "ordentlich";
                 case SPANISH -> "buen ritmo";
@@ -7538,7 +7574,7 @@ public enum Lang {
         }
 
         public String SLOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "slow";
                 case GERMAN -> "langsam";
                 case SPANISH -> "lento";
@@ -7548,7 +7584,7 @@ public enum Lang {
         }
 
         public String TOO_LARGE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "too large";
                 case GERMAN -> "zu groß";
                 case SPANISH -> "demasiado grande";
@@ -7558,7 +7594,7 @@ public enum Lang {
         }
 
         public String PARAMETERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Parameters";
                 case GERMAN -> "Parameter";
                 case SPANISH -> "Parámetros";
@@ -7568,7 +7604,7 @@ public enum Lang {
         }
 
         public String DOWNLOAD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Download";
                 case GERMAN -> "Download";
                 case SPANISH -> "Descarga";
@@ -7578,7 +7614,7 @@ public enum Lang {
         }
 
         public String RUNS_HERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Runs here";
                 case GERMAN -> "Läuft hier";
                 case SPANISH -> "Aquí";
@@ -7588,7 +7624,7 @@ public enum Lang {
         }
 
         public String DOWNLOADED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "downloaded";
                 case GERMAN -> "heruntergeladen";
                 case SPANISH -> "descargado";
@@ -7598,7 +7634,7 @@ public enum Lang {
         }
 
         public String NO_MODEL_MATCHES_GENIES_TAKES_WHAT_YOU_TYPED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No model matches. Genies takes the name as you typed it.";
                 case GERMAN -> "Kein Modell passt. Genies nimmt den Namen so, wie du ihn eingegeben hast.";
                 case SPANISH -> "Ningún modelo coincide. Genies usa el nombre tal como lo escribiste.";
@@ -7608,7 +7644,7 @@ public enum Lang {
         }
 
         public String TYPE_A_COLON_AFTER_A_MODEL_FOR_ALL_OF_ITS_QUANTISATIONS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Add a colon, as in qwen3:, for every quantisation.";
                 case GERMAN -> "Ein Doppelpunkt, etwa qwen3:, zeigt alle Quantisierungen.";
                 case SPANISH -> "Con dos puntos, como qwen3:, ves todas las cuantizaciones.";
@@ -7618,7 +7654,7 @@ public enum Lang {
         }
 
         public String RUNNING_IT_NEEDS_MORE_MEMORY_THAN_THIS_COMPUTER_CAN_SPARE(String need) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Running, it needs about " + need + " of memory, more than this computer can spare: it may not load, or be very slow.";
                 case GERMAN -> "Im Betrieb braucht es etwa " + need + " Arbeitsspeicher, mehr als dieser Rechner erübrigen kann: Es lädt vielleicht nicht, oder ist sehr langsam.";
                 case SPANISH -> "Para funcionar necesita unos " + need + " de memoria, más de lo que este equipo puede dedicarle: puede que no cargue, o que vaya muy lento.";
@@ -7631,7 +7667,7 @@ public enum Lang {
     /// The words of a genie's Schedule page: when jobs wake the genie, and what they did.
     public record SchedulePage(Lang lang) {
         public String THE_SCHEDULE_COULD_NOT_BE_READ(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The schedule could not be read: " + reason;
                 case GERMAN -> "Der Zeitplan ließ sich nicht lesen: " + reason;
                 case SPANISH -> "No se pudo leer la programación: " + reason;
@@ -7641,7 +7677,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_ADD_IT(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not add it: " + reason;
                 case GERMAN -> "oillamp konnte den Auftrag nicht hinzufügen: " + reason;
                 case SPANISH -> "oillamp no pudo añadir la tarea: " + reason;
@@ -7651,7 +7687,7 @@ public enum Lang {
         }
 
         public String THE_JOB_COULD_NOT_BE_REMOVED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The job could not be removed: " + reason;
                 case GERMAN -> "Der Auftrag ließ sich nicht entfernen: " + reason;
                 case SPANISH -> "No se pudo quitar la tarea: " + reason;
@@ -7661,7 +7697,7 @@ public enum Lang {
         }
 
         public String THE_JOB_COULD_NOT_BE_SWITCHED_ON(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The job could not be switched on: " + reason;
                 case GERMAN -> "Der Auftrag ließ sich nicht einschalten: " + reason;
                 case SPANISH -> "No se pudo activar la tarea: " + reason;
@@ -7671,7 +7707,7 @@ public enum Lang {
         }
 
         public String THE_JOB_COULD_NOT_BE_SWITCHED_OFF(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The job could not be switched off: " + reason;
                 case GERMAN -> "Der Auftrag ließ sich nicht ausschalten: " + reason;
                 case SPANISH -> "No se pudo desactivar la tarea: " + reason;
@@ -7681,7 +7717,7 @@ public enum Lang {
         }
 
         public String THE_SCHEDULE_COULD_NOT_BE_PAUSED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The schedule could not be paused: " + reason;
                 case GERMAN -> "Der Zeitplan ließ sich nicht pausieren: " + reason;
                 case SPANISH -> "No se pudo pausar la programación: " + reason;
@@ -7691,7 +7727,7 @@ public enum Lang {
         }
 
         public String THE_SCHEDULE_COULD_NOT_BE_RESUMED(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The schedule could not be resumed: " + reason;
                 case GERMAN -> "Der Zeitplan ließ sich nicht fortsetzen: " + reason;
                 case SPANISH -> "No se pudo reanudar la programación: " + reason;
@@ -7701,7 +7737,7 @@ public enum Lang {
         }
 
         public String PAUSED_NO_JOB_RUNS_UNTIL_YOU_RESUME_THE_SCHEDULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Paused. No job runs until you resume the schedule.";
                 case GERMAN -> "Pausiert. Kein Auftrag läuft, bis du den Zeitplan fortsetzt.";
                 case SPANISH -> "En pausa. No se ejecuta ninguna tarea hasta que reanudes la programación.";
@@ -7711,7 +7747,7 @@ public enum Lang {
         }
 
         public String ON_JOBS_WAKE_IT_AT_THEIR_TIMES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "On. Jobs wake " + genie + " at their times, one after the other.";
                 case GERMAN -> "An. Aufträge wecken " + genie + " zu ihren Zeiten, einer nach dem anderen.";
                 case SPANISH -> "Activada. Las tareas despiertan a " + genie + " a su hora, una tras otra.";
@@ -7721,7 +7757,7 @@ public enum Lang {
         }
 
         public String IS_WAKING_JOBS_RUN_ONCE_IT_IS_AWAKE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking. Jobs run once it is awake.";
                 case GERMAN -> genie + " wacht auf. Aufträge laufen, sobald er wach ist.";
                 case SPANISH -> genie + " se está despertando. Las tareas se ejecutan en cuanto esté despierto.";
@@ -7731,7 +7767,7 @@ public enum Lang {
         }
 
         public String IS_ASLEEP_JOBS_RUN_ONLY_WHILE_IT_IS_AWAKE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is asleep. Jobs run only while it is awake; one whose time came meanwhile runs as soon as it wakes.";
                 case GERMAN -> genie + " schläft. Aufträge laufen nur, solange er wach ist; einer, dessen Zeit inzwischen gekommen ist, läuft, sobald er aufwacht.";
                 case SPANISH -> genie + " está dormido. Las tareas solo se ejecutan mientras está despierto; si a una le llega la hora entretanto, se ejecuta en cuanto despierte.";
@@ -7741,7 +7777,7 @@ public enum Lang {
         }
 
         public String SCHEDULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Schedule";
                 case GERMAN -> "Zeitplan";
                 case SPANISH -> "Programación";
@@ -7751,7 +7787,7 @@ public enum Lang {
         }
 
         public String WAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake";
                 case GERMAN -> "Wecken";
                 case SPANISH -> "Despertar";
@@ -7761,7 +7797,7 @@ public enum Lang {
         }
 
         public String JOBS_RUN_ONLY_WHILE_THE_GENIE_IS_AWAKE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Jobs run only while the genie is awake";
                 case GERMAN -> "Aufträge laufen nur, solange der Dschinn wach ist";
                 case SPANISH -> "Las tareas solo se ejecutan mientras el genio está despierto";
@@ -7771,7 +7807,7 @@ public enum Lang {
         }
 
         public String RESUME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Resume";
                 case GERMAN -> "Fortsetzen";
                 case SPANISH -> "Reanudar";
@@ -7781,7 +7817,7 @@ public enum Lang {
         }
 
         public String PAUSE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Pause";
                 case GERMAN -> "Pausieren";
                 case SPANISH -> "Pausar";
@@ -7791,7 +7827,7 @@ public enum Lang {
         }
 
         public String LET_THE_JOBS_RUN_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Let the jobs run again";
                 case GERMAN -> "Die Aufträge wieder laufen lassen";
                 case SPANISH -> "Dejar que las tareas vuelvan a ejecutarse";
@@ -7801,7 +7837,7 @@ public enum Lang {
         }
 
         public String HOLD_EVERY_JOB_UNTIL_YOU_RESUME_NOTHING_IS_LOST() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Hold every job until you resume; nothing is lost";
                 case GERMAN -> "Alle Aufträge zurückhalten, bis du fortsetzt; nichts geht verloren";
                 case SPANISH -> "Retener todas las tareas hasta que reanudes; no se pierde nada";
@@ -7811,7 +7847,7 @@ public enum Lang {
         }
 
         public String NEW_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New job";
                 case GERMAN -> "Neuer Auftrag";
                 case SPANISH -> "Nueva tarea";
@@ -7821,7 +7857,7 @@ public enum Lang {
         }
 
         public String THE_WEEK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "THE WEEK";
                 case GERMAN -> "DIE WOCHE";
                 case SPANISH -> "LA SEMANA";
@@ -7831,7 +7867,7 @@ public enum Lang {
         }
 
         public String SHOW_ONLY_THE_LAST_RUNS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show only the last runs";
                 case GERMAN -> "Nur die letzten Läufe zeigen";
                 case SPANISH -> "Mostrar solo las últimas ejecuciones";
@@ -7841,7 +7877,7 @@ public enum Lang {
         }
 
         public String SHOW_EARLIER_RUNS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show " + count + " earlier " + (count == 1 ? "run" : "runs");
                 case GERMAN -> count + (count == 1 ? " früheren Lauf zeigen" : " frühere Läufe zeigen");
                 case SPANISH -> "Mostrar " + count + (count == 1 ? " ejecución anterior" : " ejecuciones anteriores");
@@ -7851,7 +7887,7 @@ public enum Lang {
         }
 
         public String READING_THE_SCHEDULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reading the schedule…";
                 case GERMAN -> "Lese den Zeitplan…";
                 case SPANISH -> "Leyendo la programación…";
@@ -7861,7 +7897,7 @@ public enum Lang {
         }
 
         public String NOTHING_RAN_THIS_WEEK_AND_NOTHING_IS_PLANNED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing ran this week, and nothing is planned.";
                 case GERMAN -> "Diese Woche lief nichts, und nichts ist geplant.";
                 case SPANISH -> "Esta semana no se ha ejecutado nada, y no hay nada previsto.";
@@ -7871,7 +7907,7 @@ public enum Lang {
         }
 
         public String CLICK_AGAIN_TO_SEE_EVERY_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click again to see every job";
                 case GERMAN -> "Nochmals klicken, um alle Aufträge zu sehen";
                 case SPANISH -> "Haz clic otra vez para ver todas las tareas";
@@ -7881,7 +7917,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_BRING_THIS_JOBS_TIMES_FORWARD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to bring this job's times forward";
                 case GERMAN -> "Klicken, um die Zeiten dieses Auftrags hervorzuheben";
                 case SPANISH -> "Haz clic para destacar las horas de esta tarea";
@@ -7891,7 +7927,7 @@ public enum Lang {
         }
 
         public String ADDED_BY(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "added by " + genie;
                 case GERMAN -> "hinzugefügt von " + genie;
                 case SPANISH -> "añadida por " + genie;
@@ -7901,7 +7937,7 @@ public enum Lang {
         }
 
         public String OPEN_THE_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Open the conversation";
                 case GERMAN -> "Gespräch öffnen";
                 case SPANISH -> "Abrir la conversación";
@@ -7911,7 +7947,7 @@ public enum Lang {
         }
 
         public String STOP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stop";
                 case GERMAN -> "Anhalten";
                 case SPANISH -> "Detener";
@@ -7921,7 +7957,7 @@ public enum Lang {
         }
 
         public String STOP_THIS_RUN_WHAT_THE_GENIE_DID_SO_FAR_IS_KEPT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stop this run; what the genie did so far is kept, and saved";
                 case GERMAN -> "Diesen Lauf anhalten; was der Dschinn bis dahin getan hat, bleibt erhalten und wird gesichert";
                 case SPANISH -> "Detener esta ejecución; lo que el genio ha hecho hasta ahora se conserva y se guarda";
@@ -7931,7 +7967,7 @@ public enum Lang {
         }
 
         public String JOBS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count == 0 ? "JOBS" : "JOBS  ·  " + count;
                 case GERMAN -> count == 0 ? "AUFTRÄGE" : "AUFTRÄGE  ·  " + count;
                 case SPANISH -> count == 0 ? "TAREAS" : "TAREAS  ·  " + count;
@@ -7941,7 +7977,7 @@ public enum Lang {
         }
 
         public String NOTHING_ON_THE_SCHEDULE_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing on the schedule yet";
                 case GERMAN -> "Noch nichts im Zeitplan";
                 case SPANISH -> "Aún no hay nada programado";
@@ -7951,7 +7987,7 @@ public enum Lang {
         }
 
         public String GIVE_IT_A_TASK_AND_A_TIME(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Give " + genie + " a task and a time, "
                     + "once or again and again: a morning check of the build, a weekly report, a reminder "
@@ -7964,7 +8000,7 @@ public enum Lang {
         }
 
         public String CHANGE_SWITCH_OFF_OR_REMOVE_THIS_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Change, switch off or remove this job";
                 case GERMAN -> "Diesen Auftrag ändern, ausschalten oder entfernen";
                 case SPANISH -> "Cambiar, desactivar o quitar esta tarea";
@@ -7974,7 +8010,7 @@ public enum Lang {
         }
 
         public String UNTIL(String day) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "until " + day;
                 case GERMAN -> "bis " + day;
                 case SPANISH -> "hasta " + day;
@@ -7984,7 +8020,7 @@ public enum Lang {
         }
 
         public String SWITCHED_OFF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "switched off";
                 case GERMAN -> "ausgeschaltet";
                 case SPANISH -> "desactivada";
@@ -7994,7 +8030,7 @@ public enum Lang {
         }
 
         public String WILL_NOT_RUN_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "will not run again";
                 case GERMAN -> "läuft nicht mehr";
                 case SPANISH -> "no volverá a ejecutarse";
@@ -8004,7 +8040,7 @@ public enum Lang {
         }
 
         public String DUE_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "due now";
                 case GERMAN -> "jetzt fällig";
                 case SPANISH -> "le toca ahora";
@@ -8014,7 +8050,7 @@ public enum Lang {
         }
 
         public String TODAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "today";
                 case GERMAN -> "heute";
                 case SPANISH -> "hoy";
@@ -8024,7 +8060,7 @@ public enum Lang {
         }
 
         public String TOMORROW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "tomorrow";
                 case GERMAN -> "morgen";
                 case SPANISH -> "mañana";
@@ -8034,7 +8070,7 @@ public enum Lang {
         }
 
         public String NEXT(String day, String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "next: " + day + ", " + time;
                 case GERMAN -> "nächster Lauf: " + day + ", " + time;
                 case SPANISH -> "próxima: " + day + ", " + time;
@@ -8044,7 +8080,7 @@ public enum Lang {
         }
 
         public String CHANGE_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Change…";
                 case GERMAN -> "Ändern…";
                 case SPANISH -> "Cambiar…";
@@ -8054,7 +8090,7 @@ public enum Lang {
         }
 
         public String SWITCH_OFF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Switch off";
                 case GERMAN -> "Ausschalten";
                 case SPANISH -> "Desactivar";
@@ -8064,7 +8100,7 @@ public enum Lang {
         }
 
         public String SWITCH_ON() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Switch on";
                 case GERMAN -> "Einschalten";
                 case SPANISH -> "Activar";
@@ -8074,7 +8110,7 @@ public enum Lang {
         }
 
         public String REMOVE_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove…";
                 case GERMAN -> "Entfernen…";
                 case SPANISH -> "Quitar…";
@@ -8084,7 +8120,7 @@ public enum Lang {
         }
 
         public String TAKE_IT_OFF_THE_SCHEDULE_WHAT_ITS_RUNS_DID_STAYS_IN_THE_HISTORY(String job) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Take \"" + job + "\" off the schedule? What its runs did stays in the history.";
                 case GERMAN -> "„" + job + "“ aus dem Zeitplan nehmen? Was seine Läufe getan haben, bleibt im Verlauf.";
                 case SPANISH -> "¿Quitar «" + job + "» de la programación? Lo que hicieron sus ejecuciones se queda en el historial.";
@@ -8094,7 +8130,7 @@ public enum Lang {
         }
 
         public String REMOVE_A_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove a job";
                 case GERMAN -> "Auftrag entfernen";
                 case SPANISH -> "Quitar una tarea";
@@ -8104,7 +8140,7 @@ public enum Lang {
         }
 
         public String REMOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Remove";
                 case GERMAN -> "Entfernen";
                 case SPANISH -> "Quitar";
@@ -8114,7 +8150,7 @@ public enum Lang {
         }
 
         public String KEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keep";
                 case GERMAN -> "Behalten";
                 case SPANISH -> "Conservar";
@@ -8124,7 +8160,7 @@ public enum Lang {
         }
 
         public String ON_CLICK_TO_SWITCH_IT_OFF_KEEPING_IT_ON_THE_SCHEDULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "On: click to switch it off, keeping it on the schedule";
                 case GERMAN -> "An: klicken, um ihn auszuschalten; er bleibt im Zeitplan";
                 case SPANISH -> "Activada: haz clic para desactivarla; seguirá en la programación";
@@ -8134,7 +8170,7 @@ public enum Lang {
         }
 
         public String OFF_CLICK_TO_SWITCH_IT_ON() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Off: click to switch it on";
                 case GERMAN -> "Aus: klicken, um ihn einzuschalten";
                 case SPANISH -> "Desactivada: haz clic para activarla";
@@ -8144,7 +8180,7 @@ public enum Lang {
         }
 
         public String CHANGE_A_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Change a job";
                 case GERMAN -> "Auftrag ändern";
                 case SPANISH -> "Cambiar una tarea";
@@ -8154,7 +8190,7 @@ public enum Lang {
         }
 
         public String A_NEW_JOB_FOR(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A new job for " + genie;
                 case GERMAN -> "Ein neuer Auftrag für " + genie;
                 case SPANISH -> "Una tarea nueva para " + genie;
@@ -8164,7 +8200,7 @@ public enum Lang {
         }
 
         public String IT_GETS_THE_TASK_AT_THE_TIME_YOU_CHOOSE_IN_A_CONVERSATION_OF_ITS_OWN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "It gets the task at the time you choose, in a conversation of its own, "
                     + "and while it is awake: a job whose time came while it slept runs as soon as it wakes.";
@@ -8176,7 +8212,7 @@ public enum Lang {
         }
 
         public String CLOSE_WITHOUT_SAVING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Close without saving";
                 case GERMAN -> "Schließen, ohne zu speichern";
                 case SPANISH -> "Cerrar sin guardar";
@@ -8186,7 +8222,7 @@ public enum Lang {
         }
 
         public String CANCEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Cancel";
                 case GERMAN -> "Abbrechen";
                 case SPANISH -> "Cancelar";
@@ -8196,7 +8232,7 @@ public enum Lang {
         }
 
         public String SAVING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saving…";
                 case GERMAN -> "Speichere…";
                 case SPANISH -> "Guardando…";
@@ -8206,7 +8242,7 @@ public enum Lang {
         }
 
         public String SAVE_THE_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save the job";
                 case GERMAN -> "Auftrag speichern";
                 case SPANISH -> "Guardar la tarea";
@@ -8216,7 +8252,7 @@ public enum Lang {
         }
 
         public String ADD_TO_THE_SCHEDULE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Add to the schedule";
                 case GERMAN -> "Zum Zeitplan hinzufügen";
                 case SPANISH -> "Añadir a la programación";
@@ -8226,7 +8262,7 @@ public enum Lang {
         }
 
         public String CTRL_AND_RETURN_SAVE_TOO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ctrl and Return save too";
                 case GERMAN -> "Strg+Eingabe speichert auch";
                 case SPANISH -> "Ctrl+Intro también guarda";
@@ -8236,7 +8272,7 @@ public enum Lang {
         }
 
         public String THE_TASK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "THE TASK";
                 case GERMAN -> "DIE AUFGABE";
                 case SPANISH -> "LA TAREA";
@@ -8246,7 +8282,7 @@ public enum Lang {
         }
 
         public String BRIEF_IT_AS_YOU_WOULD_A_COLLEAGUE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Brief it as you would a colleague: what to do, where things are, and "
                     + "what done looks like. Each run starts a fresh conversation; between runs, the genie "
@@ -8259,7 +8295,7 @@ public enum Lang {
         }
 
         public String WHEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHEN";
                 case GERMAN -> "WANN";
                 case SPANISH -> "CUÁNDO";
@@ -8269,7 +8305,7 @@ public enum Lang {
         }
 
         public String ONCE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Once";
                 case GERMAN -> "Einmal";
                 case SPANISH -> "Una vez";
@@ -8279,7 +8315,7 @@ public enum Lang {
         }
 
         public String AGAIN_AND_AGAIN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Again and again";
                 case GERMAN -> "Immer wieder";
                 case SPANISH -> "Periódicamente";
@@ -8289,7 +8325,7 @@ public enum Lang {
         }
 
         public String IN_AN_HOUR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "In an hour";
                 case GERMAN -> "In einer Stunde";
                 case SPANISH -> "Dentro de una hora";
@@ -8299,7 +8335,7 @@ public enum Lang {
         }
 
         public String THIS_EVENING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "This evening";
                 case GERMAN -> "Heute Abend";
                 case SPANISH -> "Esta tarde";
@@ -8309,7 +8345,7 @@ public enum Lang {
         }
 
         public String TOMORROW_MORNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Tomorrow morning";
                 case GERMAN -> "Morgen früh";
                 case SPANISH -> "Mañana por la mañana";
@@ -8319,7 +8355,7 @@ public enum Lang {
         }
 
         public String MONDAY_MORNING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Monday morning";
                 case GERMAN -> "Montagmorgen";
                 case SPANISH -> "El lunes por la mañana";
@@ -8329,7 +8365,7 @@ public enum Lang {
         }
 
         public String AT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "At";
                 case GERMAN -> "Um";
                 case SPANISH -> "A las";
@@ -8339,7 +8375,7 @@ public enum Lang {
         }
 
         public String A_NUMBER_FROM_0_TO_59() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A number from 0 to 59";
                 case GERMAN -> "Eine Zahl von 0 bis 59";
                 case SPANISH -> "Un número del 0 al 59";
@@ -8349,7 +8385,7 @@ public enum Lang {
         }
 
         public String MINUTES_PAST_EACH_HOUR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "minutes past each hour";
                 case GERMAN -> "Minuten nach jeder vollen Stunde";
                 case SPANISH -> "minutos después de cada hora en punto";
@@ -8359,7 +8395,7 @@ public enum Lang {
         }
 
         public String FIVE_FIELDS_AS_CRON_HAS_THEM() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Five fields, as cron has them: minute, hour, day of the month, month, "
                     + "day of the week. 0 9 1 * * is nine on the first of each month; */30 * * * * every half hour.";
@@ -8371,7 +8407,7 @@ public enum Lang {
         }
 
         public String SUCH_AS_09_00_OR_9_30() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Such as 09:00, or 9.30";
                 case GERMAN -> "Etwa 09:00 oder 9.30";
                 case SPANISH -> "Como 09:00, o 9.30";
@@ -8381,7 +8417,7 @@ public enum Lang {
         }
 
         public String ENDS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ends";
                 case GERMAN -> "Endet";
                 case SPANISH -> "Termina";
@@ -8391,7 +8427,7 @@ public enum Lang {
         }
 
         public String NEVER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Never";
                 case GERMAN -> "Nie";
                 case SPANISH -> "Nunca";
@@ -8401,7 +8437,7 @@ public enum Lang {
         }
 
         public String ON_A_DAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "On a day";
                 case GERMAN -> "An einem Tag";
                 case SPANISH -> "Un día concreto";
@@ -8411,7 +8447,7 @@ public enum Lang {
         }
 
         public String THE_MONTH_BEFORE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The month before";
                 case GERMAN -> "Voriger Monat";
                 case SPANISH -> "Mes anterior";
@@ -8421,7 +8457,7 @@ public enum Lang {
         }
 
         public String THE_MONTH_AFTER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The month after";
                 case GERMAN -> "Nächster Monat";
                 case SPANISH -> "Mes siguiente";
@@ -8431,7 +8467,7 @@ public enum Lang {
         }
 
         public String MONTH_AND_YEAR(YearMonth month) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> month.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + month.getYear();
                 case GERMAN -> month.getMonth().getDisplayName(TextStyle.FULL_STANDALONE, Locale.GERMAN) + " " + month.getYear();
                 case SPANISH -> month.getMonth().getDisplayName(TextStyle.FULL_STANDALONE, Locale.of("es")) + " de " + month.getYear();
@@ -8441,7 +8477,7 @@ public enum Lang {
         }
 
         public String WEEKDAY_IN_TWO_LETTERS(DayOfWeek day) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).substring(0, 2);
                 case GERMAN -> day.getDisplayName(TextStyle.SHORT, Locale.GERMAN).substring(0, 2);
                 case SPANISH -> day.getDisplayName(TextStyle.SHORT, Locale.of("es")).substring(0, 2);
@@ -8451,7 +8487,7 @@ public enum Lang {
         }
 
         public String WEEKDAY(DayOfWeek day) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
                 case GERMAN -> day.getDisplayName(TextStyle.FULL, Locale.GERMAN);
                 case SPANISH -> day.getDisplayName(TextStyle.FULL, Locale.of("es"));
@@ -8461,7 +8497,7 @@ public enum Lang {
         }
 
         public String DAYS_LISTED(List<String> names) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> listedInEnglish(names);
                 case GERMAN -> listedInGerman(names);
                 case SPANISH -> listedInSpanish(names);
@@ -8471,7 +8507,7 @@ public enum Lang {
         }
 
         public String EVERY_HOUR_ON_THE_HOUR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every hour, on the hour";
                 case GERMAN -> "Jede volle Stunde";
                 case SPANISH -> "Cada hora en punto";
@@ -8481,7 +8517,7 @@ public enum Lang {
         }
 
         public String EVERY_HOUR_AT_PAST(String minute) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every hour at " + minute + " past";
                 case GERMAN -> "Stündlich, " + minute + " Minuten nach der vollen Stunde";
                 case SPANISH -> "Cada hora, a los " + minute + " minutos";
@@ -8491,7 +8527,7 @@ public enum Lang {
         }
 
         public String EVERY_DAY_AT(String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every day at " + time;
                 case GERMAN -> "Täglich um " + time;
                 case SPANISH -> "Todos los días a " + hourInSpanish(time);
@@ -8501,7 +8537,7 @@ public enum Lang {
         }
 
         public String EVERY_WEEKDAY_AT(String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every weekday at " + time;
                 case GERMAN -> "Montags bis freitags um " + time;
                 case SPANISH -> "De lunes a viernes a " + hourInSpanish(time);
@@ -8511,7 +8547,7 @@ public enum Lang {
         }
 
         public String EVERY_DAYS_AT(String days, String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every " + days + " at " + time;
                 case GERMAN -> "Jeden " + days + " um " + time;
                 case SPANISH -> "Cada " + days + " a " + hourInSpanish(time);
@@ -8521,7 +8557,7 @@ public enum Lang {
         }
 
         public String EVERY_MINUTES(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every " + count + " minutes";
                 case GERMAN -> "Alle " + count + " Minuten";
                 case SPANISH -> "Cada " + count + " minutos";
@@ -8531,7 +8567,7 @@ public enum Lang {
         }
 
         public String EVERY_HOURS_ON_THE_HOUR(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every " + count + " hours, on the hour";
                 case GERMAN -> "Alle " + count + " Stunden, zur vollen Stunde";
                 case SPANISH -> "Cada " + count + " horas, en punto";
@@ -8541,7 +8577,7 @@ public enum Lang {
         }
 
         public String EVERY_HOURS_AT_PAST(int count, String minute) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every " + count + " hours, at " + minute + " past";
                 case GERMAN -> "Alle " + count + " Stunden, " + minute + " Minuten nach der vollen Stunde";
                 case SPANISH -> "Cada " + count + " horas, a los " + minute + " minutos";
@@ -8551,7 +8587,7 @@ public enum Lang {
         }
 
         public String ON_THE_CRON_SCHEDULE(String cron) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "On the cron schedule “" + cron + "”";
                 case GERMAN -> "Nach dem cron-Ausdruck „" + cron + "“";
                 case SPANISH -> "Según la expresión cron «" + cron + "»";
@@ -8561,7 +8597,7 @@ public enum Lang {
         }
 
         public String EVERY_HOUR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every hour";
                 case GERMAN -> "Stündlich";
                 case SPANISH -> "Cada hora";
@@ -8571,7 +8607,7 @@ public enum Lang {
         }
 
         public String EVERY_DAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Every day";
                 case GERMAN -> "Täglich";
                 case SPANISH -> "Cada día";
@@ -8581,7 +8617,7 @@ public enum Lang {
         }
 
         public String WEEKDAYS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Weekdays";
                 case GERMAN -> "Mo bis Fr";
                 case SPANISH -> "De lunes a viernes";
@@ -8591,7 +8627,7 @@ public enum Lang {
         }
 
         public String SOME_DAYS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Some days";
                 case GERMAN -> "Bestimmte Tage";
                 case SPANISH -> "Algunos días";
@@ -8601,7 +8637,7 @@ public enum Lang {
         }
 
         public String CUSTOM() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Custom";
                 case GERMAN -> "Eigener Ausdruck";
                 case SPANISH -> "Personalizado";
@@ -8611,7 +8647,7 @@ public enum Lang {
         }
 
         public String WRITE_WHAT_THE_GENIE_SHOULD_DO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Write what the genie should do.";
                 case GERMAN -> "Schreib, was der Dschinn tun soll.";
                 case SPANISH -> "Escribe lo que debe hacer el genio.";
@@ -8621,7 +8657,7 @@ public enum Lang {
         }
 
         public String A_TASK_CAN_BE_AT_MOST(int most, int has) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A task can be at most " + String.format("%,d", most) + " characters; this one has " + String.format("%,d", has) + ".";
                 case GERMAN -> "Eine Aufgabe darf höchstens " + String.format(Locale.GERMAN, "%,d", most) + " Zeichen lang sein; diese hat " + String.format(Locale.GERMAN, "%,d", has) + ".";
                 case SPANISH -> "Una tarea puede tener como mucho " + String.format(Locale.of("es"), "%,d", most) + " caracteres; esta tiene " + String.format(Locale.of("es"), "%,d", has) + ".";
@@ -8631,7 +8667,7 @@ public enum Lang {
         }
 
         public String THAT_TIME_HAS_PASSED_PICK_A_LATER_ONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "That time has passed. Pick a later one.";
                 case GERMAN -> "Diese Zeit ist schon vorbei. Wähle eine spätere.";
                 case SPANISH -> "Esa hora ya ha pasado. Elige una más tarde.";
@@ -8641,7 +8677,7 @@ public enum Lang {
         }
 
         public String THE_MINUTE_PAST_THE_HOUR_IS_A_NUMBER_FROM_0_TO_59() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The minute past the hour is a number from 0 to 59.";
                 case GERMAN -> "Die Minute nach der vollen Stunde ist eine Zahl von 0 bis 59.";
                 case SPANISH -> "El minuto de cada hora es un número del 0 al 59.";
@@ -8651,7 +8687,7 @@ public enum Lang {
         }
 
         public String PICK_AT_LEAST_ONE_DAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Pick at least one day.";
                 case GERMAN -> "Wähle mindestens einen Tag.";
                 case SPANISH -> "Elige al menos un día.";
@@ -8661,7 +8697,7 @@ public enum Lang {
         }
 
         public String WRITE_A_CRON_EXPRESSION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Write a cron expression, such as 0 9 * * 1-5.";
                 case GERMAN -> "Schreib einen cron-Ausdruck, etwa 0 9 * * 1-5.";
                 case SPANISH -> "Escribe una expresión cron, como 0 9 * * 1-5.";
@@ -8671,7 +8707,7 @@ public enum Lang {
         }
 
         public String THE_LAST_DAY_HAS_PASSED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The last day has passed.";
                 case GERMAN -> "Der letzte Tag ist schon vorbei.";
                 case SPANISH -> "El último día ya ha pasado.";
@@ -8681,7 +8717,7 @@ public enum Lang {
         }
 
         public String WRITE_THE_TIME_AS_HOURS_AND_MINUTES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Write the time as hours and minutes, such as 09:00.";
                 case GERMAN -> "Gib die Zeit in Stunden und Minuten an, etwa 09:00.";
                 case SPANISH -> "Escribe la hora con horas y minutos, como 09:00.";
@@ -8691,7 +8727,7 @@ public enum Lang {
         }
 
         public String ONCE_AT_FROM_NOW(String day, String time, String fromNow) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Once, " + day + " at " + time + " — " + fromNow + ".";
                 case GERMAN -> "Einmal, " + day + " um " + time + " – " + fromNow + ".";
                 case SPANISH -> "Una vez, " + day + " a " + hourInSpanish(time) + " — " + fromNow + ".";
@@ -8701,7 +8737,7 @@ public enum Lang {
         }
 
         public String FIRST_AT(String day, String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "first " + day + " at " + time;
                 case GERMAN -> "zuerst " + day + " um " + time;
                 case SPANISH -> "la primera, " + day + " a " + hourInSpanish(time);
@@ -8711,7 +8747,7 @@ public enum Lang {
         }
 
         public String BUT_NOT_BEFORE_ITS_LAST_DAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "but not before its last day";
                 case GERMAN -> "aber kein Lauf mehr vor seinem letzten Tag";
                 case SPANISH -> "pero ninguna antes de su último día";
@@ -8721,7 +8757,7 @@ public enum Lang {
         }
 
         public String OILLAMP_READS_THE_EXPRESSION_WHEN_YOU_SAVE_THE_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp reads the expression when you save the job.";
                 case GERMAN -> "oillamp liest den Ausdruck, wenn du den Auftrag speicherst.";
                 case SPANISH -> "oillamp lee la expresión cuando guardas la tarea.";
@@ -8731,7 +8767,7 @@ public enum Lang {
         }
 
         public String ONCE_AT(String day, String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Once, " + day + " at " + time;
                 case GERMAN -> "Einmal, " + day + " um " + time;
                 case SPANISH -> "Una vez, " + day + " a " + hourInSpanish(time);
@@ -8741,7 +8777,7 @@ public enum Lang {
         }
 
         public String ONCE_WITHOUT_A_TIME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Once";
                 case GERMAN -> "Einmal";
                 case SPANISH -> "Una vez";
@@ -8751,7 +8787,7 @@ public enum Lang {
         }
 
         public String A_JOB_THAT_HAS_RUN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A job that has run";
                 case GERMAN -> "Ein gelaufener Auftrag";
                 case SPANISH -> "Una tarea ya ejecutada";
@@ -8761,7 +8797,7 @@ public enum Lang {
         }
 
         public String A_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A job";
                 case GERMAN -> "Ein Auftrag";
                 case SPANISH -> "Una tarea";
@@ -8771,7 +8807,7 @@ public enum Lang {
         }
 
         public String WORKING_ON_IT_SINCE(String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "working on it, since " + time;
                 case GERMAN -> "arbeitet daran, seit " + time;
                 case SPANISH -> "trabajando en ello desde " + hourInSpanish(time);
@@ -8781,7 +8817,7 @@ public enum Lang {
         }
 
         public String NOW_ON_THE_TIMELINE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Now";
                 case GERMAN -> "Jetzt";
                 case SPANISH -> "Ahora";
@@ -8791,7 +8827,7 @@ public enum Lang {
         }
 
         public String ITS_TIME_CAME_IT_RUNS_AS_SOON_AS_THE_GENIE_IS_AWAKE_AND_FREE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "its time came; it runs as soon as the genie is awake and free";
                 case GERMAN -> "seine Zeit ist gekommen; er läuft, sobald der Dschinn wach und frei ist";
                 case SPANISH -> "le ha llegado la hora; se ejecuta en cuanto el genio esté despierto y libre";
@@ -8801,7 +8837,7 @@ public enum Lang {
         }
 
         public String TIMES_FROM_TO(int times, String first, String last) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> times + " times, " + first + " to " + last;
                 case GERMAN -> times + "-mal, " + first + " bis " + last;
                 case SPANISH -> times + " veces, de " + first + " a " + last;
@@ -8811,7 +8847,7 @@ public enum Lang {
         }
 
         public String DONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Done";
                 case GERMAN -> "Erledigt";
                 case SPANISH -> "Hecha";
@@ -8821,7 +8857,7 @@ public enum Lang {
         }
 
         public String FAILED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Failed";
                 case GERMAN -> "Fehlgeschlagen";
                 case SPANISH -> "Falló";
@@ -8831,7 +8867,7 @@ public enum Lang {
         }
 
         public String RAN_OUT_OF_TIME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ran out of time";
                 case GERMAN -> "Zeit abgelaufen";
                 case SPANISH -> "Se quedó sin tiempo";
@@ -8841,7 +8877,7 @@ public enum Lang {
         }
 
         public String STOPPED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stopped";
                 case GERMAN -> "Angehalten";
                 case SPANISH -> "Detenida";
@@ -8855,7 +8891,7 @@ public enum Lang {
     /// going back to a moment.
     public record HistoryPage(Lang lang) {
         public String THE_HISTORY_COULD_NOT_BE_READ(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The history could not be read: " + reason;
                 case GERMAN -> "Der Verlauf ließ sich nicht lesen: " + reason;
                 case SPANISH -> "No se pudo leer el historial: " + reason;
@@ -8865,7 +8901,7 @@ public enum Lang {
         }
 
         public String THE_HISTORYS_SETTINGS_COULD_NOT_BE_READ(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The history's settings could not be read: " + reason;
                 case GERMAN -> "Die Einstellungen des Verlaufs ließen sich nicht lesen: " + reason;
                 case SPANISH -> "No se pudieron leer los ajustes del historial: " + reason;
@@ -8875,7 +8911,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_CHANGE_WHEN_IT_SAVES(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not change when it saves: " + reason;
                 case GERMAN -> "oillamp konnte nicht ändern, wann gespeichert wird: " + reason;
                 case SPANISH -> "oillamp no pudo cambiar cuándo guarda: " + reason;
@@ -8885,7 +8921,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_CHANGE_HOW_FAR_THE_HISTORY_MAY_GROW(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not change how far the history may grow: " + reason;
                 case GERMAN -> "oillamp konnte nicht ändern, wie weit der Verlauf wachsen darf: " + reason;
                 case SPANISH -> "oillamp no pudo cambiar cuánto puede crecer el historial: " + reason;
@@ -8895,7 +8931,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_SAVE(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not save: " + reason;
                 case GERMAN -> "oillamp konnte nicht speichern: " + reason;
                 case SPANISH -> "oillamp no pudo guardar: " + reason;
@@ -8905,7 +8941,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_START_THE_BRANCH(String branch, String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not start the branch " + branch + ": " + reason;
                 case GERMAN -> "oillamp konnte den Zweig " + branch + " nicht anlegen: " + reason;
                 case SPANISH -> "oillamp no pudo crear la rama " + branch + ": " + reason;
@@ -8915,7 +8951,7 @@ public enum Lang {
         }
 
         public String OILLAMP_REFUSED_DELETING_THE_BRANCH(String branch, String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp refused deleting the branch " + branch + ": " + reason;
                 case GERMAN -> "oillamp verweigerte das Löschen des Zweigs " + branch + ": " + reason;
                 case SPANISH -> "oillamp se negó a eliminar la rama " + branch + ": " + reason;
@@ -8925,7 +8961,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_DELETE_THE_BRANCH(String branch, String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not delete the branch " + branch + ": " + reason;
                 case GERMAN -> "oillamp konnte den Zweig " + branch + " nicht löschen: " + reason;
                 case SPANISH -> "oillamp no pudo eliminar la rama " + branch + ": " + reason;
@@ -8935,7 +8971,7 @@ public enum Lang {
         }
 
         public String OILLAMP_REFUSED_RESETTING(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp refused resetting: " + reason;
                 case GERMAN -> "oillamp verweigerte das Zurücksetzen: " + reason;
                 case SPANISH -> "oillamp se negó a restablecer: " + reason;
@@ -8945,7 +8981,7 @@ public enum Lang {
         }
 
         public String OILLAMP_REFUSED_TIDYING_UP(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp refused tidying up: " + reason;
                 case GERMAN -> "oillamp verweigerte das Aufräumen: " + reason;
                 case SPANISH -> "oillamp se negó a ordenar: " + reason;
@@ -8955,7 +8991,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_DELETE_OLD_MOMENTS(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not delete old moments: " + reason;
                 case GERMAN -> "oillamp konnte alte Stände nicht löschen: " + reason;
                 case SPANISH -> "oillamp no pudo eliminar momentos antiguos: " + reason;
@@ -8965,7 +9001,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_GO_BACK(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not go back: " + reason;
                 case GERMAN -> "oillamp konnte nicht zurückgehen: " + reason;
                 case SPANISH -> "oillamp no pudo volver atrás: " + reason;
@@ -8975,7 +9011,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_MOVE_TO(String branch, String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not move to " + branch + ": " + reason;
                 case GERMAN -> "oillamp konnte nicht zu " + branch + " wechseln: " + reason;
                 case SPANISH -> "oillamp no pudo pasar a " + branch + ": " + reason;
@@ -8985,7 +9021,7 @@ public enum Lang {
         }
 
         public String OILLAMP_COULD_NOT_RESET(String reason) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "oillamp could not reset: " + reason;
                 case GERMAN -> "oillamp konnte nicht zurücksetzen: " + reason;
                 case SPANISH -> "oillamp no pudo restablecer: " + reason;
@@ -8995,7 +9031,7 @@ public enum Lang {
         }
 
         public String NOTHING_CHANGED_SINCE_THE_NEWEST_MOMENT_SO_IT_HOLDS_HOW_THE_GENIE_IS_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing changed since the newest moment, so it holds how the genie is now already.";
                 case GERMAN -> "Seit dem neuesten Stand hat sich nichts geändert, er hält also schon fest, wie der Dschinn jetzt ist.";
                 case SPANISH -> "Nada cambió desde el momento más reciente, así que ya guarda cómo está el genio ahora.";
@@ -9005,7 +9041,7 @@ public enum Lang {
         }
 
         public String THE_HISTORY_FITS_WITHIN_ITS_SIZE_SO_THERE_IS_NOTHING_TO_DELETE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "The history fits within its size, so there is nothing to delete.";
                 case GERMAN -> "Der Verlauf passt in seine Größe, es gibt also nichts zu löschen.";
                 case SPANISH -> "El historial cabe en su tamaño, así que no hay nada que eliminar.";
@@ -9015,7 +9051,7 @@ public enum Lang {
         }
 
         public String SAVING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saving…";
                 case GERMAN -> "Speichere…";
                 case SPANISH -> "Guardando…";
@@ -9025,7 +9061,7 @@ public enum Lang {
         }
 
         public String STARTING_THE_BRANCH(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Starting the branch " + branch + "…";
                 case GERMAN -> "Lege den Zweig " + branch + " an…";
                 case SPANISH -> "Creando la rama " + branch + "…";
@@ -9035,7 +9071,7 @@ public enum Lang {
         }
 
         public String LOOKING_AT_WHAT_THE_BRANCH_HOLDS(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Looking at what the branch " + branch + " holds…";
                 case GERMAN -> "Sehe nach, was der Zweig " + branch + " enthält…";
                 case SPANISH -> "Mirando qué contiene la rama " + branch + "…";
@@ -9045,7 +9081,7 @@ public enum Lang {
         }
 
         public String DELETING_THE_BRANCH(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Deleting the branch " + branch + "…";
                 case GERMAN -> "Lösche den Zweig " + branch + "…";
                 case SPANISH -> "Eliminando la rama " + branch + "…";
@@ -9055,7 +9091,7 @@ public enum Lang {
         }
 
         public String LOOKING_AT_WHAT_A_RESET_WOULD_THROW_AWAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Looking at what a reset would throw away…";
                 case GERMAN -> "Sehe nach, was ein Zurücksetzen verwerfen würde…";
                 case SPANISH -> "Mirando qué se perdería al restablecer…";
@@ -9065,7 +9101,7 @@ public enum Lang {
         }
 
         public String LOOKING_AT_WHAT_DOES_NOT_FIT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Looking at what does not fit…";
                 case GERMAN -> "Sehe nach, was nicht mehr hineinpasst…";
                 case SPANISH -> "Mirando qué no cabe…";
@@ -9075,7 +9111,7 @@ public enum Lang {
         }
 
         public String DELETING_OLD_MOMENTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Deleting old moments…";
                 case GERMAN -> "Lösche alte Stände…";
                 case SPANISH -> "Eliminando momentos antiguos…";
@@ -9085,7 +9121,7 @@ public enum Lang {
         }
 
         public String GOING_BACK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Going back…";
                 case GERMAN -> "Gehe zurück…";
                 case SPANISH -> "Volviendo atrás…";
@@ -9095,7 +9131,7 @@ public enum Lang {
         }
 
         public String MOVING_TO(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Moving to " + branch + "…";
                 case GERMAN -> "Wechsle zu " + branch + "…";
                 case SPANISH -> "Pasando a " + branch + "…";
@@ -9105,7 +9141,7 @@ public enum Lang {
         }
 
         public String RESETTING() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Resetting…";
                 case GERMAN -> "Setze zurück…";
                 case SPANISH -> "Restableciendo…";
@@ -9115,7 +9151,7 @@ public enum Lang {
         }
 
         public String IS_WAKING_GO_BACK_ONCE_IT_IS_AWAKE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking; go back once it is awake";
                 case GERMAN -> genie + " wacht auf; geh zurück, sobald er wach ist";
                 case SPANISH -> genie + " se está despertando; vuelve atrás cuando esté despierto";
@@ -9125,7 +9161,7 @@ public enum Lang {
         }
 
         public String IS_FALLING_ASLEEP_GO_BACK_ONCE_IT_IS_ASLEEP(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is going to sleep; go back once it is asleep";
                 case GERMAN -> genie + " schläft ein; geh zurück, sobald er schläft";
                 case SPANISH -> genie + " se está durmiendo; vuelve atrás cuando esté dormido";
@@ -9135,7 +9171,7 @@ public enum Lang {
         }
 
         public String IS_WORKING_GO_BACK_ONCE_IT_IS_DONE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is working; go back once it is done";
                 case GERMAN -> genie + " arbeitet; geh zurück, sobald er fertig ist";
                 case SPANISH -> genie + " está trabajando; vuelve atrás cuando termine";
@@ -9145,7 +9181,7 @@ public enum Lang {
         }
 
         public String A_JOB_IS_RUNNING_GO_BACK_ONCE_IT_IS_DONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A job is running; go back once it is done";
                 case GERMAN -> "Ein Auftrag läuft; geh zurück, sobald er fertig ist";
                 case SPANISH -> "Hay una tarea en curso; vuelve atrás cuando termine";
@@ -9155,7 +9191,7 @@ public enum Lang {
         }
 
         public String SEND_IT_TO_SLEEP_FIRST_ITS_HOME_CHANGES_ONLY_WHILE_IT_SLEEPS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Send " + genie + " to sleep first: its home changes only while it sleeps.";
                 case GERMAN -> "Leg " + genie + " zuerst schlafen: Sein Zuhause ändert sich nur, während er schläft.";
                 case SPANISH -> "Duerme primero a " + genie + ": su hogar solo cambia mientras duerme.";
@@ -9165,7 +9201,7 @@ public enum Lang {
         }
 
         public String IS_SAVED_ONLY_WHEN_YOU_SAVE_IT_BY_HAND(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is saved only when you save it by hand.";
                 case GERMAN -> genie + " wird nur gesichert, wenn du es von Hand tust.";
                 case SPANISH -> genie + " solo se guarda cuando lo guardas tú a mano.";
@@ -9175,7 +9211,7 @@ public enum Lang {
         }
 
         public String SAVED_WHENEVER(String genie, String when) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved whenever " + genie + " " + when + ".";
                 case GERMAN -> "Wird jedes Mal gesichert, wenn " + genie + " " + when + ".";
                 case SPANISH -> "Se guarda cada vez que " + genie + " " + when + ".";
@@ -9185,7 +9221,7 @@ public enum Lang {
         }
 
         public String GOING_BACK_KEEPS_HOW_IT_IS_NOW_SO_YOU_CAN_ALWAYS_RETURN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Going back keeps how it is now, so you can always return.";
                 case GERMAN -> "Beim Zurückgehen bleibt der jetzige Stand erhalten, du kannst also jederzeit zurückkehren.";
                 case SPANISH -> "Volver atrás conserva cómo está ahora, así que siempre puedes regresar.";
@@ -9195,7 +9231,7 @@ public enum Lang {
         }
 
         public String IS_WORKING_YOU_CAN_GO_BACK_ONCE_IT_IS_DONE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is working. You can go back once it is done.";
                 case GERMAN -> genie + " arbeitet. Zurückgehen kannst du, sobald er fertig ist.";
                 case SPANISH -> genie + " está trabajando. Podrás volver atrás cuando termine.";
@@ -9205,7 +9241,7 @@ public enum Lang {
         }
 
         public String IS_WAKING_YOU_CAN_GO_BACK_ONCE_IT_IS_AWAKE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is waking. You can go back once it is awake.";
                 case GERMAN -> genie + " wacht auf. Zurückgehen kannst du, sobald er wach ist.";
                 case SPANISH -> genie + " se está despertando. Podrás volver atrás cuando esté despierto.";
@@ -9215,7 +9251,7 @@ public enum Lang {
         }
 
         public String IS_FALLING_ASLEEP_YOU_CAN_GO_BACK_ONCE_IT_IS_ASLEEP(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " is going to sleep. You can go back once it is asleep.";
                 case GERMAN -> genie + " schläft ein. Zurückgehen kannst du, sobald er schläft.";
                 case SPANISH -> genie + " se está durmiendo. Podrás volver atrás cuando esté dormido.";
@@ -9225,7 +9261,7 @@ public enum Lang {
         }
 
         public String HISTORY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "History";
                 case GERMAN -> "Verlauf";
                 case SPANISH -> "Historial";
@@ -9235,7 +9271,7 @@ public enum Lang {
         }
 
         public String NEW_BRANCH_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "New branch…";
                 case GERMAN -> "Neuer Zweig…";
                 case SPANISH -> "Nueva rama…";
@@ -9245,7 +9281,7 @@ public enum Lang {
         }
 
         public String KEEP_HOW_IT_WAS_LAST_SAVED_AS_A_BRANCH_OF_ITS_OWN(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Keep how " + genie + " was last saved as a branch of "
                     + "its own, to try something else from there. " + genie + " stays where it lives";
@@ -9257,7 +9293,7 @@ public enum Lang {
         }
 
         public String SAVE_NOW_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save now…";
                 case GERMAN -> "Jetzt sichern…";
                 case SPANISH -> "Guardar ahora…";
@@ -9267,7 +9303,7 @@ public enum Lang {
         }
 
         public String KEEP_HOW_THE_GENIE_IS_NOW_AS_A_MOMENT_TO_COME_BACK_TO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keep how the genie is now as a moment to come back to, such as before a big change";
                 case GERMAN -> "Den jetzigen Stand des Dschinns festhalten, um später dorthin zurückzukehren, etwa vor einer großen Änderung";
                 case SPANISH -> "Conservar cómo está el genio ahora como un momento al que volver, por ejemplo antes de un cambio grande";
@@ -9277,7 +9313,7 @@ public enum Lang {
         }
 
         public String HOW_IT_WAS_BEFORE_IS_KEPT_SO_YOU_CAN_RETURN_TO_IT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "How it was before is kept, so you can return to it.";
                 case GERMAN -> "Der vorherige Stand bleibt erhalten, du kannst also dorthin zurückkehren.";
                 case SPANISH -> "Cómo estaba antes se conserva, así que puedes volver a ello.";
@@ -9287,7 +9323,7 @@ public enum Lang {
         }
 
         public String UNDO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Undo";
                 case GERMAN -> "Rückgängig";
                 case SPANISH -> "Deshacer";
@@ -9297,7 +9333,7 @@ public enum Lang {
         }
 
         public String GO_BACK_TO_HOW_IT_WAS_BEFORE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Go back to how it was before";
                 case GERMAN -> "Zum vorherigen Stand zurückkehren";
                 case SPANISH -> "Volver a cómo estaba antes";
@@ -9307,7 +9343,7 @@ public enum Lang {
         }
 
         public String NAMES_LISTED(List<String> names) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> listedInEnglish(names);
                 case GERMAN -> listedInGerman(names);
                 case SPANISH -> listedInSpanish(names);
@@ -9317,7 +9353,7 @@ public enum Lang {
         }
 
         public String THEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "then";
                 case GERMAN -> "dann";
                 case SPANISH -> "luego";
@@ -9327,7 +9363,7 @@ public enum Lang {
         }
 
         public String WHAT_CHANGED_SINCE_THE_NEWEST_MOMENT_WAS_NEVER_SAVED_AND_IS_LOST(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What changed in " + genie + "'s home since the newest moment was never saved, and is lost.";
                 case GERMAN -> "Was sich im Zuhause von " + genie + " seit dem neuesten Stand geändert hat, wurde nie gesichert und ist verloren.";
                 case SPANISH -> "Lo que cambió en el hogar de " + genie + " desde el momento más reciente nunca se guardó, y se pierde.";
@@ -9337,7 +9373,7 @@ public enum Lang {
         }
 
         public String RESET_TO_HOW_IT_WAS(String branch, String when) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reset " + branch + " to how it was " + when + "?";
                 case GERMAN -> branch + " auf den Stand zurücksetzen, wie er " + when + " war?";
                 case SPANISH -> "¿Restablecer " + branch + " a como estaba " + when + "?";
@@ -9347,7 +9383,7 @@ public enum Lang {
         }
 
         public String MOMENTS_AFTER_IT_LEAVE(int count, String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     count == 0 ? "No moment comes after it on " + branch + "."
                     : count == 1 ? "The moment after it leaves " + branch + "."
@@ -9360,7 +9396,7 @@ public enum Lang {
         }
 
         public String A_RESET_KEEPS_NO_COPY_SO_IT_CANNOT_BE_UNDONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A reset keeps no copy, so it cannot be undone; moments also on another branch stay there. "
                     + "Going back instead keeps how it is now as a moment of its own.";
@@ -9372,7 +9408,7 @@ public enum Lang {
         }
 
         public String RESET(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reset " + branch;
                 case GERMAN -> branch + " zurücksetzen";
                 case SPANISH -> "Restablecer " + branch;
@@ -9382,7 +9418,7 @@ public enum Lang {
         }
 
         public String DELETE_THE_BRANCH(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete the branch " + branch + "?";
                 case GERMAN -> "Den Zweig " + branch + " löschen?";
                 case SPANISH -> "¿Eliminar la rama " + branch + "?";
@@ -9392,7 +9428,7 @@ public enum Lang {
         }
 
         public String MOMENTS_ON_IT_ALONE_GO_WITH_IT(int count, String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     count == 0 ? "Every moment on it is on another branch too, so no moment is lost."
                     : count == 1 ? "One moment is on " + branch + " alone, and goes with it."
@@ -9405,7 +9441,7 @@ public enum Lang {
         }
 
         public String DELETE(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + branch;
                 case GERMAN -> branch + " löschen";
                 case SPANISH -> "Eliminar " + branch;
@@ -9415,7 +9451,7 @@ public enum Lang {
         }
 
         public String DELETE_THE_OLDEST_MOMENTS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete the " + (count == 1 ? "oldest moment" : count + " oldest moments") + "?";
                 case GERMAN -> count == 1 ? "Den ältesten Stand löschen?" : "Die " + count + " ältesten Stände löschen?";
                 case SPANISH -> count == 1 ? "¿Eliminar el momento más antiguo?" : "¿Eliminar los " + count + " momentos más antiguos?";
@@ -9425,7 +9461,7 @@ public enum Lang {
         }
 
         public String THEY_DO_NOT_FIT_WITHIN_HOW_FAR_THE_HISTORY_MAY_GROW(int count, String branches, String frees) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     (count == 1 ? "It does" : "They do") + " not fit within how far the history may grow"
                     + (branches.isEmpty() ? "" : ", on " + branches) + ". Deleting "
@@ -9439,7 +9475,7 @@ public enum Lang {
         }
 
         public String DELETE_THEM(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + (count == 1 ? "it" : "them");
                 case GERMAN -> count == 1 ? "Ihn löschen" : "Sie löschen";
                 case SPANISH -> count == 1 ? "Eliminarlo" : "Eliminarlos";
@@ -9449,7 +9485,7 @@ public enum Lang {
         }
 
         public String CANCEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Cancel";
                 case GERMAN -> "Abbrechen";
                 case SPANISH -> "Cancelar";
@@ -9459,7 +9495,7 @@ public enum Lang {
         }
 
         public String GO_BACK_INSTEAD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Go back instead";
                 case GERMAN -> "Lieber zurückgehen";
                 case SPANISH -> "Mejor volver atrás";
@@ -9469,7 +9505,7 @@ public enum Lang {
         }
 
         public String BRING_IT_BACK_TO_THAT_MOMENT_AND_KEEP_HOW_IT_IS_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Bring it back to that moment, and keep how it is now as a moment you can return to";
                 case GERMAN -> "Zu diesem Stand zurückkehren und den jetzigen als Stand behalten, zu dem du zurückkannst";
                 case SPANISH -> "Devolverlo a ese momento y conservar cómo está ahora como un momento al que puedes volver";
@@ -9479,7 +9515,7 @@ public enum Lang {
         }
 
         public String SHOW_ONLY_THE_NEWEST_MOMENTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show only the newest moments";
                 case GERMAN -> "Nur die neuesten Stände zeigen";
                 case SPANISH -> "Mostrar solo los momentos más recientes";
@@ -9489,7 +9525,7 @@ public enum Lang {
         }
 
         public String SHOW_EARLIER_MOMENTS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Show " + count + " earlier " + (count == 1 ? "moment" : "moments");
                 case GERMAN -> count + (count == 1 ? " früheren Stand zeigen" : " frühere Stände zeigen");
                 case SPANISH -> "Mostrar " + count + (count == 1 ? " momento anterior" : " momentos anteriores");
@@ -9499,7 +9535,7 @@ public enum Lang {
         }
 
         public String MOMENTS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "MOMENTS";
                 case GERMAN -> "STÄNDE";
                 case SPANISH -> "MOMENTOS";
@@ -9509,7 +9545,7 @@ public enum Lang {
         }
 
         public String READING_THE_HISTORY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reading the history…";
                 case GERMAN -> "Lese den Verlauf…";
                 case SPANISH -> "Leyendo el historial…";
@@ -9519,7 +9555,7 @@ public enum Lang {
         }
 
         public String NOTHING_SAVED_YET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing saved yet";
                 case GERMAN -> "Noch nichts gesichert";
                 case SPANISH -> "Aún no hay nada guardado";
@@ -9529,7 +9565,7 @@ public enum Lang {
         }
 
         public String ITS_HOME_IS_SAVED_THE_FIRST_TIME_IT_WAKES(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s home is saved the first time it wakes, and from then on "
                     + "whenever something changed. Each save is a moment you can bring it back to.";
@@ -9541,7 +9577,7 @@ public enum Lang {
         }
 
         public String HOW_IT_IS_NOW_ON_BRANCH(String genie, String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "How " + genie + " is now" + (branch.isEmpty() ? "" : ", on " + branch);
                 case GERMAN -> "So ist " + genie + " jetzt" + (branch.isEmpty() ? "" : ", auf " + branch);
                 case SPANISH -> "Cómo está " + genie + " ahora" + (branch.isEmpty() ? "" : ", en " + branch);
@@ -9551,7 +9587,7 @@ public enum Lang {
         }
 
         public String NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "now";
                 case GERMAN -> "jetzt";
                 case SPANISH -> "ahora";
@@ -9561,7 +9597,7 @@ public enum Lang {
         }
 
         public String LIVES_HERE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "(" + genie + " lives here)";
                 case GERMAN -> "(" + genie + " ist hier zu Hause)";
                 case SPANISH -> "(" + genie + " vive aquí)";
@@ -9571,7 +9607,7 @@ public enum Lang {
         }
 
         public String AND_MORE(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "and " + count + " more";
                 case GERMAN -> "und " + count + " weitere";
                 case SPANISH -> "y " + count + " más";
@@ -9581,7 +9617,7 @@ public enum Lang {
         }
 
         public String CLICK_A_LINE_TO_SHOW_IT_HERE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click a line to show it here";
                 case GERMAN -> "Klicke auf eine Linie, um sie hier zu zeigen";
                 case SPANISH -> "Haz clic en una línea para mostrarla aquí";
@@ -9591,7 +9627,7 @@ public enum Lang {
         }
 
         public String STAND_HERE(List<String> branches) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> listedInEnglish(branches) + (branches.size() == 1 ? " stands here" : " stand here");
                 case GERMAN -> (branches.size() == 1 ? "Hier steht " : "Hier stehen ") + listedInGerman(branches);
                 case SPANISH -> listedInSpanish(branches) + (branches.size() == 1 ? " está aquí" : " están aquí");
@@ -9601,7 +9637,7 @@ public enum Lang {
         }
 
         public String CLICK_AGAIN_TO_CLOSE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click again to close";
                 case GERMAN -> "Nochmals klicken zum Schließen";
                 case SPANISH -> "Haz clic otra vez para cerrar";
@@ -9611,7 +9647,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_GO_BACK_TO_THIS_MOMENT_START_A_BRANCH_FROM_IT_OR_OPEN_ITS_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to go back to this moment, start a branch from it, or open its conversation";
                 case GERMAN -> "Klicken, um zu diesem Stand zurückzukehren, einen Zweig davon abzuleiten oder sein Gespräch zu öffnen";
                 case SPANISH -> "Haz clic para volver a este momento, empezar una rama desde él o abrir su conversación";
@@ -9621,7 +9657,7 @@ public enum Lang {
         }
 
         public String GO_BACK_TO_THIS_MOMENT_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Go back to this moment…";
                 case GERMAN -> "Zu diesem Stand zurück…";
                 case SPANISH -> "Volver a este momento…";
@@ -9631,7 +9667,7 @@ public enum Lang {
         }
 
         public String BRING_ITS_FILES_AND_CONVERSATIONS_BACK_TO_HOW_THEY_WERE_THEN() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Bring its files and conversations back to how they were then";
                 case GERMAN -> "Seine Dateien und Gespräche auf den damaligen Stand zurückbringen";
                 case SPANISH -> "Devolver sus archivos y conversaciones a como estaban entonces";
@@ -9641,7 +9677,7 @@ public enum Lang {
         }
 
         public String START_A_BRANCH_HERE_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start a branch here…";
                 case GERMAN -> "Hier einen Zweig beginnen…";
                 case SPANISH -> "Empezar una rama aquí…";
@@ -9651,7 +9687,7 @@ public enum Lang {
         }
 
         public String KEEP_THIS_MOMENT_AS_A_BRANCH_OF_ITS_OWN(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Keep this moment as a branch of its own, to try something else from here. " + genie + " stays where it lives";
                 case GERMAN -> "Diesen Stand als eigenen Zweig behalten, um von hier aus etwas anderes zu versuchen. " + genie + " bleibt, wo er zu Hause ist";
                 case SPANISH -> "Conservar este momento como una rama propia, para probar otra cosa desde aquí. " + genie + " se queda donde vive";
@@ -9661,7 +9697,7 @@ public enum Lang {
         }
 
         public String RESET_TO_HERE_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reset to here…";
                 case GERMAN -> "Hierher zurücksetzen…";
                 case SPANISH -> "Restablecer hasta aquí…";
@@ -9671,7 +9707,7 @@ public enum Lang {
         }
 
         public String TAKE_EVERY_MOMENT_AFTER_THIS_ONE_OFF_THE_BRANCH_FOR_GOOD() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Take every moment after this one off the branch, for good. You are asked first";
                 case GERMAN -> "Alle Stände nach diesem endgültig vom Zweig nehmen. Du wirst vorher gefragt";
                 case SPANISH -> "Quitar de la rama, para siempre, todos los momentos posteriores a este. Antes se te pregunta";
@@ -9681,7 +9717,7 @@ public enum Lang {
         }
 
         public String OPEN_THE_CONVERSATION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Open the conversation";
                 case GERMAN -> "Gespräch öffnen";
                 case SPANISH -> "Abrir la conversación";
@@ -9691,7 +9727,7 @@ public enum Lang {
         }
 
         public String LIVES_ON_IT_AND_EVERY_SAVE_GOES_THERE(String genie, String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " lives on " + branch + ", and every save goes there. Click another branch, or its line, to look at it.";
                 case GERMAN -> genie + " ist auf " + branch + " zu Hause, und jede Sicherung landet dort. Klicke auf einen anderen Zweig oder seine Linie, um ihn anzusehen.";
                 case SPANISH -> genie + " vive en " + branch + ", y cada guardado va allí. Haz clic en otra rama, o en su línea, para verla.";
@@ -9701,7 +9737,7 @@ public enum Lang {
         }
 
         public String YOU_ARE_LOOKING_AT(String shown, String genie, String home) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "You are looking at " + shown + ". " + genie + " lives on " + home + ", and stays there until you move it.";
                 case GERMAN -> "Du siehst dir " + shown + " an. " + genie + " ist auf " + home + " zu Hause und bleibt dort, bis du ihn umziehen lässt.";
                 case SPANISH -> "Estás viendo " + shown + ". " + genie + " vive en " + home + ", y se queda allí hasta que lo muevas.";
@@ -9711,7 +9747,7 @@ public enum Lang {
         }
 
         public String MOVE_TO_ELLIPSIS(String genie, String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Move " + genie + " to " + branch + "…";
                 case GERMAN -> genie + " nach " + branch + " umziehen lassen…";
                 case SPANISH -> "Mover a " + genie + " a " + branch + "…";
@@ -9721,7 +9757,7 @@ public enum Lang {
         }
 
         public String MAKE_THIS_BRANCH_THE_GENIES_HOME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Make this branch the genie's home: its files and conversations become this branch's newest moment";
                 case GERMAN -> "Diesen Zweig zum Zuhause des Dschinns machen: Seine Dateien und Gespräche werden zum neuesten Stand dieses Zweigs";
                 case SPANISH -> "Hacer de esta rama el hogar del genio: sus archivos y conversaciones pasan a ser los del momento más reciente de esta rama";
@@ -9731,7 +9767,7 @@ public enum Lang {
         }
 
         public String DELETE_ELLIPSIS(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete " + branch + "…";
                 case GERMAN -> branch + " löschen…";
                 case SPANISH -> "Eliminar " + branch + "…";
@@ -9741,7 +9777,7 @@ public enum Lang {
         }
 
         public String DELETE_THIS_BRANCH_YOU_ARE_TOLD_FIRST_HOW_MANY_MOMENTS_ONLY_IT_HOLDS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete this branch. You are told first how many moments only it holds";
                 case GERMAN -> "Diesen Zweig löschen. Vorher erfährst du, wie viele Stände nur auf ihm liegen";
                 case SPANISH -> "Eliminar esta rama. Antes se te dice cuántos momentos solo están en ella";
@@ -9751,7 +9787,7 @@ public enum Lang {
         }
 
         public String LIVES_ON_THIS_BRANCH(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " lives on this branch.";
                 case GERMAN -> genie + " ist auf diesem Zweig zu Hause.";
                 case SPANISH -> genie + " vive en esta rama.";
@@ -9761,7 +9797,7 @@ public enum Lang {
         }
 
         public String ITS_LINE_IS_THE_ONE_WITH_WORDS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its line is the one with words";
                 case GERMAN -> "Seine Linie ist die beschriftete";
                 case SPANISH -> "Su línea es la que tiene texto";
@@ -9771,7 +9807,7 @@ public enum Lang {
         }
 
         public String CLICK_TO_LOOK_AT_ITS_LINE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Click to look at its line";
                 case GERMAN -> "Klicken, um seine Linie anzusehen";
                 case SPANISH -> "Haz clic para ver su línea";
@@ -9781,7 +9817,7 @@ public enum Lang {
         }
 
         public String WAKE_IT_ONCE_FIRST_ITS_SETTINGS_ARE_KEPT_IN_ITS_LAMP(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Wake " + genie + " once first. Its settings are kept in its lamp, which it gets as it first wakes.";
                 case GERMAN -> "Wecke " + genie + " zuerst einmal. Seine Einstellungen liegen in seiner Lampe, und die bekommt er beim ersten Aufwachen.";
                 case SPANISH -> "Despierta primero a " + genie + " una vez. Sus ajustes se guardan en su lámpara, que recibe la primera vez que despierta.";
@@ -9791,7 +9827,7 @@ public enum Lang {
         }
 
         public String READING_ITS_SETTINGS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Reading its settings…";
                 case GERMAN -> "Lese seine Einstellungen…";
                 case SPANISH -> "Leyendo sus ajustes…";
@@ -9801,7 +9837,7 @@ public enum Lang {
         }
 
         public String SEND_IT_TO_SLEEP_TO_CHANGE_THESE(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Send " + genie + " to sleep to change these. While it is awake, it keeps what it woke with.";
                 case GERMAN -> "Leg " + genie + " schlafen, um das zu ändern. Solange er wach ist, bleibt es so, wie es beim Aufwachen war.";
                 case SPANISH -> "Duerme a " + genie + " para cambiar esto. Mientras está despierto, mantiene lo que tenía al despertar.";
@@ -9811,7 +9847,7 @@ public enum Lang {
         }
 
         public String WHEN_IT_SAVES_BY_ITSELF() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHEN IT SAVES BY ITSELF";
                 case GERMAN -> "WANN ER VON SELBST SICHERT";
                 case SPANISH -> "CUÁNDO SE GUARDA SOLO";
@@ -9821,7 +9857,7 @@ public enum Lang {
         }
 
         public String AS_IT_WAKES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "As it wakes";
                 case GERMAN -> "Beim Aufwachen";
                 case SPANISH -> "Al despertar";
@@ -9831,7 +9867,7 @@ public enum Lang {
         }
 
         public String AFTER_IT_WENT_TO_SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "After it went to sleep";
                 case GERMAN -> "Nachdem er eingeschlafen ist";
                 case SPANISH -> "Después de dormirse";
@@ -9841,7 +9877,7 @@ public enum Lang {
         }
 
         public String BEFORE_EACH_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Before each job";
                 case GERMAN -> "Vor jedem Auftrag";
                 case SPANISH -> "Antes de cada tarea";
@@ -9851,7 +9887,7 @@ public enum Lang {
         }
 
         public String AFTER_EACH_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "After each job";
                 case GERMAN -> "Nach jedem Auftrag";
                 case SPANISH -> "Después de cada tarea";
@@ -9861,7 +9897,7 @@ public enum Lang {
         }
 
         public String BEFORE_EACH_JOB_OR_QUESTION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Before each job or question";
                 case GERMAN -> "Vor jedem Auftrag und jeder Frage";
                 case SPANISH -> "Antes de cada tarea o pregunta";
@@ -9871,7 +9907,7 @@ public enum Lang {
         }
 
         public String AFTER_EACH_JOB_OR_ANSWER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "After each job or answer";
                 case GERMAN -> "Nach jedem Auftrag und jeder Antwort";
                 case SPANISH -> "Después de cada tarea o respuesta";
@@ -9881,7 +9917,7 @@ public enum Lang {
         }
 
         public String CHATS_ONCE_QUIET_FOR() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Chats, once quiet for";
                 case GERMAN -> "Chats, nach einer Ruhe von";
                 case SPANISH -> "Los chats, tras una calma de";
@@ -9891,7 +9927,7 @@ public enum Lang {
         }
 
         public String AFTER_EVERY_QUESTION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "After every question";
                 case GERMAN -> "Nach jeder Frage";
                 case SPANISH -> "Tras cada pregunta";
@@ -9904,7 +9940,7 @@ public enum Lang {
         public String SPAN_OF_MINUTES(int minutes) {
             boolean hours = minutes >= 60 && minutes % 60 == 0;
             int count = hours ? minutes / 60 : minutes;
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count + (hours ? (count == 1 ? " hour" : " hours") : (count == 1 ? " minute" : " minutes"));
                 case GERMAN -> count + (hours ? (count == 1 ? " Stunde" : " Stunden") : (count == 1 ? " Minute" : " Minuten"));
                 case SPANISH -> count + (hours ? (count == 1 ? " hora" : " horas") : (count == 1 ? " minuto" : " minutos"));
@@ -9914,7 +9950,7 @@ public enum Lang {
         }
 
         public String QUESTIONS_ARE_SAVED_TOGETHER_ONCE_THE_CHAT_IS_QUIET(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "The questions of a chat are saved together, once " + genie + " was asked nothing for this "
                     + "long, and also before a job begins and as it goes to sleep.";
@@ -9926,7 +9962,7 @@ public enum Lang {
         }
 
         public String EACH_QUESTION_IS_SAVED_AS_A_JOB_IS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Each question is saved by itself, before and after, as the switches above say for a job. "
                     + "A large home makes every answer wait for it.";
@@ -9938,7 +9974,7 @@ public enum Lang {
         }
 
         public String FINISHES_A_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "finishes a job";
                 case GERMAN -> "einen Auftrag beendet";
                 case SPANISH -> "termina una tarea";
@@ -9948,7 +9984,7 @@ public enum Lang {
         }
 
         public String BEGINS_A_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "begins a job";
                 case GERMAN -> "einen Auftrag beginnt";
                 case SPANISH -> "empieza una tarea";
@@ -9959,7 +9995,7 @@ public enum Lang {
 
         /// The end of "Saved whenever Juniper …", with `span` from [#SPAN_OF_MINUTES(int)].
         public String WAS_ASKED_NOTHING_FOR(String span) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "was asked nothing for " + span;
                 case GERMAN -> span + " lang nichts gefragt wurde";
                 case SPANISH -> "pasa " + span + " sin que le pregunten nada";
@@ -9969,7 +10005,7 @@ public enum Lang {
         }
 
         public String A_JOB_IS_TOLD_WHAT_ITS_LAST_RUNS_SAID_AND_CHANGED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A job is told what its last runs said and changed from "
                     + "what was saved as they ended. Saving by hand works whatever these say.";
@@ -9981,7 +10017,7 @@ public enum Lang {
         }
 
         public String HOW_LARGE_IT_MAY_GROW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "HOW LARGE IT MAY GROW";
                 case GERMAN -> "WIE GROSS ER WERDEN DARF";
                 case SPANISH -> "CUÁNTO PUEDE CRECER";
@@ -9991,7 +10027,7 @@ public enum Lang {
         }
 
         public String WHAT_A_MOMENT_HOLDS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "WHAT A MOMENT HOLDS";
                 case GERMAN -> "WAS EIN STAND ENTHÄLT";
                 case SPANISH -> "QUÉ GUARDA UN MOMENTO";
@@ -10001,7 +10037,7 @@ public enum Lang {
         }
 
         public String ITS_HOME_THE_FILES_IT_MADE_ITS_NOTES_AND_ITS_CONVERSATIONS(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s home: the files it made, its notes and its conversations, "
                     + "and the settings of its lamp. Going back brings all of these back together.";
@@ -10013,7 +10049,7 @@ public enum Lang {
         }
 
         public String ITS_SCHEDULE_STAYS_AS_IT_IS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Its schedule stays as it is, and so does everything on this computer outside the genie's lamp.";
                 case GERMAN -> "Sein Zeitplan bleibt, wie er ist, und ebenso alles auf diesem Rechner außerhalb der Lampe des Dschinns.";
                 case SPANISH -> "Su programación se queda como está, y también todo lo que hay en este equipo fuera de la lámpara del genio.";
@@ -10023,7 +10059,7 @@ public enum Lang {
         }
 
         public String A_BRANCH_IS_A_LINE_OF_MOMENTS_WITH_A_HOME_OF_ITS_OWN(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "A branch is a line of moments with a home of its own, schedule and settings "
                     + "included, to try something without losing the rest. " + genie + " lives on one at a time.";
@@ -10035,7 +10071,7 @@ public enum Lang {
         }
 
         public String SAVE_BY_HAND_BEFORE_SOMETHING_YOU_MIGHT_WANT_TO_UNDO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save by hand before something you might want to undo, such as a big change to a project.";
                 case GERMAN -> "Sichere von Hand vor etwas, das du vielleicht rückgängig machen willst, etwa einer großen Änderung an einem Projekt.";
                 case SPANISH -> "Guarda a mano antes de algo que quizá quieras deshacer, como un cambio grande en un proyecto.";
@@ -10045,7 +10081,7 @@ public enum Lang {
         }
 
         public String NOTHING_IS_EVER_DELETED_ITS_HISTORY_MAY_GROW_WITHOUT_END(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Nothing is ever deleted: " + genie + "'s history may grow without end.";
                 case GERMAN -> "Es wird nie etwas gelöscht: Der Verlauf von " + genie + " darf unbegrenzt wachsen.";
                 case SPANISH -> "Nunca se elimina nada: el historial de " + genie + " puede crecer sin límite.";
@@ -10055,7 +10091,7 @@ public enum Lang {
         }
 
         public String ITS_HISTORY_MAY_GROW_BEYOND_ITS_FIRST_MOMENT(String genie, String size) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     genie + "'s history may grow " + size + " beyond its first moment, on all branches "
                     + "together. Past that, each save deletes the moments saved longest ago; each branch keeps its newest.";
@@ -10067,7 +10103,7 @@ public enum Lang {
         }
 
         public String THE_LAST_TIME_OILLAMP_DELETED_OLD_MOMENTS(int count, String freed, String taken, String most) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "The last time, oillamp deleted " + (count == 1 ? "one old moment" : count + " old moments")
                     + " to stay within it, which freed " + freed + ". The history now takes "
@@ -10080,7 +10116,7 @@ public enum Lang {
         }
 
         public String TIDY_UP_NOW_ELLIPSIS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Tidy up now…";
                 case GERMAN -> "Jetzt aufräumen…";
                 case SPANISH -> "Ordenar ahora…";
@@ -10090,7 +10126,7 @@ public enum Lang {
         }
 
         public String DELETE_WHAT_DOES_NOT_FIT_NOW_RATHER_THAN_AT_THE_NEXT_SAVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Delete what does not fit now, rather than at the next save. You are told first what that is";
                 case GERMAN -> "Jetzt löschen, was nicht mehr passt, statt erst bei der nächsten Sicherung. Vorher erfährst du, was das ist";
                 case SPANISH -> "Eliminar ahora lo que no cabe, en vez de esperar al próximo guardado. Antes se te dice qué es";
@@ -10100,7 +10136,7 @@ public enum Lang {
         }
 
         public String NEVER_DELETE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Never delete";
                 case GERMAN -> "Nie löschen";
                 case SPANISH -> "No eliminar nunca";
@@ -10110,7 +10146,7 @@ public enum Lang {
         }
 
         public String WHAT_SHOULD_THIS_MOMENT_BE_REMEMBERED_BY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "What should this moment be remembered by? You may leave it empty.";
                 case GERMAN -> "Woran soll dieser Stand erinnern? Du kannst das Feld auch leer lassen.";
                 case SPANISH -> "¿Cómo quieres recordar este momento? Puedes dejarlo vacío.";
@@ -10120,7 +10156,7 @@ public enum Lang {
         }
 
         public String SAVE_AS_IT_IS_NOW(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Save " + genie + " as it is now";
                 case GERMAN -> genie + " im jetzigen Zustand sichern";
                 case SPANISH -> "Guardar a " + genie + " tal como está ahora";
@@ -10130,7 +10166,7 @@ public enum Lang {
         }
 
         public String WHAT_SHOULD_THE_NEW_BRANCH_BE_CALLED(String genie, String home) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "What should the new branch be called? Lowercase letters, digits, -, _ and ., such as rust-rewrite.\n"
                     + genie + " stays on " + home + "; you can move it later, while it sleeps.";
@@ -10142,7 +10178,7 @@ public enum Lang {
         }
 
         public String START_A_BRANCH_FROM_THE_NEWEST_MOMENT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start a branch from the newest moment";
                 case GERMAN -> "Einen Zweig vom neuesten Stand aus beginnen";
                 case SPANISH -> "Empezar una rama desde el momento más reciente";
@@ -10152,7 +10188,7 @@ public enum Lang {
         }
 
         public String START_A_BRANCH_FROM_THIS_MOMENT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Start a branch from this moment";
                 case GERMAN -> "Einen Zweig von diesem Stand aus beginnen";
                 case SPANISH -> "Empezar una rama desde este momento";
@@ -10162,7 +10198,7 @@ public enum Lang {
         }
 
         public String BRING_IT_BACK_TO_HOW_IT_WAS(String genie, String when) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Bring " + genie + " back to how it was " + when + "?\n"
                     + "Its files and conversations become what they were then. How it is now is kept, so you can return.";
@@ -10174,7 +10210,7 @@ public enum Lang {
         }
 
         public String SLEEPS_WHILE_IT_GOES_BACK_AND_WAKES_AGAIN_AFTER(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " sleeps while it goes back, and wakes again after.";
                 case GERMAN -> genie + " schläft, während er zurückgeht, und wacht danach wieder auf.";
                 case SPANISH -> genie + " duerme mientras vuelve atrás, y después despierta otra vez.";
@@ -10184,7 +10220,7 @@ public enum Lang {
         }
 
         public String GO_BACK_IN_TIME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Go back in time";
                 case GERMAN -> "Zurück in der Zeit";
                 case SPANISH -> "Volver en el tiempo";
@@ -10194,7 +10230,7 @@ public enum Lang {
         }
 
         public String GO_BACK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Go back";
                 case GERMAN -> "Zurückgehen";
                 case SPANISH -> "Volver atrás";
@@ -10204,7 +10240,7 @@ public enum Lang {
         }
 
         public String STAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stay";
                 case GERMAN -> "Bleiben";
                 case SPANISH -> "Quedarse";
@@ -10214,7 +10250,7 @@ public enum Lang {
         }
 
         public String MOVE_IT_TO_ANOTHER_BRANCH(String genie, String to, String from) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Move " + genie + " to " + to + "?\n"
                     + "Its files and conversations become those of the newest moment on " + to
@@ -10228,7 +10264,7 @@ public enum Lang {
         }
 
         public String MOVE_TO_ANOTHER_BRANCH() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Move to another branch";
                 case GERMAN -> "Auf einen anderen Zweig umziehen";
                 case SPANISH -> "Mover a otra rama";
@@ -10238,7 +10274,7 @@ public enum Lang {
         }
 
         public String MOVE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Move";
                 case GERMAN -> "Umziehen";
                 case SPANISH -> "Mover";
@@ -10248,7 +10284,7 @@ public enum Lang {
         }
 
         public String WOKE_UP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Woke up";
                 case GERMAN -> "Aufgewacht";
                 case SPANISH -> "Se despertó";
@@ -10258,7 +10294,7 @@ public enum Lang {
         }
 
         public String WENT_TO_SLEEP() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Went to sleep";
                 case GERMAN -> "Eingeschlafen";
                 case SPANISH -> "Se durmió";
@@ -10268,7 +10304,7 @@ public enum Lang {
         }
 
         public String SAVED_BY_HAND() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved by hand";
                 case GERMAN -> "Von Hand gesichert";
                 case SPANISH -> "Guardado a mano";
@@ -10278,7 +10314,7 @@ public enum Lang {
         }
 
         public String BEFORE_IT_WENT_TO_WORK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Before it went to work";
                 case GERMAN -> "Bevor er sich an die Arbeit machte";
                 case SPANISH -> "Antes de ponerse a trabajar";
@@ -10288,7 +10324,7 @@ public enum Lang {
         }
 
         public String DID_THE_JOB(String job) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Did the job: " + job;
                 case GERMAN -> "Hat den Auftrag erledigt: " + job;
                 case SPANISH -> "Hizo la tarea: " + job;
@@ -10298,7 +10334,7 @@ public enum Lang {
         }
 
         public String DID_A_SCHEDULED_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Did a scheduled job";
                 case GERMAN -> "Hat einen geplanten Auftrag erledigt";
                 case SPANISH -> "Hizo una tarea programada";
@@ -10308,7 +10344,7 @@ public enum Lang {
         }
 
         public String ANSWERED(String conversation) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Answered: " + conversation;
                 case GERMAN -> "Hat geantwortet: " + conversation;
                 case SPANISH -> "Respondió: " + conversation;
@@ -10318,7 +10354,7 @@ public enum Lang {
         }
 
         public String ANSWERED_A_QUESTION() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Answered a question";
                 case GERMAN -> "Hat eine Frage beantwortet";
                 case SPANISH -> "Respondió una pregunta";
@@ -10328,7 +10364,7 @@ public enum Lang {
         }
 
         public String TALKED(String conversation) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Talked: " + conversation;
                 case GERMAN -> "Hat sich unterhalten: " + conversation;
                 case SPANISH -> "Conversó: " + conversation;
@@ -10338,7 +10374,7 @@ public enum Lang {
         }
 
         public String TALKED_WITH_YOU() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Talked with you";
                 case GERMAN -> "Hat mit dir geredet";
                 case SPANISH -> "Habló contigo";
@@ -10348,7 +10384,7 @@ public enum Lang {
         }
 
         public String BEFORE_GOING_BACK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Before going back";
                 case GERMAN -> "Vor dem Zurückgehen";
                 case SPANISH -> "Antes de volver atrás";
@@ -10358,7 +10394,7 @@ public enum Lang {
         }
 
         public String UNDID_GOING_BACK_TO_HOW_IT_WAS(String when) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Undid going back to how it was " + when;
                 case GERMAN -> "Rückkehr zum Stand, wie er " + when + " war, rückgängig gemacht";
                 case SPANISH -> "Deshizo la vuelta a como estaba " + when;
@@ -10368,7 +10404,7 @@ public enum Lang {
         }
 
         public String WENT_BACK_TO_HOW_IT_WAS(String when) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Went back to how it was " + when;
                 case GERMAN -> "Zum Stand zurückgekehrt, wie er " + when + " war";
                 case SPANISH -> "Volvió a como estaba " + when;
@@ -10378,7 +10414,7 @@ public enum Lang {
         }
 
         public String WENT_BACK_TO_AN_EARLIER_MOMENT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Went back to an earlier moment";
                 case GERMAN -> "Zu einem früheren Stand zurückgekehrt";
                 case SPANISH -> "Volvió a un momento anterior";
@@ -10388,7 +10424,7 @@ public enum Lang {
         }
 
         public String BEFORE_IT_MOVED_TO_ANOTHER_BRANCH() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Before it moved to another branch";
                 case GERMAN -> "Bevor er auf einen anderen Zweig umzog";
                 case SPANISH -> "Antes de mudarse a otra rama";
@@ -10398,7 +10434,7 @@ public enum Lang {
         }
 
         public String SAVED_AS_ITS_SANDBOX_STARTED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved as its sandbox started";
                 case GERMAN -> "Gesichert beim Start seiner Sandbox";
                 case SPANISH -> "Guardado al iniciarse su sandbox";
@@ -10408,7 +10444,7 @@ public enum Lang {
         }
 
         public String SAVED_AFTER_ITS_SANDBOX_STOPPED() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved after its sandbox stopped";
                 case GERMAN -> "Gesichert nach dem Ende seiner Sandbox";
                 case SPANISH -> "Guardado después de que se detuviera su sandbox";
@@ -10418,7 +10454,7 @@ public enum Lang {
         }
 
         public String SAVED_AS_IT_BEGAN_ON_A_QUESTION_OR_A_JOB() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved as it began on a question or a job";
                 case GERMAN -> "Gesichert, als er sich an eine Frage oder einen Auftrag machte";
                 case SPANISH -> "Guardado al empezar con una pregunta o una tarea";
@@ -10428,7 +10464,7 @@ public enum Lang {
         }
 
         public String SAVED_ONCE_THE_CHAT_HAD_GONE_QUIET() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Saved once the chat had gone quiet";
                 case GERMAN -> "Gesichert, als es im Chat ruhig geworden war";
                 case SPANISH -> "Guardado cuando el chat se quedó en calma";
@@ -10438,7 +10474,7 @@ public enum Lang {
         }
 
         public String STOPPED_AND_SAID(String said) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Stopped. " + said;
                 case GERMAN -> "Angehalten. " + said;
                 case SPANISH -> "Detenida. " + said;
@@ -10448,7 +10484,7 @@ public enum Lang {
         }
 
         public String FAILED_AND_SAID(String said) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Failed. " + said;
                 case GERMAN -> "Fehlgeschlagen. " + said;
                 case SPANISH -> "Falló. " + said;
@@ -10458,7 +10494,7 @@ public enum Lang {
         }
 
         public String RAN_OUT_OF_TIME_AND_SAID(String said) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Ran out of time. " + said;
                 case GERMAN -> "Zeit abgelaufen. " + said;
                 case SPANISH -> "Se quedó sin tiempo. " + said;
@@ -10468,7 +10504,7 @@ public enum Lang {
         }
 
         public String KEPT_SO_THAT_GOING_BACK_CAN_BE_UNDONE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Kept so that going back can be undone";
                 case GERMAN -> "Behalten, damit sich das Zurückgehen rückgängig machen lässt";
                 case SPANISH -> "Conservado para poder deshacer la vuelta atrás";
@@ -10478,7 +10514,7 @@ public enum Lang {
         }
 
         public String KEPT_AS_IT_WAS_WHEN_IT_MOVED_TO_ANOTHER_BRANCH() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Kept as it was when it moved to another branch";
                 case GERMAN -> "So behalten, wie er beim Umzug auf einen anderen Zweig war";
                 case SPANISH -> "Conservado tal como estaba al mudarse a otra rama";
@@ -10488,7 +10524,7 @@ public enum Lang {
         }
 
         public String WAKES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "wakes";
                 case GERMAN -> "aufwacht";
                 case SPANISH -> "despierta";
@@ -10498,7 +10534,7 @@ public enum Lang {
         }
 
         public String ANSWERS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "answers";
                 case GERMAN -> "antwortet";
                 case SPANISH -> "responde";
@@ -10508,7 +10544,7 @@ public enum Lang {
         }
 
         public String BEGINS_TO_ANSWER() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "begins to answer";
                 case GERMAN -> "zu antworten beginnt";
                 case SPANISH -> "empieza a responder";
@@ -10518,7 +10554,7 @@ public enum Lang {
         }
 
         public String SLEEPS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "sleeps";
                 case GERMAN -> "einschläft";
                 case SPANISH -> "se duerme";
@@ -10528,7 +10564,7 @@ public enum Lang {
         }
 
         public String ONE_OR_ANOTHER(List<String> names) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> eitherInEnglish(names);
                 case GERMAN -> eitherInGerman(names);
                 case SPANISH -> eitherInSpanish(names);
@@ -10538,7 +10574,7 @@ public enum Lang {
         }
 
         public String A_BRANCH_NEEDS_A_NAME() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A branch needs a name, such as rust-rewrite.";
                 case GERMAN -> "Ein Zweig braucht einen Namen, etwa rust-rewrite.";
                 case SPANISH -> "Una rama necesita un nombre, como rust-rewrite.";
@@ -10548,7 +10584,7 @@ public enum Lang {
         }
 
         public String A_BRANCHS_NAME_IS_AT_MOST_SO_MANY_CHARACTERS_LONG(int most) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A branch's name is at most " + most + " characters long.";
                 case GERMAN -> "Der Name eines Zweigs ist höchstens " + most + " Zeichen lang.";
                 case SPANISH -> "El nombre de una rama tiene como mucho " + most + " caracteres.";
@@ -10558,7 +10594,7 @@ public enum Lang {
         }
 
         public String A_BRANCHS_NAME_IS_MADE_OF_LOWERCASE_LETTERS_DIGITS_AND_SIGNS() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A branch's name is made of lowercase letters, digits, -, _ and ., and begins with a letter or a digit, such as rust-rewrite.";
                 case GERMAN -> "Der Name eines Zweigs besteht aus Kleinbuchstaben, Ziffern, -, _ und . und beginnt mit einem Buchstaben oder einer Ziffer, etwa rust-rewrite.";
                 case SPANISH -> "El nombre de una rama se compone de letras minúsculas, cifras, -, _ y ., y empieza por una letra o una cifra, como rust-rewrite.";
@@ -10568,7 +10604,7 @@ public enum Lang {
         }
 
         public String A_BRANCHS_NAME_CANNOT_HOLD_TWO_DOTS_OR_END_IN_A_DOT_OR_LOCK() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "A branch's name cannot hold .., or end in . or .lock.";
                 case GERMAN -> "Der Name eines Zweigs darf kein .. enthalten und nicht auf . oder .lock enden.";
                 case SPANISH -> "El nombre de una rama no puede contener .., ni terminar en . o .lock.";
@@ -10578,7 +10614,7 @@ public enum Lang {
         }
 
         public String THERE_IS_A_BRANCH_CALLED_IT_ALREADY(String branch) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "There is a branch called " + branch + " already.";
                 case GERMAN -> "Es gibt schon einen Zweig namens " + branch + ".";
                 case SPANISH -> "Ya hay una rama llamada " + branch + ".";
@@ -10591,7 +10627,7 @@ public enum Lang {
     /// Days and spans of time, as the pages say them; [DateWordingUtil] says which of them fits.
     public record Dates(Lang lang) {
         public String TODAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Today";
                 case GERMAN -> "Heute";
                 case SPANISH -> "Hoy";
@@ -10601,7 +10637,7 @@ public enum Lang {
         }
 
         public String TOMORROW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Tomorrow";
                 case GERMAN -> "Morgen";
                 case SPANISH -> "Mañana";
@@ -10611,7 +10647,7 @@ public enum Lang {
         }
 
         public String YESTERDAY() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Yesterday";
                 case GERMAN -> "Gestern";
                 case SPANISH -> "Ayer";
@@ -10621,7 +10657,7 @@ public enum Lang {
         }
 
         public String DAY(LocalDate day) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH).format(day);
                 case GERMAN -> DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN).format(day);
                 case SPANISH -> DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.of("es")).format(day);
@@ -10631,7 +10667,7 @@ public enum Lang {
         }
 
         public String TODAY_IN_A_SENTENCE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "today";
                 case GERMAN -> "heute";
                 case SPANISH -> "hoy";
@@ -10641,7 +10677,7 @@ public enum Lang {
         }
 
         public String TOMORROW_IN_A_SENTENCE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "tomorrow";
                 case GERMAN -> "morgen";
                 case SPANISH -> "mañana";
@@ -10651,7 +10687,7 @@ public enum Lang {
         }
 
         public String YESTERDAY_IN_A_SENTENCE() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "yesterday";
                 case GERMAN -> "gestern";
                 case SPANISH -> "ayer";
@@ -10661,7 +10697,7 @@ public enum Lang {
         }
 
         public String ON_DAY(String date) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "on " + date;
                 case GERMAN -> "am " + date;
                 case SPANISH -> "el " + date;
@@ -10671,7 +10707,7 @@ public enum Lang {
         }
 
         public String SHORT_DAY(LocalDate day) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH).format(day);
                 case GERMAN -> DateTimeFormatter.ofPattern("EEE, d. MMM", Locale.GERMAN).format(day);
                 case SPANISH -> DateTimeFormatter.ofPattern("EEE d MMM", Locale.of("es")).format(day);
@@ -10681,7 +10717,7 @@ public enum Lang {
         }
 
         public String NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "now";
                 case GERMAN -> "jetzt";
                 case SPANISH -> "ahora";
@@ -10691,7 +10727,7 @@ public enum Lang {
         }
 
         public String IN_MINUTES(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "in " + count + (count == 1 ? " minute" : " minutes");
                 case GERMAN -> "in " + count + (count == 1 ? " Minute" : " Minuten");
                 case SPANISH -> "dentro de " + count + (count == 1 ? " minuto" : " minutos");
@@ -10701,7 +10737,7 @@ public enum Lang {
         }
 
         public String IN_HOURS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "in " + count + (count == 1 ? " hour" : " hours");
                 case GERMAN -> "in " + count + (count == 1 ? " Stunde" : " Stunden");
                 case SPANISH -> "dentro de " + count + (count == 1 ? " hora" : " horas");
@@ -10711,7 +10747,7 @@ public enum Lang {
         }
 
         public String IN_DAYS(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "in " + count + (count == 1 ? " day" : " days");
                 case GERMAN -> "in " + count + (count == 1 ? " Tag" : " Tagen");
                 case SPANISH -> "dentro de " + count + (count == 1 ? " día" : " días");
@@ -10721,7 +10757,7 @@ public enum Lang {
         }
 
         public String JUST_NOW() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "just now";
                 case GERMAN -> "gerade eben";
                 case SPANISH -> "hace un momento";
@@ -10731,7 +10767,7 @@ public enum Lang {
         }
 
         public String MINUTES_AGO(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count + (count == 1 ? " minute ago" : " minutes ago");
                 case GERMAN -> "vor " + count + (count == 1 ? " Minute" : " Minuten");
                 case SPANISH -> "hace " + count + (count == 1 ? " minuto" : " minutos");
@@ -10741,7 +10777,7 @@ public enum Lang {
         }
 
         public String HOURS_AGO(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count + (count == 1 ? " hour ago" : " hours ago");
                 case GERMAN -> "vor " + count + (count == 1 ? " Stunde" : " Stunden");
                 case SPANISH -> "hace " + count + (count == 1 ? " hora" : " horas");
@@ -10751,7 +10787,7 @@ public enum Lang {
         }
 
         public String DAYS_AGO(int count) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> count + (count == 1 ? " day ago" : " days ago");
                 case GERMAN -> "vor " + count + (count == 1 ? " Tag" : " Tagen");
                 case SPANISH -> "hace " + count + (count == 1 ? " día" : " días");
@@ -10761,7 +10797,7 @@ public enum Lang {
         }
 
         public String AT(String date, String time) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> date + " at " + time;
                 case GERMAN -> date + " um " + time;
                 case SPANISH -> date + " a " + hourInSpanish(time);
@@ -10775,7 +10811,7 @@ public enum Lang {
     /// one every genie shares, or one of its own.
     public record ModelPart(Lang lang) {
         public String WHICH_MODEL_ANSWERS_WITH(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Which model " + genie + " answers with: the one all your genies share, or one of its own.";
                 case GERMAN -> "Mit welchem Modell " + genie + " antwortet: mit dem, das alle deine Dschinns teilen, oder mit einem eigenen.";
                 case SPANISH -> "Con qué modelo responde " + genie + ": el que comparten todos tus genios o uno propio.";
@@ -10786,7 +10822,7 @@ public enum Lang {
 
         /// The choice of the model every genie shares.
         public String APP_DEFAULT() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "App default";
                 case GERMAN -> "App-Standard";
                 case SPANISH -> "Predeterminado de la app";
@@ -10797,7 +10833,7 @@ public enum Lang {
 
         /// The choice of a model of the genie's own.
         public String OWN_MODEL() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Own model";
                 case GERMAN -> "Eigenes Modell";
                 case SPANISH -> "Modelo propio";
@@ -10809,7 +10845,7 @@ public enum Lang {
         /// What the app default is, for the genie that goes by it: `where` is one of [#AT_EDEN_AI],
         /// [#ON_THE_SERVER_AT] and [#ON_THIS_COMPUTER_AT].
         public String THE_APP_DEFAULT_IS(String genie, String model, String where) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " answers with " + model + " " + where + ", as the settings every genie shares say. Change it there.";
                 case GERMAN -> genie + " antwortet mit " + model + " " + where + ", wie es die Einstellungen aller Dschinns festlegen. Ändere es dort.";
                 case SPANISH -> genie + " responde con " + model + " " + where + ", según los ajustes que comparten todos los genios. Cámbialo allí.";
@@ -10820,7 +10856,7 @@ public enum Lang {
 
         /// The same, while the settings every genie shares name no model yet.
         public String THE_APP_DEFAULT_NAMES_NO_MODEL_YET(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " goes by the settings every genie shares, which name no model yet. Choose one there.";
                 case GERMAN -> genie + " richtet sich nach den Einstellungen aller Dschinns, die noch kein Modell nennen. Wähle dort eines.";
                 case SPANISH -> genie + " se rige por los ajustes que comparten todos los genios, que aún no indican ningún modelo. Elige uno allí.";
@@ -10830,7 +10866,7 @@ public enum Lang {
         }
 
         public String AT_EDEN_AI() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "at Eden AI";
                 case GERMAN -> "bei Eden AI";
                 case SPANISH -> "en Eden AI";
@@ -10840,7 +10876,7 @@ public enum Lang {
         }
 
         public String ON_THE_SERVER_AT(String address) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "on the server at " + address;
                 case GERMAN -> "auf dem Server unter " + address;
                 case SPANISH -> "en el servidor de " + address;
@@ -10850,7 +10886,7 @@ public enum Lang {
         }
 
         public String ON_THIS_COMPUTER_AT(String address) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "on this computer at " + address;
                 case GERMAN -> "auf diesem Rechner unter " + address;
                 case SPANISH -> "en este equipo, en " + address;
@@ -10861,7 +10897,7 @@ public enum Lang {
 
         /// What the own model means, and when a change reaches the genie.
         public String ONLY_ANSWERS_WITH_THIS_MODEL(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Only " + genie + " answers with this model; your other genies keep the app default. A new model or key reaches " + genie + " from its next message on, a new place or address when it next wakes.";
                 case GERMAN -> "Nur " + genie + " antwortet mit diesem Modell; deine anderen Dschinns behalten den App-Standard. Ein neues Modell oder ein neuer Schlüssel erreicht " + genie + " ab seiner nächsten Nachricht, ein neuer Ort oder eine neue Adresse, sobald er wieder aufwacht.";
                 case SPANISH -> "Solo " + genie + " responde con este modelo; tus otros genios conservan el valor de la app. Un modelo o una clave nuevos le llegan a " + genie + " desde su siguiente mensaje; un lugar o una dirección nuevos, cuando vuelva a despertar.";
@@ -10872,7 +10908,7 @@ public enum Lang {
 
         /// Under the title of its own model's card, in the advanced way.
         public String WHERE_ITS_MODEL_RUNS_AND_HOW_IT_REACHES_IT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Where the model of " + genie + " runs, and how it reaches it.";
                 case GERMAN -> "Wo das Modell von " + genie + " läuft und wie er es erreicht.";
                 case SPANISH -> "Dónde se ejecuta el modelo de " + genie + " y cómo lo alcanza.";
@@ -10883,7 +10919,7 @@ public enum Lang {
 
         /// Under the title of its own model's card, in the simple way.
         public String GENIES_SETS_UP_A_MODEL_ON_THIS_COMPUTER_FOR_IT(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Genies sets up a model on this computer for " + genie + ", with Ollama.";
                 case GERMAN -> "Genies richtet für " + genie + " mit Ollama ein Modell auf diesem Rechner ein.";
                 case SPANISH -> "Genies prepara con Ollama un modelo en este equipo para " + genie + ".";
@@ -10893,7 +10929,7 @@ public enum Lang {
         }
 
         public String IT_USES(String genie, String model) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " uses " + model + ".";
                 case GERMAN -> genie + " nutzt " + model + ".";
                 case SPANISH -> genie + " usa " + model + ".";
@@ -10903,7 +10939,7 @@ public enum Lang {
         }
 
         public String IT_CAN_REACH_ITS_MODEL(String genie) {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> genie + " can reach its model.";
                 case GERMAN -> genie + " erreicht sein Modell.";
                 case SPANISH -> genie + " puede alcanzar su modelo.";
@@ -10916,7 +10952,7 @@ public enum Lang {
     /// The words of the parts of the window that several pages share.
     public record Parts(Lang lang) {
         public String NO() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "No";
                 case GERMAN -> "Nein";
                 case SPANISH -> "No";
@@ -10926,7 +10962,7 @@ public enum Lang {
         }
 
         public String YES() {
-            return switch (lang) {
+            return switch (lang.spoken()) {
                 case ENGLISH -> "Yes";
                 case GERMAN -> "Ja";
                 case SPANISH -> "Sí";

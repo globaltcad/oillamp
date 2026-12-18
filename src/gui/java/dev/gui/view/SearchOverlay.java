@@ -453,7 +453,7 @@ final class SearchOverlay {
         List<ChatSearch.Text> texts = new ArrayList<>();
         for (Entry entry : entries.get()) {
             Shown before = shown.get(entry.id());
-            Shown text = before != null && before.lang() == now && before.entry().equals(entry)
+            Shown text = before != null && before.lang().equals(now) && before.entry().equals(entry)
                 ? before
                 : new Shown(entry, now, ChatRows.searchedText(entry, now));
             kept.put(entry.id(), text);
