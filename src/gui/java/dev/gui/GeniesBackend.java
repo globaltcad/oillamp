@@ -529,7 +529,7 @@ public final class GeniesBackend implements Genies {
             try {
                 if (runner != null) runner.sleepAndWait(SECONDS_TO_LET_GO_OF_A_LAMP);
                 if (!Files.exists(lamp)) return;
-                LampClient.local().run(new CliCommand.Remove.Yes(Tuple.of(Path.class, lamp)));
+                LampClient.local().run(new CliCommand.Remove.Yes(Tuple.of(Path.class).add(lamp)));
             } catch (LampFailedException refused) {
                 report(new IOException("could not remove the lamp at " + lamp + ": " + refused.problem().whatHappened(), refused));
             } catch (IOException | InterruptedException failed) {
