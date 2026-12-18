@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 @Narrative('''
 A chat app on a phone often has neither a camera nor a clipboard at hand for a 64-digit AG-UI
 token. So the AG-UI part of a genie's access page offers two ways in: "Token", a random token
-Genies makes, and "From username and password", a login. For a login the user types a username,
+Genies makes, and "Username and password", a login. For a login the user types a username,
 a password and the password again. Genies makes from them the token a chat app makes from the
 same username and password (`docs/AGUI.md`, "Tokens from a username and a password"), and puts
 the username and the token's SHA-256 into the lamp's `logins_as_sha256`. The password is kept
@@ -101,7 +101,7 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
         reportInfo '''
             A password the user typed and did not add must not linger in Genies' state, where it
             could reach a log or a screen. So choosing "Token" again empties the login form, and a
-            later return to "From username and password" starts with an empty form. The form
+            later return to "Username and password" starts with an empty form. The form
             prints no password either, should it reach a log while it holds one.
         '''
         given: 'the access of a genie with the login form chosen, and a username and a password typed into it'
@@ -112,7 +112,7 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
             access.aguiLogin().toString().contains('bob')
             !access.aguiLogin().toString().contains('long enough pass')
 
-        when: 'the user chooses "Token", then "From username and password" again'
+        when: 'the user chooses "Token", then "Username and password" again'
             var token = access.withAguiWay(HostAccess.AguiWay.TOKEN)
             var back = token.withAguiWay(HostAccess.AguiWay.LOGIN)
 
@@ -127,7 +127,7 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
     def 'Add makes the login of `alice` from the contract\'s test vector, forgets the password, and Save writes the login into `logins_as_sha256`'() {
         reportInfo '''
             Let's consider a user who sets up a chat app on their phone for the genie Jafar. On the
-            AG-UI part they choose "From username and password", type the username `alice` and the
+            AG-UI part they choose "Username and password", type the username `alice` and the
             password `correct horse battery staple` twice, and press Add. Genies makes the login
             off Swing's event thread, as that takes about half a second: the form drops the
             passwords at once, and holds the username alone meanwhile. Then the draft has the
@@ -150,7 +150,7 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
             SwingUtilities.invokeAndWait { app.state().update { it.select(jafar).withPage(GeniesState.Page.HOST_ACCESS).withAccessTab(GeniesState.AccessTab.AGUI) } }
             waitUntil { access(jafar).lamp() }
 
-        when: 'the user chooses a server on this computer and "From username and password", and fills in the form'
+        when: 'the user chooses a server on this computer and "Username and password", and fills in the form'
             SwingUtilities.invokeAndWait {
                 change(jafar) { it.withDraft(it.draft().withAgui(it.draft().agui().withServe(HostAccess.Serving.LOCAL)))
                                   .withAguiWay(HostAccess.AguiWay.LOGIN)
