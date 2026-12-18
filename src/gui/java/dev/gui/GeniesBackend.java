@@ -109,7 +109,7 @@ public final class GeniesBackend implements Genies {
     private final Val<Tuple<String>> names;
     /// The window's palette. Kept as a field for the same reason: another one is kept on the shelf.
     private final Val<Palette> palette;
-    /// The window's language, kept as a field as the palette is.
+    /// The window's language and tone, kept as a field as the palette is.
     private final Val<Lang> lang;
     /// The page on show. Kept as a field for the same reason: leaving the settings keeps them.
     private final Val<GeniesState.Page> page;
@@ -166,7 +166,7 @@ public final class GeniesBackend implements Genies {
         // The palette is kept as soon as the user picks another.
         this.palette = state.viewAs(Palette.class, GeniesState::palette);
         Viewable.cast(palette).onChange(From.ALL, _ -> keepPalette());
-        // So is the language, and the awake genies are told to answer in it.
+        // So are the language and tone, and the awake genies are told to answer in them.
         this.lang = state.viewAs(Lang.class, GeniesState::lang);
         Viewable.cast(lang).onChange(From.ALL, _ -> {
             keepLang();
@@ -347,7 +347,7 @@ public final class GeniesBackend implements Genies {
             try {
                 ollama.start();
             } catch (IOException failed) {
-                report(new IOException("could not start Ollama for the genies", failed));
+                report(new IOException("could not start Ollama", failed));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             }
@@ -595,11 +595,11 @@ public final class GeniesBackend implements Genies {
     /// One already in the list is shown. A removed one is no longer.
     @Override public void addLamp(Path directory) throws IOException {
         Path lamp = directory.toAbsolutePath().normalize();
+        Lang words = state.get().lang();
         if (lamp.startsWith(shelf.root().toAbsolutePath().normalize()))
-            throw new IOException(lamp + " is a genie's lamp already, kept by Genies itself.");
+            throw new IOException(words.DIALOGS().IS_ALREADY_A_GENIES_LAMP(lamp.toString()));
         if (!Files.isDirectory(lamp.resolve(".oillamp")) && !Files.isRegularFile(lamp.resolve("oillamp.toml")))
-            throw new IOException(lamp + " is no lamp: it has no oillamp.toml, nor a .oillamp folder. "
-                    + "`oillamp at " + lamp + "` makes one there.");
+            throw new IOException(words.DIALOGS().IS_NO_LAMP(lamp.toString()));
         removedLamps = removedLamps.remove(lamp);
         keepRemovedLamps();
         Optional<Genie> listed = state.get().genies().stream().filter(it -> lampOf(it.id()).equals(lamp)).findFirst();
@@ -671,11 +671,12 @@ public final class GeniesBackend implements Genies {
     }
 
     @Override public Home.Link link(UUID id, Tuple<String> folder, Path into, String name) throws IOException {
-        String genie = state.get().find(id).map(Genie::name).orElse("The genie");
+        Lang words = state.get().lang();
+        String genie = state.get().find(id).map(Genie::name).orElse(words.HOME_FOLDERS().UNNAMED());
         Path home = GenieHomeUtil.home(lampOf(id))
-                .orElseThrow(() -> new IOException(genie + " has no home yet. It gets one as it first wakes."));
+                .orElseThrow(() -> new IOException(words.HOME_FOLDERS().HAS_NO_HOME_YET(genie)));
         Path target = GenieHomeUtil.folder(home, folder)
-                .orElseThrow(() -> new IOException(genie + "'s home has no folder " + String.join("/", folder) + "."));
+                .orElseThrow(() -> new IOException(words.HOME_FOLDERS().ITS_HOME_HAS_NO_FOLDER(genie, String.join("/", folder))));
         return GenieHomeUtil.link(target, into, name);
     }
 
@@ -1141,7 +1142,7 @@ public final class GeniesBackend implements Genies {
         try {
             shelf.keep(state.get().lang());
         } catch (IOException failed) {
-            report(new IOException("could not keep the language in " + shelf.root(), failed));
+            report(new IOException("could not keep the language and tone in " + shelf.root(), failed));
         }
     }
 
@@ -1149,7 +1150,7 @@ public final class GeniesBackend implements Genies {
         try {
             shelf.keep(state.get().genies());
         } catch (IOException failed) {
-            report(new IOException("could not keep the genies in " + shelf.root(), failed));
+            report(new IOException("could not keep the sandbox list in " + shelf.root(), failed));
         }
     }
 
@@ -1185,8 +1186,8 @@ public final class GeniesBackend implements Genies {
         runner.useModel(settings, settings.keyFrom(now.environmentKey()).orElse(""));
     }
 
-    /// Every awake genie answers in the language Genies is shown in from its next message on,
-    /// without its lamp going out. A sleeping genie is told when it next wakes.
+    /// Every awake genie answers in the language and tone Genies is shown in from its next
+    /// message on, without its lamp going out. A sleeping genie is told when it next wakes.
     private void tellTheGeniesTheLanguage() {
         GeniesState now = state.get();
         runners.forEach((id, runner) -> now.find(id).ifPresent(genie -> runner.useLanguage(genie.name(), now.lang())));

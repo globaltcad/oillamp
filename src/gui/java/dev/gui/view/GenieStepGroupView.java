@@ -52,23 +52,31 @@ final class GenieStepGroupView {
         unfolded = Var.of(open.get() ? 1.0 : 0.0);
     }
 
-    /// @param inset how far the rows stand in from the left, beside the genie
+    /// @param inset how far the rows stand in from the left, beside the genie; zero when the
+    ///              technical tone hides the mascot and its room
     /// @param rows  the steps' own rows
-    UIForAnySwing<?, ?> view(Val<Lang.Chat> words, Val<Theme> theme, int inset, UIForAnySwing<?, ?> rows) {
+    UIForAnySwing<?, ?> view(Val<Lang.Chat> words, Val<Theme> theme, Val<Integer> inset, UIForAnySwing<?, ?> rows) {
+        record Line(boolean shown, int inset) {}
+        Val<Line> line = Viewable.of(Line.class, canFold, inset, (foldable, in) -> new Line(foldable && in > 0, in));
         return box("fillx, wrap 1, ins 0, gap 0, hidemode 3", "[grow]")
-            .add("growx, wmin 0, h 24!, gapleft " + inset + ", gaptop 2, gapbottom 2", header(words, theme))
+            .add("growx, wmin 0, h 24!, gaptop 2, gapbottom 2",
+                box("fill, ins 0", "[grow]").isVisibleIf(canFold)
+                .withStyle(inset, (in, it) -> it.margin(0, 0, 0, in))
+                .add("grow, wmin 0", header(words, theme))
+            )
             .add("growx, wmin 0",
                 box().withLayout(unfolded.viewAs(Layout.class, UnfoldingLayout::new))
                 .isVisibleIf(unfolded.viewAs(Boolean.class, it -> it > 0))
                 .peek(it -> it.putClientProperty(REVEAL, (Runnable) this::reveal))
                 // A fine line down the left of the rows says which ones belong to the group.
-                .withStyle(Themed.of(canFold, theme), (themed, it) -> {
-                    if (!themed.item()) return it;
+                .withStyle(Themed.of(line, theme), (themed, it) -> {
+                    var l = themed.item();
+                    if (!l.shown()) return it;
                     Palette p = themed.palette();
                     int height = it.componentHeight();
-                    return it.painter(UI.Layer.BACKGROUND, Painter.of(List.of(inset, height, p), g -> {
+                    return it.painter(UI.Layer.BACKGROUND, Painter.of(List.of(l.inset(), height, p), g -> {
                         g.setColor(p.BORDER());
-                        g.fillRect(inset - 6, 2, 2, Math.max(0, height - 4));
+                        g.fillRect(l.inset() - 6, 2, 2, Math.max(0, height - 4));
                     }));
                 })
                 .add(rows)
@@ -87,7 +95,6 @@ final class GenieStepGroupView {
         Val<Entry.State> state = group.viewAs(Entry.State.class, GenieStepGroupView::stateOf);
         return
             button("").group(Skin.ICON_BUTTON).withLayout("fill, ins 0, gap 8, hidemode 3", "[][grow][][]")
-            .isVisibleIf(canFold)
             .withStyle(Themed.of(open, theme), (themed, it) -> it
                 .backgroundColor(themed.item() ? themed.palette().TRANSPARENT() : themed.palette().SMOKE())
                 .borderRadius(8)

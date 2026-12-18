@@ -176,7 +176,7 @@ public final class GenieRunner {
     /// @param key       the model key, from the settings or the environment; the lamp's engine keeps it
     /// @param wallpaper the sandbox desktop's wallpaper, if the lamp is new
     public void wake(String name, Settings settings, String key, LampWallpaper wallpaper) {
-        wake(name, Lang.ENGLISH, settings, key, wallpaper, "", "");
+        wake(name, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL), settings, key, wallpaper, "", "");
     }
 
     /// Wakes the genie in one of its conversations.
@@ -1069,8 +1069,8 @@ public final class GenieRunner {
 
     /// Tells the awake genie called `name` to answer in `lang` from its next message on, in
     /// whatever conversation, without its lamp going out: its instructions, which say the
-    /// language, are given to the lamp again. A sleeping genie is told when it next wakes. A lamp
-    /// from elsewhere keeps the instructions its own configuration gives it.
+    /// language and tone, are given to the lamp again. A sleeping genie is told when it next
+    /// wakes. A lamp from elsewhere keeps the instructions its own configuration gives it.
     public void useLanguage(String name, Lang lang) {
         work.execute(() -> {
             Optional<LampLighter.Lit> lit = lamp;
@@ -1078,7 +1078,7 @@ public final class GenieRunner {
             try {
                 lit.get().useInstructions(GenieInstructionsUtil.about(name, lang));
             } catch (IOException | LampFailedException failed) {
-                LOG.warn("{} keeps answering in the language it was told before, as its lamp did not take the new one",
+                LOG.warn("{} keeps answering in the language and tone it was told before, as its lamp did not take the new one",
                         name, failed);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -1255,7 +1255,7 @@ public final class GenieRunner {
         Optional<LampLighter.Lit> lit = lamp;
         if (lit.isEmpty()) {
             showProblem(new Notice.AsleepWakeItFirst());
-            fetched.completeExceptionally(new IOException("the genie is asleep"));
+            fetched.completeExceptionally(new IOException("the sandbox is not running"));
             return fetched;
         }
         Thread.ofVirtual().name("handout").start(() -> {

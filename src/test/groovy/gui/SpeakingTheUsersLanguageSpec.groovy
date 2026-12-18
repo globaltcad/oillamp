@@ -12,6 +12,7 @@ import dev.gui.model.OllamaSetup
 import dev.gui.model.Schedule
 import dev.gui.model.Lang
 import dev.gui.model.Notice
+import dev.gui.model.Palette
 import dev.gui.model.Transcript
 import dev.gui.pi.PiEvent
 import dev.gui.model.Settings
@@ -35,17 +36,19 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-@Title('Genies speaks the language the user picks, and until then the desktop\'s')
+@Title('Genies speaks the language and tone the user picks, and until then the desktop\'s')
 @Narrative('''
-Genies says every text of its window in English, German, Spanish, Japanese or Chinese. Until the
-user picks one beside the palette on the settings page, it speaks the language of the desktop it
-starts on, if it is one of these, and English otherwise. The desktop's language is the one of the
-locale its programs are started with, which `LC_ALL`, `LC_MESSAGES` and `LANG` name, the first set
-deciding, after GNU's `LANGUAGE` list, as for any other program; where none is set, as on Windows
-and macOS, it is the language the computer was set up in.
+Genies says every text of its window in English, German, Spanish, Japanese or Chinese, and in
+either the playful tone of a genie or the technical tone of a sandbox. Until the user picks them
+beside the palette on the settings page, it speaks the language of the desktop it starts on, if it
+is one of these, and English otherwise, in the playful tone. The desktop's language is the one of
+the locale its programs are started with, which `LC_ALL`, `LC_MESSAGES` and `LANG` name, the first
+set deciding, after GNU's `LANGUAGE` list, as for any other program; where none is set, as on
+Windows and macOS, it is the language the computer was set up in.
 
-The genies answer in the language Genies speaks: their instructions say so. A genie that is awake
-when the user picks another is given new instructions at once.
+The genies answer in the language Genies speaks, and are told in the tone it speaks in: their
+instructions say so. A genie that is awake when the user picks another language or tone is given
+new instructions at once.
 ''')
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 class SpeakingTheUsersLanguageSpec extends Specification {
@@ -64,19 +67,19 @@ class SpeakingTheUsersLanguageSpec extends Specification {
 
         where:
             variables                                            || lang
-            [LANG: 'de_DE.UTF-8']                                || Lang.GERMAN
-            [LANG: 'es_ES.UTF-8']                                || Lang.SPANISH
-            [LANG: 'ja_JP.UTF-8']                                || Lang.JAPANESE
-            [LANG: 'zh_CN.UTF-8']                                || Lang.CHINESE
-            [LANG: 'en_GB.UTF-8']                                || Lang.ENGLISH
-            [LANG: 'de_DE.UTF-8', LC_MESSAGES: 'ja_JP.UTF-8']    || Lang.JAPANESE
-            [LC_ALL: 'es_ES.UTF-8', LC_MESSAGES: 'ja_JP.UTF-8']  || Lang.SPANISH
+            [LANG: 'de_DE.UTF-8']                                || new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
+            [LANG: 'es_ES.UTF-8']                                || new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)
+            [LANG: 'ja_JP.UTF-8']                                || new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)
+            [LANG: 'zh_CN.UTF-8']                                || new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL)
+            [LANG: 'en_GB.UTF-8']                                || new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+            [LANG: 'de_DE.UTF-8', LC_MESSAGES: 'ja_JP.UTF-8']    || new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)
+            [LC_ALL: 'es_ES.UTF-8', LC_MESSAGES: 'ja_JP.UTF-8']  || new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)
             [LANG: 'fr_FR.UTF-8']                                || null
             [LANG: 'C']                                          || null
             [:]                                                  || null
-            [LANGUAGE: 'es:en', LANG: 'de_DE.UTF-8']             || Lang.SPANISH
-            [LANGUAGE: 'fr:ja', LANG: 'de_DE.UTF-8']             || Lang.JAPANESE
-            [LANGUAGE: 'fr', LANG: 'de_DE.UTF-8']                || Lang.GERMAN
+            [LANGUAGE: 'es:en', LANG: 'de_DE.UTF-8']             || new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)
+            [LANGUAGE: 'fr:ja', LANG: 'de_DE.UTF-8']             || new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)
+            [LANGUAGE: 'fr', LANG: 'de_DE.UTF-8']                || new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
             [LANGUAGE: 'es', LANG: 'C.UTF-8']                    || null
     }
 
@@ -92,10 +95,10 @@ class SpeakingTheUsersLanguageSpec extends Specification {
 
         where:
             variables              | computer                         || lang
-            [:]                    | Locale.forLanguageTag('es-MX')   || Lang.SPANISH
-            [:]                    | Locale.forLanguageTag('zh-TW')   || Lang.CHINESE
+            [:]                    | Locale.forLanguageTag('es-MX')   || new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)
+            [:]                    | Locale.forLanguageTag('zh-TW')   || new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL)
             [:]                    | Locale.forLanguageTag('fr-FR')   || null
-            [LANG: 'de_DE.UTF-8']  | Locale.forLanguageTag('es-ES')   || Lang.GERMAN
+            [LANG: 'de_DE.UTF-8']  | Locale.forLanguageTag('es-ES')   || new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
     }
 
     def 'A shelf keeps the tone along with the language, and reads a file from before tone in the default tone'() {
@@ -103,25 +106,156 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             var shelf = new Shelf(tmp)
 
         when: 'a language with another tone is kept'
-            shelf.keep(Lang.GERMAN.withTone(Lang.Tone.TECHNICAL))
+            shelf.keep(new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL))
 
         then: 'the shelf reads both back'
-            new Shelf(tmp).lang() == Optional.of(Lang.GERMAN.withTone(Lang.Tone.TECHNICAL))
+            new Shelf(tmp).lang() == Optional.of(new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL))
+
+        when: 'the palette is kept too'
+            shelf.keep(Palette.LIGHT)
+
+        then: 'keeping the palette leaves language and tone alone'
+            new Shelf(tmp).palette() == Optional.of(Palette.LIGHT)
+            new Shelf(tmp).lang() == Optional.of(new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL))
+
+        when: 'another language and tone are kept'
+            shelf.keep(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL))
+
+        then: 'keeping the language and tone leaves the palette alone'
+            new Shelf(tmp).palette() == Optional.of(Palette.LIGHT)
+            new Shelf(tmp).lang() == Optional.of(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL))
 
         when: 'a look.json from before tone was kept names only the language'
             Files.writeString(tmp.resolve('look.json'), '{"lang":"JAPANESE"}')
 
         then: 'it reads in the default tone'
-            new Shelf(tmp).lang() == Optional.of(Lang.JAPANESE)
+            new Shelf(tmp).lang() == Optional.of(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL))
     }
 
-    def 'Genies speaks the language of the desktop until the user picks one, and theirs from then on'() {
+    def 'Every spoken language and tone words every part of the window, the full cross product'() {
+        reportInfo """
+            Let's consider every combination of the five languages Genies speaks and the two tones
+            it speaks them in: ten values of Lang. Each combination must word every text of every
+            part of the window without blanks, technical Chinese must not call the lamp a divine
+            lamp, and the technical voice must differ from the playful one where it speaks of
+            genies, waking and lamps.
+        """
+        given: 'all wording records of Lang, and every text method with sample arguments'
+            def parts = Lang.declaredClasses.findAll { it.isRecord() && it.declaredConstructors.any { c -> c.parameterCount == 1 && c.parameterTypes[0] == Lang } }
+            assert parts.collect { it.simpleName }.toSet() == ['Window', 'Header', 'Desktop', 'Chat', 'Dialogs', 'ActionsPage',
+                'HomeFolders', 'HostAccessPage', 'NotificationsPage', 'SettingsPage', 'SchedulePage', 'HistoryPage', 'Dates',
+                'ModelPart', 'Parts'].toSet()
+            def sample = { Class type ->
+                if (type == String) return 'X'
+                if (type == int || type == Integer) return 2
+                if (type == long || type == Long) return 3L
+                if (type == boolean || type == Boolean) return true
+                if (type == List) return ['a', 'b']
+                if (type == java.time.DayOfWeek) return java.time.DayOfWeek.MONDAY
+                if (type == java.time.LocalDate) return java.time.LocalDate.of(2026, 10, 1)
+                if (type == java.time.YearMonth) return java.time.YearMonth.of(2026, 10)
+                throw new IllegalArgumentException("No sample argument for " + type)
+            }
+            def texts = { Lang lang ->
+                parts.collectMany { partClass ->
+                    def ctor = partClass.getDeclaredConstructor(Lang)
+                    ctor.accessible = true
+                    def part = ctor.newInstance(lang)
+                    partClass.declaredMethods.findAll { m ->
+                        java.lang.reflect.Modifier.isPublic(m.modifiers) &&
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        m.returnType == String
+                    }.collect { m ->
+                        def args = m.parameterTypes.collect { sample(it) } as Object[]
+                        ((String) m.invoke(part, args))
+                    }
+                }
+            }
+
+        expect: 'each combination words every text, with or without arguments, without blanks'
+            Lang.Spoken.values().every { spoken ->
+                Lang.Tone.values().every { tone ->
+                    texts(new Lang(spoken, tone)).every { !it.isBlank() }
+                }
+            }
+
+        and: 'technical wording never uses the playful words of its language'
+            def playfulWords = [
+                (Lang.Spoken.ENGLISH): [' genie', 'genie '],
+                (Lang.Spoken.GERMAN): ['Dschinn'],
+                (Lang.Spoken.SPANISH): ['genio'],
+                (Lang.Spoken.JAPANESE): ['ジーニー'],
+                (Lang.Spoken.CHINESE): ['精灵', '神灯']
+            ]
+            Lang.Spoken.values().every { spoken ->
+                texts(new Lang(spoken, Lang.Tone.TECHNICAL)).every { text ->
+                    playfulWords[spoken].every { !text.contains(it) } &&
+                    (spoken != Lang.Spoken.CHINESE || !text.replaceAll('(?i)oillamp', '').contains('lamp'))
+                }
+            }
+
+        and: 'the language names themselves are present for every language and tone'
+            Lang.Spoken.values().every { spoken ->
+                def name = spoken.NAME_IN_ITSELF()
+                !name.isBlank() && Lang.Tone.values().every { tone -> new Lang(spoken, tone).NAME_IN_ITSELF() == name }
+            }
+
+        and: 'the technical voice differs from the playful one in every language'
+            Lang.Spoken.values().every { spoken ->
+                var playful = new Lang(spoken, Lang.Tone.PLAYFUL)
+                var technical = new Lang(spoken, Lang.Tone.TECHNICAL)
+                playful.WINDOW().GENIE_NUMBERED(1) != technical.WINDOW().GENIE_NUMBERED(1) &&
+                playful.WINDOW().LIGHTING_THE_LAMP() != technical.WINDOW().LIGHTING_THE_LAMP() &&
+                playful.HISTORY_PAGE().WOKE_UP() != technical.HISTORY_PAGE().WOKE_UP() &&
+                playful.SCHEDULE_PAGE().WAKE() != technical.SCHEDULE_PAGE().WAKE() &&
+                playful.SETTINGS_PAGE().ITS_LIGHT_ITS_LANGUAGE_AND_ITS_TONE() != technical.SETTINGS_PAGE().ITS_LIGHT_ITS_LANGUAGE_AND_ITS_TONE()
+            }
+
+        and: 'in English the technical voice says sandbox, start and snapshot where the playful one says genie, wake and moment'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL).WINDOW().GENIE_NUMBERED(1) == 'Sandbox 1'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).WINDOW().GENIE_NUMBERED(1) == 'Genie 1'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL).HISTORY_PAGE().WOKE_UP() == 'Started'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).HISTORY_PAGE().WOKE_UP() == 'Woke up'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL).SCHEDULE_PAGE().WAKE() == 'Start sandbox'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).SCHEDULE_PAGE().WAKE() == 'Wake'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL).CHAT().SAVED_AS_A_MOMENT_OF_THE_HISTORY('x').contains('snapshot')
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).CHAT().SAVED_AS_A_MOMENT_OF_THE_HISTORY('x').contains('moment')
+
+        and: 'the technical tone names the app Oillamp - GUI, and no technical text calls it Genies'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL).APP_NAME() == 'Oillamp - GUI'
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).APP_NAME() == 'Genies'
+            Lang.Spoken.values().every { spoken ->
+                new Lang(spoken, Lang.Tone.TECHNICAL).APP_NAME() == 'Oillamp - GUI' &&
+                texts(new Lang(spoken, Lang.Tone.TECHNICAL)).every { !it.contains('Genies') }
+            }
+    }
+
+    def 'Technical errors for adding lamps and linking folders name Oillamp - GUI and keep playful wording'() {
+        given:
+            def english = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL)
+            def playful = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+
+        expect: 'technical messages use the technical app name and wording'
+            english.DIALOGS().IS_ALREADY_A_GENIES_LAMP('/x') == '/x is already a sandbox lamp managed by Oillamp - GUI.'
+            english.DIALOGS().IS_NO_LAMP('/x') == '/x is not a lamp: it has no oillamp.toml and no .oillamp folder. `oillamp at /x` makes one there.'
+            english.HOME_FOLDERS().HAS_NO_HOME_YET('Juniper') == 'Juniper has no home directory yet. It gets one when it first starts.'
+            english.HOME_FOLDERS().ITS_HOME_HAS_NO_FOLDER('Juniper', 'workspace/keys') == "Juniper's home directory has no folder workspace/keys."
+
+        and: 'the playful messages stay as they were'
+            playful.DIALOGS().IS_ALREADY_A_GENIES_LAMP('/x') == "/x is a genie's lamp already, kept by Genies itself."
+            playful.DIALOGS().IS_NO_LAMP('/x') == '/x is no lamp: it has no oillamp.toml, nor a .oillamp folder. `oillamp at /x` makes one there.'
+            playful.HOME_FOLDERS().HAS_NO_HOME_YET('Juniper') == 'Juniper has no home yet. It gets one as it first wakes.'
+            playful.HOME_FOLDERS().ITS_HOME_HAS_NO_FOLDER('Juniper', 'workspace/keys') == "Juniper's home has no folder workspace/keys."
+    }
+
+    def 'Genies speaks the language and tone of the desktop until the user picks them, and theirs from then on'() {
         reportInfo """
             Let's consider a user who starts Genies for the first time on a desktop whose `LANG` is
-            `de_DE.UTF-8`: its window speaks German, and its shelf keeps no language yet. Then the
-            settings page's language box sets the state's language to Japanese, which Genies keeps
-            in `look.json` on its shelf, without keeping the palette, which the user did not pick.
-            The next time Genies starts, from the same German desktop, it speaks Japanese.
+            `de_DE.UTF-8`: its window speaks German in the playful tone, and its shelf keeps no
+            language yet. Then the settings page's boxes set the state's language to Japanese and
+            its tone to technical, which Genies keeps in `look.json` on its shelf, without keeping
+            the palette, which the user did not pick. The next time Genies starts, from the same
+            German desktop, it speaks Japanese technically.
         """
         given: 'a desktop that speaks German'
             var sandbox = new ScenarioHost(tmp)
@@ -133,24 +267,24 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             Genies first = Genies.open(shelf, Tuple.of(Genie), Settings.defaults(), sandbox.launcher, german)
 
         then:
-            first.state().get().lang() == Lang.GERMAN
+            first.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
             new Shelf(shelf).lang() == Optional.empty()
 
-        when: 'the state\'s language becomes Japanese, and Genies quits and starts again'
-            SwingUtilities.invokeAndWait { first.state().update { it.withLang(Lang.JAPANESE) } }
+        when: 'the state\'s language becomes Japanese in the technical tone, and Genies quits and starts again'
+            SwingUtilities.invokeAndWait { first.state().update { it.withLang(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.TECHNICAL)) } }
             var quitted = new CountDownLatch(1)
             SwingUtilities.invokeAndWait { first.quit(false, Optional.empty(), { quitted.countDown() }) }
             quitted.await(60, TimeUnit.SECONDS)
 
-        then: 'the shelf keeps the language alone'
-            new Shelf(shelf).lang() == Optional.of(Lang.JAPANESE)
+        then: 'the shelf keeps language and tone alone'
+            new Shelf(shelf).lang() == Optional.of(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.TECHNICAL))
             new Shelf(shelf).palette() == Optional.empty()
 
         when:
             Genies again = Genies.open(shelf, Tuple.of(Genie), Settings.defaults(), sandbox.launcher, german)
 
         then:
-            again.state().get().lang() == Lang.JAPANESE
+            again.state().get().lang() == new Lang(Lang.Spoken.JAPANESE, Lang.Tone.TECHNICAL)
 
         cleanup:
             var done = new CountDownLatch(1)
@@ -158,14 +292,17 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             done.await(60, TimeUnit.SECONDS)
     }
 
-    def 'Picking a language on the settings page speaks it at once'() {
+    def 'Picking a language and a tone on the settings page speaks them at once'() {
         reportInfo """
-            Let's consider a user on the settings page of Genies, which speaks English in the
-            technical tone, as it does on a desktop that names no language. Beside the switch
-            between the dark and the light palette is a box that lists each language by its own
-            name: English, Deutsch, Español, 日本語 and 中文. Choosing Deutsch there turns the
-            card's title from "Personalization" into "Personalisierung" at once, and every other
-            text of the window with it, while the tone stays technical.
+            Let's consider a user on the settings page of Genies, which speaks English (the
+            desktop names no language), with the user having chosen the technical tone. Beside the switch
+            between the dark and the light palette are two boxes: one lists each language by its
+            own name (English, Deutsch, Español, 日本語 and 中文), and the other offers the
+            technical and playful tones. Choosing Deutsch there turns the card's title from
+            "Personalization" into "Personalisierung" at once, and every other text of the window
+            with it, while the tone stays technical. Choosing Playful then changes the model
+            card's note from "Änderungen wirken, sobald eine Sandbox startet." to "Änderungen
+            wirken, sobald ein Dschinn aufwacht.", keeping the language German.
         """
         given: 'Genies on its settings page, in English with the technical tone'
             var sandbox = new ScenarioHost(tmp)
@@ -174,22 +311,39 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             GeniesView view
             SwingUtilities.invokeAndWait {
                 view = new GeniesView(app)
-                app.state().update { it.withPage(GeniesState.Page.SETTINGS).withLang(Lang.ENGLISH.withTone(Lang.Tone.TECHNICAL)) }
+                app.state().update { it.withPage(GeniesState.Page.SETTINGS).withLang(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL)) }
             }
             JComboBox languages
-            SwingUtilities.invokeAndWait { languages = descendants(view).find { it instanceof JComboBox && it.getItemAt(0) instanceof Lang.Spoken } as JComboBox }
+            JComboBox tones
+            SwingUtilities.invokeAndWait {
+                languages = descendants(view).find { it instanceof JComboBox && it.getItemAt(0) instanceof Lang.Spoken } as JComboBox
+                tones = descendants(view).find { it instanceof JComboBox && it.getItemAt(0) instanceof Lang.Tone } as JComboBox
+            }
 
-        expect: 'the box names each language in itself, and the card speaks English'
+        expect: 'the language box names each language in itself, the tone box names both tones, and the card speaks English'
             (0..<languages.itemCount).collect { (languages.getItemAt(it) as Lang.Spoken).NAME_IN_ITSELF() } == ['English', 'Deutsch', 'Español', '日本語', '中文']
+            renderedItems(tones) == ['Technical', 'Playful']
+            tones.selectedItem == Lang.Tone.TECHNICAL
             labelled(view, 'Personalization')
+            labelled(view, 'Changes take effect when a sandbox starts.')
 
         when: 'the user chooses Deutsch'
             SwingUtilities.invokeAndWait { languages.selectedItem = Lang.Spoken.GERMAN }
 
         then:
-            app.state().get().lang() == Lang.GERMAN.withTone(Lang.Tone.TECHNICAL)
+            app.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL)
+            renderedItems(tones) == ['Technisch', 'Verspielt']
             labelled(view, 'Personalisierung')
             !labelled(view, 'Personalization')
+            labelled(view, 'Änderungen wirken, sobald eine Sandbox startet.')
+
+        when: 'the user chooses the playful tone'
+            SwingUtilities.invokeAndWait { tones.selectedItem = Lang.Tone.PLAYFUL }
+
+        then:
+            app.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
+            labelled(view, 'Änderungen wirken, sobald ein Dschinn aufwacht.')
+            !labelled(view, 'Änderungen wirken, sobald eine Sandbox startet.')
 
         cleanup:
             var done = new CountDownLatch(1)
@@ -197,16 +351,17 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             done.await(60, TimeUnit.SECONDS)
     }
 
-    def 'A genie that is awake when the user picks another language is told to answer in it, without its lamp being lit again'() {
+    def 'A genie that is awake when the user picks another language or tone is told to answer in it, without its lamp being lit again'() {
         reportInfo """
-            Let's consider a user who wakes Juniper while Genies speaks English, and then picks
-            German on the settings page. A genie is told the language to answer in by its
-            instructions, which its lamp is given when it wakes. So Genies gives Juniper's lamp
-            new instructions with the Lamp API's `Lamp.useInstructions`, and the lamp's engine
-            writes them into pi's `~/.pi/agent/APPEND_SYSTEM.md`, which pi reads before each
-            message. Lighting the lamp again instead would end whatever runs on Juniper's desktop.
-            (That pi holds the new file from the next message on is shown in oillamp's own
-            scenarios, under "Giving the agent instructions".)
+            Let's consider a user who wakes Juniper while Genies speaks English playfully, and
+            then picks German on the settings page, and then the technical tone. A genie is told
+            the language and tone to answer in by its instructions, which its lamp is given when
+            it wakes. So Genies gives Juniper's lamp new instructions with the Lamp API's
+            `Lamp.useInstructions`, and the lamp's engine writes them into pi's
+            `~/.pi/agent/APPEND_SYSTEM.md`, which pi reads before each message. Lighting the lamp
+            again instead would end whatever runs on Juniper's desktop. (That pi holds the new
+            file from the next message on is shown in oillamp's own scenarios, under "Giving the
+            agent instructions".)
         """
         given: 'Genies speaking English, with Juniper awake and told to answer in English'
             var sandbox = new ScenarioHost(tmp)
@@ -214,14 +369,14 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             var juniper = Genie.named('Juniper')
             Genies app = Genies.open(sandbox.home.resolve('genies'), Tuple.of(Genie, juniper), Settings.defaults(), sandbox.launcher,
                     { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
-            SwingUtilities.invokeAndWait { app.state().update { it.withLang(Lang.ENGLISH) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) } }
             SwingUtilities.invokeAndWait { app.wake(juniper.id()) }
             waitUntil { app.state().get().find(juniper.id()).orElseThrow().phase() == Genie.Phase.READY }
             var instructions = Lamp.agentHome(app.lampOf(juniper.id())).orElseThrow().resolve('.pi/agent/APPEND_SYSTEM.md')
             assert Files.readString(instructions).contains('Always answer in English')
 
         when: 'the user picks German'
-            SwingUtilities.invokeAndWait { app.state().update { it.withLang(Lang.GERMAN) } }
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) } }
 
         then: 'pi\'s instructions file in Juniper\'s home says to answer in Deutsch, as German calls itself'
             waitUntil { Files.readString(instructions).contains('Always answer in Deutsch') }
@@ -230,6 +385,49 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             sandbox.engines.count { it.arguments.first() == 'at' } == 1
             sandbox.engines.any { it.arguments.first() == 'agent' && it.arguments[2] == 'instructions' }
             app.state().get().find(juniper.id()).orElseThrow().phase() == Genie.Phase.READY
+
+        when: 'the user picks the technical tone'
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL)) } }
+
+        then: 'pi\'s instructions file says it is an AI agent in an oillamp sandbox, still answering in Deutsch'
+            waitUntil { Files.readString(instructions).contains('an AI agent') }
+            Files.readString(instructions).contains('Always answer in Deutsch')
+            !Files.readString(instructions).contains('a genie')
+
+        and: 'still no second `oillamp at`, and Juniper is still ready'
+            sandbox.engines.count { it.arguments.first() == 'at' } == 1
+            app.state().get().find(juniper.id()).orElseThrow().phase() == Genie.Phase.READY
+
+        cleanup:
+            var done = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app?.quit(false, Optional.empty(), { done.countDown() }) }
+            done.await(3, TimeUnit.MINUTES)
+    }
+
+    def 'A sleeping genie wakes with the language and tone Genies speaks'() {
+        reportInfo """
+            Let's consider a user who picks German and the technical tone on the settings page
+            before waking Juniper. A sleeping genie has no lamp to tell yet, so Genies gives the
+            instructions in that language and tone when it wakes: the agent is told it is an AI
+            agent in an oillamp sandbox and to answer in Deutsch.
+        """
+        given: 'a sleeping genie, and Genies set to German in the technical tone'
+            var sandbox = new ScenarioHost(tmp)
+            sandbox.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(80)).agent { String prompt -> 'Fine.' } }
+            var juniper = Genie.named('Juniper')
+            Genies app = Genies.open(sandbox.home.resolve('genies'), Tuple.of(Genie, juniper), Settings.defaults(), sandbox.launcher,
+                    { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL)) } }
+
+        when: 'Juniper wakes'
+            SwingUtilities.invokeAndWait { app.wake(juniper.id()) }
+            waitUntil { app.state().get().find(juniper.id()).orElseThrow().phase() == Genie.Phase.READY }
+
+        then: 'the engine was given technical instructions in German'
+            var engine = sandbox.engines.find { it.arguments.first() == 'at' }
+            engine.environment.OILLAMP_INSTRUCTIONS.contains('an AI agent')
+            engine.environment.OILLAMP_INSTRUCTIONS.contains('Always answer in Deutsch')
+            !engine.environment.OILLAMP_INSTRUCTIONS.contains('a genie')
 
         cleanup:
             var done = new CountDownLatch(1)
@@ -249,9 +447,9 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def history = History.UNREAD.withBusy(new History.Busy.MovingTo('try'))
 
         expect: 'it is said in each language, the branch named in it'
-            history.busy().get().words(Lang.ENGLISH) == 'Moving to try…'
-            history.busy().get().words(Lang.GERMAN) == 'Wechsle zu try…'
-            history.busy().get().words(Lang.JAPANESE) == 'try に移動中…'
+            history.busy().get().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Moving to try…'
+            history.busy().get().words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Wechsle zu try…'
+            history.busy().get().words(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)) == 'try に移動中…'
 
         and: 'once it is done, nothing is said'
             history.notBusy().busy().isEmpty()
@@ -269,12 +467,12 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def history = History.UNREAD.withProblem(new History.Problem.CouldNotDeleteBranch('try', 'no space left on device'))
 
         expect: 'what failed is said in each language, and why as oillamp said it'
-            history.problem().get().words(Lang.ENGLISH) == 'oillamp could not delete the branch try: no space left on device'
-            history.problem().get().words(Lang.GERMAN) == 'oillamp konnte den Zweig try nicht löschen: no space left on device'
-            history.problem().get().words(Lang.CHINESE) == 'oillamp 无法删除分支 try：no space left on device'
+            history.problem().get().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'oillamp could not delete the branch try: no space left on device'
+            history.problem().get().words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'oillamp konnte den Zweig try nicht löschen: no space left on device'
+            history.problem().get().words(new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL)) == 'oillamp 无法删除分支 try：no space left on device'
 
         and: 'a note is said in each language too'
-            History.Note.NOTHING_TO_DELETE.words(Lang.SPANISH) == 'El historial cabe en su tamaño, así que no hay nada que eliminar.'
+            History.Note.NOTHING_TO_DELETE.words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'El historial cabe en su tamaño, así que no hay nada que eliminar.'
 
         and: 'once the next change begins, neither is said'
             history.withNote(History.Note.NOTHING_CHANGED).noProblem().noNote().problem().isEmpty()
@@ -297,15 +495,15 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def rules = new HostAccess.Rules(HostAccess.May.READ, HostAccess.Guards.ALLOWLISTS_CHECKER, 'Dokumente', '~', 'Nur lesen.', HostAccess.Web.DEFAULTS)
 
         expect: 'each failure is said in each language, and why as oillamp said it'
-            job.words(Lang.ENGLISH) == 'The job could not be switched off: the lamp is busy'
-            job.words(Lang.GERMAN) == 'Der Auftrag ließ sich nicht ausschalten: the lamp is busy'
-            access.words(Lang.ENGLISH) == 'oillamp could not save it: permission denied'
-            access.words(Lang.SPANISH) == 'oillamp no pudo guardarlo: permission denied'
+            job.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'The job could not be switched off: the lamp is busy'
+            job.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Der Auftrag ließ sich nicht ausschalten: the lamp is busy'
+            access.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'oillamp could not save it: permission denied'
+            access.words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'oillamp no pudo guardarlo: permission denied'
 
         and: 'the mistake is said in each language, with the line as it was typed'
-            rules.mistake().orElseThrow().words(Lang.ENGLISH) == '"Dokumente" is not a folder. Write ~, or a folder starting with ~/ or with /.'
-            rules.mistake().orElseThrow().words(Lang.GERMAN) == '„Dokumente“ ist kein Ordner. Schreib ~ oder einen Ordner, der mit ~/ oder mit / beginnt.'
-            rules.mistake().orElseThrow().words(Lang.JAPANESE) == '「Dokumente」はフォルダーではありません。~ か、~/ または / で始まるフォルダーを書いてください。'
+            rules.mistake().orElseThrow().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == '"Dokumente" is not a folder. Write ~, or a folder starting with ~/ or with /.'
+            rules.mistake().orElseThrow().words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == '„Dokumente“ ist kein Ordner. Schreib ~ oder einen Ordner, der mit ~/ oder mit / beginnt.'
+            rules.mistake().orElseThrow().words(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)) == '「Dokumente」はフォルダーではありません。~ か、~/ または / で始まるフォルダーを書いてください。'
     }
 
     def 'How far setting up Ollama is, is said in the language Genies speaks'() {
@@ -319,15 +517,15 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def downloading = new OllamaSetup.Says.DownloadingModel('qwen3:8b', 512L << 20, 2L << 30)
 
         expect: 'it is said in each language'
-            downloading.words(Lang.ENGLISH) == 'Downloading qwen3:8b: 512 MB of 2.0 GB.'
-            downloading.words(Lang.GERMAN) == 'Lade qwen3:8b herunter: 512 MB von 2.0 GB.'
-            downloading.words(Lang.JAPANESE) == 'qwen3:8b をダウンロード中：512 MB / 2.0 GB'
+            downloading.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Downloading qwen3:8b: 512 MB of 2.0 GB.'
+            downloading.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Lade qwen3:8b herunter: 512 MB von 2.0 GB.'
+            downloading.words(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)) == 'qwen3:8b をダウンロード中：512 MB / 2.0 GB'
 
         and: 'before anything arrived, it says only what it downloads'
-            new OllamaSetup.Says.DownloadingModel('qwen3:8b', 0, 0).words(Lang.SPANISH) == 'Descargando qwen3:8b…'
+            new OllamaSetup.Says.DownloadingModel('qwen3:8b', 0, 0).words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'Descargando qwen3:8b…'
 
         and: 'so are the other steps'
-            new OllamaSetup.Says.StartingOllama().words(Lang.CHINESE) == '正在启动 Ollama…'
+            new OllamaSetup.Says.StartingOllama().words(new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL)) == '正在启动 Ollama…'
     }
 
     def 'Why setting up Ollama failed is said in the language Genies speaks, and what Ollama said as it said it'() {
@@ -341,9 +539,9 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def brokeOff = new OllamaSetup.Says.Failed(new OllamaSetup.Failure.CouldNotDownload('qwen3:8b', 'connection reset'))
 
         expect: 'why is said in each language, and what Ollama said as it said it'
-            unknown.words(Lang.ENGLISH) == 'Ollama has no model called qwen9. Check its name on ollama.com/library.'
-            unknown.words(Lang.GERMAN) == 'Ollama kennt kein Modell namens qwen9. Prüfe den Namen auf ollama.com/library.'
-            brokeOff.words(Lang.SPANISH) == 'Ollama no pudo descargar qwen3:8b: connection reset'
+            unknown.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Ollama has no model called qwen9. Check its name on ollama.com/library.'
+            unknown.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Ollama kennt kein Modell namens qwen9. Prüfe den Namen auf ollama.com/library.'
+            brokeOff.words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'Ollama no pudo descargar qwen3:8b: connection reset'
     }
 
     def 'What looking up the models found is said in the language Genies speaks'() {
@@ -359,12 +557,12 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def found = local.modelsFound(Settings.Place.THIS_MACHINE, 'http://127.0.0.1:11434/v1', Tuple.of(String, 'a', 'b'))
 
         expect: 'the note says so in each language'
-            found.lookUps().of(found.settings()).note(Lang.ENGLISH) == 'The model server offers 2 models.'
-            found.lookUps().of(found.settings()).note(Lang.GERMAN) == 'Der Modellserver bietet 2 Modelle an.'
-            found.lookUps().of(found.settings()).note(Lang.CHINESE) == '模型服务器提供 2 个模型。'
+            found.lookUps().of(found.settings()).note(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'The model server offers 2 models.'
+            found.lookUps().of(found.settings()).note(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Der Modellserver bietet 2 Modelle an.'
+            found.lookUps().of(found.settings()).note(new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL)) == '模型服务器提供 2 个模型。'
 
         and: 'while it asks, it says so'
-            local.askingForModels(local.settings()).with { it.lookUps().of(it.settings()) }.note(Lang.SPANISH) == 'Consultando los modelos…'
+            local.askingForModels(local.settings()).with { it.lookUps().of(it.settings()) }.note(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'Consultando los modelos…'
     }
 
     def 'What a genie is doing is said in the language Genies speaks, and what its lamp reports as oillamp put it'() {
@@ -378,13 +576,13 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def jafar = Genie.named('Jafar').withPhase(Genie.Phase.WORKING).withActivity(new Genie.Activity.Using('read'))
 
         expect: 'what it does is said in each language'
-            jafar.status(Lang.ENGLISH) == 'using read'
-            jafar.status(Lang.GERMAN) == 'benutzt read'
-            jafar.status(Lang.JAPANESE) == 'read を使っています'
+            jafar.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'using read'
+            jafar.status(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'benutzt read'
+            jafar.status(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL)) == 'read を使っています'
 
         and: 'so are the steps of waking, and a step its lamp reports stays as oillamp put it'
-            new Genie.Activity.MakingTheSandbox().words(Lang.SPANISH) == 'creando el sandbox; la primera vez tarda varios minutos'
-            new Genie.Activity.LampSays('Pulling the base image').words(Lang.GERMAN) == 'Pulling the base image'
+            new Genie.Activity.MakingTheSandbox().words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'creando el sandbox; la primera vez tarda varios minutos'
+            new Genie.Activity.LampSays('Pulling the base image').words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Pulling the base image'
     }
 
     def 'Why a genie broke is said in the language Genies speaks'() {
@@ -397,11 +595,11 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def stopped = Genie.named('Jafar').broken(new Genie.Broke.SandboxStopped('exit code 137'))
 
         expect: 'why is said in each language, with oillamp\'s detail as it put it'
-            stopped.activity().words(Lang.ENGLISH) == "The genie's sandbox stopped: exit code 137"
-            stopped.activity().words(Lang.GERMAN) == 'Die Sandbox des Dschinns hat angehalten: exit code 137'
+            stopped.activity().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == "The genie's sandbox stopped: exit code 137"
+            stopped.activity().words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Die Sandbox des Dschinns hat angehalten: exit code 137'
 
         and: 'a lamp that could not be joined goes on as it is, as the window says'
-            new Genie.Broke.JoinFailed(new Genie.Broke.Failed('connection refused.')).words(Lang.SPANISH) ==
+            new Genie.Broke.JoinFailed(new Genie.Broke.Failed('connection refused.')).words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) ==
                     'connection refused. Su lámpara sigue como está.'
     }
 
@@ -419,15 +617,15 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def stopped = chat.entries().last()
 
         expect: 'each is said in English'
-            saved.words(Lang.ENGLISH) == 'Saved as a moment of the history: before the refactor. The history page brings the genie back to it.'
-            stopped.words(Lang.ENGLISH) == 'Stopped before the answer was done.'
+            saved.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Saved as a moment of the history: before the refactor. The history page brings the genie back to it.'
+            stopped.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Stopped before the answer was done.'
 
         and: 'and in German, once the user picks it'
-            saved.words(Lang.GERMAN) == 'Als Stand im Verlauf gespeichert: before the refactor. Auf der Verlaufsseite bringst du den Dschinn dorthin zurück.'
-            stopped.words(Lang.GERMAN) == 'Angehalten, bevor die Antwort fertig war.'
+            saved.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Als Stand im Verlauf gespeichert: before the refactor. Auf der Verlaufsseite bringst du den Dschinn dorthin zurück.'
+            stopped.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Angehalten, bevor die Antwort fertig war.'
 
         and: 'what the user and the genie wrote is said as they wrote it'
-            chat.entries()*.words(Lang.GERMAN).subList(1, 3) == ['hi', 'Half']
+            chat.entries()*.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)).subList(1, 3) == ['hi', 'Half']
     }
 
     def 'Why the model could not answer is said in the language Genies speaks, and what the service said as it said it'() {
@@ -442,9 +640,9 @@ class SpeakingTheUsersLanguageSpec extends Specification {
 
         expect: 'it is said in each language, the service\'s words as it put them'
             refused.isFailed()
-            refused.words(Lang.ENGLISH) == 'The model service refused the key (401): invalid api key.'
-            refused.words(Lang.GERMAN) == 'Der Modelldienst hat den Schlüssel abgelehnt (401): invalid api key.'
-            refused.words(Lang.CHINESE) == '模型服务拒绝了该密钥（401）：invalid api key.'
+            refused.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'The model service refused the key (401): invalid api key.'
+            refused.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Der Modelldienst hat den Schlüssel abgelehnt (401): invalid api key.'
+            refused.words(new Lang(Lang.Spoken.CHINESE, Lang.Tone.PLAYFUL)) == '模型服务拒绝了该密钥（401）：invalid api key.'
     }
 
     def 'A file handed over in a chat is said in the language Genies speaks'() {
@@ -457,8 +655,8 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             def chat = Transcript.empty().handedOver(new Handout('notes.txt', 312)).gave('plan.md')
 
         expect: 'each is said in each language'
-            chat.entries()*.words(Lang.ENGLISH) == ['handed you a file, 312 bytes', 'you gave the genie this file, in ~/inbox']
-            chat.entries()*.words(Lang.GERMAN) == ['hat dir eine Datei gegeben, 312 Bytes', 'du hast dem Dschinn diese Datei gegeben, in ~/inbox']
+            chat.entries()*.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ['handed you a file, 312 bytes', 'you gave the genie this file, in ~/inbox']
+            chat.entries()*.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == ['hat dir eine Datei gegeben, 312 Bytes', 'du hast dem Dschinn diese Datei gegeben, in ~/inbox']
     }
 
     def 'A new genie is named in the language Genies speaks, and keeps that name'() {
@@ -468,16 +666,28 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             stays "Dschinn 1" when the user switches to English, as any name they chose would.
         """
         given: 'Genies, in German'
-            def german = GeniesState.of(Tuple.of(Genie), Settings.defaults(), Optional.empty()).withLang(Lang.GERMAN)
+            def german = GeniesState.of(Tuple.of(Genie), Settings.defaults(), Optional.empty()).withLang(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL))
 
         when: 'the user adds a genie without naming it, then switches to English'
-            def added = german.add(Genie.named(german.freshName())).withLang(Lang.ENGLISH)
+            def added = german.add(Genie.named(german.freshName())).withLang(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         then: 'it is named in German, and keeps that name'
             added.genie().name() == 'Dschinn 1'
 
         and: 'the next one is named in English'
             added.freshName() == 'Genie 2'
+    }
+
+    /// The labels a combo box shows for its items, as its renderer words them now.
+    private static List<String> renderedItems(JComboBox box) {
+        List<String> items = []
+        SwingUtilities.invokeAndWait {
+            items = (0..<box.itemCount).collect { int i ->
+                def cell = box.renderer.getListCellRendererComponent(null, box.getItemAt(i), i, false, false)
+                cell instanceof JLabel ? cell.text : cell.toString()
+            }
+        }
+        items
     }
 
     /// Whether a label in `view` says `text`.

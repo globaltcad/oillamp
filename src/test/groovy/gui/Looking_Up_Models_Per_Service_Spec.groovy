@@ -35,7 +35,7 @@ class Looking_Up_Models_Per_Service_Spec extends Specification {
     def 'Let\'s consider settings that were never asked: they offer nothing, and say nothing'() {
         expect:
             ModelLookUps.NONE.of(local).models().isEmpty()
-            ModelLookUps.NONE.of(local).note(Lang.ENGLISH) == ''
+            ModelLookUps.NONE.of(local).note(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ''
             ModelLookUps.NONE.of(local).state().isEmpty()
     }
 
@@ -63,7 +63,7 @@ class Looking_Up_Models_Per_Service_Spec extends Specification {
 
         then:
             asking.of(local).models().toList() == ['a', 'b']
-            asking.of(local).note(Lang.ENGLISH) == 'Asking for the models…'
+            asking.of(local).note(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Asking for the models…'
     }
 
     def 'Let\'s consider answers kept only for the services some settings name'() {
