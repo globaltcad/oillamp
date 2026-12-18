@@ -216,7 +216,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             }
 
         then: 'the page says what is wrong, in English here'
-            app.state().get().find(jafar).orElseThrow().hostAccess().draft().mistake().orElseThrow().words(Lang.ENGLISH) == said
+            app.state().get().find(jafar).orElseThrow().hostAccess().draft().mistake().orElseThrow().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == said
 
         and: 'nothing is on its way to the lamp, and its file still has oillamp\'s defaults'
             !app.state().get().find(jafar).orElseThrow().hostAccess().busy()
@@ -569,8 +569,8 @@ class KeepingAGeniesHostAccessSpec extends Specification {
 
         then: 'the page says the name is the mistake, in English and in German here'
             rules.mistake().orElseThrow() == new HostAccess.Mistake.NotAPortName('My Site')
-            rules.mistake().orElseThrow().words(Lang.ENGLISH) == '"My Site" cannot name a port. Use up to 32 lowercase letters, digits and dashes.'
-            rules.mistake().orElseThrow().words(Lang.GERMAN) == '„My Site“ taugt nicht als Name eines Ports. Nimm bis zu 32 Kleinbuchstaben, Ziffern und Bindestriche.'
+            rules.mistake().orElseThrow().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == '"My Site" cannot name a port. Use up to 32 lowercase letters, digits and dashes.'
+            rules.mistake().orElseThrow().words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == '„My Site“ taugt nicht als Name eines Ports. Nimm bis zu 32 Kleinbuchstaben, Ziffern und Bindestriche.'
     }
 
     def 'A listed port that oillamp refuses is said on the host access page, which keeps the user\'s draft to correct'() {
@@ -605,7 +605,7 @@ class KeepingAGeniesHostAccessSpec extends Specification {
             waitUntil { app.state().get().find(jafar).orElseThrow().hostAccess().problem().isPresent() }
             app.state().get().find(jafar).orElseThrow().hostAccess().problem().orElseThrow() instanceof HostAccess.Problem.CouldNotSave
             app.state().get().find(jafar).orElseThrow().hostAccess().problem().orElseThrow().reason().contains('port 3129 is where the sandbox reaches the model service')
-            app.state().get().find(jafar).orElseThrow().hostAccess().problem().orElseThrow().words(Lang.ENGLISH).startsWith('oillamp could not save it: ')
+            app.state().get().find(jafar).orElseThrow().hostAccess().problem().orElseThrow().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).startsWith('oillamp could not save it: ')
 
         and: 'the page still shows the user\'s draft, with `model` among the listed ports, and nothing is on its way'
             app.state().get().find(jafar).orElseThrow().hostAccess().draft().web().ports().contains(model)

@@ -49,7 +49,7 @@ class PlanningAGeniesWeekSpec extends Specification {
         """
         expect: 'the way of repeating in the row below gives that cron expression and those words, and back'
             RECURRENCES[picked].cron() == cron
-            RECURRENCES[picked].describe(Lang.ENGLISH) == words
+            RECURRENCES[picked].describe(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == words
             Recurrence.of(cron) == RECURRENCES[picked]
 
         where:
@@ -71,7 +71,7 @@ class PlanningAGeniesWeekSpec extends Specification {
             Recurrence.of('0 9 * * mon-fri') == new Recurrence.Weekdays(LocalTime.of(9, 0))
             Recurrence.of('0 9 * * 0-6') == new Recurrence.Daily(LocalTime.of(9, 0))
             Recurrence.of('@hourly') == new Recurrence.Hourly(0)
-            Recurrence.of('*/30 * * * *').describe(Lang.ENGLISH) == 'Every 30 minutes'
+            Recurrence.of('*/30 * * * *').describe(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Every 30 minutes'
     }
 
     def 'The editor says what stands in the way of adding a job, and what the job comes to'() {
@@ -86,23 +86,23 @@ class PlanningAGeniesWeekSpec extends Specification {
         expect: 'a new job runs once, a little later today, and needs its task written'
             !draft.repeats()
             draft.once() == Optional.of(LocalDateTime.of(2026, 9, 29, 16, 0))
-            draft.problem(NOW, Lang.ENGLISH) == Optional.of('Write what the genie should do.')
-            draft.summary(NOW, Lang.ENGLISH) == 'Once, today at 16:00 — in 1 hour.'
+            draft.problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == Optional.of('Write what the genie should do.')
+            draft.summary(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Once, today at 16:00 — in 1 hour.'
 
         and: 'a time is read the ways people write it, and one that has passed is refused'
             draft.withTime('9.30').clock() == Optional.of(LocalTime.of(9, 30))
             draft.withTime('0930').clock() == Optional.of(LocalTime.of(9, 30))
             draft.withTime('25:00').clock().isEmpty()
-            draft.withPrompt('x').withTime('14:00').problem(NOW, Lang.ENGLISH) == Optional.of('That time has passed. Pick a later one.')
+            draft.withPrompt('x').withTime('14:00').problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == Optional.of('That time has passed. Pick a later one.')
 
         and: 'a weekly job needs a day, and says when it first runs and until when'
             var weekly = draft.withPrompt('Triage').withRepeats(true).withRepeat(JobDraft.Repeat.WEEKLY).withTime('8:30')
-            weekly.withDays(Tuple.of(DayOfWeek)).problem(NOW, Lang.ENGLISH) == Optional.of('Pick at least one day.')
+            weekly.withDays(Tuple.of(DayOfWeek)).problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == Optional.of('Pick at least one day.')
             with(weekly.withDays(Tuple.of(DayOfWeek, DayOfWeek.MONDAY, DayOfWeek.THURSDAY))
                        .withEndsOn(Optional.of(NOW.toLocalDate().plusDays(20)))) {
-                problem(NOW, Lang.ENGLISH).isEmpty()
+                problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).isEmpty()
                 recurrence().get().cron() == '30 8 * * 1,4'
-                summary(NOW, Lang.ENGLISH) == 'Every Monday and Thursday at 08:30, first on Thursday 1 October at 08:30, until Monday 19 October.'
+                summary(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Every Monday and Thursday at 08:30, first on Thursday 1 October at 08:30, until Monday 19 October.'
                 ends() == Optional.of(LocalDateTime.of(2026, 10, 20, 0, 0))
             }
     }
@@ -124,16 +124,16 @@ class PlanningAGeniesWeekSpec extends Specification {
             var endsSunday = monday.withEndsOn(Optional.of(LocalDate.of(2026, 10, 4)))
 
         then: 'nothing stands in the way, and the summary says that it will not run before its last day'
-            endsSunday.problem(NOW, Lang.ENGLISH).isEmpty()
-            endsSunday.summary(NOW, Lang.ENGLISH) == 'Every Monday at 08:30, but not before its last day, until Sunday 4 October.'
+            endsSunday.problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).isEmpty()
+            endsSunday.summary(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Every Monday at 08:30, but not before its last day, until Sunday 4 October.'
 
         when: 'the user makes yesterday its last day'
             var endedYesterday = monday.withEndsOn(Optional.of(NOW.toLocalDate().minusDays(1)))
 
         then: 'the editor says the last day has passed, and the job is not ready to be added'
-            endedYesterday.problem(NOW, Lang.ENGLISH) == Optional.of('The last day has passed.')
+            endedYesterday.problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == Optional.of('The last day has passed.')
             !endedYesterday.ready(NOW)
-            endedYesterday.summary(NOW, Lang.ENGLISH) == ''
+            endedYesterday.summary(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ''
     }
 
     def 'A job with a cron expression of the user\'s own names no first time, and says that oillamp reads the expression'() {
@@ -150,12 +150,12 @@ class PlanningAGeniesWeekSpec extends Specification {
 
         expect: 'with nine on the first of each month, the summary has no first time'
             with(custom.withCron('0 9 1 * *')) {
-                problem(NOW, Lang.ENGLISH).isEmpty()
-                summary(NOW, Lang.ENGLISH) == 'On the cron schedule “0 9 1 * *”. oillamp reads the expression when you save the job.'
+                problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).isEmpty()
+                summary(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'On the cron schedule “0 9 1 * *”. oillamp reads the expression when you save the job.'
             }
 
         and: 'with no expression, the editor asks for one'
-            custom.withCron('  ').problem(NOW, Lang.ENGLISH) == Optional.of('Write a cron expression, such as 0 9 * * 1-5.')
+            custom.withCron('  ').problem(NOW, new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == Optional.of('Write a cron expression, such as 0 9 * * 1-5.')
     }
 
     def 'Changing a job opens the editor with the job as it was'() {
@@ -199,7 +199,7 @@ class PlanningAGeniesWeekSpec extends Specification {
             var schedule = Schedule.unread(BERLIN).readAs(false, BERLIN, Tuple.of(Schedule.Job, daily, hourly), Tuple.of(Schedule.Run, ran))
 
         when:
-            var timeline = Timeline.of(schedule, at(NOW), Lang.ENGLISH)
+            var timeline = Timeline.of(schedule, at(NOW), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         then: 'yesterday, today and tomorrow'
             timeline.days()*.label() == ['Yesterday', 'Today', 'Tomorrow']
@@ -224,7 +224,7 @@ class PlanningAGeniesWeekSpec extends Specification {
             timeline.days()[2].moments()*.clock() == ['09:00']
 
         when: 'the user picks the hourly job'
-            var picked = Timeline.of(schedule.pick('job-2'), at(NOW), Lang.ENGLISH)
+            var picked = Timeline.of(schedule.pick('job-2'), at(NOW), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
 
         then: 'its times stand forward, and the rest step back'
             picked.days()[1].moments()[1].emphasis() == Timeline.Emphasis.PICKED
@@ -245,7 +245,7 @@ class PlanningAGeniesWeekSpec extends Specification {
             var schedule = Schedule.unread(BERLIN).readAs(false, BERLIN, Tuple.of(Schedule.Job, often), Tuple.of(Schedule.Run))
 
         expect:
-            with(Timeline.of(schedule, at(NOW), Lang.ENGLISH).days()[1].moments().first()) {
+            with(Timeline.of(schedule, at(NOW), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).days()[1].moments().first()) {
                 kind() == Timeline.Kind.REPEATING
                 clock() == '96×'
                 detail() == 'Every 15 minutes · 96 times, 00:00 to 23:45'
@@ -263,6 +263,6 @@ class PlanningAGeniesWeekSpec extends Specification {
             var schedule = Schedule.unread(BERLIN).readAs(false, BERLIN, Tuple.of(Schedule.Job, missed), Tuple.of(Schedule.Run))
 
         expect:
-            Timeline.of(schedule, at(NOW), Lang.ENGLISH).days()[0].moments()*.kind() == [Timeline.Kind.NOW, Timeline.Kind.DUE]
+            Timeline.of(schedule, at(NOW), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).days()[0].moments()*.kind() == [Timeline.Kind.NOW, Timeline.Kind.DUE]
     }
 }

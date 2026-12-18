@@ -116,14 +116,59 @@ class KeepingAGenieAliveSpec extends Specification {
             engine.arguments.join(' ').contains('--model-key-env OILLAMP_MODEL_KEY')
 
         and: 'the instructions tell the genie its name and where things go; the key is only in the environment'
-            engine.environment.OILLAMP_INSTRUCTIONS.startsWith('You are Jafar, a genie')
-            engine.environment.OILLAMP_INSTRUCTIONS.contains('~/outbox')
+            engine.environment.OILLAMP_INSTRUCTIONS == [
+                'You are Jafar, a genie: an assistant with a Linux desktop of your own, in a sandbox. The',
+                'user talks to you through the Genies app, which shows this conversation as a chat and',
+                'can show your desktop next to it.',
+                '',
+                '- To hand the user a file, save it in ~/outbox. The app shows it in the chat, and the',
+                '  user can save it. Mention the file\'s name when you do.',
+                '- Files the user gives you arrive in ~/inbox. The app tells you when one does.',
+                '- To show the user something graphical (a picture, a web page, a program), open it on',
+                '  your desktop, fullscreen where it can be, and run `lamp show "what it is"`: the app',
+                '  then shows your desktop next to the chat, usually at the size of that panel.',
+                '- Keep answers short unless the user asks for more.',
+                '- Always answer in English, unless the user asks for another language.',
+                ''
+            ].join('\n')
             engine.environment.OILLAMP_MODEL_KEY == 'sk-key'
             !engine.arguments.any { it.contains('sk-key') }
 
         and: 'the genie has its inbox and outbox'
             Files.isDirectory(home().resolve('outbox'))
             Files.isDirectory(home().resolve('inbox'))
+    }
+
+    def 'With the technical tone, the instructions tell the agent it is in an oillamp sandbox and to answer technically'() {
+        reportInfo """
+            A user who picks the technical tone on the settings page asks for the technical voice
+            in the genie's own answers too. Genies says so in the instructions it gives the lamp
+            when the genie wakes: the agent is told it is an AI agent in an oillamp sandbox, and
+            to speak of sandboxes, agents, starting and stopping.
+        """
+        when: 'Jafar wakes while Genies speaks in the technical tone'
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL)) } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+
+        then: 'the engine was given the technical instructions, whole'
+            var engine = host.engines.find { it.arguments.first() == 'at' }
+            engine.environment.OILLAMP_INSTRUCTIONS == [
+                'You are Jafar, an AI agent with a Linux desktop of your own, in an oillamp sandbox. The',
+                'user works with you through Oillamp - GUI, a GUI on oillamp, which shows this conversation',
+                'as a chat and can show your desktop next to it.',
+                '',
+                '- To hand the user a file, save it in ~/outbox. The app shows it in the chat, and the',
+                '  user can save it. Mention the file\'s name when you do.',
+                '- Files the user gives you arrive in ~/inbox. The app tells you when one does.',
+                '- To show the user something graphical (a picture, a web page, a program), open it on',
+                '  your desktop, fullscreen where it can be, and run `lamp show "what it is"`: the app',
+                '  then shows your desktop next to the chat, usually at the size of that panel.',
+                '- Keep answers short unless the user asks for more.',
+                '- Answer technically: speak of sandboxes, agents, starting and stopping.',
+                '- Always answer in English, unless the user asks for another language.',
+                ''
+            ].join('\n')
     }
 
     def 'A message goes to the genie, its answer comes back as it is written, and a file it made is announced'() {
@@ -312,7 +357,7 @@ class KeepingAGenieAliveSpec extends Specification {
             SwingUtilities.invokeAndWait { app.wake(jafar) }
             waitUntil { genie.phase() == Genie.Phase.READY }
             SwingUtilities.invokeAndWait {
-                app.state().update { it.withLang(Lang.ENGLISH).withGenie(it.genie().withDraft('**Hello**')) }
+                app.state().update { it.withLang(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).withGenie(it.genie().withDraft('**Hello**')) }
                 app.send()
             }
             waitUntil {
@@ -535,7 +580,7 @@ class KeepingAGenieAliveSpec extends Specification {
             waitUntil { said() == ['hello', 'You said: hello'] }
 
         then: 'the new one has a row of its own at the top'
-            var rows = genie.conversations().chats(Lang.ENGLISH)
+            var rows = genie.conversations().chats(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
             rows.first().id() == Conversations.ASIDE
             rows.first().title() == 'New conversation'
             genie.conversations().fileOf(Conversations.ASIDE) == Optional.of('')
@@ -551,7 +596,7 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then: 'the answer arrives, and the chat is in the conversation pi saved it in'
             waitUntil { genie.phase() == Genie.Phase.READY && said() == ['take your time', 'You said: take your time'] }
-            waitUntil { genie.conversations().current().map { it.title(Lang.ENGLISH) } == Optional.of('take your time') }
+            waitUntil { genie.conversations().current().map { it.title(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) } == Optional.of('take your time') }
     }
 
     def 'Stopping the genie stops the run it works on, and it is ready again'() {
@@ -681,7 +726,7 @@ class KeepingAGenieAliveSpec extends Specification {
             waitUntil { genie.transcript().entries().any { it.notice().filter { it instanceof Notice.NotAFile }.isPresent() } }
             var entry = genie.transcript().entries().find { it.notice().filter { it instanceof Notice.NotAFile }.isPresent() }
             entry.state() == Entry.State.FAILED
-            entry.words(Lang.ENGLISH) == 'Only files can be given to the genie, and recipes is a folder.'
+            entry.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Only files can be given to the genie, and recipes is a folder.'
 
         and: 'nothing called recipes is in the genie\'s ~/inbox'
             !Files.exists(home().resolve('inbox/recipes'))
@@ -701,7 +746,7 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then:
             waitUntil { genie.phase() == Genie.Phase.BROKEN }
-            genie.activity().words(Lang.ENGLISH).contains('no space left on device')
+            genie.activity().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).contains('no space left on device')
             genie.transcript().entries().last().isFailed()
     }
 
@@ -719,7 +764,7 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then:
             waitUntil { genie.phase() == Genie.Phase.BROKEN }
-            genie.activity().words(Lang.ENGLISH).contains('stopped')
+            genie.activity().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).contains('stopped')
             app.desktopOf(jafar).isEmpty()
     }
 
@@ -1012,8 +1057,8 @@ class KeepingAGenieAliveSpec extends Specification {
             the language Genies speaks, as its answers and its title do.
         """
         given: 'the words of the dialogs, in English and in German'
-            def english = Lang.ENGLISH.DIALOGS()
-            def german = Lang.GERMAN.DIALOGS()
+            def english = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).DIALOGS()
+            def german = new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL).DIALOGS()
         expect:
             english.ARE_AWAKE_PUT_THEM_TO_SLEEP_OR_KEEP_THEM_RUNNING_IN_THE_BACKGROUND(['Jafar']) ==
                     'Jafar is awake. Put it to sleep, or keep it running in the background?\n' +

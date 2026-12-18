@@ -240,6 +240,59 @@ class WakingAGeniePictureSpec extends Specification {
             out.after(5).moment() == 1
     }
 
+    def 'In the technical tone the waking picture is skipped'() {
+        reportInfo """
+            **Subject:** the technical tone's presentation of waking.
+
+            The technical tone shows sandboxes, not a genie mascot. Its waking animation is
+            skipped: the picture never reports a greeting or a flame going out to hold the
+            conversation back.
+        """
+        given: 'Juniper is waking, with the technical tone on'
+            var genie = sprouts.Var.of(Genie.named('Juniper').waking())
+            var picture = new WakePicture(genie, sprouts.Val.of(Palette.DARK), sprouts.Val.of(true))
+
+        when: 'Juniper is awake'
+            genie.set(genie.get().awake())
+            picture.follow()
+
+        then: 'the picture does not play the greeting'
+            !picture.playing().get()
+    }
+
+    def 'Switching back to playful after a wake or sleep in technical does not revive the skipped animation'() {
+        reportInfo """
+            **Subject:** changing tone while the picture is not shown.
+
+            The technical tone skips the waking animation. If the user later picks the playful
+            tone, no old greeting or flame going out may suddenly appear for a wake or sleep
+            that already happened.
+        """
+        given: 'Juniper woke in the technical tone'
+            var technical = sprouts.Var.of(true)
+            var genie = sprouts.Var.of(Genie.named('Juniper').waking())
+            var picture = new WakePicture(genie, sprouts.Val.of(Palette.DARK), technical)
+
+        when: 'the genie is awake and the user returns to the playful tone'
+            genie.set(genie.get().awake())
+            picture.follow()
+            technical.set(false)
+
+        then: 'no greeting is revived'
+            !picture.playing().get()
+
+        when: 'a genie went to sleep in the technical tone, and the user returns to playful'
+            var sleepy = sprouts.Var.of(Genie.named('Juniper').waking().awake().fallingAsleep())
+            var technicalAgain = sprouts.Var.of(true)
+            var putOut = new WakePicture(sleepy, sprouts.Val.of(Palette.DARK), technicalAgain)
+            sleepy.set(sleepy.get().asleep())
+            putOut.follow()
+            technicalAgain.set(false)
+
+        then: 'no flame going out is revived'
+            !putOut.playing().get()
+    }
+
     def 'The picture keeps playing the very moment a genie is awake or asleep'() {
         reportInfo '''
             **Subject:** the hand-over from the lifecycle to the end of the play.
