@@ -240,7 +240,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             SwingUtilities.invokeAndWait { app.addLamp(north) }
             UUID fromElsewhere = app.state().get().selected()
             var genie = { app.state().get().find(fromElsewhere).orElseThrow() }
-            assert genie().status(Lang.ENGLISH) == 'asleep'
+            assert genie().status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'asleep'
 
         when: 'the directory "north" is moved away, and Genies looks for lamps'
             var away = Files.move(north, north.resolveSibling('north-moved-away'))
@@ -248,7 +248,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
 
         then: 'the genie says "its folder is gone", and still counts as asleep'
             waitUntil { genie().lampGone() }
-            genie().status(Lang.ENGLISH) == 'its folder is gone'
+            genie().status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'its folder is gone'
             genie().phase() == Genie.Phase.ASLEEP
 
         when: 'the user wakes it'
@@ -266,7 +266,7 @@ class KeepingLampsFromElsewhereSpec extends Specification {
 
         then: 'the genie says "asleep" again'
             waitUntil { !genie().lampGone() }
-            genie().status(Lang.ENGLISH) == 'asleep'
+            genie().status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'asleep'
     }
 
     def 'Only a sleeping lamp from elsewhere says that its folder is gone; an awake one, and a genie of Genies\' own, keep what they say'() {
@@ -285,12 +285,12 @@ class KeepingLampsFromElsewhereSpec extends Specification {
 
         expect: 'the sleeping lamp from elsewhere says its folder is gone, and then "asleep" again once it is back'
             asleep.withLampGone(true).lampGone()
-            asleep.withLampGone(true).status(Lang.ENGLISH) == 'its folder is gone'
-            asleep.withLampGone(true).withLampGone(false).status(Lang.ENGLISH) == 'asleep'
+            asleep.withLampGone(true).status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'its folder is gone'
+            asleep.withLampGone(true).withLampGone(false).status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'asleep'
 
         and: 'the awake one, and the genie of Genies\' own, are left as they were'
             awake.withLampGone(true) == awake
-            awake.status(Lang.ENGLISH) == 'ready'
+            awake.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'ready'
             own.withLampGone(true) == own
     }
 

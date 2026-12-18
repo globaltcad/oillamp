@@ -63,7 +63,7 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
             var form = HostAccess.AguiLogin.EMPTY.withUsername(username).withPassword(password).withRepeat(repeat)
 
         expect: 'the form names #said, and is ready for Add only without a mistake and with every field filled'
-            form.mistake(agui).map { it.words(Lang.ENGLISH) }.orElse('nothing') == said
+            form.mistake(agui).map { it.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) }.orElse('nothing') == said
             form.ready(agui) == ready
 
         where:
@@ -90,11 +90,13 @@ class Adding_A_Login_For_A_Chat_App_Spec extends Specification {
         '''
         expect: 'each mistake has words in each language, and no two mistakes have the same words in one language'
             Lang.Spoken.values().every { spoken ->
-                var lang = new Lang(spoken, Lang.Tone.PLAYFUL)
-                var said = [new HostAccess.LoginMistake.UsernameDoesNotFit(), new HostAccess.LoginMistake.UsernameTaken(),
-                            new HostAccess.LoginMistake.PasswordTooShort(), new HostAccess.LoginMistake.PasswordsDiffer()]
-                            .collect { it.words(lang) }
-                said.every { !it.isBlank() } && said.toSet().size() == 4
+                Lang.Tone.values().every { tone ->
+                    var lang = new Lang(spoken, tone)
+                    var said = [new HostAccess.LoginMistake.UsernameDoesNotFit(), new HostAccess.LoginMistake.UsernameTaken(),
+                                new HostAccess.LoginMistake.PasswordTooShort(), new HostAccess.LoginMistake.PasswordsDiffer()]
+                                .collect { it.words(lang) }
+                    said.every { !it.isBlank() } && said.toSet().size() == 4
+                }
             }
     }
 

@@ -250,15 +250,17 @@ class Choosing_A_Genies_Own_Model_Spec extends Specification {
     def 'The model page names the genie, and says which model the app default is, in every language'() {
         expect: 'each language words the page, with the genie\'s name in it'
             Lang.Spoken.values().every { spoken ->
-                var page = new Lang(spoken, Lang.Tone.PLAYFUL).MODEL_PART()
-                page.WHICH_MODEL_ANSWERS_WITH('Jafar').contains('Jafar') &&
-                page.ONLY_ANSWERS_WITH_THIS_MODEL('Jafar').contains('Jafar') &&
-                page.THE_APP_DEFAULT_IS('Jafar', 'gpt-6', page.AT_EDEN_AI()).with { text -> text.contains('Jafar') && text.contains('gpt-6') && text.contains(page.AT_EDEN_AI()) } &&
-                !page.APP_DEFAULT().isBlank() && page.APP_DEFAULT() != page.OWN_MODEL()
+                Lang.Tone.values().every { tone ->
+                    var page = new Lang(spoken, tone).MODEL_PART()
+                    page.WHICH_MODEL_ANSWERS_WITH('Jafar').contains('Jafar') &&
+                    page.ONLY_ANSWERS_WITH_THIS_MODEL('Jafar').contains('Jafar') &&
+                    page.THE_APP_DEFAULT_IS('Jafar', 'gpt-6', page.AT_EDEN_AI()).with { text -> text.contains('Jafar') && text.contains('gpt-6') && text.contains(page.AT_EDEN_AI()) } &&
+                    !page.APP_DEFAULT().isBlank() && page.APP_DEFAULT() != page.OWN_MODEL()
+                }
             }
 
         and: 'in English, as the user reads it'
-            Lang.ENGLISH.MODEL_PART().THE_APP_DEFAULT_IS('Jafar', 'mistral/shared', Lang.ENGLISH.MODEL_PART().ON_THE_SERVER_AT('https://llm.example.com/v1')) ==
+            new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).MODEL_PART().THE_APP_DEFAULT_IS('Jafar', 'mistral/shared', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL).MODEL_PART().ON_THE_SERVER_AT('https://llm.example.com/v1')) ==
                 'Jafar answers with mistral/shared on the server at https://llm.example.com/v1, as the settings every genie shares say. Change it there.'
     }
 }

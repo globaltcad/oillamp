@@ -51,13 +51,6 @@ public record Lang(Spoken spoken, Tone tone) {
         PLAYFUL
     }
 
-    /// The languages in the default tone, which is how Genies spoke before tone was a choice.
-    public static final Lang ENGLISH = new Lang(Spoken.ENGLISH, Tone.PLAYFUL);
-    public static final Lang GERMAN = new Lang(Spoken.GERMAN, Tone.PLAYFUL);
-    public static final Lang SPANISH = new Lang(Spoken.SPANISH, Tone.PLAYFUL);
-    public static final Lang JAPANESE = new Lang(Spoken.JAPANESE, Tone.PLAYFUL);
-    public static final Lang CHINESE = new Lang(Spoken.CHINESE, Tone.PLAYFUL);
-
     /// The language's name, as it calls itself, so that whoever speaks it finds it in any other.
     public String NAME_IN_ITSELF() {
         return spoken.NAME_IN_ITSELF();
@@ -410,6 +403,15 @@ public record Lang(Spoken spoken, Tone tone) {
         }
 
         public String PREPARING_THE_LAMP() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "preparing the lamp";
+                    case GERMAN -> "bereitet die Lampe vor";
+                    case SPANISH -> "preparando la lámpara";
+                    case JAPANESE -> "ランプを準備しています";
+                    case CHINESE -> "正在准备灯";
+                };
+            }
             return switch (lang.spoken()) {
                 case ENGLISH -> "preparing the lamp";
                 case GERMAN -> "bereitet die Lampe vor";
@@ -3732,7 +3734,10 @@ public record Lang(Spoken spoken, Tone tone) {
                     case GERMAN -> awake.size() == 1 ? awake.getFirst() + " läuft. Sandbox stoppen oder im Hintergrund weiterlaufen lassen?\nLäuft sie weiter, beendet sie ihren aktuellen Lauf, hält sich an ihren Zeitplan, und Oillamp - GUI findet sie beim nächsten Öffnen wieder." : listedInGerman(awake) + " laufen. Sandboxes stoppen oder im Hintergrund weiterlaufen lassen?\nLaufen sie weiter, beenden sie ihre aktuellen Läufe, halten sich an ihren Zeitplan, und Oillamp - GUI findet sie beim nächsten Öffnen wieder.";
                     case SPANISH -> awake.size() == 1 ? awake.getFirst() + " está en marcha. ¿Detener el sandbox o dejarlo en marcha en segundo plano?\nSi sigue en marcha, termina su ejecución actual, cumple su programación y Oillamp - GUI lo vuelve a encontrar al abrirse." : listedInSpanish(awake) + " están en marcha. ¿Detener los sandboxes o dejarlos en marcha en segundo plano?\nSi siguen en marcha, terminan sus ejecuciones actuales, cumplen su programación y Oillamp - GUI los vuelve a encontrar al abrirse.";
                     case JAPANESE -> listedInJapanese(awake) + " は起動中です。停止しますか？それともバックグラウンドで動かしたままにしますか？\n動かしたままにすると、現在の実行を終えてスケジュールどおりに動き、次に Oillamp - GUI を開いたときにまた見つかります。";
-                    case CHINESE -> listedInChinese(awake) + " 正在运行。要停止沙箱，还是让它们在后台继续运行？\n继续运行时，会完成当前运行并按计划运行，下次打开 Oillamp - GUI 时会再次找到它们。";
+                    case CHINESE -> {
+                        String it = awake.size() == 1 ? "它" : "它们";
+                        yield listedInChinese(awake) + " 正在运行。要停止沙箱，还是让" + it + "在后台继续运行？\n继续运行时，" + it + "会完成当前运行并按计划运行，下次打开 Oillamp - GUI 时会再次找到" + it + "。";
+                    }
                 };
             }
             boolean one = awake.size() == 1;
@@ -8956,22 +8961,22 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
-        public String ITS_LIGHT_AND_ITS_LANGUAGE() {
+        public String ITS_LIGHT_ITS_LANGUAGE_AND_ITS_TONE() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
-                    case ENGLISH -> "Theme and language.";
-                    case GERMAN -> "Design und Sprache.";
-                    case SPANISH -> "Tema e idioma.";
-                    case JAPANESE -> "テーマと言語。";
-                    case CHINESE -> "主题与语言。";
+                    case ENGLISH -> "Theme, language and tone.";
+                    case GERMAN -> "Design, Sprache und Ton.";
+                    case SPANISH -> "Tema, idioma y tono.";
+                    case JAPANESE -> "テーマ、言語、トーン。";
+                    case CHINESE -> "主题、语言与语气。";
                 };
             }
             return switch (lang.spoken()) {
-                case ENGLISH -> "Its light, and its language.";
-                case GERMAN -> "Licht und Sprache der Lampe.";
-                case SPANISH -> "Luz e idioma de la lámpara.";
-                case JAPANESE -> "ランプの明かりと言葉。";
-                case CHINESE -> "神灯的光与语言。";
+                case ENGLISH -> "Its light, its language, and its voice.";
+                case GERMAN -> "Licht, Sprache und Stimme der Lampe.";
+                case SPANISH -> "Luz, idioma y voz de la lámpara.";
+                case JAPANESE -> "ランプの明かり、言葉、声。";
+                case CHINESE -> "神灯的光、语言与声音。";
             };
         }
 
@@ -8991,6 +8996,45 @@ public record Lang(Spoken spoken, Tone tone) {
                 case SPANISH -> "El idioma en el que te habla Genies";
                 case JAPANESE -> "Genies の表示言語";
                 case CHINESE -> "Genies 的界面语言";
+            };
+        }
+
+        public String THE_TONE_GENIES_SPEAKS_IN() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "How Oillamp - GUI speaks to you: playfully, or technically";
+                    case GERMAN -> "Wie Oillamp - GUI mit dir spricht: verspielt oder technisch";
+                    case SPANISH -> "Cómo te habla Oillamp - GUI: con juego o con precisión técnica";
+                    case JAPANESE -> "Oillamp - GUI の話し方：親しみやすく、または技術的に";
+                    case CHINESE -> "Oillamp - GUI 与你交谈的方式：轻松或技术";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> "How Genies speaks to you: playfully, or technically";
+                case GERMAN -> "Wie Genies mit dir spricht: verspielt oder technisch";
+                case SPANISH -> "Cómo te habla Genies: con juego o con precisión técnica";
+                case JAPANESE -> "Genies の話し方：親しみやすく、または技術的に";
+                case CHINESE -> "Genies 与你交谈的方式：轻松或技术";
+            };
+        }
+
+        public String PLAYFUL() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Playful";
+                case GERMAN -> "Verspielt";
+                case SPANISH -> "Juguetón";
+                case JAPANESE -> "親しみやすい";
+                case CHINESE -> "轻松";
+            };
+        }
+
+        public String TECHNICAL() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Technical";
+                case GERMAN -> "Technisch";
+                case SPANISH -> "Técnico";
+                case JAPANESE -> "技術的";
+                case CHINESE -> "技术";
             };
         }
 

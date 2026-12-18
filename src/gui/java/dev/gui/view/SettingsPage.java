@@ -82,8 +82,8 @@ final class SettingsPage {
         it.verySmall(12).small(12).medium(12).large(12).veryLarge(12).oversize(12)
     );
 
-    /// The palette's switch and the language's box: side by side, or one under the other on a
-    /// card too narrow for both, as [#fitInARow] says.
+    /// The palette's switch, the language's box and the tone's box: side by side, or one under
+    /// the other on a card too narrow for them, as [#fitInARow] says.
     private static final Layout CONTROLS_IN_A_ROW =
         Layout.mig(
             LayoutConstraint.of("ins 0, gap 12"),
@@ -158,17 +158,23 @@ final class SettingsPage {
             it -> !it.palette().isDark(),
             (it, on) -> it.withPalette(on ? Palette.LIGHT : Palette.DARK)
         );
-        // The language every text of the window is said in.
+        // The language and tone every text of the window is said in.
         Var<Lang> lang = state.zoomTo(GeniesState::lang, GeniesState::withLang);
+        Val<Boolean> technical = lang.viewAs(Boolean.class, it -> it.tone() == Lang.Tone.TECHNICAL);
         // Its spoken part, as the language box chooses it, leaving the tone as it is.
         Var<Lang.Spoken> spoken = lang.zoomTo(Lang::spoken, Lang::withSpoken);
-        // Whether the personalization card is wide enough for its switch and box side by side,
-        // which the card asks as it is resized, and as the words in the switch change with the
+        // Its tone, as the tone box chooses it, leaving the spoken language as it is.
+        Var<Lang.Tone> tone = lang.zoomTo(Lang::tone, Lang::withTone);
+        // Whether the personalization card is wide enough for its controls side by side, which
+        // the card asks as it is resized, and as the words in the controls change with the
         // language.
         Var<Boolean> controlsInARow = Var.of(true);
         AtomicReference<JComponent> personalization = new AtomicReference<>();
         AtomicReference<JComponent> controls = new AtomicReference<>();
-        Runnable arrangeControls = () -> controlsInARow.set(fitInARow(personalization.get(), controls.get()));
+        Runnable arrangeControls = () -> {
+            controlsInARow.set(fitInARow(personalization.get(), controls.get()));
+            if (controls.get() != null) controls.get().repaint();
+        };
         Viewable.cast(lang).onChange(From.ALL, _ -> SwingUtilities.invokeLater(arrangeControls));
         Var<Settings> settings = state.zoomTo(GeniesState::settings, GeniesState::withSettings);
         Var<Boolean> advanced = state.zoomTo(GeniesState::advanced, GeniesState::withAdvanced);
@@ -177,6 +183,8 @@ final class SettingsPage {
         Val<Boolean> hasProblem = state.viewAs(Boolean.class, it -> it.advanced() && it.settingsProblem().isPresent());
         Val<Boolean> fine = state.viewAs(Boolean.class, it -> it.advanced() && it.settingsProblem().isEmpty());
         Val<Boolean> welcome = state.viewAs(Boolean.class, it -> !it.hasGenies());
+        Val<Boolean> playfulWelcome = Viewable.of(Boolean.class, welcome, technical, (shown, tech) -> shown && !tech);
+        Val<Boolean> technicalWelcomeShown = Viewable.of(Boolean.class, welcome, technical, (shown, tech) -> shown && tech);
         Val<String> awakeNote = state.viewAsString(it -> it.noteForAwakeGenies().orElse(""));
         Val<Boolean> anyAwake = awakeNote.viewAs(Boolean.class, it -> !it.isEmpty());
         // Whether the card's halves stand side by side.
@@ -185,6 +193,8 @@ final class SettingsPage {
         // deleted. Its clock is the seconds since it began, and it runs as long as it is shown.
         // A click on the genie starts another play of its picture, on the same clock.
         Var<Double> clock = Var.of(welcome.get() ? 0.0 : CARD_AT);
+        // In the technical tone there is no mascot to wait for: the welcome and its cards show at once.
+        Val<Double> shownClock = Viewable.of(Double.class, clock, technical, (at, tech) -> tech ? CARD_AT + 10 : at);
         Var<WelcomeScene.Play> scene = Var.of(WelcomeScene.Play.first(0));
         // How much of the welcome's picture is cut from its top, in units, and the welcome
         // itself, so that the page can paint its light where it is.
@@ -195,14 +205,17 @@ final class SettingsPage {
         Var<Fit> fit = Var.of(new Fit(false, 1));
         Var<Double> aside = Var.of(0.0);
         // Without genies, the cards come after the welcome has had its moment.
-        Val<Boolean> cardsShown = Viewable.of(Boolean.class, welcome, clock, (first, at) ->
+        Val<Boolean> cardsShown = Viewable.of(Boolean.class, welcome, shownClock, (first, at) ->
             !first || at >= (fit.get().wide() ? CARD_BESIDE_AT : CARD_AT)
         );
         AtomicLong began = new AtomicLong();
         AtomicBoolean playing = new AtomicBoolean();
-        if (welcome.get()) play(clock, scene, fit, aside, welcome, began, playing);
+        if (welcome.get() && !technical.get()) play(clock, scene, fit, aside, welcome, technical, began, playing);
         Viewable.cast(welcome).onChange(From.ALL, it -> {
-            if (it.currentValue().orElse(false)) play(clock, scene, fit, aside, welcome, began, playing);
+            if (it.currentValue().orElse(false) && !technical.get()) play(clock, scene, fit, aside, welcome, technical, began, playing);
+        });
+        Viewable.cast(technical).onChange(From.ALL, it -> {
+            if (!it.currentValue().orElse(false) && welcome.get()) play(clock, scene, fit, aside, welcome, technical, began, playing);
         });
         // The settings every genie shares: how they reach their model.
         UIForPanel<JPanel> modelCard =
@@ -282,11 +295,12 @@ final class SettingsPage {
                 .withMinSize(0, 0).withPrefSize(PAGE_REFERENCE, 0)
                 // The welcome's light, on the whole page behind it, so that only the window's
                 // edges cut it off.
-                .withStyle(Themed.of(clock, theme), (themed, it) -> {
+                .withStyle(Themed.of(shownClock, theme), (themed, it) -> {
                     var at = themed.item();
                     Palette p = themed.palette();
                     return it.backgroundColor(p.TRANSPARENT()).padding(0, 16 - Look.CANAL, 0, 16)
                     .painter(UI.Layer.BACKGROUND, g -> {
+                        if (technical.get()) return;
                         JComponent shown = welcomeBox.get();
                         if (shown == null || !shown.isVisible()) return;
                         // SwingTree scales a painter's units to pixels; the welcome paints in pixels.
@@ -295,10 +309,11 @@ final class SettingsPage {
                         WelcomeScene.light(g, p, shown.getWidth(), UI.scale(PICTURE_HEIGHT), UI.scale(cut.get()), scene.get(), at);
                     });
                 })
-                .add(CARD, welcome(state, clock, scene, cut, fit, aside, welcomeBox, welcome))
+                .add(CARD, welcome(state, shownClock, scene, cut, fit, aside, welcomeBox, playfulWelcome, technical))
+                .add(CARD, technicalWelcome(state, technicalWelcomeShown))
                 .add(CARD, modelCard)
-                // How the window looks and the language it speaks, which take effect at once, and
-                // are kept as they change.
+                // How the window looks, and the language and tone it speaks in, which take
+                // effect at once, and are kept as they change.
                 .add(CARD,
                     panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 14, 12).group(Skin.CARD)
                     .withMinSize(0, 0).withPrefSize(CARD_REFERENCE, 0)
@@ -313,13 +328,13 @@ final class SettingsPage {
                             .add("growx, wmin 0",
                                 ViewPartsUtil.wrapped(
                                     theme,
-                                    words.viewAsString(Lang.SettingsPage::ITS_LIGHT_AND_ITS_LANGUAGE),
+                                    words.viewAsString(Lang.SettingsPage::ITS_LIGHT_ITS_LANGUAGE_AND_ITS_TONE),
                                     Palette::SUBTEXT,
                                     Val.of(true)
                                 )
                             )
                         )
-                        // The palette's switch, and beside it the language, each named in itself.
+                        // The palette's switch, the language's box and the tone's box.
                         .add(
                             box(controlsInARow.viewAs(Layout.class, row -> row ? CONTROLS_IN_A_ROW : CONTROLS_IN_A_COLUMN))
                             .peek(controls::set)
@@ -327,6 +342,10 @@ final class SettingsPage {
                             .add(
                                 comboBox(spoken, Lang.Spoken::NAME_IN_ITSELF)
                                 .withTooltip(words.viewAsString(Lang.SettingsPage::THE_LANGUAGE_GENIES_SPEAKS))
+                            )
+                            .add(
+                                comboBox(tone, t -> t == Lang.Tone.TECHNICAL ? words.get().TECHNICAL() : words.get().PLAYFUL())
+                                .withTooltip(words.viewAsString(Lang.SettingsPage::THE_TONE_GENIES_SPEAKS_IN))
                             )
                         )
                     )
@@ -345,6 +364,42 @@ final class SettingsPage {
         return card.getWidth() - padding.left - padding.right - 2 * UI.scale(14) >= needed;
     }
 
+    /// The welcome in the technical tone: the same words without the genie mascot or its picture,
+    /// using the full width and shown at once.
+    private static UIForAnySwing<?, ?> technicalWelcome(final Var<GeniesState> state, final Val<Boolean> visible) {
+        Val<Theme> theme = Theme.of(state);
+        Val<Lang.SettingsPage> words = Theme.langOf(state).viewAs(Lang.SettingsPage.class, Lang::SETTINGS_PAGE);
+        Val<String> foundKey = state.viewAsString(it ->
+            it.environmentKey().isPresent() && it.settings().place() == Settings.Place.EDEN_AI
+                ? it.lang().SETTINGS_PAGE().GENIES_FOUND_AN_EDEN_AI_KEY_WHERE_IT_WAS_STARTED()
+                : it.lang().SETTINGS_PAGE().TO_THINK_GENIES_NEED_A_MODEL_GENIES_CAN_SET_ONE_UP_FOR_YOU()
+        );
+        Val<Fit> fit = Val.of(new Fit(false, 1));
+        Val<Double> clock = Val.of(CARD_AT + 10);
+        Val<Double> aside = Val.of(0.0);
+        return
+            panel().withFlowLayout(UI.HorizontalAlignment.CENTER, 0, 4)
+            .withMinSize(0, 0).withPrefSize(WELCOME_REFERENCE, 0)
+            .withStyle(theme, (now, it) -> it.backgroundColor(now.palette().TRANSPARENT()))
+            .isVisibleIf(visible)
+            .add(WHOLE,
+                box("wrap 1, ins 0, gap 12", "[grow, fill]").withMinSize(0, 0)
+                .add("growx, wmin 0", fading(theme, words.viewAsString(Lang.SettingsPage::WELCOME_TO_GENIES), 22, Palette::TEXT, clock, fit, aside))
+                .add("growx, wmin 0",
+                    fading(
+                        theme,
+                        words.viewAsString(Lang.SettingsPage::A_GENIE_IS_AN_AI_HELPER_WITH_A_COMPUTER_OF_ITS_OWN),
+                        14,
+                        Palette::SUBTEXT,
+                        clock,
+                        fit,
+                        aside
+                    )
+                )
+                .add("growx, wmin 0", fading(theme, foundKey, 14, Palette::SUBTEXT, clock, fit, aside))
+            );
+    }
+
     /// The welcome, above the settings while there are no genies: its picture, and its words. In
     /// a wide welcome, the genie moves aside once it has taken form, and the words fade in on its
     /// left; in a narrow one, they fade in below it.
@@ -356,16 +411,19 @@ final class SettingsPage {
         final Var<Fit> fit,
         final Val<Double> aside,
         final AtomicReference<JComponent> welcomeBox,
-        final Val<Boolean> welcome
+        final Val<Boolean> welcome,
+        final Val<Boolean> technical
     ) {
         Val<Theme> theme = Theme.of(state);
         Val<Lang.SettingsPage> words = Theme.langOf(state).viewAs(Lang.SettingsPage.class, Lang::SETTINGS_PAGE);
+        Val<Fit> layoutFit = Viewable.of(Fit.class, fit, technical, (it, tech) -> tech ? new Fit(false, it.larger()) : it);
+        Val<Double> paintedClock = Viewable.of(Double.class, clock, technical, (at, tech) -> tech ? -1.0 : at);
         Val<String> foundKey = state.viewAsString(it ->
             it.environmentKey().isPresent() && it.settings().place() == Settings.Place.EDEN_AI
                 ? it.lang().SETTINGS_PAGE().GENIES_FOUND_AN_EDEN_AI_KEY_WHERE_IT_WAS_STARTED()
                 : it.lang().SETTINGS_PAGE().TO_THINK_GENIES_NEED_A_MODEL_GENIES_CAN_SET_ONE_UP_FOR_YOU()
         );
-        Val<Integer> room = cut.viewAs(Integer.class, it -> PICTURE_HEIGHT - it);
+        Val<Integer> room = Viewable.of(Integer.class, cut, technical, (it, tech) -> tech ? 0 : PICTURE_HEIGHT - it);
         return
             // Rows close together: the page already keeps the welcome apart from the card below.
             panel().withFlowLayout(UI.HorizontalAlignment.CENTER, 0, 4)
@@ -383,10 +441,11 @@ final class SettingsPage {
                 ));
             })
             // Painted whole, its cut top above the welcome, and as far aside as it has moved.
-            .withStyle(Themed.of(clock, theme), (themed, it) -> {
+            .withStyle(Themed.of(paintedClock, theme), (themed, it) -> {
                 var at = themed.item();
                 Palette p = themed.palette();
                 int width = UI.scale(it.componentWidth());
+                if (at < 0) return it.backgroundColor(p.TRANSPARENT());
                 return it.backgroundColor(p.TRANSPARENT()).painter(UI.Layer.CONTENT, g -> {
                     // SwingTree scales a painter's units to pixels; the welcome paints in pixels.
                     g.scale(1 / UI.scale(), 1 / UI.scale());
@@ -397,10 +456,12 @@ final class SettingsPage {
             // The genie, once it has taken form, and its lamp can be clicked: it vanishes in a
             // poof, and another genie comes.
             .onMouseMove(it -> {
+                if (technical.get()) return;
                 boolean onGenie = scene.get().formed(clock.get()) && onPicture(it.getEvent(), it.getComponent().getWidth(), cut, aside);
                 it.getComponent().setCursor(Cursor.getPredefinedCursor(onGenie ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
             })
             .onMouseClick(it -> {
+                if (technical.get()) return;
                 if (scene.get().formed(clock.get()) && onPicture(it.getEvent(), it.getComponent().getWidth(), cut, aside))
                     scene.set(scene.get().poof(clock.get()));
             })
@@ -408,11 +469,11 @@ final class SettingsPage {
             .add(WHOLE,
                 box().withMinSize(0, 0)
                 .withHeightExactly(room)
-                .isVisibleIf(fit.viewAs(Boolean.class, it -> !it.wide()))
+                .isVisibleIf(layoutFit.viewAs(Boolean.class, it -> !it.wide()))
             )
             .add(WORDS,
                 box("wrap 1, ins 0, gap 12", "[grow, fill]").withMinSize(0, 0)
-                .add("growx, wmin 0", fading(theme, words.viewAsString(Lang.SettingsPage::WELCOME_TO_GENIES), 22, Palette::TEXT, clock, fit, aside))
+                .add("growx, wmin 0", fading(theme, words.viewAsString(Lang.SettingsPage::WELCOME_TO_GENIES), 22, Palette::TEXT, clock, layoutFit, aside))
                 .add("growx, wmin 0",
                     fading(
                         theme,
@@ -420,16 +481,16 @@ final class SettingsPage {
                         14,
                         Palette::SUBTEXT,
                         clock,
-                        fit,
+                        layoutFit,
                         aside
                     )
                 )
-                .add("growx, wmin 0", fading(theme, foundKey, 14, Palette::SUBTEXT, clock, fit, aside))
+                .add("growx, wmin 0", fading(theme, foundKey, 14, Palette::SUBTEXT, clock, layoutFit, aside))
             )
             .add(BESIDE,
                 box().withMinSize(0, 0)
                 .withHeightExactly(room)
-                .isVisibleIf(fit.viewAs(Boolean.class, Fit::wide))
+                .isVisibleIf(layoutFit.viewAs(Boolean.class, Fit::wide))
             );
     }
 
@@ -513,6 +574,7 @@ final class SettingsPage {
         final Val<Fit> fit,
         final Var<Double> aside,
         final Val<Boolean> welcome,
+        final Val<Boolean> technical,
         final AtomicLong began,
         final AtomicBoolean playing
     ) {
@@ -521,7 +583,7 @@ final class SettingsPage {
         aside.set(0.0);
         scene.set(WelcomeScene.Play.first(0));
         if (playing.getAndSet(true)) return;
-        UI.animateFor(LifeTime.of(1, TimeUnit.SECONDS)).asLongAs(_ -> welcome.get()).go(new Animation() {
+        UI.animateFor(LifeTime.of(1, TimeUnit.SECONDS)).asLongAs(_ -> welcome.get() && !technical.get()).go(new Animation() {
             @Override public void run(AnimationStatus status) {
                 double now = (System.nanoTime() - began.get()) / 1e9;
                 double step = Math.max(0, now - clock.get()) / ASIDE_TAKES;

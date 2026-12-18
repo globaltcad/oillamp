@@ -43,7 +43,9 @@ import swingtree.UIForButton;
 import swingtree.UIForPanel;
 import swingtree.animation.LifeTime;
 import swingtree.api.Configurator;
+import swingtree.api.Layout;
 import swingtree.components.JBox;
+import swingtree.layout.LayoutConstraint;
 import swingtree.style.ComponentStyleDelegate;
 import swingtree.style.FontConf;
 import swingtree.style.StyledString;
@@ -78,6 +80,7 @@ final class ChatRows {
     private final Val<Theme> theme;
     private final Val<Palette> palette;
     private final Val<Lang> lang;
+    private final Val<Boolean> technical;
     private final Val<Lang.Chat> words;
     private final Val<Genie> genie;
     private final Consumer<String> saveHandout;
@@ -111,6 +114,7 @@ final class ChatRows {
         this.theme = theme;
         this.palette = theme.viewAs(Palette.class, Theme::palette);
         this.lang = lang;
+        this.technical = lang.viewAs(Boolean.class, it -> it.tone() == Lang.Tone.TECHNICAL);
         this.words = lang.viewAs(Lang.Chat.class, Lang::CHAT);
         this.genie = genie;
         this.saveHandout = saveHandout;
@@ -128,9 +132,10 @@ final class ChatRows {
             UIForAnySwing<?, ?> content;
             if (initial.hasSteps()) {
                 Val<Tuple<Entry>> members = block.viewAs(Tuple.classTyped(Entry.class), GenieStepGroups.Block::entries);
+                Val<Integer> inset = technical.viewAs(Integer.class, tech -> tech ? 0 : GENIE_SIZE + 8);
                 content = new GenieStepGroupView(
                     block, stepGroups.open(initial.id()), open -> stepGroups.choose(initial.id(), open)
-                ).view(words, theme, GENIE_SIZE + 8,
+                ).view(words, theme, inset,
                     box("fillx, wrap 1, ins 0, gap 0", "[grow]").addAll("growx, wmin 0", members,
                         entry -> stepRow(members, entry, transcript))
                 );
@@ -439,7 +444,7 @@ final class ChatRows {
         MessageActions actions = new MessageActions();
         Val<Boolean> showCopy = Viewable.of(Boolean.class, copyable, actions.revealed, (done, open) -> done && open);
         return
-            panel("fill, ins 10 0 10 0, gap 12, hidemode 3", "[" + GENIE_SIZE + "!][grow]")
+            panel(technical.viewAs(Layout.class, tech -> columns("ins 10 0 10 0", 12, !tech)))
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add("top",
                 picture(
@@ -576,17 +581,33 @@ final class ChatRows {
     /// `moves` says so, and otherwise stand still in their last frame, as a picture of what the
     /// genie did then. A picture in the style, not a component of its own.
     private UIForAnySwing<?, ?> picture(Function<Genie, GenieSvgUtil.Pose> pose, Predicate<Genie> moves) {
-        Val<GenieSvgUtil.Picture> picture = Viewable.of(GenieSvgUtil.Picture.class, genie, pulse, (it, progress) -> {
-            GenieSvgUtil.Pose shown = pose.apply(it);
-            int frame = moves.test(it) ? GenieSvgUtil.frameAt(shown, progress) : shown.frames - 1;
-            return GenieSvgUtil.Picture.of(GenieSvgUtil.appearanceOf(it.id()), shown, frame);
+        record Mascot(Genie genie, boolean technical) {}
+        Val<Mascot> mascot = Viewable.of(Mascot.class, genie, technical, (g, tech) -> new Mascot(g, tech));
+        Val<GenieSvgUtil.Picture> picture = Viewable.of(GenieSvgUtil.Picture.class, mascot, pulse, (it, progress) -> {
+            if (it.technical()) return GenieSvgUtil.Picture.NOBODY;
+            Genie genie = it.genie();
+            GenieSvgUtil.Pose shown = pose.apply(genie);
+            int frame = moves.test(genie) ? GenieSvgUtil.frameAt(shown, progress) : shown.frames - 1;
+            return GenieSvgUtil.Picture.of(GenieSvgUtil.appearanceOf(genie.id()), shown, frame);
         });
+        Val<Integer> size = technical.viewAs(Integer.class, tech -> tech ? 0 : GENIE_SIZE);
         return
-            box().withPrefSize(GENIE_SIZE, GENIE_SIZE).withMinSize(GENIE_SIZE, GENIE_SIZE)
+            box().withPrefSize(size, size).withMinSize(size, size).isVisibleIfNot(technical)
             // On the night of the chat, outlined there as much as it needs.
             .withStyle(Themed.of(picture, theme), (themed, it) ->
                 it.image(img -> img.image(themed.item().on(themed.palette().NIGHT())).fitMode(UI.FitComponent.MIN_DIM))
             );
+    }
+
+    /// Two columns for a row beside the genie, or one for a row without it, as the technical
+    /// tone hides the mascot and gives its room to the words.
+    private static Layout columns(String insets, int gap, boolean withGenie) {
+        int actualGap = withGenie ? gap : 0;
+        return Layout.mig(
+            LayoutConstraint.of("fill, " + insets + ", gap " + actualGap + ", hidemode 3"),
+            LayoutConstraint.of((withGenie ? "[" + GENIE_SIZE + "!]" : "[0!]") + "[grow]"),
+            LayoutConstraint.of("")
+        );
     }
 
     /// The ground under an answer in `p`. In the dark, none: the answer is text on the night,
@@ -676,7 +697,7 @@ final class ChatRows {
     /// genies beside the answers, stands `beside`: the genie, or nothing.
     private UIForPanel<JPanel> strip(UIForAnySwing<?, ?> beside, UIForAnySwing<?, ?> line, int gap, UIForAnySwing<?, ?> below) {
         return
-            panel("fill, ins 0, gap 8, hidemode 3", "[" + GENIE_SIZE + "!][grow]")
+            panel(technical.viewAs(Layout.class, tech -> columns("ins 0", 8, !tech)))
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .withCursor(UI.Cursor.HAND)
             .add("top", beside)
@@ -831,7 +852,7 @@ final class ChatRows {
         Val<Marked> text = Viewable.of(Marked.class, lang.viewAsString(it -> entry.get().words(it)), search.marksOf(id), Marked::new);
         Remembered<Themed<Marked>, Tuple<StyledString>> shown = new Remembered<>();
         return
-            panel("fill, ins 6 0 6 0, gap 8", "[" + GENIE_SIZE + "!][grow]")
+            panel(technical.viewAs(Layout.class, tech -> columns("ins 6 0 6 0", 8, !tech)))
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add("top", failed ? picture(_ -> GenieSvgUtil.Pose.DIZZY, _ -> false) : box())
             .add("growx, wmin 0",

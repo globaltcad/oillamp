@@ -28,10 +28,12 @@ import dev.gui.view.GeniesView;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
 import sprouts.From;
 import sprouts.Tuple;
+import sprouts.Val;
 import sprouts.Var;
 import sprouts.Viewable;
 import swingtree.UI;
@@ -47,6 +49,8 @@ final class Main {
     private final ShelfWindow window = new ShelfWindow();
     /// The claim on the shelf, held until Genies ends.
     private static Optional<ShelfClaim> claim = Optional.empty();
+    /// The language and tone the window shows, held so that the title follows them.
+    private @Nullable Val<Lang> language;
 
     void main() {
         // Before anything logs, so that SwingTree's errors reach the error log too.
@@ -104,10 +108,13 @@ final class Main {
     private void open(Shelf shelf, ErrorLog errors) {
         Genies app = Genies.open(shelf, errors);
         GeniesView.setUpLook(app.state().get());
-        // The window's title, which its title bar says too.
-        Var<String> title = Var.of("Genies");
+        // The window's title, which its title bar says too, follows the app's name in the tone.
+        language = app.state().viewAs(Lang.class, GeniesState::lang);
+        Var<String> title = Var.of(app.state().get().lang().APP_NAME());
+        Viewable.cast(language).onChange(From.ALL, it ->
+            title.set(it.currentValue().orElse(app.state().get().lang()).APP_NAME()));
         JFrame frame = new JFrame(title.get());
-        Viewable.cast(title).onChange(From.ALL, it -> frame.setTitle(it.currentValue().orElse("Genies")));
+        Viewable.cast(title).onChange(From.ALL, it -> frame.setTitle(it.currentValue().orElse(app.state().get().lang().APP_NAME())));
         new JGlassPane(frame.getRootPane());
         GeniesView view = new GeniesView(app);
         frame.setContentPane(view);

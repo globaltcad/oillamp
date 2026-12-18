@@ -173,16 +173,16 @@ class FollowingAConversationSpec extends Specification {
             var waiting = sent.withSchedule(sent.schedule().withRunning(Optional.of(job)))
 
         then:
-            waiting.waitingOn(start.plusSeconds(72), Lang.ENGLISH) == new Genie.Waiting(
+            waiting.waitingOn(start.plusSeconds(72), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == new Genie.Waiting(
                     'Aladdin is doing a scheduled job first: Do something creative', '1:12')
-            waiting.status(Lang.ENGLISH) == 'doing a scheduled job'
+            waiting.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'doing a scheduled job'
 
         when:
             var answering = waiting.withSchedule(waiting.schedule().withRunning(Optional.empty()))
 
         then:
-            answering.waitingOn(start.plusSeconds(100), Lang.ENGLISH) == new Genie.Waiting('Aladdin is thinking', '')
-            answering.status(Lang.ENGLISH) == 'thinking'
+            answering.waitingOn(start.plusSeconds(100), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == new Genie.Waiting('Aladdin is thinking', '')
+            answering.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'thinking'
     }
 
     def 'A thought that starts in the middle of an answer does not break the answer in two'() {
@@ -224,12 +224,12 @@ class FollowingAConversationSpec extends Specification {
         then:
             var entries = failed.transcript().entries()
             entries[1].isFailed()
-            entries[1].words(Lang.ENGLISH) == 'The model service had trouble of its own (529): overloaded. Trying again, 1 of 3.'
-            entries[2].words(Lang.ENGLISH) == 'The model service had trouble of its own (503): unavailable.'
+            entries[1].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'The model service had trouble of its own (529): overloaded. Trying again, 1 of 3.'
+            entries[2].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'The model service had trouble of its own (503): unavailable.'
             !entries[3].isFailed()
-            entries[3].words(Lang.ENGLISH) == 'Trying again, 2 of 3.'
+            entries[3].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Trying again, 2 of 3.'
             entries.last().isFailed()
-            entries.last().words(Lang.ENGLISH) == 'The model service refused the key (401): there is no model key.'
+            entries.last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'The model service refused the key (401): there is no model key.'
             failed.phase() == Genie.Phase.READY
     }
 
@@ -246,7 +246,7 @@ class FollowingAConversationSpec extends Specification {
 
         then:
             failed.transcript().entries().last().isFailed()
-            failed.transcript().entries().last().words(Lang.ENGLISH).startsWith(said)
+            failed.transcript().entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).startsWith(said)
 
         where:
             error                                                                                  | said
@@ -277,7 +277,7 @@ class FollowingAConversationSpec extends Specification {
                     .hear(new PiEvent.Answered('Half', error, 0, ''))
 
         then: 'the chat keeps the half answer, and says in a notice that the genie stopped'
-            stopped.transcript().entries()*.words(Lang.ENGLISH) == ['hi', 'Half', 'Stopped before the answer was done.']
+            stopped.transcript().entries()*.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == ['hi', 'Half', 'Stopped before the answer was done.']
             !stopped.transcript().entries().last().isFailed()
 
         where:
@@ -343,10 +343,10 @@ class FollowingAConversationSpec extends Specification {
                                 Entry.Kind.GENIE, Entry.Kind.NOTICE]
             entries*.beforeTools() == [false, true, false, false, false, false]
             entries*.isFailed() == [false, false, true, true, false, false]
-            entries[2].words(Lang.ENGLISH).startsWith('oillamp could not reach the model service at api.eu.edenai.run')
-            entries[3].words(Lang.ENGLISH).startsWith('The connection to the model service broke off')
-            entries[4].words(Lang.ENGLISH) == 'It is half done.'
-            entries[5].words(Lang.ENGLISH) == 'Stopped before the answer was done.'
+            entries[2].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).startsWith('oillamp could not reach the model service at api.eu.edenai.run')
+            entries[3].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).startsWith('The connection to the model service broke off')
+            entries[4].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'It is half done.'
+            entries[5].words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Stopped before the answer was done.'
     }
 
     def 'A genie that wakes again shows the conversation its harness kept'() {
@@ -479,7 +479,7 @@ class FollowingAConversationSpec extends Specification {
         then:
             refused.phase() == Genie.Phase.READY
             refused.transcript().entries().last().isFailed()
-            refused.transcript().entries().last().words(Lang.ENGLISH).contains('No API key found')
+            refused.transcript().entries().last().words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).contains('No API key found')
     }
 
     def 'A new file in the outbox is announced once, and the files already there when it woke are not'() {
@@ -501,7 +501,7 @@ class FollowingAConversationSpec extends Specification {
             with(told.transcript().entries().first()) {
                 kind() == Entry.Kind.FILE
                 title() == 'sunset.png'
-                words(Lang.ENGLISH) == 'handed you a file, 200.0 KB'
+                words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'handed you a file, 200.0 KB'
             }
             told.handouts().size() == 2
     }
@@ -545,7 +545,7 @@ class FollowingAConversationSpec extends Specification {
             falling.phase().isBetween()
             !falling.phase().isAwake()
             !falling.desktopShown()
-            falling.status(Lang.ENGLISH) == 'putting out the lamp'
+            falling.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'putting out the lamp'
 
         when: 'oillamp reports how the session ends, and the run sends its last words'
             var stopping = falling.lampSays(new Genie.Activity.LampSays('stopping the sandbox'))
@@ -553,7 +553,7 @@ class FollowingAConversationSpec extends Specification {
 
         then: 'the status follows oillamp, and the genie stays falling asleep'
             stopping.phase() == Genie.Phase.FALLING_ASLEEP
-            stopping.status(Lang.ENGLISH) == 'stopping the sandbox'
+            stopping.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'stopping the sandbox'
 
         and: 'once the lamp is out, it is asleep'
             stopping.asleep().phase() == Genie.Phase.ASLEEP
