@@ -58,6 +58,12 @@
 // conversation take the file from the result's details, `oillampFile`, which is saved with the result's
 // message as `oillampFiles`. This has nothing to do with `lamp show`, with which the agent asks the
 // person to look at its desktop.
+//
+// When an assistant message ends with an error that says the request had too many images and names
+// the model's maximum, the extension remembers that maximum for the message's provider and model.
+// Before a later request to that model, the `context` hook keeps the newest images within the limit
+// and replaces each older image block with a short text note. A model that has never refused an
+// image keeps all its images.
 
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
@@ -74,6 +80,21 @@ const RECOVERY = "oillamp-recovery";
 const ROLES = new Set(["user", "assistant", "toolResult"]);
 const SEND_FILE = "send_file";
 const LARGEST_FILE = 64 * 1024 * 1024;
+const imageLimit = (text) => {
+    if (typeof text !== "string") return null;
+    const limitOf = (digits) => {
+        const limit = Number(digits);
+        return Number.isInteger(limit) && limit >= 0 ? limit : null;
+    };
+    const named = text.match(/\b(?:maximum|max|limit)\b[^.\n]{0,40}?\b(\d+)\s+images?\b/i)
+        || text.match(/\b(?:maximum|max|limit)(?:\s+number)?(?:\s+of)?\s+images?\s*(?:is|of|=|:)?\s*(\d+)\b/i)
+        || text.match(/\b(?:at most|up to)\s+(\d+)\s+images?\b/i);
+    if (named) return limitOf(named[1]);
+    if (!/\b(?:too many|exceeds?|exceeded|exceeding|more than|over)\b/i.test(text) || !/\b\d+\s+images?\b/i.test(text))
+        return null;
+    const stated = text.match(/\b(?:maximum|max|limit)(?:\s+(?:of|is))?\s*(?:is\s+)?(\d+)\b/i);
+    return stated ? limitOf(stated[1]) : null;
+};
 const MEDIA_TYPES = {
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml",
     pdf: "application/pdf", txt: "text/plain", log: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html",
@@ -152,6 +173,9 @@ export default function (pi) {
     let offered = [];
     // The run and its client tools as pi settled, which a recovery from a failed request goes on with.
     let settled = null;
+    // Image limits learned from a model's own error, by provider and model.
+    const imageLimits = new Map();
+    const limitKey = (provider, model) => provider + "\u0000" + model;
 
     const stateHere = (ctx) => {
         let state;
@@ -311,10 +335,41 @@ export default function (pi) {
     });
 
     pi.on("message_end", async (event) => {
-        if (!run || !run.current || !ROLES.has(event.message?.role)) return;
-        const sent = run.sends && event.message.role === "toolResult" && event.message.toolName === SEND_FILE && !event.message.isError
-            ? event.message.details?.oillampFile : undefined;
-        return { message: { ...event.message, oillampId: run.current, ...(run.isQuestion ? run.question : {}), ...(sent ? { oillampFiles: [sent] } : {}) } };
+        const message = event.message;
+        if (message?.role === "assistant" && message.stopReason === "error") {
+            const limit = imageLimit(message.errorMessage);
+            if (limit !== null && typeof message.provider === "string" && typeof message.model === "string")
+                imageLimits.set(limitKey(message.provider, message.model), limit);
+        }
+        if (!run || !run.current || !ROLES.has(message?.role)) return;
+        const sent = run.sends && message.role === "toolResult" && message.toolName === SEND_FILE && !message.isError
+            ? message.details?.oillampFile : undefined;
+        return { message: { ...message, oillampId: run.current, ...(run.isQuestion ? run.question : {}), ...(sent ? { oillampFiles: [sent] } : {}) } };
+    });
+
+    pi.on("context", async (event, ctx) => {
+        const provider = ctx.model?.provider;
+        const model = ctx.model?.id;
+        if (typeof provider !== "string" || typeof model !== "string") return;
+        const limit = imageLimits.get(limitKey(provider, model));
+        if (limit === undefined) return;
+        const messages = event.messages;
+        const total = messages.reduce((count, message) => count
+            + (Array.isArray(message.content) ? message.content.filter((block) => block.type === "image").length : 0), 0);
+        if (total <= limit) return;
+        let seen = 0;
+        const oldest = total - limit;
+        const pruned = messages.map((message) => {
+            if (!Array.isArray(message.content) || !message.content.some((block) => block.type === "image")) return message;
+            const content = message.content.map((block) => {
+                if (block.type !== "image") return block;
+                if (seen++ < oldest)
+                    return { type: "text", text: "An earlier image was left out because this model accepts at most " + limit + " images per request." };
+                return block;
+            });
+            return { ...message, content };
+        });
+        return { messages: pruned };
     });
 
     pi.on("agent_settled", async () => {

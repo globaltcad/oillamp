@@ -1123,7 +1123,10 @@ whether it failed. When it failed, the run does not end at once: up to three mod
 may fail. After the first and the second, the harness reports `Retrying`, and, when the error says
 the context was too long, sends `compact`; then it sends `/oillamp-recover` with the error, which
 the extension turns into a hidden custom message that starts a turn. The third failure ends the run
-as `FAILED`; any answer that did not fail resets the count. An extension's question
+as `FAILED`; any answer that did not fail resets the count. The extension also learns a model's image
+limit from a refusal that states it, and before a later request to that model replaces older images
+with a text note so that only the newest images within the limit remain. It never assumes a limit
+the model has not stated. An extension's question
 (`extension_ui_request` for `confirm`, `select`, `input`, `editor`) is answered with "cancelled", since no one is there to answer during a run.
 When the time is up, someone cancels the run, or the session is ending, it sends `abort` and waits
 30 s for pi to settle;
