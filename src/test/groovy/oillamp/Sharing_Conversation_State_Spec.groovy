@@ -259,7 +259,7 @@ class Sharing_Conversation_State_Spec extends Specification {
         reportInfo '''
             An operator asks the agent to record a station's temperature of 18.5 degrees and then
             fetch its forecast. The dashboard shows the reading as soon as the run reports the
-            `StateChanged` event. Fetching the forecast then fails, and the run ends as `FAILED`.
+            `StateChanged` event. Fetching the forecast then fails, and keeps failing on the retries, so the run ends as `FAILED`.
             That failure must not take back the reading the dashboard already shows.
 
             The lamp is set up never to take a snapshot by itself, so a restart cannot bring the
@@ -281,13 +281,15 @@ class Sharing_Conversation_State_Spec extends Specification {
         and: 'an agent that records the temperature, waits until the scenario lets it go on, then fails to fetch the forecast'
             var temperatureRecorded = new CountDownLatch(1)
             var fetchForecast = new CountDownLatch(1)
+            var forecastFails = new java.util.concurrent.atomic.AtomicBoolean(false)
             host.machine { it.reallyRuns('ssh-keygen').agentAtWork { String question, agent ->
                 if (question == 'Record 18.5 degrees, then fetch the forecast') {
+                    forecastFails.set(true)
                     agent.replaceSharedState('{"station":"North","readingCelsius":18.5}')
                     temperatureRecorded.countDown()
                     if (!fetchForecast.await(15, TimeUnit.SECONDS)) throw new IllegalStateException('the forecast request was not released')
-                    throw new IllegalStateException('The forecast service is unavailable.')
                 }
+                if (forecastFails.get()) throw new IllegalStateException('The forecast service is unavailable.')
                 'I have the station.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()

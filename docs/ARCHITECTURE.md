@@ -1119,7 +1119,11 @@ names pi-edenai gives pi, and reads either shape of list.
 will not continue by itself (`agent_end` can be followed by retries). Along the way it reports
 `RunProgress` events: each `text_delta` and `thinking_delta`, each tool as it starts and ends, each
 complete message, and each retry. The last assistant message is the answer; its `stopReason` says
-whether it failed. An extension's question
+whether it failed. When it failed, the run does not end at once: up to three model requests in a row
+may fail. After the first and the second, the harness reports `Retrying`, and, when the error says
+the context was too long, sends `compact`; then it sends `/oillamp-recover` with the error, which
+the extension turns into a hidden custom message that starts a turn. The third failure ends the run
+as `FAILED`; any answer that did not fail resets the count. An extension's question
 (`extension_ui_request` for `confirm`, `select`, `input`, `editor`) is answered with "cancelled", since no one is there to answer during a run.
 When the time is up, someone cancels the run, or the session is ending, it sends `abort` and waits
 30 s for pi to settle;

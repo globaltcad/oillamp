@@ -760,7 +760,18 @@ final class SimulatedMachine implements Machine {
                     var commands = data.putArray("commands");
                     commands.addObject().put("name", "oillamp-goto").put("source", "extension");
                     commands.addObject().put("name", "oillamp-begin").put("source", "extension");
+                    commands.addObject().put("name", "oillamp-recover").put("source", "extension");
                     say(response(id, type, true).set("data", data));
+                }
+                case "compact" -> {
+                    // As pi does: a `compaction` entry, after which the earlier messages are no longer given to the model.
+                    if (file.isEmpty() || leaf.isEmpty()) {
+                        say(response(id, type, false).put("error", "Nothing to compact"));
+                        return;
+                    }
+                    write(JSON.createObjectNode().put("type", "compaction").put("summary", "The conversation so far.")
+                            .put("firstKeptEntryId", questionEntry.orElse(leaf.get())).put("tokensBefore", 0));
+                    say(response(id, type, true).set("data", JSON.createObjectNode().put("summary", "The conversation so far.")));
                 }
                 case "extension_ui_response" -> {
                     var waiting = uiRequests.remove(command.path("id").asText());
@@ -783,6 +794,14 @@ final class SimulatedMachine implements Machine {
                         begin(prompt.substring("/oillamp-begin ".length()).strip());
                         return;
                     }
+                    if (prompt.startsWith("/oillamp-recover ")) {
+                        say(response(id, type, true));
+                        String text = parsed(prompt.substring("/oillamp-recover ".length())).path("text").asText();
+                        notify("oillamp: recovering");
+                        // A hidden message, which starts a turn of the run in progress; it is not a message to the agent.
+                        working = Optional.of(Thread.ofVirtual().name("simulated-pi").start(() -> work(text, provider, model, running, List.of())));
+                        return;
+                    }
                     if (working.filter(Thread::isAlive).isPresent()) {
                         say(response(id, type, false).put("error", "the agent is busy"));
                         return;
@@ -791,6 +810,7 @@ final class SimulatedMachine implements Machine {
                     say(response(id, type, true));
                     writeTheStartingModel();
                     Begun run = begun;
+                    running = run;
                     begun = Begun.NONE;
                     Optional<String> question = run.nextId("user");
                     com.fasterxml.jackson.databind.node.ObjectNode asked = message("user", prompt, "stop", "");
@@ -936,6 +956,8 @@ final class SimulatedMachine implements Machine {
         private Optional<String> questionEntry = Optional.empty();
         /// The run prepared by `/oillamp-begin`, until the next prompt takes it.
         private Begun begun = Begun.NONE;
+        /// The run the last prompt began, which a recovery from a failed request goes on with.
+        private Begun running = Begun.NONE;
 
         /// A new conversation, in a file of its own, as pi names them, on pi's default model.
         private void start() {
@@ -1219,9 +1241,28 @@ final class SimulatedMachine implements Machine {
                 Optional<Path> lamp = home.map(Path::getParent);
                 if (before.isEmpty() || lamp.isEmpty()) return List.of();
                 dev.cli.LampId.Message last = new dev.cli.LampId.Message(before.get());
+                // What the latest compaction on the way replaced is not given to the model any more.
+                Optional<String> keptFrom = Optional.empty();
+                for (int i = line.size() - 1; i >= 0; i--) {
+                    var entry = line.get(i);
+                    if (entry.path("type").asText().equals("compaction")) {
+                        keptFrom = Optional.of(entry.path("firstKeptEntryId").asText(""));
+                        break;
+                    }
+                }
+                java.util.Set<String> compacted = new java.util.HashSet<>();
+                if (keptFrom.isPresent()) {
+                    for (var entry : line) {
+                        if (entry.path("id").asText().equals(keptFrom.get())) break;
+                        if (entry.path("type").asText().equals("message"))
+                            compacted.add(entry.path("message").path("oillampId").asText(entry.path("id").asText()));
+                    }
+                }
+                boolean compactedHere = keptFrom.isPresent();
                 return dev.lamp.Lamp.conversation(lamp.get(), new dev.cli.LampId.Conversation.Full(sessionId))
                         .map(conversation -> conversation.transcriptTo(last).messages().toList()).orElse(List.of())
-                        .stream().map(message -> asGiven(message, line)).toList();
+                        .stream().filter(message -> !compactedHere || !compacted.contains(message.id().value()))
+                        .map(message -> asGiven(message, line)).toList();
             }
 
             /// `message` with the text pi gives the model. For a question with files this is not what

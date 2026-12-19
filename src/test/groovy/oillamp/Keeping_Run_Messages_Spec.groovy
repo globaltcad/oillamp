@@ -507,14 +507,15 @@ class Keeping_Run_Messages_Spec extends Specification {
             `text` holds only what the model wrote.
 
             Here the agent answers "Hello." to the first question, and its model service fails with
-            "The model service is overloaded." on the second, before the model wrote anything.
+            "The model service is overloaded." from the second question on, before the model wrote
+            anything. Three consecutive failures end that run.
         '''
-        given: 'a new lamp whose agent answers "Hello." the first time and fails the second time'
+        given: 'a new lamp whose agent answers "Hello." the first time and fails from the second time on'
             var host = new ScenarioHost(tmp)
             var questions = new CopyOnWriteArrayList<String>()
             host.machine { it.reallyRuns('ssh-keygen').agent { String question ->
                 questions << question
-                if (questions.size() == 2) throw new IllegalStateException('The model service is overloaded.')
+                if (questions.size() >= 2) throw new IllegalStateException('The model service is overloaded.')
                 'Hello.'
             } }
             assert host.oillamp.run('at', host.lampPath().toString()).succeeded()

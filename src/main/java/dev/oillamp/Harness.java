@@ -69,6 +69,12 @@ final class Harness implements AutoCloseable {
     /// The command of oillamp's extension that moves within a conversation, and how it says it could not.
     private static final String MOVE = "oillamp-goto";
     private static final String COULD_NOT_MOVE = "oillamp: could not move: ";
+    /// The command of oillamp's extension that continues a run after a failed model request, and how it says so.
+    private static final String RECOVER = "oillamp-recover";
+    private static final String RECOVERING = "oillamp: recovering";
+    private static final String COULD_NOT_RECOVER = "oillamp: could not recover: ";
+    /// The model requests that may fail in a row before the run fails with the last error.
+    private static final int MOST_FAILURES = 3;
     private static final String PROVIDER = PiSetupUtil.PROVIDER;
 
     private final Machine machine;
@@ -306,14 +312,14 @@ final class Harness implements AutoCloseable {
         String said = "";
         String stopReason = "";
         String error = "";
+        int failures = 0;
         Optional<LampRunOutcome> stoppedBecause = Optional.empty();
         Instant giveUp = Instant.MAX;
         while (true) {
             Instant now = machine.now();
             boolean cancel = cancelled.getAsBoolean();
             if (stoppedBecause.isEmpty() && (stopping || cancel || now.isAfter(deadline))) {
-                stoppedBecause = Optional.of(stopping ? LampRunOutcome.INTERRUPTED
-                                           : cancel ? LampRunOutcome.CANCELLED : LampRunOutcome.TIMED_OUT);
+                stoppedBecause = stoppedOutcome(stopping, cancel, now.isAfter(deadline));
                 send(agent, command("abort"));
                 giveUp = now.plus(ABORT_TIME);
                 // A client tool's call that waits would keep its tool from returning.
@@ -360,6 +366,7 @@ final class Harness implements AutoCloseable {
                         if (!text.isBlank()) said = text;
                         stopReason = message.path("stopReason").asText();
                         error = message.path("errorMessage").asText("");
+                        if (!stopReason.equals("error")) failures = 0;
                     }
                 }
                 case "auto_retry_start" -> progress.accept(new LampAgentProgress.Retrying(
@@ -370,7 +377,24 @@ final class Harness implements AutoCloseable {
                     else declineDialog(agent, event);
                 }
                 case "agent_settled" -> {
-                    return answer(stoppedBecause, stopReason, said, error);
+                    if (stoppedBecause.isPresent())
+                        return answer(stoppedBecause, stopReason, said, error);
+                    Optional<LampRunOutcome> stopped = stoppedOutcome(stopping, cancelled.getAsBoolean(), machine.now().isAfter(deadline));
+                    if (stopped.isPresent())
+                        return answer(stopped, stopReason, said, error);
+                    if (!stopReason.equals("error") || ++failures >= MOST_FAILURES)
+                        return answer(stoppedBecause, stopReason, said, error);
+                    String why = error.isBlank() ? "the model failed" : error;
+                    progress.accept(new LampAgentProgress.Retrying(failures, MOST_FAILURES, why));
+                    if (exceedsContext(why)) answer(agent, command("compact"), deadline, cancelled);
+                    if (stoppedOutcome(stopping, cancelled.getAsBoolean(), machine.now().isAfter(deadline)).isPresent()) continue;
+                    Optional<String> couldNot = extensionCommand(agent, RECOVER,
+                            JsonUtil.object().put("text", recoveryPrompt(why)).toString(), RECOVERING, COULD_NOT_RECOVER,
+                            deadline, cancelled);
+                    if (stoppedOutcome(stopping, cancelled.getAsBoolean(), machine.now().isAfter(deadline)).isPresent()) continue;
+                    if (couldNot.isPresent()) return answer(stoppedBecause, stopReason, said, error);
+                    stopReason = "";
+                    error = "";
                 }
                 default -> { }
             }
@@ -435,14 +459,21 @@ final class Harness implements AutoCloseable {
     /// @return why it could not, or empty once it is done
     private Optional<String> extensionCommand(Machine.Conversation agent, String name, String argument, String done, String couldNot)
             throws IOException, InterruptedException {
-        Optional<JsonNode> commands = answer(agent, command("get_commands"));
+        return extensionCommand(agent, name, argument, done, couldNot, Instant.MAX, () -> false);
+    }
+
+    private Optional<String> extensionCommand(Machine.Conversation agent, String name, String argument, String done, String couldNot,
+                                              Instant limit, BooleanSupplier cancelled)
+            throws IOException, InterruptedException {
+        Optional<JsonNode> commands = answer(agent, command("get_commands"), limit, cancelled);
         boolean known = false;
         for (JsonNode command : commands.map(reply -> reply.path("data").path("commands")).orElse(JsonUtil.object()))
             known |= command.path("name").asText().equals(name);
         if (!known) return Optional.of("pi does not have oillamp's extension; start the session again to add it");
         send(agent, command("prompt").put("message", "/" + name + " " + argument));
         Instant deadline = machine.now().plus(ANSWER_TIME);
-        while (machine.now().isBefore(deadline) && !stopping) {
+        if (limit.isBefore(deadline)) deadline = limit;
+        while (machine.now().isBefore(deadline) && !stopping && !cancelled.getAsBoolean()) {
             Optional<String> line = agent.receive(Duration.ofSeconds(1));
             if (line.isEmpty()) continue;
             Optional<JsonNode> record = JsonUtil.parse(line.get());
@@ -583,6 +614,32 @@ final class Harness implements AutoCloseable {
         }
     }
 
+    private static final java.util.regex.Pattern CONTEXT_TOO_LONG = java.util.regex.Pattern.compile(
+            "context[_ ]length|context window|context overflow|model_context_window_exceeded"
+          + "|too many tokens|prompt (?:is )?too long|prompt exceeds max length|maximum prompt length"
+          + "|input is too long|reduce the length of the messages|token limit exceeded"
+          + "|input token count.*exceeds the maximum|exceeds (?:the )?(?:model'?s )?maximum context length"
+          + "|exceeds the limit of \\d+|request_too_large",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /// Whether a model service's `error` says the request was longer than the model's context allows.
+    private static boolean exceedsContext(String error) {
+        return CONTEXT_TOO_LONG.matcher(error).find();
+    }
+
+    /// What the agent is told, unseen by the person, after a request to the model failed.
+    private static String recoveryPrompt(String error) {
+        return "The last request to the model failed with this error:\n\n" + error
+             + "\n\nContinue the task from where you left off, and adjust your next step so that the request does not fail the same way.";
+    }
+
+    private static Optional<LampRunOutcome> stoppedOutcome(boolean stopping, boolean cancelled, boolean timedOut) {
+        if (stopping) return Optional.of(LampRunOutcome.INTERRUPTED);
+        if (cancelled) return Optional.of(LampRunOutcome.CANCELLED);
+        if (timedOut) return Optional.of(LampRunOutcome.TIMED_OUT);
+        return Optional.empty();
+    }
+
     private static Answer answer(Optional<LampRunOutcome> stoppedBecause, String stopReason, String said, String error) {
         if (stoppedBecause.isPresent()) return new Answer(stoppedBecause.get(), said);
         if (stopReason.equals("error") || stopReason.equals("aborted"))
@@ -695,10 +752,16 @@ final class Harness implements AutoCloseable {
     ///
     /// @return the reply, or empty when none came in time
     private Optional<JsonNode> answer(Machine.Conversation agent, ObjectNode command) throws IOException, InterruptedException {
+        return answer(agent, command, Instant.MAX, () -> false);
+    }
+
+    private Optional<JsonNode> answer(Machine.Conversation agent, ObjectNode command, Instant limit, BooleanSupplier cancelled)
+            throws IOException, InterruptedException {
         send(agent, command);
         String id = command.path("id").asText();
         Instant deadline = machine.now().plus(ANSWER_TIME);
-        while (machine.now().isBefore(deadline) && !stopping) {
+        if (limit.isBefore(deadline)) deadline = limit;
+        while (machine.now().isBefore(deadline) && !stopping && !cancelled.getAsBoolean()) {
             Optional<String> line = agent.receive(Duration.ofSeconds(1));
             if (line.isEmpty()) continue;
             Optional<JsonNode> record = JsonUtil.parse(line.get());

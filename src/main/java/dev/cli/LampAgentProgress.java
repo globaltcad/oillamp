@@ -25,10 +25,11 @@ import sprouts.Tuple;
 public sealed interface LampAgentProgress {
     /// The conversation the run happens in.
     record ConversationOpened(LampId.Conversation.Full conversationId) implements LampAgentProgress {}
-    /// A request to the model failed, and pi tries it again.
+    /// A request to the model failed, and it is tried again: by pi, or by oillamp, which tells the agent
+    /// about the error and asks it to go on.
     ///
     /// @param attempt the try this is, from 1
-    /// @param most    the tries pi makes before the run fails
+    /// @param most    the tries made before the run fails
     /// @param why     what the model service said
     record Retrying(int attempt, int most, String why) implements LampAgentProgress {}
 

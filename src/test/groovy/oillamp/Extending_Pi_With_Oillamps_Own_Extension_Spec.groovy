@@ -132,6 +132,24 @@ class Extending_Pi_With_Oillamps_Own_Extension_Spec extends Specification {
             Files.size(home().resolve('.oillamp/files').resolve(sent.id as String)) == 64L * 1024 * 1024
     }
 
+    def 'The extension continues a failed run with a hidden message that starts a turn'() {
+        reportInfo '''
+            When a request to the model failed, oillamp asks the extension to continue the run with the
+            error. The extension says `oillamp: recovering`, then sends a custom message that is not
+            displayed, and that starts a turn, so the person sees no message of theirs.
+        '''
+        when: 'oillamp sends `/oillamp-recover` with the text'
+            var result = pi([recover: [text: 'The last request failed: too many images.']])
+
+        then: 'the extension says it is recovering, and starts a hidden turn with the text'
+            result[0].notes.contains('oillamp: recovering')
+            result[0].sent.size() == 1
+            result[0].sent[0].message.customType == 'oillamp-recovery'
+            result[0].sent[0].message.display == false
+            result[0].sent[0].message.content == 'The last request failed: too many images.'
+            result[0].sent[0].options.triggerTurn == true
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
     private Path home() { Files.createDirectories(temp.resolve('home')) }
@@ -161,7 +179,7 @@ class Extending_Pi_With_Oillamps_Own_Extension_Spec extends Specification {
         import extension from "./oillamp-conversations.js";
 
         const [cwd, steps] = [process.argv[2], JSON.parse(process.argv[3])];
-        const commands = {}, tools = {}, handlers = {}, notes = [];
+        const commands = {}, tools = {}, handlers = {}, notes = [], sent = [];
         let active = ["bash"];
         await extension({
             registerCommand: (name, command) => { commands[name] = command; },
@@ -171,6 +189,7 @@ class Extending_Pi_With_Oillamps_Own_Extension_Spec extends Specification {
             getActiveTools: () => active,
             setActiveTools: (names) => { active = names; },
             appendEntry: () => {},
+            sendMessage: (message, options) => { sent.push({ message, options }); },
         });
         const ctx = {
             cwd, waitForIdle: async () => {}, ui: { notify: (note) => notes.push(note) },
@@ -196,6 +215,10 @@ class Extending_Pi_With_Oillamps_Own_Extension_Spec extends Specification {
                 catch (failed) { return { error: failed.message }; }
             }
             if (step.activeTools) return [...active];
+            if (step.recover) {
+                await commands["oillamp-recover"].handler(JSON.stringify(step.recover), ctx);
+                return { notes: [...notes], sent: [...sent] };
+            }
             if (step.settled) { await fire("agent_settled", {}); return null; }
             throw new Error("no such step: " + JSON.stringify(step));
         };

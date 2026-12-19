@@ -12,6 +12,13 @@
 // it, so the message sent next is sent instead of it. Moving to any other message, such as one of
 // the agent's, continues after it. It says `oillamp: moved`, or `oillamp: could not move: <why>`.
 //
+//   /oillamp-recover <json>
+//
+// Continues a run after a request to the model failed, without adding a message of the person's: the
+// JSON holds `text`, which is given to the model as a hidden custom message, `oillamp-recovery`, that
+// starts a turn. The run's ids, context and client tools go on as they were, so the session does not
+// begin the run again. It says `oillamp: recovering`, or `oillamp: could not recover: <why>`.
+//
 //   /oillamp-begin <json>
 //
 // Prepares the next prompt, the one the session sends right after. The JSON holds:
@@ -63,6 +70,7 @@ const STATE = "oillamp-state";
 const KEY = "oillamp-key";
 const TAGS = "oillamp-tags";
 const CLIENT_TOOL = "oillamp-client-tool:";
+const RECOVERY = "oillamp-recovery";
 const ROLES = new Set(["user", "assistant", "toolResult"]);
 const SEND_FILE = "send_file";
 const LARGEST_FILE = 64 * 1024 * 1024;
@@ -142,6 +150,8 @@ export default function (pi) {
     // The client tools registered so far, by name, and those of the run, which are active.
     const registered = new Set();
     let offered = [];
+    // The run and its client tools as pi settled, which a recovery from a failed request goes on with.
+    let settled = null;
 
     const stateHere = (ctx) => {
         let state;
@@ -247,6 +257,26 @@ export default function (pi) {
         },
     });
 
+    pi.registerCommand("oillamp-recover", {
+        description: "Continue a run after a failed request to the model (used by oillamp)",
+        handler: async (args, ctx) => {
+            try {
+                await ctx.waitForIdle();
+                const text = JSON.parse(args).text;
+                if (typeof text !== "string" || text.trim() === "") throw new Error("no text to recover with");
+                if (settled) {
+                    run = settled.run;
+                    offered = settled.offered;
+                    pi.setActiveTools([...new Set([...pi.getActiveTools(), ...offered])]);
+                }
+                ctx.ui.notify("oillamp: recovering", "info");
+                pi.sendMessage({ customType: RECOVERY, content: text, display: false }, { triggerTurn: true });
+            } catch (failed) {
+                ctx.ui.notify("oillamp: could not recover: " + failure(failed), "error");
+            }
+        },
+    });
+
     pi.registerTool({
         name: "replace_shared_state",
         label: "Shared state",
@@ -288,6 +318,7 @@ export default function (pi) {
     });
 
     pi.on("agent_settled", async () => {
+        settled = run ? { run, offered: [...offered] } : null;
         if (offered.length > 0) pi.setActiveTools(pi.getActiveTools().filter((name) => !offered.includes(name)));
         offered = [];
         run = null;
