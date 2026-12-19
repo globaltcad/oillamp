@@ -349,7 +349,7 @@ final class GeneratedFileTextUtil {
             # For this shell only:      eval "$(oillamp completion bash)"
             # For every future shell:   echo 'eval "$(oillamp completion bash)"' >> ~/.bashrc
             _oillamp() {
-                local commands='at update view shell stop status follow list genies remove history agent recordings doctor config completion guide about version help'
+                local commands='at update view shell stop status follow list gui remove history agent recordings doctor config completion guide about version help'
                 local current="${COMP_WORDS[COMP_CWORD]}"
                 local before=""
                 [ "$COMP_CWORD" -ge 2 ] && before="${COMP_WORDS[COMP_CWORD-2]}"
@@ -404,6 +404,7 @@ final class GeneratedFileTextUtil {
                                     tool-result)  options="$options --failed --run" ;;
                                 esac ;;
                             recordings)    options="$options --open --prune --dry-run" ;;
+                            gui)           options="$options --personal --technical" ;;
                             doctor|config) options="$options --dry-run --no-install" ;;
                             update)        options="$options --system --dry-run --no-install" ;;
                         esac
@@ -433,7 +434,7 @@ final class GeneratedFileTextUtil {
                 case "$command" in
                     "")                                   COMPREPLY=($(compgen -W "$commands" -- "$current")) ;;
                     completion)                           COMPREPLY=($(compgen -W bash -- "$current")) ;;
-                    list|genies|version|help|about|guide) COMPREPLY=() ;;
+                    list|gui|version|help|about|guide) COMPREPLY=() ;;
                     *)                                    COMPREPLY=($(compgen -d -- "$current")) ;;
                 esac
             }

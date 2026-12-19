@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -240,6 +241,15 @@ public final class GeniesBackend implements Genies {
         });
     }
 
+    /// The tone Genies starts in when the user has not chosen one: technical when oillamp's
+    /// `gui` command asks for it, playful otherwise (as the packaged app starts).
+    static Lang.Tone defaultTone(Function<String, Optional<String>> environment) {
+        return environment.apply(CliCommand.Gui.TONE_VARIABLE)
+                .map(it -> it.strip().toUpperCase(Locale.ROOT))
+                .map(it -> it.equals("TECHNICAL") ? Lang.Tone.TECHNICAL : Lang.Tone.PLAYFUL)
+                .orElse(Lang.Tone.PLAYFUL);
+    }
+
     /// The app as it is on the shelf, without a window. See [Genies#open].
     ///
     /// @param lighter     lights the genies' lamps
@@ -262,7 +272,7 @@ public final class GeniesBackend implements Genies {
                 : shelf.settings().withPlace(ollama.program().isEmpty() && environmentKey.isPresent()
                                              ? Settings.Place.EDEN_AI : Settings.Place.THIS_MACHINE);
         Palette palette = shelf.paletteOr(desktop);
-        Lang lang = shelf.langOr(desktop);
+        Lang lang = shelf.langOr(desktop, defaultTone(environment));
         GeniesBackend app = new GeniesBackend(Var.of(GeniesState.of(shelf.genies(), settings, environmentKey).withPalette(palette).withLang(lang)),
                                 shelf, lighter, ollama, GenieHomeUtil.documents(environment));
         errors.showIn(trouble -> SwingUtilities.invokeLater(() -> app.state.update(it -> it.withTrouble(trouble))));

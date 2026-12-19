@@ -1101,9 +1101,9 @@ runtime and the program attached. It unpacks itself into your cache directory on
 you can copy to a colleague and run. The original reason for bundling a runtime, "no JDK needed on
 the host", still holds. *(D-21, changed during implementation)*
 
-### Genies in oillamp's single file: `oillamp genies`
+### Genies in oillamp's single file: `oillamp gui`
 
-The single file holds Genies too, and `oillamp genies` opens it. Genies is built on oillamp's
+The single file holds Oillamp - GUI too, and `oillamp gui` opens it. Genies is built on oillamp's
 embedding API, `dev.lamp`. The engine starts Genies by its class name, in a process of its own, on
 its own Java runtime and classpath, the same way Genies starts the engine.
 

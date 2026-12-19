@@ -128,8 +128,24 @@ class SpeakingTheUsersLanguageSpec extends Specification {
         when: 'a look.json from before tone was kept names only the language'
             Files.writeString(tmp.resolve('look.json'), '{"lang":"JAPANESE"}')
 
-        then: 'it reads in the default tone'
+        then: 'it reads in the default tone, and a launch default applies when no tone was kept'
             new Shelf(tmp).lang() == Optional.of(new Lang(Lang.Spoken.JAPANESE, Lang.Tone.PLAYFUL))
+            new Shelf(tmp).langOr(SystemLook.ofEnvironment({ Optional.empty() }), Lang.Tone.TECHNICAL) ==
+                    new Lang(Lang.Spoken.JAPANESE, Lang.Tone.TECHNICAL)
+
+        when: 'a look.json names a tone but no language, or an unknown tone'
+            Files.writeString(tmp.resolve('look.json'), '{"tone":"TECHNICAL"}')
+
+        then: 'the saved tone still wins over the launch default'
+            new Shelf(tmp).langOr(SystemLook.ofEnvironment({ Optional.empty() }), Lang.Tone.PLAYFUL) ==
+                    new Lang(Lang.Spoken.ENGLISH, Lang.Tone.TECHNICAL)
+
+        when: 'a look.json names an unknown tone'
+            Files.writeString(tmp.resolve('look.json'), '{"lang":"JAPANESE","tone":"LOUD"}')
+
+        then: 'the launch default applies'
+            new Shelf(tmp).langOr(SystemLook.ofEnvironment({ Optional.empty() }), Lang.Tone.TECHNICAL) ==
+                    new Lang(Lang.Spoken.JAPANESE, Lang.Tone.TECHNICAL)
     }
 
     def 'Every spoken language and tone words every part of the window, the full cross product'() {
@@ -290,6 +306,77 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             var done = new CountDownLatch(1)
             SwingUtilities.invokeAndWait { again?.quit(false, Optional.empty(), { done.countDown() }) }
             done.await(60, TimeUnit.SECONDS)
+    }
+
+    def 'The CLI starts in the technical tone by default, a saved tone wins, and packaged Genies stays playful'() {
+        reportInfo """
+            Let's consider a user who starts Oillamp - GUI with `oillamp gui` on a desktop whose
+            language is German. With no tone kept yet, it starts in German in the technical tone.
+            If the user then picks the playful tone and quits, the next `oillamp gui` keeps that
+            choice, as it keeps a chosen palette. The packaged app, which oillamp does not start
+            with `gui`, stays playful when no tone is kept, and so does `oillamp gui --personal`.
+        """
+        given: 'a desktop that speaks German, and environments for CLI, --personal, and packaged starts'
+            var sandbox = new ScenarioHost(tmp)
+            sandbox.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(80)) }
+            var german = { String name -> name == 'LANG' ? Optional.of('de_DE.UTF-8') : Optional.<String>empty() }
+            var cli = { String name ->
+                name == 'LANG' ? Optional.of('de_DE.UTF-8')
+                : name == 'OILLAMP_GUI_TONE' ? Optional.of('TECHNICAL') : Optional.<String>empty()
+            }
+            var personal = { String name ->
+                name == 'LANG' ? Optional.of('de_DE.UTF-8')
+                : name == 'OILLAMP_GUI_TONE' ? Optional.of('PLAYFUL') : Optional.<String>empty()
+            }
+            Genies first = null
+            Genies again = null
+            Genies packaged = null
+            Genies personalApp = null
+            Genies savedApp = null
+
+        when: 'Genies starts from the CLI with no saved tone'
+            var shelf = sandbox.home.resolve('genies')
+            first = Genies.open(shelf, Tuple.of(Genie), Settings.defaults(), sandbox.launcher, cli)
+
+        then: 'it speaks German in the technical tone'
+            first.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL)
+
+        when: 'the user picks the playful tone, quits, and starts again from the CLI'
+            SwingUtilities.invokeAndWait { first.state().update { it.withLang(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) } }
+            var quitted = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { first.quit(false, Optional.empty(), { quitted.countDown() }) }
+            quitted.await(60, TimeUnit.SECONDS)
+            again = Genies.open(shelf, Tuple.of(Genie), Settings.defaults(), sandbox.launcher, cli)
+
+        then: 'the saved playful tone wins over the CLI default'
+            again.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
+
+        when: 'the packaged app starts with no tone variable'
+            packaged = Genies.open(sandbox.home.resolve('genies-packaged'), Tuple.of(Genie), Settings.defaults(), sandbox.launcher, german)
+
+        then: 'it stays playful'
+            packaged.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
+
+        when: 'the CLI is asked for the personal tone on a fresh shelf'
+            personalApp = Genies.open(sandbox.home.resolve('genies-personal'), Tuple.of(Genie), Settings.defaults(), sandbox.launcher, personal)
+
+        then: 'it starts playful too'
+            personalApp.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
+
+        when: 'a saved technical tone meets --personal'
+            var saved = sandbox.home.resolve('genies-saved-technical')
+            new Shelf(saved).keep(new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL))
+            savedApp = Genies.open(saved, Tuple.of(Genie), Settings.defaults(), sandbox.launcher, personal)
+
+        then: 'the saved tone wins'
+            savedApp.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.TECHNICAL)
+
+        cleanup:
+            [again, packaged, personalApp, savedApp].findAll().each { app ->
+                var done = new CountDownLatch(1)
+                SwingUtilities.invokeAndWait { app.quit(false, Optional.empty(), { done.countDown() }) }
+                done.await(60, TimeUnit.SECONDS)
+            }
     }
 
     def 'Picking a language and a tone on the settings page speaks them at once'() {

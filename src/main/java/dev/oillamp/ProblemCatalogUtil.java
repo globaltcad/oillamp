@@ -1063,15 +1063,15 @@ final class ProblemCatalogUtil {
                 new Evidence.Excerpt("what it printed", output));
     }
 
-    /// Genies, the desktop app, would not start: the Java runtime oillamp runs on could not be
-    /// started again.
-    public static LampProblem geniesNotStarted(Tuple<String> argv, String reason) {
-        return error(GENIES_NOT_STARTED, "Genies could not be started",
+    /// Oillamp - GUI, the desktop app, would not start: the Java runtime oillamp runs on could not
+    /// be started again.
+    public static LampProblem guiNotStarted(Tuple<String> argv, String reason) {
+        return error(GENIES_NOT_STARTED, "Oillamp - GUI could not be started",
                 "starting " + argv.first() + " failed: " + reason,
-                "Genies runs on the same Java runtime as oillamp, which is running right now, so "
+                "Oillamp - GUI runs on the same Java runtime as oillamp, which is running right now, so "
               + "most likely the runtime was moved or deleted while oillamp ran")
             .withEvidence(new Evidence.Command(argv, 127, "", Duration.ZERO))
-            .withFix(Fix.of("run `oillamp genies` again"));
+            .withFix(Fix.of("run `oillamp gui` again"));
     }
 
     /// The viewer window closed straight after opening. A warning, not an error: the session still

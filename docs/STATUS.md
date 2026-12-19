@@ -46,7 +46,7 @@ The fast test suite passes. The spikes pass on the development machine.
 | `oillamp status <dir>` | Works. |
 | `oillamp follow <dir> [--embedded] [--window]` | Works in the simulated scenarios: catches up on the run in progress and the runs waiting, then reports every event until the session ends. Embedded, it stops when standard input closes, and the session goes on. With `--window`, the session opens a new terminal window that follows. |
 | `oillamp list` | Works. |
-| `oillamp genies` | Works. Opens Genies from the single file, and waits until its window is closed. |
+| `oillamp gui [--personal \| --technical]` | Works. Opens Oillamp - GUI from the single file, in the technical tone by default unless a tone is saved, and waits until its window is closed. |
 | `oillamp update <dir> [--system]` | Works in the simulated scenarios. Not yet run against real npm, Eden AI and Debian mirrors. |
 | `oillamp remove <dir> [--yes]` | Works. Without `--yes`, lists what would be deleted and exits 2. |
 | `oillamp recordings <dir> [--open <session>] [--prune]` | Works. |

@@ -86,7 +86,7 @@ public sealed interface CliCommand {
             case Status status -> line("status", status.lamp().toString());
             case Follow follow -> line("follow", follow.lamp().toString()).addAll(switches(follow.flags()));
             case List _        -> line("list");
-            case Genies _      -> line("genies");
+            case Gui gui       -> line("gui").addAll(switches(gui.flags()));
             case Remove remove        -> line("remove").addAll(paths(remove.lamps()));
             case Remove.Yes remove    -> line("remove").addAll(paths(remove.lamps())).addAll("--yes");
             case Remove.DryRun remove -> line("remove").addAll(paths(remove.lamps())).addAll("--dry-run");
@@ -164,7 +164,7 @@ public sealed interface CliCommand {
             case Agent.Prompt prompt        -> promptInput(prompt.source());
             case Agent.Prompt.NoWait prompt -> promptInput(prompt.source());
             case Agent.ToolResult result    -> result.answer();
-            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Genies _, Doctor _,
+            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Gui _, Doctor _,
                  Config.Check _, Config.ShowEffective _, Config.ShowPath _, At _, Update _, View _, Shell _, Stop _,
                  Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History.List _, History.List.All _, History.Save _, History.Restore _, History.Branches _,
@@ -206,7 +206,8 @@ public sealed interface CliCommand {
                 instructions.text().ifPresent(text -> variables.put(instructions.variable(), text.value()));
             case Agent.Model model ->
                 model.key().ifPresent(key -> variables.put(ModelOverride.KEY_VARIABLE, key.value()));
-            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Genies _, Doctor _,
+            case Gui gui -> variables.put(Gui.TONE_VARIABLE, gui.defaultTone());
+            case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
                  Config _, Update _, View _, Shell _, Stop _,
                  Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History<?> _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
@@ -739,8 +740,26 @@ public sealed interface CliCommand {
     }
     /// `oillamp list`: every oillamp sandbox running on this host.
     record List() implements Answered<Tuple<LampSandbox>> {}
-    /// `genies`: open Genies, the desktop app, which stays in the foreground until its window is closed.
-    record Genies() implements CliCommand {}
+    /// `gui`: open Oillamp - GUI, the desktop app, which stays in the foreground until its window
+    /// is closed. Without a tone flag it starts in the technical tone; `--personal` starts in the
+    /// playful tone, and `--technical` names the default explicitly. A tone the user chose in the
+    /// app wins over either default.
+    record Gui(ValueSet<Flag> flags) implements CliCommand {
+        public enum Flag {
+            /// `--personal`: start in the playful, personal tone by default.
+            PERSONAL,
+            /// `--technical`: start in the technical tone by default.
+            TECHNICAL
+        }
+
+        /// The environment variable through which oillamp tells Genies which default tone to use.
+        public static final String TONE_VARIABLE = "OILLAMP_GUI_TONE";
+
+        /// The default tone this command asks for: "PLAYFUL" or "TECHNICAL".
+        public String defaultTone() {
+            return flags.contains(Flag.PERSONAL) ? "PLAYFUL" : "TECHNICAL";
+        }
+    }
     /// `remove <dir>...`: only says what would be deleted.
     record Remove(Tuple<Path> lamps) implements CliCommand {
         /// `remove <dir>... --yes`: the answer to the one question `remove` asks before it deletes

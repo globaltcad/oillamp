@@ -105,6 +105,9 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Status(LAMP),
                 new CliCommand.Follow(LAMP, ValueSet.of(CliCommand.Follow.Flag)),
                 new CliCommand.List(),
+                new CliCommand.Gui(ValueSet.of(CliCommand.Gui.Flag)),
+                new CliCommand.Gui(flags(CliCommand.Gui.Flag, [CliCommand.Gui.Flag.PERSONAL])),
+                new CliCommand.Gui(flags(CliCommand.Gui.Flag, [CliCommand.Gui.Flag.TECHNICAL])),
                 new CliCommand.Remove(Tuple.of(Path, [LAMP, Path.of("/lamps/south")])),
                 new CliCommand.Remove.Yes(Tuple.of(Path, [LAMP, Path.of("/lamps/south")])),
                 new CliCommand.Remove.DryRun(Tuple.of(Path, [LAMP])),
@@ -182,6 +185,7 @@ class Reading_A_Command_Line_Spec extends Specification {
                 [CliCommand.Follow.Flag,  { f -> new CliCommand.Follow(LAMP, f) }],
                 [CliCommand.Recordings.Flag, { f -> new CliCommand.Recordings(LAMP, Optional.empty(), f) }],
                 [CliCommand.Agent.ToolResult.Flag, { f -> new CliCommand.Agent.ToolResult(LAMP, new LampId.ToolCall('call_1'), f, Optional.empty(), Optional.empty()) }],
+                [CliCommand.Gui.Flag, { f -> new CliCommand.Gui(f) }],
             ].collectMany { type, build -> type.enumConstants.collect { [type, build, it] } }
     }
 
@@ -205,6 +209,9 @@ class Reading_A_Command_Line_Spec extends Specification {
             'history /lamps/north save --message=draft'              || new CliCommand.History.Save(LAMP, 'draft')
             'history /lamps/north list --all'                        || new CliCommand.History.List.All(LAMP)
             'history /lamps/north'                                   || new CliCommand.History.List(LAMP)
+            'gui'                                                     || new CliCommand.Gui(ValueSet.of(CliCommand.Gui.Flag))
+            'gui --personal'                                          || new CliCommand.Gui(flags(CliCommand.Gui.Flag, [CliCommand.Gui.Flag.PERSONAL]))
+            'gui --technical'                                         || new CliCommand.Gui(flags(CliCommand.Gui.Flag, [CliCommand.Gui.Flag.TECHNICAL]))
             'history /lamps/north reset 3fa9c1 -y'                   || new CliCommand.History.Reset.Yes(LAMP, snapshot('3fa9c1'))
             'remove /lamps/north --yes --dry-run'                    || new CliCommand.Remove.DryRun(Tuple.of(Path, [LAMP]))
             'agent /lamps/north schedule add --at=in~2h x'           || new CliCommand.Agent.Schedule.Add(LAMP, 'x',
@@ -213,6 +220,22 @@ class Reading_A_Command_Line_Spec extends Specification {
                                                                             new CliCommand.ModelOverride(Optional.empty(), Optional.empty(), Optional.of('azure/x')),
                                                                             Optional.empty(), Optional.empty(), Optional.empty(), NO_TOKENS,
                                                                             flags(CliCommand.At.Flag, [CliCommand.At.Flag.INIT, CliCommand.At.Flag.NO_VIEWER]))
+    }
+
+    def '`oillamp gui` asks for the technical tone by default, and the personal tone with `--personal`'() {
+        reportInfo """
+            Oillamp's `gui` command starts Oillamp - GUI in the technical tone unless the user
+            has already chosen a tone, which wins like a chosen palette does. The command tells
+            the app its default through an environment variable; `--personal` asks for the
+            playful tone, and `--technical` names the technical default explicitly.
+        """
+        expect:
+            new CliCommand.Gui(ValueSet.of(CliCommand.Gui.Flag)).environment()
+                    .get(CliCommand.Gui.TONE_VARIABLE) == Optional.of('TECHNICAL')
+            new CliCommand.Gui(flags(CliCommand.Gui.Flag, [CliCommand.Gui.Flag.PERSONAL])).environment()
+                    .get(CliCommand.Gui.TONE_VARIABLE) == Optional.of('PLAYFUL')
+            new CliCommand.Gui(flags(CliCommand.Gui.Flag, [CliCommand.Gui.Flag.TECHNICAL])).environment()
+                    .get(CliCommand.Gui.TONE_VARIABLE) == Optional.of('TECHNICAL')
     }
 
     def 'A `Secret` compares by its text, and prints as `***secret***` wherever it is printed'() {
