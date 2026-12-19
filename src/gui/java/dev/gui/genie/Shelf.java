@@ -180,15 +180,36 @@ public final class Shelf {
     }
 
     /// The language the user picked; before they ever did, the `desktop`'s, if Genies speaks it;
-    /// English otherwise.
-    public Lang langOr(SystemLook desktop) {
-        return lang().or(desktop::lang).orElse(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL));
+    /// English otherwise. The tone is the one the user picked; before they ever did, `defaultTone`.
+    public Lang langOr(SystemLook desktop, Lang.Tone defaultTone) {
+        Lang.Tone tone = keptTone().orElse(defaultTone);
+        return lang()
+                .map(it -> it.withTone(tone))
+                .or(() -> desktop.lang().map(it -> new Lang(it.spoken(), tone)))
+                .orElse(new Lang(Lang.Spoken.ENGLISH, tone));
     }
 
-    public void keep(Lang lang) throws IOException {
-        write("look.json", look()
-                .put("lang", lang.spoken().name())
-                .put("tone", lang.tone().name()));
+    /// The language and tone the user picked; before they ever did, the desktop's language and
+    /// the playful default tone.
+    public Lang langOr(SystemLook desktop) {
+        return langOr(desktop, Lang.Tone.PLAYFUL);
+    }
+
+    /// The tone the user last picked, or none, before they ever did, or in a file from before tone
+    /// was kept.
+    private Optional<Lang.Tone> keptTone() {
+        String name = read("look.json").path("tone").asText();
+        return Arrays.stream(Lang.Tone.values()).filter(it -> it.name().equals(name)).findFirst();
+    }
+
+    /// Keeps the language the user picked, and leaves the tone as it is kept, or not kept.
+    public void keep(Lang.Spoken spoken) throws IOException {
+        write("look.json", look().put("lang", spoken.name()));
+    }
+
+    /// Keeps the tone the user picked, and leaves the language as it is kept, or not kept.
+    public void keep(Lang.Tone tone) throws IOException {
+        write("look.json", look().put("tone", tone.name()));
     }
 
     /// What `look.json` holds, so that keeping the palette keeps the language, and the other way round.

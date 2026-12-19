@@ -51,8 +51,8 @@ final class CommandExecutionUtil {
     /// the connection closes, and the wait ends with it.
     private static final Duration ASK_PATIENCE = Duration.ofDays(1);
 
-    /// The class `oillamp genies` starts: Genies' entry point, named and never imported.
-    private static final String GENIES = "dev.gui.Main";
+    /// The class `oillamp gui` starts: Oillamp - GUI's entry point, named and never imported.
+    private static final String GUI = "dev.gui.Main";
 
     /// One oillamp container, as `podman ps` describes it.
 
@@ -160,7 +160,7 @@ final class CommandExecutionUtil {
                 yield acp(machine, context, acp);
             }
             case CliCommand.List _        -> list(machine, context);
-            case CliCommand.Genies _      -> genies(machine, context);
+            case CliCommand.Gui gui       -> gui(machine, context, gui);
             // Talks to no session, and refuses if one answers.
             case CliCommand.Remove remove -> {
                 console.printBrandedBanner(version, bannerOfRemoving(remove.lamps()));
@@ -860,24 +860,25 @@ final class CommandExecutionUtil {
                 _ -> context.sink().accept(new LampEvent.Ok(command, opening)));
     }
 
-    /// `oillamp genies`: Genies, the desktop app, in this terminal until its window is closed.
+    /// `oillamp gui`: Oillamp - GUI, the desktop app, in this terminal until its window is closed.
     ///
-    /// Genies is an application built on oillamp, which starts the engine as any application
-    /// does, so the engine never refers to it by more than its name. It runs in a process of its
-    /// own, on this process's Java runtime and classpath, which hold Genies too.
-    private static LampExitStatus genies(Machine machine, Context context) {
+    /// Oillamp - GUI is an application built on oillamp, which starts the engine as any
+    /// application does, so the engine never refers to it by more than its name. It runs in a
+    /// process of its own, on this process's Java runtime and classpath, which hold it too.
+    /// The command's environment names the default tone, technical unless `--personal` was given.
+    private static LampExitStatus gui(Machine machine, Context context, CliCommand.Gui gui) {
         Tuple<String> argv = Tuple.of(String.class,
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", System.getProperty("java.class.path"), GENIES);
-        context.sink().accept(new LampEvent.Info("genies", "opening Genies — it runs until its window is closed"));
-        Machine.Window genies = machine.launch(Machine.Command.of(argv).labelled("genies"),
+                "-cp", System.getProperty("java.class.path"), GUI);
+        context.sink().accept(new LampEvent.Info("gui", "opening Oillamp - GUI — it runs until its window is closed"));
+        Machine.Window window = machine.launch(Machine.Command.of(argv).withEnvironment(gui.environment()).labelled("gui"),
                                                Machine.Window.Stdio.TERMINAL);
-        if (genies.failure().isPresent()) {
+        if (window.failure().isPresent()) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
-                    ProblemCatalogUtil.geniesNotStarted(argv, genies.failure().get())));
+                    ProblemCatalogUtil.guiNotStarted(argv, window.failure().get())));
             return LampExitStatus.ERROR;
         }
-        return genies.waitFor() == 0 ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;
+        return window.waitFor() == 0 ? LampExitStatus.SUCCESS : LampExitStatus.ERROR;
     }
 
     /// `oillamp stop <dir>`: ask the running session to end.

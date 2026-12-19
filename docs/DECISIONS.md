@@ -1148,9 +1148,9 @@ setting of its own, because replacing it would drop the sandbox's own directorie
 sandbox sets itself are refused rather than ignored. A failing script fails the build: a sandbox
 without the tools its lamp asked for is not the sandbox that was asked for. *(added 2026-12-20)*
 
-### Genies in oillamp's single file: `oillamp genies`
+### Genies in oillamp's single file: `oillamp gui`
 
-The single file holds Genies too, and `oillamp genies` opens it. Genies is built on oillamp's
+The single file holds Oillamp - GUI too, and `oillamp gui` opens it. Genies is built on oillamp's
 embedding API, `dev.lamp`. The engine starts Genies by its class name, in a process of its own, on
 its own Java runtime and classpath, the same way Genies starts the engine.
 

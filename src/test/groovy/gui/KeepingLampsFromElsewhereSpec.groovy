@@ -138,6 +138,30 @@ class KeepingLampsFromElsewhereSpec extends Specification {
             sandbox.client.run(new CliCommand.List())*.lamp() == [north]
     }
 
+    def 'Genies joins a lamp from elsewhere without giving its agent a genie\'s instructions'() {
+        reportInfo '''
+            Let's consider a person who lit the lamp "north" from a terminal, and gave its agent no
+            instructions. When Genies joins a genie of its own, it tells the genie its name and
+            how to answer: "You are Juniper, a genie…". The agent in "north" is the person's, who
+            did not ask for that. So Genies joins "north" and can talk to its agent, but leaves
+            pi's `~/.pi/agent/APPEND_SYSTEM.md` as it is, here absent.
+        '''
+        given: 'Genies joined "north", which a person lit from a terminal'
+            lightFromTheCommandLine(north)
+            SwingUtilities.invokeAndWait { app.lookForLamps() }
+            waitUntil { app.state().get().genies().any { it.fromElsewhere() && it.phase().isAwake() } }
+            var joined = app.state().get().genies().find { it.fromElsewhere() }.id()
+
+        when: 'the user asks its agent something, which Genies passes on after all it does to join'
+            SwingUtilities.invokeAndWait { app.state().update { it.select(joined).update(joined) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { app.state().get().find(joined).orElseThrow().transcript().entries().any { it.text() == 'You said: hello' } }
+
+        then: 'the agent answered, and it was given no instructions'
+            !Files.exists(Lamp.agentHome(north).orElseThrow().resolve('.pi/agent/APPEND_SYSTEM.md'))
+            !sandbox.engines.any { it.arguments.size() > 2 && it.arguments[2] == 'instructions' }
+    }
+
     def 'Waking a lamp from elsewhere that is lit joins it, rather than lighting it a second time'() {
         reportInfo '''
             Let's consider a lamp the user added by hand while it slept, which a person then lit
