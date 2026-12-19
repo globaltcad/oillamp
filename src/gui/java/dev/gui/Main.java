@@ -87,7 +87,7 @@ final class Main {
     private static void sayWhyNoWindow(Shelf shelf, Function<String, Optional<String>> environment, ShelfClaim.Answer answer) {
         SystemLook desktop = SystemLook.ofThisComputer(environment);
         Palette palette = shelf.paletteOr(desktop);
-        Lang lang = shelf.langOr(desktop);
+        Lang lang = shelf.langOr(desktop, GeniesBackend.defaultTone(environment));
         Lang.Dialogs words = lang.DIALOGS();
         try {
             SwingUtilities.invokeAndWait(() -> {

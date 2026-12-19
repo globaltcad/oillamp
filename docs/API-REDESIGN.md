@@ -46,7 +46,7 @@ sends it.
   - A command with nothing to answer answers `Done`, never `Void` or `null`.
   - Lists in answers are `Tuple`, not `java.util.List`.
 - **Commands that cannot be sent:** commands that only make sense in a terminal (`view`, `shell`,
-  `follow`, `help`, `version`, `about`, `guide`, `completion`, `genies`, `image`) implement only
+  `follow`, `help`, `version`, `about`, `guide`, `completion`, `gui`, `image`) implement only
   `CliCommand`, so the API cannot send them. `at` starts a session and has its own entry point.
 - **A flag that changes the answer** splits the record. The variant is nested and named after the
   terminal:

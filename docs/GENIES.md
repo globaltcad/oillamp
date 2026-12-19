@@ -10,15 +10,21 @@ Genies is also the test of oillamp's embedding API on a real application. It liv
 repository (`src/gui`, package `dev.gui`), but it uses oillamp only the way any application must:
 through `dev.lamp`. `TheShapeOfTheCodeSpec` fails if it ever imports the engine, `dev.oillamp`.
 
-Genies comes in oillamp's single file, which opens it:
+Oillamp - GUI comes in oillamp's single file, which opens it:
 
 ```
-oillamp genies
+oillamp gui
 ```
+
+It starts in the technical tone unless the user has already chosen a tone in the app, which wins
+like a chosen palette. `oillamp gui --personal` asks for the playful personal tone by default,
+and `oillamp gui --technical` names the technical default explicitly. The packaged app (AppImage,
+.deb, snap and flatpak) starts in the playful tone by default.
 
 It runs as a program of its own, on oillamp's Java runtime and classpath, and the terminal waits
-until its window is closed. The engine names Genies' entry point, `dev.gui.Main`, and never
-imports it. From the source, `./gradlew genies` opens it too.
+until its window is closed. The engine names its entry point, `dev.gui.Main`, and never imports
+it. From the source, `./gradlew genies` opens it with the packaged app's playful default, while
+`./gradlew run --args=gui` goes through oillamp's CLI and starts technically.
 
 The settings offer two ways to a model. The simple way, shown first, is Ollama on this computer,
 which Genies installs, starts and gives a model: see "The first start, and the simple way to a
@@ -34,8 +40,11 @@ back to the genie's chat.
 Under Personalization the user picks the palette, the language and the tone: *Playful*, the
 genie's voice, or *Technical*, which speaks of sandboxes, agents, starting and stopping. In the
 technical tone the app names itself *Oillamp - GUI*, hides the genie mascot everywhere, and
-skips the waking animation. Both language and tone are kept in `look.json`, take effect at once,
-and awake genies are given new instructions in them without their lamps going out.
+skips the waking animation. Language and tone take effect at once, and awake genies are given new
+instructions in them without their lamps going out. So is a genie left running, when the app opens
+again and joins its lamp. Each is kept in `look.json` only once the user picks it: picking a
+language leaves the tone to the way the app is started, and picking a tone leaves the language to
+the desktop.
 
 **The model** in the settings is the only one that decides, for every genie and every
 conversation. Genies gives it to each genie's lamp, which has every answer written by it: in a new

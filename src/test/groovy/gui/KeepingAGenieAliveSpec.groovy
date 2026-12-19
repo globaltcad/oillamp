@@ -914,7 +914,9 @@ class KeepingAGenieAliveSpec extends Specification {
 
         when: 'the user wakes Jafar'
             SwingUtilities.invokeAndWait { app.wake(jafar) }
-            waitUntil { genie.phase() == Genie.Phase.READY }
+            // Asked of the Genies that is open: the closed one, in this same JVM, still hears the lamp
+            // it left starting, and changes the field `genie` too.
+            waitUntil { app.state().get().find(jafar).orElseThrow().phase() == Genie.Phase.READY }
 
         then: 'Genies joined the lamp, and lit nothing'
             host.engines.drop(engines)*.arguments*.first().findAll { it in ['at', 'follow'] } == ['follow']

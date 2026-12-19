@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -168,8 +169,8 @@ public final class GeniesBackend implements Genies {
         Viewable.cast(palette).onChange(From.ALL, _ -> keepPalette());
         // So are the language and tone, and the awake genies are told to answer in them.
         this.lang = state.viewAs(Lang.class, GeniesState::lang);
-        Viewable.cast(lang).onChange(From.ALL, _ -> {
-            keepLang();
+        Viewable.cast(lang).onChange(From.ALL, it -> {
+            keepLang(it.oldValue().orElse(state.get().lang()), it.currentValue().orElse(state.get().lang()));
             tellTheGeniesTheLanguage();
         });
         // The settings are kept however the user leaves them: with Done, or by clicking a genie.
@@ -240,6 +241,15 @@ public final class GeniesBackend implements Genies {
         });
     }
 
+    /// The tone Genies starts in when the user has not chosen one: technical when oillamp's
+    /// `gui` command asks for it, playful otherwise (as the packaged app starts).
+    static Lang.Tone defaultTone(Function<String, Optional<String>> environment) {
+        return environment.apply(CliCommand.Gui.TONE_VARIABLE)
+                .map(it -> it.strip().toUpperCase(Locale.ROOT))
+                .map(it -> it.equals("TECHNICAL") ? Lang.Tone.TECHNICAL : Lang.Tone.PLAYFUL)
+                .orElse(Lang.Tone.PLAYFUL);
+    }
+
     /// The app as it is on the shelf, without a window. See [Genies#open].
     ///
     /// @param lighter     lights the genies' lamps
@@ -262,7 +272,7 @@ public final class GeniesBackend implements Genies {
                 : shelf.settings().withPlace(ollama.program().isEmpty() && environmentKey.isPresent()
                                              ? Settings.Place.EDEN_AI : Settings.Place.THIS_MACHINE);
         Palette palette = shelf.paletteOr(desktop);
-        Lang lang = shelf.langOr(desktop);
+        Lang lang = shelf.langOr(desktop, defaultTone(environment));
         GeniesBackend app = new GeniesBackend(Var.of(GeniesState.of(shelf.genies(), settings, environmentKey).withPalette(palette).withLang(lang)),
                                 shelf, lighter, ollama, GenieHomeUtil.documents(environment));
         errors.showIn(trouble -> SwingUtilities.invokeLater(() -> app.state.update(it -> it.withTrouble(trouble))));
@@ -1138,9 +1148,12 @@ public final class GeniesBackend implements Genies {
         }
     }
 
-    private void keepLang() {
+    /// Keeps what the user picked, the language or the tone, and not the other: that one may be
+    /// the desktop's, or the one Genies was started in, and goes on following it.
+    private void keepLang(Lang before, Lang now) {
         try {
-            shelf.keep(state.get().lang());
+            if (now.spoken() != before.spoken()) shelf.keep(now.spoken());
+            if (now.tone() != before.tone()) shelf.keep(now.tone());
         } catch (IOException failed) {
             report(new IOException("could not keep the language and tone in " + shelf.root(), failed));
         }
@@ -1156,9 +1169,10 @@ public final class GeniesBackend implements Genies {
 
     /// Joins the genie's lamp if it was left running, and shows it where it was. The lamp keeps
     /// the model it was lit with until the genie next wakes: Genies cannot know which service
-    /// and key it was lit with, and a model from another place would fail there.
+    /// and key it was lit with, and a model from another place would fail there. It is told the
+    /// language and tone Genies speaks now, which may not be those it was lit in.
     private void rejoin(UUID id) {
-        state.get().find(id).ifPresent(genie -> runner(id).rejoin(conversationShown(genie), leafShown(genie)));
+        state.get().find(id).ifPresent(genie -> runner(id).rejoin(genie.name(), state.get().lang(), conversationShown(genie), leafShown(genie)));
     }
 
     /// Every awake genie whose lamp reaches the settings' service with their key answers with
