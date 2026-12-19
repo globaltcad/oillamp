@@ -199,6 +199,7 @@ public final class GenieRunner {
             // lighting it again would find it taken.
             if (lighter.isLit(directory)) {
                 join(conversation, leaf);
+                tell(name, lang);
                 return;
             }
             sleeping = false;
@@ -708,15 +709,19 @@ public final class GenieRunner {
 
     /// Joins the genie's lamp, if it was left running when the app last closed. The chat shows
     /// the answer the genie is writing, if it answers one of the user's questions; otherwise the
-    /// conversation given.
+    /// conversation given. The genie is told to answer in the language and tone Genies speaks now,
+    /// as by [#useLanguage]: it may have been lit in others.
     ///
+    /// @param name         the genie's name, which its instructions say
+    /// @param lang         the language and tone Genies speaks
     /// @param conversation the conversation's file relative to the genie's home, or empty for
     ///                     its most recent one
     /// @param leaf         the entry to continue after, or empty for where the conversation stands
-    public void rejoin(String conversation, String leaf) {
+    public void rejoin(String name, Lang lang, String conversation, String leaf) {
         work.execute(() -> {
             if (lamp.isPresent() || !lighter.isLit(directory)) return;
             join(conversation, leaf);
+            tell(name, lang);
         });
     }
 
@@ -1072,18 +1077,21 @@ public final class GenieRunner {
     /// language and tone, are given to the lamp again. A sleeping genie is told when it next
     /// wakes. A lamp from elsewhere keeps the instructions its own configuration gives it.
     public void useLanguage(String name, Lang lang) {
-        work.execute(() -> {
-            Optional<LampLighter.Lit> lit = lamp;
-            if (fromElsewhere || lit.isEmpty()) return;
-            try {
-                lit.get().useInstructions(GenieInstructionsUtil.about(name, lang));
-            } catch (IOException | LampFailedException failed) {
-                LOG.warn("{} keeps answering in the language and tone it was told before, as its lamp did not take the new one",
-                        name, failed);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        });
+        work.execute(() -> tell(name, lang));
+    }
+
+    /// [#useLanguage], on the worker's thread.
+    private void tell(String name, Lang lang) {
+        Optional<LampLighter.Lit> lit = lamp;
+        if (fromElsewhere || lit.isEmpty()) return;
+        try {
+            lit.get().useInstructions(GenieInstructionsUtil.about(name, lang));
+        } catch (IOException | LampFailedException failed) {
+            LOG.warn("{} keeps answering in the language and tone it was told before, as its lamp did not take the new one",
+                    name, failed);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void showProblem(Notice problem) {

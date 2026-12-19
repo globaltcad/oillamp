@@ -75,7 +75,7 @@ sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated-resources'
 //
 // Genies, a desktop chat app that hosts agents in lamps (package dev.gui). It is a separate source
 // set so that the engine cannot depend on it: Genies sees oillamp only as any other application
-// would, through dev.lamp, and oillamp starts it, with `oillamp genies`, only by its class name.
+// would, through dev.lamp, and oillamp starts it, with `oillamp gui`, only by its class name.
 sourceSets {
     agui {
         compileClasspath += sourceSets.main.output
@@ -116,7 +116,7 @@ def acpJar = tasks.register('acpJar', Jar) {
     from(sourceSets.acp.output)
 }
 tasks.named('processResources') { dependsOn(imageManifest) }
-// `./gradlew run --args=genies` opens Genies, as `oillamp genies` does from the single file.
+// `./gradlew run --args=gui` opens Oillamp - GUI, as `oillamp gui` does from the single file.
 tasks.named('run', JavaExec) { classpath = sourceSets.gui.runtimeClasspath }
 
 // Every build is for the processor it is made on, and carries native code for no other: these two
@@ -314,7 +314,7 @@ tasks.register('spikes', Test) {
 // Packaging: one file that contains the program and the Java runtime it needs.
 //
 // The result is `build/dist/oillamp`: an executable of about 50 MB that can be copied to a machine
-// without Java and run there. It holds Genies too, which `oillamp genies` opens. It is a shell script with a compressed archive attached;
+// without Java and run there. It holds Genies too, which `oillamp gui` opens. It is a shell script with a compressed archive attached;
 // `src/packaging/launcher.sh` is that script, and it is meant to be read.
 //
 // A `.deb` package was planned originally. It was not built, because a `.deb` must be installed

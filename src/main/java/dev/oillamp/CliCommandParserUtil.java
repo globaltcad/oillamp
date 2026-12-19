@@ -100,7 +100,7 @@ final class CliCommandParserUtil {
                 // A command's `Flag`, read from commandOptions.
                 case "--dry-run", "--no-install", "--init", "--no-viewer", "--no-windows", "--no-shell",
                      "--spawn-viewer", "--spawn-shell", "--spawn-opencode-web", "--no-opencode-web", "--enable-scheduling", "--system", "--prune",
-                     "--view-only", "--window", "--failed", "--patch" -> { }
+                     "--view-only", "--window", "--failed", "--patch", "--personal", "--technical" -> { }
                 case "--yes"           -> confirmed = true;
                 case "--no-wait"       -> wait = false;
                 case "--all"           -> all = true;
@@ -334,7 +334,14 @@ final class CliCommandParserUtil {
             case "follow" -> Result.ok(new Follow(Path.of(rest.first()), switchesOf(Follow.Flag.class, commandOptions)));
             case "acp"    -> Result.ok(new Acp(Path.of(rest.first()), model));
             case "list"   -> Result.ok(new CliCommand.List());
-            case "genies" -> Result.ok(new CliCommand.Genies());
+            case "gui" -> {
+                ValueSet<CliCommand.Gui.Flag> flags = switchesOf(CliCommand.Gui.Flag.class, commandOptions);
+                if (flags.contains(CliCommand.Gui.Flag.PERSONAL) && flags.contains(CliCommand.Gui.Flag.TECHNICAL))
+                    yield Result.err(ProblemCatalogUtil.usage(
+                            "`oillamp gui` takes either --personal or --technical, not both",
+                            "oillamp gui [--personal | --technical]"));
+                yield Result.ok(new CliCommand.Gui(flags));
+            }
             // The one command that takes several lamps, since a pattern like `test*` is the
             // natural way to clean up after experiments.
             case "remove" -> {
@@ -615,7 +622,7 @@ final class CliCommandParserUtil {
                 .put("follow",     ValueSet.of("--embedded", "--window"))
                 .put("acp",        ValueSet.of("--model"))
                 .put("list",       ValueSet.of("--embedded"))
-                .put("genies",     ValueSet.of(String.class))
+                .put("gui",        ValueSet.of("--personal", "--technical"))
                 .put("completion", ValueSet.of(String.class))
                 .put("version",    ValueSet.of(String.class))
                 .put("help",       ValueSet.of(String.class))
@@ -662,7 +669,7 @@ final class CliCommandParserUtil {
                 // The lamp, `branch`, the branch's name and the snapshot it starts at, and one more,
                 // so that `branch` itself says what it was given too many of.
                 .put("history", 5)
-                .put("list", 0).put("genies", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
+                .put("list", 0).put("gui", 0).put("version", 0).put("help", 0).put("about", 0).put("guide", 0);
 
     /// `agent <dir> prompt`, or with `--no-wait` when `waitForAnswer` is false.
     private static CliCommand.Agent prompted(Path lamp, CliCommand.Agent.Prompt.Source source, boolean waitForAnswer) {
@@ -831,9 +838,12 @@ final class CliCommandParserUtil {
                     `agent <dir> model` does. It stays the session's model for everything else.
               list
                     Every oillamp sandbox running on this host.
-              genies
-                    Open Genies, the desktop app for chatting with agents that each live in a
-                    lamp of their own. It stays in the foreground until its window is closed.
+              gui [--personal | --technical]
+                    Open Oillamp - GUI, the desktop app for creating and configuring sandboxes
+                    with an out-of-the-box agent setup. It stays in the foreground until its
+                    window is closed. Without a tone flag it starts in the technical tone;
+                    --personal starts in the playful personal tone, and --technical names the
+                    default explicitly. A tone the user chose in the app wins over the default.
               remove <dir>... --yes
                     Delete one or more lamps: the agent's home, the state, the config. Without
                     --yes it only says what would go. Every lamp is checked first; if any cannot
