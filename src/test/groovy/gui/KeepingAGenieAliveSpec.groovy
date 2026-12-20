@@ -196,6 +196,41 @@ class KeepingAGenieAliveSpec extends Specification {
             entries.last().title() == 'map.svg'
     }
 
+    def 'A genie that hands its task to subagents shows them on its `spawn_agents` entry, and their report under it'() {
+        reportInfo """
+            The round trip of a run in which the genie starts subagents with `spawn_agents`: the
+            lamp reports each change of them while the call runs, and the app shows the last one
+            on the call's line, in place of the call's arguments. Once the call is done, what it
+            printed is the report the tool returned.
+        """
+        given: 'a genie that hands "tests" and "docs" to subagents, of which "docs" fails'
+            host.machine { it.agentAtWork { String prompt, agent ->
+                prompts << prompt
+                agent.spawnAgents('{"tasks":[{"name":"tests","task":"Run the tests."},{"name":"docs","task":"Read the docs."}]}', [
+                        '[{"name":"tests","state":"running","lastTool":"bash"},{"name":"docs","state":"waiting"}]',
+                        '[{"name":"tests","state":"done","lastTool":"bash"},{"name":"docs","state":"failed","error":"429 rate limited"}]'],
+                        '1 of 2 subagents finished; 1 did not.')
+                'The tests pass; the docs could not be read.'
+            } }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+
+        when: 'the user asks it to check everything'
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('check everything') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+
+        then: 'the call\'s entry counts one of two done and one failed, and prints the report'
+            waitUntil { genie.phase() == Genie.Phase.READY && genie.transcript().entries().any { it.kind() == Entry.Kind.GENIE } }
+            prompts == ['check everything']
+            with(genie.transcript().entries().find { it.kind() == Entry.Kind.TOOL }) {
+                title() == 'spawn_agents'
+                text() == '✓ 1/2 · ✗ 1'
+                detail() == '1 of 2 subagents finished; 1 did not.'
+                state() == Entry.State.DONE
+            }
+            genie.transcript().entries().last().text() == 'The tests pass; the docs could not be read.'
+    }
+
     def 'The next message continues the conversation, and the tree shows where the chat is'() {
         reportInfo """
             A chat goes on in one conversation: each message goes after the last answer. The
