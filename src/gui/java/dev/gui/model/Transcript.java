@@ -93,6 +93,13 @@ public record Transcript(Tuple<Entry> entries) {
                     .withState(tool.failed() ? Entry.State.FAILED : Entry.State.DONE)
                 ))
                 .orElse(this);
+            // While its subagents work, the call's line counts them, and what it would print
+            // lists them; the call's result then says how each one did.
+            case PiEvent.Subagents subagents ->
+                toolCall(subagents.call())
+                .filter(Entry::isWriting)
+                .map(call -> replace(call.withText(SubagentLinesUtil.line(subagents)).withDetail(SubagentLinesUtil.list(subagents))))
+                .orElse(this);
             case PiEvent.Answered answered -> answered(answered);
             case PiEvent.Retrying retry -> {
                 // The failed answer before a retry said why already.

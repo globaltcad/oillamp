@@ -350,6 +350,15 @@ open. A single row has no group control.
 Open a folded group to see the same rows, with their individual details as you left them.
 Chat search opens a group when you navigate to a match in one of those details.
 
+A genie that hands parts of its task to subagents, with its tool `spawn_agents`, shows them on that
+tool's row while they work. The lamp reports each change of them as `SubagentsChanged`, which
+`LampApiConversionUtil.chatEventFor` turns into `PiEvent.Subagents` for the chat. The row's line then counts them, such as
+`✓ 2/5 · ✗ 1 · ◐ tests (bash), docs`, in place of the call's arguments, and what the row opens to
+is one line per subagent: `○` waiting, `◐` running with the tool it used last, `✓` done, `✗`
+failed with why, `■` stopped (`SubagentLinesUtil`). Marks rather than words, so they read the
+same in every language; the row's "running…" is in the user's. Once the call is done, the row
+opens to the call's result, each subagent's report, and keeps its last count.
+
 The chat's scroll position is set by `FollowTheEnd`.
 Only the user's input changes it: the mouse wheel or touchpad over the chat, and the scroll bar.
 Scrolling up by any amount stops following the bottom; scrolling down to within 48 units of the
