@@ -425,7 +425,16 @@ record LampTomlConfig(
     }
 
     /// `[agent_tools]`. Versions of the friendly names `opencode` and `pi`, latest by default.
-    public record AgentTools(Tuple<String> install, Association<String, String> versions) {}
+    ///
+    /// @param maxParallelSubagents how many subagents pi's `spawn_agents` tool runs at once; 0
+    ///                             leaves pi without the tool
+    public record AgentTools(Tuple<String> install, Association<String, String> versions, int maxParallelSubagents) {
+        public AgentTools {
+            if (maxParallelSubagents < 0) throw new IllegalArgumentException("agent_tools.max_parallel_subagents cannot be negative");
+        }
+        /// Whether pi gets the `spawn_agents` tool in this lamp.
+        public boolean subagents() { return maxParallelSubagents > 0 && install.contains("pi"); }
+    }
 
     /// `[image]`: what goes into the sandbox image. Every value is a build argument, and so part of
     /// the image's hash: changing one builds a new image at the next start.

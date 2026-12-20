@@ -670,7 +670,7 @@ final class ConfigLoadingUtil {
     }
 
     private static LampTomlConfig.AgentTools readAgentTools(ConfigSection s, LampTomlConfig.AgentTools fallback) {
-        s.allowOnly("install", "versions");
+        s.allowOnly("install", "versions", "max_parallel_subagents");
         Tuple<String> install = s.strings("install", fallback.install());
         var versions = s.has("versions") ? s.stringTable("versions") : fallback.versions();
         for (var entry : versions) {
@@ -679,7 +679,11 @@ final class ConfigLoadingUtil {
             if (!entry.second().equals("latest") && !entry.second().matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?"))
                 s.invalid("versions." + entry.first(), entry.second(), "expected latest or an exact version such as 1.2.0");
         }
-        return new LampTomlConfig.AgentTools(install, versions);
+        return new LampTomlConfig.AgentTools(
+                install,
+                versions,
+                bounded(s, "max_parallel_subagents", fallback.maxParallelSubagents(), 0, 32, "a number of subagents from 0 to 32")
+            );
     }
 
     private static LampTomlConfig.Image readImage(ConfigSection s, LampTomlConfig.Image fallback) {

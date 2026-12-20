@@ -1438,6 +1438,41 @@ class Waking_The_Agent_Spec extends Specification {
             !Files.exists(tools)
     }
 
+    def 'pi gets the `spawn_agents` tool, which runs `agent_tools.max_parallel_subagents` subagents at once, and loses it at 0'() {
+        reportInfo """
+            An agent with a large task can hand parts of it to subagents that work in parallel.
+            oillamp gives pi the tool `spawn_agents` for that, as a pi extension in pi's directory,
+            `oillamp-subagents.js`, rewritten as each session starts with the lamp's
+            `agent_tools.max_parallel_subagents`: how many subagents run at once. `AGENTS.md`
+            tells the agent how to use it. A subagent is a `pi` of its own, started with
+            `OILLAMP_SUBAGENT` set, so it gets neither the tool itself, nor the scheduling tools,
+            nor the host tools. At 0 the extension and the section are gone.
+        """
+        given: 'a lamp with the schedule on, which allows six subagents at once, after one session'
+            var lamp = aLampThatHasRun('[agent_tools]\nmax_parallel_subagents = 6\n[schedule]\nenabled = true\n')
+            var extensions = home(lamp).resolve('.pi/agent/extensions')
+            var tools = extensions.resolve('oillamp-subagents.js')
+            var guide = Files.readString(home(lamp).resolve('AGENTS.md'))
+
+        expect: 'the extension runs six at once and registers nothing in a subagent, and `AGENTS.md` has `## Working with subagents`'
+            Files.readString(tools).contains('const MAX_PARALLEL = 6;')
+            Files.readString(tools).contains('if (process.env.OILLAMP_SUBAGENT) return;')
+            guide.contains('## Working with subagents')
+            guide.contains('At most 6 run at once')
+
+        and: 'the scheduling tools register nothing in a subagent either'
+            Files.readString(extensions.resolve('oillamp-schedule.js')).contains('if (process.env.OILLAMP_SUBAGENT) return;')
+
+        when: '`max_parallel_subagents` is set to 0, and `oillamp at` runs a session'
+            Files.writeString(lamp.resolve('oillamp.toml'),
+                    Files.readString(lamp.resolve('oillamp.toml')).replace('max_parallel_subagents = 6', 'max_parallel_subagents = 0'))
+            host.oillamp.run('at', lamp.toString())
+
+        then: 'the extension and the section are gone'
+            !Files.exists(tools)
+            !Files.readString(home(lamp).resolve('AGENTS.md')).contains('## Working with subagents')
+    }
+
     def 'A program built on oillamp schedules jobs by sending the `Agent.Schedule` commands with `LampClient.run`, and asks the agent through the `Lamp` API'() {
         reportInfo """
             A program built on oillamp, such as a desktop app, offers what `oillamp agent <dir> schedule` and

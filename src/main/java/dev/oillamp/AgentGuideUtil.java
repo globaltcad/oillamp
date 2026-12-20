@@ -419,6 +419,7 @@ final class AgentGuideUtil {
 
         out.append(webSection(config.web()));
 
+        if (config.agentTools().subagents()) out.append(subagentSection(config.agentTools().maxParallelSubagents()));
         if (config.schedule().enabled()) out.append(scheduleSection(config.schedule()));
         if (config.hostAccess().enabled()) out.append(hostAccessSection(config.hostAccess()));
 
@@ -486,6 +487,32 @@ final class AgentGuideUtil {
                .append("`\nin the shell. The human starts it themselves when they want it; oillamp never\n")
                .append("starts it. It prints a password, which the web interface asks for.\n");
         return out.append(later).append('\n').toString();
+    }
+
+    /// How the agent hands out work to subagents, for a lamp whose pi has `spawn_agents`.
+    private static String subagentSection(int maxParallel) {
+        return """
+            ## Working with subagents
+
+            `pi` here has the tool `spawn_agents`. It starts subagents, each a `pi` of its own in
+            this sandbox with a fresh context, on your model, and returns when all of them have
+            finished, with each one's final report. At most %d run at once; further tasks wait for
+            a free place. Use it for work that splits into independent parts: reading several
+            parts of a codebase, fixing unrelated bugs, trying out alternatives.
+
+            - A subagent sees only its task, not your conversation. Write each task so that it
+              stands alone: what to do, where, and what to report at the end.
+            - Give subagents that change files places of their own, such as one git worktree each
+              under `~/.genie/worktrees/`, made before you start them, and merge their work after.
+            - Subagents share this desktop, the network and the model's rate limits with you. Keep
+              the desktop for yourself; give them work in the shell.
+            - Subagents have no tools to start subagents of their own, to add jobs to the
+              schedule or to reach the user's computer, and they leave `~/.genie` to you: what
+              they found worth keeping is in their reports.
+            - Each subagent is a `pi` process of its own, which takes memory: many at once can
+              reach this sandbox's memory limit.
+
+            """.formatted(maxParallel);
     }
 
         /// How the agent works on a schedule, for a lamp that has one: the tools, the rules the host
@@ -607,6 +634,12 @@ final class AgentGuideUtil {
         long seconds = HostAccessChecker.PATIENCE.plus(Question.PATIENCE).plus(HostTool.LONGEST_COMMAND)
                 .plusMinutes(1).toSeconds();
         return resource("oillamp-host-access.js").replace("/* timeout */0", String.valueOf(seconds));
+    }
+
+    /// The pi extension that gives the agent its `spawn_agents` tool, which runs at most
+    /// `maxParallel` subagents at once; see `src/main/resources/agent/oillamp-subagents.js`.
+    static String subagentTools(int maxParallel) {
+        return resource("oillamp-subagents.js").replace("/* max parallel */4", String.valueOf(maxParallel));
     }
 
     /// The pi extension that registers the lamp's MCP servers; see

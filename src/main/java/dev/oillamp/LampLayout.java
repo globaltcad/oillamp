@@ -175,6 +175,11 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     public Path scheduleTools() {
         return piDir().resolve("extensions").resolve("oillamp-schedule.js");
     }
+    /// The pi extension that gives the agent its `spawn_agents` tool. Written while
+    /// `agent_tools.max_parallel_subagents` is above 0, removed while it is 0.
+    public Path subagentTools() {
+        return piDir().resolve("extensions").resolve("oillamp-subagents.js");
+    }
     /// The pi extension that gives the agent its host tools. Written while
     /// `host_access.may` is not `nothing`, removed while it is.
     public Path hostAccessTools() {

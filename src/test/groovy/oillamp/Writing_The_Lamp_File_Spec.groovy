@@ -322,6 +322,7 @@ class Writing_The_Lamp_File_Spec extends Specification {
             'network.default = "deny"'              || 'default        = "deny"   # applies when no rule matches'
             'web.publish = "ask"'                   || 'publish = "ask"               # "listed": the ports below; a link answers once a server'
             'schedule.max_agent_jobs = 3'           || 'max_agent_jobs             = 3    # how many jobs the agent may have at once'
+            'agent_tools.max_parallel_subagents = 8' || 'max_parallel_subagents = 8'
     }
 
     def 'Applying settings to an `oillamp.toml` the user wrote keeps each of the user\'s comments with the setting or table it was written for'() {

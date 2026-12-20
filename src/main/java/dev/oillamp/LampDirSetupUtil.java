@@ -276,6 +276,7 @@ final class LampDirSetupUtil {
                     "(rendered per session)",
                     config.schedule().enabled() ? Optional.of("(the scheduling tools)") : Optional.empty(),
                     config.hostAccess().enabled() ? Optional.of("(the host tools)") : Optional.empty(),
+                    config.agentTools().subagents() ? Optional.of("(the subagent tool)") : Optional.empty(),
                     mcpFiles(config, true));
 
         Optional<String> clientKey = FilesystemUtil.readString(layout.clientKeyPub());
@@ -307,6 +308,9 @@ final class LampDirSetupUtil {
                         : Optional.empty(),
                 config.hostAccess().enabled()
                         ? Optional.of(AgentGuideUtil.hostAccessTools())
+                        : Optional.empty(),
+                config.agentTools().subagents()
+                        ? Optional.of(AgentGuideUtil.subagentTools(config.agentTools().maxParallelSubagents()))
                         : Optional.empty(),
                 mcpFiles(config, false)
         );

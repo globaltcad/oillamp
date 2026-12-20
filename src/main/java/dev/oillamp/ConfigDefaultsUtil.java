@@ -37,8 +37,9 @@ final class ConfigDefaultsUtil {
             new LampTomlConfig.Git(GitIdentity.GENIE, "", ""),
             new LampTomlConfig.AgentTools(
                     Tuple.of(String.class, "opencode", "pi"),
-                    Association.betweenSorted(String.class, String.class)
-                            .put("opencode", "latest").put("pi", "latest")),
+                    Association.betweenSorted(String.class, String.class).put("opencode", "latest").put("pi", "latest"),
+                    4
+            ),
             new LampTomlConfig.Image("docker.io/library/debian:trixie", "24", "temurin-25-jdk", Tuple.of(String.class), ""),
             new LampTomlConfig.Environment(Association.betweenSorted(String.class, String.class),
                     Tuple.of(String.class)),

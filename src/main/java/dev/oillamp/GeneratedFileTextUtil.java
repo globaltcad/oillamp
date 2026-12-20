@@ -210,6 +210,10 @@ final class GeneratedFileTextUtil {
             install  = ["opencode", "pi"]
             # latest or an exact version; `oillamp update <dir>` refreshes the bundled tools.
             versions = { opencode = "latest", pi = "latest" }
+            # How many subagents pi's spawn_agents tool runs at once; 0 leaves pi without the tool.
+            # A model server on this computer, such as Ollama, answers them one by one unless it is
+            # set to answer several at once (OLLAMA_NUM_PARALLEL).
+            max_parallel_subagents = 4
 
             # What the sandbox image is built from. Any change here builds a new image at the next start.
             [image]

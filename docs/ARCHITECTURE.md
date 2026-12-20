@@ -179,7 +179,7 @@ known lifetime:
 | `<lamp>/.oillamp/history.lock` | `History`; the kernel holds the lock while one save, restore, switch, reset, or start or deletion of a branch runs | every other one of them, which waits for it | the lock ends with the process |
 | `<lamp>/.oillamp/history-read.lock` | `History`; shared by every read of the history, held alone only while a prune deletes | a prune's sweep, which waits for reads in progress | the lock ends with the process |
 | `<lamp>/agent-lamp-<id>/` | the agent; `LampPlanUtil` writes `AGENTS.md`, `.bashrc`, `.pi/agent/extensions/oillamp-conversations.js` with the schedule on, `.pi/agent/extensions/oillamp-schedule.js`, and with host access on,
-`.pi/agent/extensions/oillamp-host-access.js`; once the sandbox is up, `Harness` writes the session's instructions to `.pi/agent/APPEND_SYSTEM.md` and its model into `.pi/agent/settings.json` | the agent, you | until `oillamp remove` |
+`.pi/agent/extensions/oillamp-host-access.js`, and while `agent_tools.max_parallel_subagents` is above 0, `.pi/agent/extensions/oillamp-subagents.js`; once the sandbox is up, `Harness` writes the session's instructions to `.pi/agent/APPEND_SYSTEM.md` and its model into `.pi/agent/settings.json` | the agent, you | until `oillamp remove` |
 | `$XDG_RUNTIME_DIR/oillamp/<id>/sockets` (a symlink) | `LampPlanUtil.planSkeleton`, every start | every host-side socket path | in memory: gone at reboot, made again next start |
 | `$XDG_RUNTIME_DIR/oillamp/<id>/run/*.sock` | `Supervisor` (relays, control socket) | `oillamp stop/status/view/shell`, the shell window | deleted at shutdown; a killed supervisor leaves them |
 | `~/.config/oillamp/config.toml` | you (optional) | every command that reads configuration | until you delete it |
@@ -246,6 +246,8 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
     │       ├── oillamp-conversations.js   moving within a conversation; written each session
     │       ├── oillamp-schedule.js        the scheduling tools; written each session while the
     │       │                              schedule is on
+    │       ├── oillamp-subagents.js       the spawn_agents tool; written each session while
+    │       │                              agent_tools.max_parallel_subagents is above 0
     │       └── oillamp-host-access.js     the host tools; written each session while host
     │                                      access is on
     ├── .genie/                  the agent's own place, for what it keeps for itself; made
@@ -2305,6 +2307,7 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `llm.api_key_env`, `llm.api_key_file` | | where to read an API key on the host | **no** |
 | `agent_tools.install` | `["opencode","pi"]` | harnesses installed into the image (part of the image hash) | yes |
 | `agent_tools.versions` | `latest` for both | `latest` or an exact release for `opencode` and `pi`; becomes the npm package version, and part of the image hash | yes |
+| `agent_tools.max_parallel_subagents` | `4` | how many subagents pi's `spawn_agents` tool runs at once, from 0 to 32; 0 leaves pi without the tool. Written into `~/.pi/agent/extensions/oillamp-subagents.js` each session, not into the image | yes |
 | `image.base` | `"docker.io/library/debian:trixie"` | base image | yes |
 | `image.node_version` | `"24"` | Node.js major version | yes |
 | `image.jdk_package` | `"temurin-25-jdk"` | JDK apt package | yes |

@@ -44,6 +44,8 @@ async function call(request, signal) {
 }
 
 export default function (pi) {
+    // A subagent started by spawn_agents (oillamp-subagents.js) gets no scheduling tools.
+    if (process.env.OILLAMP_SUBAGENT) return;
     pi.registerTool({
         name: "schedule_add",
         label: "Schedule a job",

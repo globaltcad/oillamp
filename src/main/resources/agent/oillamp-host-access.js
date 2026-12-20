@@ -22,6 +22,8 @@ const SOCKET = "/oillamp/sockets/host/host-access.sock";
 const TIMEOUT_SECONDS = /* timeout */0;
 
 export default function (pi) {
+    // A subagent started by spawn_agents (oillamp-subagents.js) gets no host tools.
+    if (process.env.OILLAMP_SUBAGENT) return;
     pi.registerMcpServer("oillamp", {
         command: "socat",
         args: ["STDIO", "UNIX-CONNECT:" + SOCKET],

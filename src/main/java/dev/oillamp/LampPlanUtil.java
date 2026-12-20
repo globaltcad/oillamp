@@ -244,6 +244,8 @@ final class LampPlanUtil {
     ///                        the schedule is off and the agent should have none
     /// @param hostAccessTools the pi extension with the agent's host tools, or empty when host
     ///                        access is off and the agent should have none
+    /// @param subagentTools   the pi extension with the agent's `spawn_agents` tool, or empty when
+    ///                        `agent_tools.max_parallel_subagents` is 0 and the agent should have none
     /// @param mcpServers      the pi extension and the opencode plugin that give the harnesses the
     ///                        lamp's MCP servers, or empty when the lamp lists none
     public static Result<Plan> planSession(LampLayout layout,
@@ -255,6 +257,7 @@ final class LampPlanUtil {
                                            String gitConfig,
                                            Optional<String> scheduleTools,
                                            Optional<String> hostAccessTools,
+                                           Optional<String> subagentTools,
                                            Optional<McpFiles> mcpServers) {
         Tuple<Step> steps = Tuple.of(Step.class);
         steps = steps.add(new Step.WriteFile(layout.runtimeEnvFile(), runtimeEnv, PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));
@@ -292,6 +295,11 @@ final class LampPlanUtil {
                         layout.hostAccessTools(), tools, "the agent has no tools for reaching the host in this session"))
                 .orElseGet(() -> new Step.RemoveFromAgentHome(layout.agentDir(), layout.hostAccessTools(),
                         "host access is off, so the agent has no tools for reaching the host")));
+        // The subagents too: rewritten every session with this lamp's limit, removed when it is 0.
+        steps = steps.add(subagentTools.<Step>map(tools -> new Step.WriteIntoAgentHome(layout.agentDir(),
+                        layout.subagentTools(), tools, "the agent cannot start subagents in this session"))
+                .orElseGet(() -> new Step.RemoveFromAgentHome(layout.agentDir(), layout.subagentTools(),
+                        "agent_tools.max_parallel_subagents is 0, so the agent cannot start subagents")));
 
         // The lamp's MCP servers, for each harness in its own way: a pi extension and an opencode
         // plugin, both rewritten every session from oillamp.toml and removed when it lists none,
