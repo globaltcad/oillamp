@@ -78,7 +78,9 @@ final class RuntimeEnvFileUtil {
             .put("OILLAMP_MODEL_EU_ONLY",   config.model().euOnly() ? "1" : "0")
             .put("OILLAMP_FORWARDS",        forwardList(config))
             .put("OILLAMP_MCP_PORT",        config.mcpServers().isEmpty() ? "" : Integer.toString(Forward.MCP_PORT))
-            .put("OILLAMP_WEB",             webList(config));
+            .put("OILLAMP_WEB",             webList(config))
+            // Read by the agent's shell profile, which puts each directory in front of PATH.
+            .put("OILLAMP_PREPEND_TO_PATH", String.join(":", config.environment().prependToPath()));
 
         for (Pair<String, String> inherited : fromHost)
             env = env.put(inherited.first(), inherited.second());
@@ -91,6 +93,22 @@ final class RuntimeEnvFileUtil {
                          .put("OILLAMP_LLM_PROVIDER", llm.providerName());
             }
         return env;
+    }
+
+    /// The contents of `environment.env`: the lamp's `environment.variables`, one assignment a
+    /// line, quoted like `runtime.env`.
+    ///
+    /// A file of its own, because `runtime.env` is also read by the container's first process,
+    /// as root, and a variable such as `LD_PRELOAD` or `BASH_ENV` would change what that process
+    /// runs. Only the agent's shell profile reads this one. [ConfigLoadingUtil] has already
+    /// refused names that are not shell names, names the sandbox sets itself, and values with a
+    /// line break.
+    static String renderAgentEnvironment(LampTomlConfig.Environment environment) {
+        StringBuilder out = new StringBuilder(
+                "# environment.variables of this lamp's oillamp.toml, read by /etc/profile.d/oillamp.sh\n");
+        for (Pair<String, String> variable : environment.variables())
+            out.append(variable.first()).append('=').append(quote(variable.second())).append('\n');
+        return out.toString();
     }
 
     /// `"name:port name:port"`, which the entrypoint splits to start one bridge per forward.

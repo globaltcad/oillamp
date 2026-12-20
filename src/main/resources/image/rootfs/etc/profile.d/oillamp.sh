@@ -26,6 +26,12 @@ oillamp_prepend() {   # $1 = the variable's current value, $2 = the entry to put
 
 [ -r /oillamp/session/runtime.env ] && set -a && . /oillamp/session/runtime.env && set +a
 
+# The lamp's `environment.variables` from oillamp.toml. Read here and nowhere else: the container's
+# first process, which runs as root, reads runtime.env but never this file. Read before the
+# sandbox's own variables below, so that those always win; oillamp refuses their names anyway.
+# `set +a` runs even when reading the file fails, so that it never leaves every later assignment exported.
+if [ -r /oillamp/session/environment.env ]; then set -a; . /oillamp/session/environment.env; set +a; fi
+
 # sshd deliberately does not forward the client's locale and the image's ENV does not reach a
 # login shell, so without this every GUI application starts with a "'C' is not a UTF-8 locale"
 # warning and non-ASCII output is mangled. Seen in the first screenshot ever taken in here.
@@ -66,6 +72,18 @@ export EDENAI_API_KEY=held-by-oillamp-on-the-host
 # that list, and libraries installed in /usr/lib would no longer be found.
 export LD_LIBRARY_PATH="$(oillamp_prepend "${LD_LIBRARY_PATH:-}" "$HOME/libs")"
 export JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=${OILLAMP_PROXY_PORT:-3128} -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=${OILLAMP_PROXY_PORT:-3128} -Dhttp.nonProxyHosts=localhost|127.0.0.1"
+
+# The lamp's `environment.prepend_to_path`: the directories where `image.extra_setup_script`
+# installed tools, such as /usr/local/go/bin, as one colon-separated list. Each goes in front of
+# PATH, the first listed first, so that a tool there is found before an older one Debian installed
+# in /usr/bin. They are prepended before ~/.local/bin and SDKMAN, so that what the agent installs
+# for itself still comes first. oillamp allows no character in them that the shell would expand.
+oillamp_prepend_each() {   # $1 = the directories, separated by ':'
+    local IFS=: dir reversed=
+    for dir in $1; do reversed="$dir${reversed:+:$reversed}"; done
+    for dir in $reversed; do PATH="$(oillamp_prepend "$PATH" "$dir")"; done
+}
+oillamp_prepend_each "${OILLAMP_PREPEND_TO_PATH:-}"
 export PATH="$(oillamp_prepend "$PATH" "$HOME/.local/bin")"
 
 # Debian marks its Python installation externally-managed (PEP 668), so a plain `pip install`

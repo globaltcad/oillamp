@@ -2275,9 +2275,24 @@ final class CommandExecutionUtil {
              + "agui         " + describeAgUi(config.agui()) + "\n"
              + "image        " + config.image().base() + ", " + config.image().jdkPackage()
                 + ", node " + config.image().nodeVersion()
+                + (config.image().extraAptPackages().isEmpty() ? ""
+                   : ", packages " + String.join(" ", config.image().extraAptPackages()))
+                + (config.image().extraSetupScript().isBlank() ? "" : ", with a setup script")
+             + "\nenvironment  " + describeEnvironment(config.environment())
              + "\nhost access  " + describeHostAccess(config.hostAccess())
              + "\nautosave     " + describeAutosave(config.autosave())
              + "\nhistory      " + describeHistory(config.history());
+    }
+
+    /// What the agent's shells get from `[environment]`, as `show-effective` prints it: the
+    /// variables' names, not their values.
+    private static String describeEnvironment(LampTomlConfig.Environment environment) {
+        if (environment.variables().isEmpty() && environment.prependToPath().isEmpty()) return "nothing added";
+        Tuple<String> names = Tuple.of(String.class);
+        for (var variable : environment.variables()) names = names.add(variable.first());
+        return (names.isEmpty() ? "no variables" : "variables " + String.join(" ", names))
+               + (environment.prependToPath().isEmpty() ? ""
+                  : ", in front of PATH " + String.join(":", environment.prependToPath()));
     }
 
     /// When oillamp saves the lamp by itself, as `show-effective` prints it.

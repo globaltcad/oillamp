@@ -750,8 +750,30 @@ entrypoint extracted without its executable bit would make the container die at 
 
 **The image tag is a hash of its inputs.** `SandboxImageFilesUtil.hashOf` computes SHA-256 over every
 image file (path, mode and contents) and every build argument (`BASE_IMAGE`, `JDK_PACKAGE`,
-`NODE_MAJOR`, `EXTRA_APT_PACKAGES`, `AGENT_TOOLS`, and after an update `AGENT_TOOLS_REVISION`). The tag is `localhost/oillamp/sandbox:<first 16 hex digits>`. Lamps with
+`NODE_MAJOR`, `EXTRA_APT_PACKAGES`, `EXTRA_SETUP_SCRIPT`, `AGENT_TOOLS`, and after an update `AGENT_TOOLS_REVISION`). The tag is `localhost/oillamp/sandbox:<first 16 hex digits>`. Lamps with
 identical inputs share an image. Old images are not removed, except the one an update replaces; see STATUS.md.
+
+**A lamp's own tools.** A lamp adds to the image with `image.extra_apt_packages` (Debian
+packages, installed with the toolchain) and `image.extra_setup_script` (a bash script). The
+script is a build argument, not lines of a Containerfile: the Containerfile runs it with `bash
+-euxo pipefail` as root, in a `RUN` step of its own, declared after the harness step and before
+the steps that create the two users, copy `rootfs/` and remove every setuid bit. So it cannot
+change the base, the user later steps run as, or the entrypoint, and whatever it installs is
+stripped of setuid bits like the rest. A failing script fails the build, and the step prints
+`oillamp: image.extra_setup_script failed with exit code <n>`, which `ProblemCatalogUtil.podmanFailed`
+turns into a problem that names the setting. The step runs again with every `oillamp update`,
+because it comes after the harness step. The script cannot install into `/home/agent`, which the
+bind mount hides at run time.
+
+What the agent's shells find set comes from `[environment]`, at each start, without a new image:
+`environment.variables` are written into `.oillamp/session/environment.env`, which only
+`/etc/profile.d/oillamp.sh` sources, never the entrypoint (as root, it would otherwise run with a
+lamp's `LD_PRELOAD` or `BASH_ENV`). The profile sources it before setting its own variables, and
+`ConfigLoadingUtil` refuses the names the sandbox sets itself (`LampTomlConfig.Environment.isReserved`):
+`PATH`, the proxy variables in either case, the display, `OILLAMP_…`, `EDENAI_…`, `XDG_…` and
+more. `environment.prepend_to_path` travels as `OILLAMP_PREPEND_TO_PATH` in `runtime.env`; the
+profile puts its directories in front of `PATH`, the first first, behind `~/.local/bin` and
+SDKMAN's candidates. The directories may hold no character the shell would split or expand.
 
 **Updating the agent tools.** `oillamp update <lamp>` (`CommandExecutionUtil.update`) builds an
 image and starts nothing. In order:
@@ -2287,6 +2309,9 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `image.node_version` | `"24"` | Node.js major version | yes |
 | `image.jdk_package` | `"temurin-25-jdk"` | JDK apt package | yes |
 | `image.extra_apt_packages` | `[]` | extra apt packages in the image | yes |
+| `image.extra_setup_script` | `""` | a bash script run as root while the image is built, after the harnesses and before oillamp's last steps; part of the image hash; a failure fails the build. See "A lamp's own tools" above | yes |
+| `environment.prepend_to_path` | `[]` | absolute directories put in front of the agent's `PATH`, the first first, behind `~/.local/bin`; applied at each start, not part of the image hash | yes |
+| `environment.variables` | `{}` | environment variables of the agent's shells, merged by name with the user's file; names the sandbox sets itself are refused | yes |
 | `host.auto_install` | true | allow installing host packages (`false` works like `--no-install`) | yes |
 | `timeouts.container_ready_seconds` | 60 | wait for `ready.json`; twice as long straight after an image build | yes |
 | `timeouts.terminal_connect_seconds` | 60 | wait for the terminal to connect | yes |

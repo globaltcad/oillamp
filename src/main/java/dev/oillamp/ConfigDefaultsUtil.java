@@ -39,7 +39,8 @@ final class ConfigDefaultsUtil {
                     Tuple.of(String.class, "opencode", "pi"),
                     Association.betweenSorted(String.class, String.class)
                             .put("opencode", "latest").put("pi", "latest")),
-            new LampTomlConfig.Image("docker.io/library/debian:trixie", "24", "temurin-25-jdk",
+            new LampTomlConfig.Image("docker.io/library/debian:trixie", "24", "temurin-25-jdk", Tuple.of(String.class), ""),
+            new LampTomlConfig.Environment(Association.betweenSorted(String.class, String.class),
                     Tuple.of(String.class)),
             new LampTomlConfig.Host(true),
             new LampTomlConfig.Timeouts(60, 60, 15),

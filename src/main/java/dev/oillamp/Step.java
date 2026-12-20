@@ -197,7 +197,8 @@ sealed interface Step {
                 StringBuilder out = new StringBuilder("podman build --tag " + s.tag()
                         + (s.fromScratch() ? " --pull=always --no-cache" : "") + " " + s.context());
                 for (var arg : s.buildArgs())
-                    out.append("\n  --build-arg ").append(arg.first()).append('=').append(arg.second());
+                    out.append("\n  --build-arg ").append(arg.first()).append('=')
+                       .append(arg.second().replace("\n", "\n      "));
                 yield out.toString();
             }
             case WriteFile s -> s.path() + " (mode " + s.mode() + ", " + s.policy() + ")\n"

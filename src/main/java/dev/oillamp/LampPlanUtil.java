@@ -236,6 +236,8 @@ final class LampPlanUtil {
     /// @param clientPublicKey the generated client public key, so sshd will accept our connection
     /// @param hostPublicKey   the generated host public key, pinned so the user is never prompted
     /// @param runtimeEnv      the contents of `runtime.env`
+    /// @param environment     the contents of `environment.env`, the lamp's `[environment]`
+    ///                        variables, which only the agent's shells read
     /// @param agentGuide      the guide the agent reads as `~/AGENTS.md`
     /// @param gitConfig       the agent's git identity, see [AgentGitConfigUtil]
     /// @param scheduleTools   the pi extension with the agent's scheduling tools, or empty when
@@ -248,13 +250,16 @@ final class LampPlanUtil {
                                            String clientPublicKey,
                                            String hostPublicKey,
                                            String runtimeEnv,
+                                           String environment,
                                            String agentGuide,
                                            String gitConfig,
                                            Optional<String> scheduleTools,
                                            Optional<String> hostAccessTools,
                                            Optional<McpFiles> mcpServers) {
         Tuple<Step> steps = Tuple.of(Step.class);
-        steps = steps.add(new Step.WriteFile(layout.runtimeEnvFile(), runtimeEnv,
+        steps = steps.add(new Step.WriteFile(layout.runtimeEnvFile(), runtimeEnv, PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));
+        // Always written, even empty, so that variables a lamp no longer sets are gone.
+        steps = steps.add(new Step.WriteFile(layout.environmentFile(), environment,
                 PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));
         steps = steps.add(new Step.WriteFile(layout.authorizedKeys(), clientPublicKey.trim() + "\n",
                 PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));

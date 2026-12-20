@@ -127,7 +127,8 @@ final class IntroductionTextUtil {
                The files stay. `oillamp at ~/lamps/first` brings it all back, including
                everything in the agent's home directory. Anything installed outside it (with
                apt, for example) does not survive; list such packages under
-               extra_apt_packages in oillamp.toml instead.
+               image.extra_apt_packages in oillamp.toml instead, or install other tools
+               with image.extra_setup_script.
 
             8. Delete it when you are done
 

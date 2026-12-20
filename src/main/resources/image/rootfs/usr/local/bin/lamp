@@ -47,7 +47,7 @@ die() { printf 'lamp: %s\n' "$*" >&2; exit 1; }
 need() {
     command -v "$1" >/dev/null 2>&1 || die "this needs '$1', which is not installed in this sandbox.
 Everything lamp does is a thin wrapper over standard Wayland tools; if one is missing, say so and
-the human adds it to image.extra_apt_packages."
+the human adds it to image.extra_apt_packages, or installs it with image.extra_setup_script."
 }
 
 timestamped() {

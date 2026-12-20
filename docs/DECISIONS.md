@@ -1009,6 +1009,24 @@ runtime and the program attached. It unpacks itself into your cache directory on
 you can copy to a colleague and run. The original reason for bundling a runtime, "no JDK needed on
 the host", still holds. *(D-21, changed during implementation)*
 
+### A lamp adds tools with a setup script, not with lines of a Containerfile
+
+A lamp adds to the image with `image.extra_apt_packages` and `image.extra_setup_script`, a bash
+script that runs as root in one fixed `RUN` step. What the agent's shells find set comes from
+`[environment]`: `prepend_to_path` and `variables`, applied at each start without a new image.
+
+*Why:* developers in one team use different languages, and the sandbox's root filesystem is
+read-only, so the agent cannot install a toolchain itself. Raw Containerfile lines would let a
+lamp change things oillamp relies on: `FROM` starts a new image, `USER` changes who later steps
+run as, `ENTRYPOINT` replaces the entrypoint, and a line placed after the setuid step could make
+the agent root. A script in a fixed place can do none of that, keeps working when oillamp changes
+its Containerfile, and runs before the steps that make the image safe. `ENV` lines would not reach
+the agent's shells anyway, because Debian's `/etc/profile` resets `PATH`; so the environment is
+written into the session's files, which also means changing it needs no rebuild. `PATH` gets a
+setting of its own, because replacing it would drop the sandbox's own directories, and names the
+sandbox sets itself are refused rather than ignored. A failing script fails the build: a sandbox
+without the tools its lamp asked for is not the sandbox that was asked for. *(added 2026-12-20)*
+
 ### No `oillamp image` command
 
 *Why:* the image tag is a hash of everything that goes into it, so a changed input always produces a

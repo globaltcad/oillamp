@@ -273,6 +273,7 @@ final class LampDirSetupUtil {
         if (context.dryRun())
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
                     "(rendered per session)", "(rendered per session)", "(rendered per session)",
+                    "(rendered per session)",
                     config.schedule().enabled() ? Optional.of("(the scheduling tools)") : Optional.empty(),
                     config.hostAccess().enabled() ? Optional.of("(the host tools)") : Optional.empty(),
                     mcpFiles(config, true));
@@ -297,7 +298,9 @@ final class LampDirSetupUtil {
 
         return LampPlanUtil.planSession(
                 layout, clientKey.get(), hostKey.get(),
-                ((Result.Ok<String>) environment).value(), AgentGuideUtil.render(config, workspaceSource.isPresent()),
+                ((Result.Ok<String>) environment).value(),
+                RuntimeEnvFileUtil.renderAgentEnvironment(config.environment()),
+                AgentGuideUtil.render(config, workspaceSource.isPresent()),
                 AgentGitConfigUtil.render(gitAuthor(machine, context, config.git(), layout)),
                 config.schedule().enabled()
                         ? Optional.of(AgentGuideUtil.scheduleTools())

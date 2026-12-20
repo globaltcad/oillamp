@@ -151,6 +151,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Reading_A_Web_Page_Spec` | `lamp fetch`: a page as Markdown, against a stand-in Firefox that speaks Marionette |
 | `The_Launcher_Spec` | the single-file launcher script |
 | `The_Sandbox_Image_Spec` | static checks of the image files |
+| `Adding_Tools_To_The_Sandbox_Spec` | a lamp's `image.extra_apt_packages`, `image.extra_setup_script` and `[environment]`: what reaches the build, where the script runs, what the agent's shells find |
 | `Updating_The_Agent_Tools_Spec` | `update` and `update --system`: a new image for one lamp, kept only when its build succeeds; the warnings about old images |
 | `The_Shape_Of_The_Code_Spec` | the public types, `dev.lamp` staying apart from the engine, and the deciding/doing split |
 | `Keeping_The_Model_Key_On_The_Host_Spec` | the model relay: the sandbox sends a placeholder, the host adds the real key |

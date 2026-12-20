@@ -41,6 +41,7 @@ record LampTomlConfig(
     Git git,
     AgentTools agentTools,
     Image image,
+    Environment environment,
     Host host,
     Timeouts timeouts,
     Schedule schedule,
@@ -63,44 +64,44 @@ record LampTomlConfig(
     /// on the command line for one session.
     public LampTomlConfig withModel(Model changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              changed, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
+                              changed, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[schedule]` settings.
     public LampTomlConfig withSchedule(Schedule changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, changed, hostAccess, autosave, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, changed, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
     public LampTomlConfig withHostAccess(HostAccess changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, changed, autosave, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, changed, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[autosave]` settings.
     public LampTomlConfig withAutosave(Autosave changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, changed, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, changed, history, web, agui);
     }
 
     /// The same configuration with other `[web]` settings.
     public LampTomlConfig withWeb(Web changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, changed, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, changed, agui);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
     public LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, changed, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with another `[history]` setting.
     public LampTomlConfig withHistory(History changed) {
         return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, host, timeouts, schedule, hostAccess, autosave, changed, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, changed, web, agui);
     }
 
     /// `[web]`: which web servers inside the sandbox the host's browser may open.
@@ -426,7 +427,66 @@ record LampTomlConfig(
     /// `[agent_tools]`. Versions of the friendly names `opencode` and `pi`, latest by default.
     public record AgentTools(Tuple<String> install, Association<String, String> versions) {}
 
-    public record Image(String base, String nodeVersion, String jdkPackage, Tuple<String> extraAptPackages) {}
+    /// `[image]`: what goes into the sandbox image. Every value is a build argument, and so part of
+    /// the image's hash: changing one builds a new image at the next start.
+    ///
+    /// @param extraAptPackages   Debian packages installed with the toolchain
+    /// @param extraSetupScript   a bash script, run as root in a layer of its own after the
+    ///                           harnesses are installed and before oillamp creates the two users,
+    ///                           copies its own files and removes every setuid bit; empty for none
+    public record Image(String base, String nodeVersion, String jdkPackage, Tuple<String> extraAptPackages,
+                        String extraSetupScript) {}
+
+    /// `[environment]`: what the agent's shells find set, applied at each session start, without
+    /// building a new image.
+    ///
+    /// Both are written into `/oillamp/session/environment.env`, which only the agent's shell
+    /// profile `/etc/profile.d/oillamp.sh` reads. The container's first process, which runs as
+    /// root, reads `runtime.env` and never this file.
+    ///
+    /// @param variables     environment variables, by name; never one in [#isReserved]
+    /// @param prependToPath absolute directories put in front of `PATH`, the first one first,
+    ///                      behind only the agent's own `~/.local/bin` and SDKMAN's candidates
+    public record Environment(Association<String, String> variables, Tuple<String> prependToPath) {
+
+        /// What a variable name must look like to be written into a file the shell sources.
+        public static final String NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";
+
+        /// What a directory in `prepend_to_path` must look like: absolute, and without `:`, which
+        /// separates `PATH`'s entries, spaces or the characters a shell expands.
+        public static final String DIRECTORY_PATTERN = "/[A-Za-z0-9._@+=,/-]*";
+
+        /// Variables that the sandbox sets itself, or that the shell sets for every user, and that
+        /// `[environment]` may therefore not set: the proxy, the display, the model relay, the
+        /// home and the paths the profile builds. `PATH` is extended with `prepend_to_path`.
+        private static final Tuple<String> RESERVED = Tuple.of(String.class,
+                "PATH", "LD_LIBRARY_PATH", "HOME", "USER", "LOGNAME", "SHELL", "PWD",
+                "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "GDK_BACKEND", "QT_QPA_PLATFORM",
+                "MOZ_ENABLE_WAYLAND", "_JAVA_AWT_WM_NONREPARENTING", "DBUS_SESSION_BUS_ADDRESS",
+                "NODE_USE_ENV_PROXY", "JAVA_TOOL_OPTIONS", "OPENCODE_CONFIG",
+                "PIP_USER", "PIP_BREAK_SYSTEM_PACKAGES", "SDKMAN_DIR",
+                // bash's own: read-only ones, which would make reading the file fail, and ones
+                // that change how every shell parses, prompts, starts or times out
+                "UID", "EUID", "PPID", "GROUPS", "SHELLOPTS", "BASHOPTS", "IFS", "TMOUT", "ENV",
+                "PS1", "PS2", "PS3", "PS4", "PROMPT_COMMAND", "CDPATH");
+
+        /// Prefixes of the same: oillamp's own settings, the model relay's and the desktop's.
+        private static final Tuple<String> RESERVED_PREFIXES = Tuple.of(String.class,
+                "OILLAMP_", "EDENAI_", "XDG_", "BASH_");
+
+        /// The proxy variables, which tools read in either case.
+        private static final Tuple<String> RESERVED_IN_EITHER_CASE = Tuple.of(String.class,
+                "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY");
+
+        /// Whether `[environment]` may not set this variable, because the sandbox sets it.
+        public static boolean isReserved(String name) {
+            if (RESERVED.contains(name)) return true;
+            if (RESERVED_IN_EITHER_CASE.contains(name.toUpperCase(Locale.ROOT))) return true;
+            for (String prefix : RESERVED_PREFIXES)
+                if (name.startsWith(prefix)) return true;
+            return false;
+        }
+    }
 
     /// `[host]`. `autoInstall = false` has the same effect as `--no-install`: missing host packages are reported, not installed.
     public record Host(boolean autoInstall) {}

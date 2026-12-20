@@ -92,6 +92,8 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     /// Rendered fresh each session and mounted read-only at `/oillamp/session`.
     public Path sessionDir()       { return stateDir().resolve("session"); }
     public Path runtimeEnvFile()   { return sessionDir().resolve("runtime.env"); }
+    /// The lamp's `[environment]` variables, which only the agent's shells read.
+    public Path environmentFile()  { return sessionDir().resolve("environment.env"); }
     public Path authorizedKeys()   { return sessionDir().resolve("authorized_keys"); }
     public Path sshdHostKey()      { return sessionDir().resolve("ssh_host_ed25519_key"); }
     public Path agentGuide()       { return sessionDir().resolve("agent-guide.md"); }

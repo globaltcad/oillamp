@@ -205,6 +205,7 @@ final class SandboxPhase {
         arguments.put("JDK_PACKAGE", config.image().jdkPackage());
         arguments.put("NODE_MAJOR", config.image().nodeVersion());
         arguments.put("EXTRA_APT_PACKAGES", String.join(" ", config.image().extraAptPackages()));
+        arguments.put("EXTRA_SETUP_SCRIPT", config.image().extraSetupScript());
         // Passing the harness list as a build argument also makes it part of the image hash, so
         // changing `agent_tools.install` rebuilds the image with the new list.
         arguments.put("AGENT_TOOLS", config.agentTools().install().mapTo(String.class, tool -> switch (tool) {

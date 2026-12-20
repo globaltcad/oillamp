@@ -493,8 +493,14 @@ background = ""              # the wallpaper's own colour (#15121c for waves-dar
 [recording]
 enabled = false              # true records the whole desktop session to a video file
 
-[image]
-extra_apt_packages = []      # system packages to bake into the sandbox image
+# Adding Go, Rust, uv and other tools: docs/CUSTOMIZING-THE-SANDBOX.md
+[image]                      # what the sandbox image is built from; a change builds a new image
+extra_apt_packages = []      # Debian packages, such as "golang-go"
+extra_setup_script = ""      # a bash script, run as root while the image is built
+
+[environment]                # what the agent's shells find set; applied at each start
+prepend_to_path = []         # directories put in front of PATH, such as "/usr/local/go/bin"
+variables       = {}         # environment variables, such as { GOTOOLCHAIN = "local" }
 
 [schedule]
 enabled = false              # true lets jobs wake the agent while a session runs
@@ -637,6 +643,7 @@ from talking to the internet.
 | know why it was built this way | [docs/DECISIONS.md](docs/DECISIONS.md) |
 | know what is verified, and what is still missing | [docs/STATUS.md](docs/STATUS.md) |
 | build, test and change oillamp | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| add Go, Rust, uv or other tools to the sandbox, and start new lamps set up for one kind of project | [docs/CUSTOMIZING-THE-SANDBOX.md](docs/CUSTOMIZING-THE-SANDBOX.md) |
 | let the agent reach the host, read and edit files and run commands there, every call held to folders you list and judged by a model against your own instructions | [docs/HOST-ACCESS.md](docs/HOST-ACCESS.md) |
 | know how the agent searches and reads the web with `lamp search` and `lamp fetch`, through SearXNG and a headless Firefox inside the sandbox | [docs/WEB-SEARCH.md](docs/WEB-SEARCH.md) |
 

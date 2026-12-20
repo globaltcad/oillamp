@@ -116,6 +116,21 @@ RUN if [ "${WITH_TOOLCHAIN}" = "true" ]; then \
     fi \
   && rm -rf /tmp/oillamp-build
 
+# The lamp's own setup, `image.extra_setup_script` in oillamp.toml: a bash script, run as root, for
+# what Debian's packages do not offer, such as a newer Go or Rust. Declared here, after the
+# harnesses, so that changing the script runs only this layer and the ones below it again. Every
+# layer below is oillamp's own: it creates the two users, copies the sandbox's files and removes
+# every setuid bit, whatever the script installed. A failing script fails the build, and says so,
+# because a sandbox without the tools its lamp asked for is not the sandbox that was asked for.
+# The message is echoed in two parts so that the whole line never appears in this step's own text,
+# which podman repeats in its output: oillamp looks for the whole line to tell this failure apart.
+# Not gated on WITH_TOOLCHAIN: the script is the lamp's, not oillamp's toolchain.
+ARG EXTRA_SETUP_SCRIPT=""
+RUN if [ -n "${EXTRA_SETUP_SCRIPT}" ]; then \
+      bash -euxo pipefail -c "${EXTRA_SETUP_SCRIPT}" \
+        || { status=$?; echo "oillamp: image.extra_setup_script" "failed with exit code $status" >&2; exit "$status"; } ; \
+    fi
+
 # ── the two users that separate the agent from the infrastructure ────────────────────────────
 # agent (1000) is who the human's agent runs as. lamp (1001) runs the compositor, the VNC server
 # and the recorder. The agent must not be able to signal lamp's processes or reach its sockets;

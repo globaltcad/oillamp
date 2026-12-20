@@ -61,7 +61,8 @@ final class AgentGuideUtil {
             Language-level dependencies (Maven, npm, pip, venvs) install into your home and so
             persist, as does anything you install with SDKMAN — see below. System packages do
             not: there is no `sudo` and no `apt` here. If you need one, say so — the human adds
-            it to `image.extra_apt_packages` and rebuilds.
+            it to `image.extra_apt_packages`, or a setup script to `image.extra_setup_script`
+            for what Debian does not package, and the next session builds a new image.
 
             ## Your own place: `~/.genie`
 
@@ -298,6 +299,8 @@ final class AgentGuideUtil {
             than with `curl`, which gives you raw HTML.
 
             """);
+
+        appendLampsOwnTools(out, config);
 
         out.append("## JVM toolchains\n\n")
            .append("One JDK is installed system-wide (`")
@@ -652,5 +655,31 @@ final class AgentGuideUtil {
                 for (HostPattern host : rule.hosts())
                     if (host.matches("api.edenai.run")) return true;
         return false;
+    }
+
+    /// What the human added to this lamp's sandbox: `[image]` packages and setup, and the
+    /// `[environment]` the agent's shells get. Nothing when the lamp adds nothing.
+    private static void appendLampsOwnTools(StringBuilder out, LampTomlConfig config) {
+        LampTomlConfig.Image image = config.image();
+        LampTomlConfig.Environment environment = config.environment();
+        if (image.extraAptPackages().isEmpty() && image.extraSetupScript().isBlank()
+                && environment.variables().isEmpty() && environment.prependToPath().isEmpty())
+            return;
+        out.append("## Added for this lamp\n\n")
+           .append("The human set this sandbox up for their own work, beyond what every lamp has:\n\n");
+        if (!image.extraAptPackages().isEmpty())
+            out.append("- Debian packages: `").append(String.join("`, `", image.extraAptPackages())).append("`.\n");
+        if (!image.extraSetupScript().isBlank())
+            out.append("- A setup script of theirs ran as root when the image was built, and installed\n")
+               .append("  what it installs outside your home.\n");
+        if (!environment.prependToPath().isEmpty())
+            out.append("- On your `PATH`, in front of the system's directories: `")
+               .append(String.join("`, `", environment.prependToPath())).append("`.\n");
+        if (!environment.variables().isEmpty()) {
+            Tuple<String> names = Tuple.of(String.class);
+            for (var variable : environment.variables()) names = names.add(variable.first());
+            out.append("- Set in your shells: `").append(String.join("`, `", names)).append("`.\n");
+        }
+        out.append("\n");
     }
 }

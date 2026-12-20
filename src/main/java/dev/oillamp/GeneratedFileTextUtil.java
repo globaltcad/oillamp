@@ -211,11 +211,31 @@ final class GeneratedFileTextUtil {
             # latest or an exact version; `oillamp update <dir>` refreshes the bundled tools.
             versions = { opencode = "latest", pi = "latest" }
 
+            # What the sandbox image is built from. Any change here builds a new image at the next start.
             [image]
             base               = "docker.io/library/debian:trixie"
             node_version       = "24"          # major LTS line; exact version resolved at build
             jdk_package        = "temurin-25-jdk"
-            extra_apt_packages = []
+            extra_apt_packages = []            # Debian packages, such as "golang-go" or "rustc"
+            # A bash script, run as root while the image is built, for tools Debian does not package
+            # or has only in older versions. Install outside /home/agent, which is hidden when the
+            # sandbox runs; run `apt-get update` before `apt-get install`. A failing script fails the build.
+            # The script is kept in the image's history and printed in the build's output: no secrets.
+            extra_setup_script = ""
+            #   extra_setup_script = '''
+            #   curl -fsSL https://go.dev/dl/go1.25.5.linux-amd64.tar.gz | tar -C /usr/local -xz
+            #   '''
+
+            # What the agent's shells find set. Applied at each start, without building a new image.
+            [environment]
+            # Directories put in front of PATH, the first one first, so that the agent finds the tools
+            # the setup script installed there.
+            prepend_to_path = []
+            #   prepend_to_path = ["/usr/local/go/bin"]
+            # Environment variables. Those the sandbox sets itself, such as PATH and the proxy, are refused.
+            # Values are taken as they are: "$HOME/go" stays that text, so write /home/agent/go.
+            variables = {}
+            #   variables = { GOTOOLCHAIN = "local" }
 
             [host]
             auto_install = true       # install missing host packages as root, through sudo, or through

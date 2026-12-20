@@ -19,6 +19,7 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import sprouts.Association;
 import sprouts.Pair;
 import sprouts.Tuple;
 
@@ -94,7 +95,7 @@ final class ConfigLoadingUtil {
     private static LampTomlConfig read(ConfigSection root) {
         LampTomlConfig defaults = ConfigDefaultsUtil.lampConfig();
         root.allowOnly("schema_version", "display", "viewer", "terminal", "recording",
-                       "limits", "network", "llm", "model", "git", "agent_tools", "image", "host", "timeouts",
+                       "limits", "network", "llm", "model", "git", "agent_tools", "image", "environment", "host", "timeouts",
                         "schedule", "host_access", "autosave", "history", "web", "agui");
 
         LampTomlConfig.Display display   = readDisplay(root.table("display"), defaults.display());
@@ -114,6 +115,7 @@ final class ConfigLoadingUtil {
         LampTomlConfig.Git git           = readGit(root.table("git"), defaults.git());
         LampTomlConfig.AgentTools tools  = readAgentTools(root.table("agent_tools"), defaults.agentTools());
         LampTomlConfig.Image image       = readImage(root.table("image"), defaults.image());
+        LampTomlConfig.Environment environment = readEnvironment(root.table("environment"), defaults.environment());
         LampTomlConfig.Host host         = readHost(root.table("host"), defaults.host());
         LampTomlConfig.Timeouts timeouts = readTimeouts(root.table("timeouts"), defaults.timeouts());
         LampTomlConfig.Schedule schedule = readSchedule(root.table("schedule"), defaults.schedule());
@@ -131,7 +133,7 @@ final class ConfigLoadingUtil {
         LampTomlConfig.AgUi agui = readAgUi(root.table("agui"));
 
         return new LampTomlConfig(display, viewer, terminal, recording, limits,
-                              network, forwards, mcpServers, llm, model, git, tools, image, host, timeouts, schedule,
+                              network, forwards, mcpServers, llm, model, git, tools, image, environment, host, timeouts, schedule,
                                hostAccess, autosave, new LampTomlConfig.History(historyGb), web, agui);
     }
 
@@ -681,12 +683,41 @@ final class ConfigLoadingUtil {
     }
 
     private static LampTomlConfig.Image readImage(ConfigSection s, LampTomlConfig.Image fallback) {
-        s.allowOnly("base", "node_version", "jdk_package", "extra_apt_packages");
+        s.allowOnly("base", "node_version", "jdk_package", "extra_apt_packages", "extra_setup_script");
         return new LampTomlConfig.Image(
                 s.string("base", fallback.base()),
                 s.string("node_version", fallback.nodeVersion()),
                 s.string("jdk_package", fallback.jdkPackage()),
-                s.strings("extra_apt_packages", fallback.extraAptPackages()));
+                s.strings("extra_apt_packages", fallback.extraAptPackages()),
+                s.string("extra_setup_script", fallback.extraSetupScript()));
+    }
+
+    /// `[environment]`. A refused variable or directory is reported and left out, so that one
+    /// check names every mistake.
+    private static LampTomlConfig.Environment readEnvironment(ConfigSection s, LampTomlConfig.Environment fallback) {
+        s.allowOnly("variables", "prepend_to_path");
+        var variables = Association.betweenSorted(String.class, String.class);
+        for (var variable : s.has("variables") ? s.stringTable("variables") : fallback.variables()) {
+            String name = variable.first(), value = variable.second(), key = "variables." + name;
+            if (!name.matches(LampTomlConfig.Environment.NAME_PATTERN))
+                s.invalid(key, value, "expected a name of letters, digits and `_` that does not start with a digit");
+            else if (LampTomlConfig.Environment.isReserved(name))
+                s.invalid(key, "set", name + " is set by the sandbox or by bash itself"
+                        + (name.equals("PATH") ? "; add directories to it with `environment.prepend_to_path`" : ""));
+            else if (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0)
+                s.invalid(key, "(several lines)", "expected a single line");
+            else
+                variables = variables.put(name, value);
+        }
+        Tuple<String> directories = Tuple.of(String.class);
+        for (String directory : s.strings("prepend_to_path", fallback.prependToPath())) {
+            if (directory.matches(LampTomlConfig.Environment.DIRECTORY_PATTERN))
+                directories = directories.add(directory);
+            else
+                s.invalid("prepend_to_path", directory, "expected an absolute directory, such as /usr/local/go/bin, "
+                        + "of letters, digits and . _ @ + = , / - only");
+        }
+        return new LampTomlConfig.Environment(variables, directories);
     }
 
     private static LampTomlConfig.Host readHost(ConfigSection s, LampTomlConfig.Host fallback) {

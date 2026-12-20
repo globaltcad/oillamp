@@ -607,6 +607,12 @@ listed in `docs/AGUI.md`.
 
 ### Not yet tested
 
+- `image.extra_setup_script` and `[environment]` in a real build and session: the build arguments,
+  the order of the Containerfile's steps, the step's own failure handling (run with `sh`), the
+  problem a failed script gives, and the profile reading `environment.env` and
+  `OILLAMP_PREPEND_TO_PATH` are covered by `Adding_Tools_To_The_Sandbox_Spec`; no image with a
+  setup script has been built with podman yet.
+
 - `lamp fetch` in a real session with `[web] publish = "ask"` or `"any"`: that oillamp never
   offers Marionette's port 2828 is covered by a scenario with a simulated container
   (`Supervising_A_Session_Spec`), not yet seen in a real session.

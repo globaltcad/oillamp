@@ -1136,8 +1136,26 @@ final class ProblemCatalogUtil {
 
     // ─── the image and the sandbox ─────────────────────────────────────────────────────────
 
-    public static LampProblem podmanFailed(String what, int exitCode, String output) {
+    /// The line the Containerfile prints, on a line of its own, when the lamp's
+    /// `image.extra_setup_script` fails. Matched as a whole line: podman also repeats the `RUN`
+    /// step's text in its output, which holds the two halves of this line but never the line.
+    private static final Pattern SETUP_SCRIPT_FAILED =
+            Pattern.compile("^oillamp: image\\.extra_setup_script failed with exit code (\\d+)$", Pattern.MULTILINE);
+
+    static LampProblem podmanFailed(String what, int exitCode, String output) {
         Code code = what.contains("build") ? IMAGE_BUILD_FAILED : SANDBOX_START_FAILED;
+        Matcher setupScript = SETUP_SCRIPT_FAILED.matcher(output);
+        if (what.contains("build") && setupScript.find())
+            return error(code, "The lamp's setup script failed while the image was built",
+                    "`image.extra_setup_script` in the lamp's settings failed with exit code "
+                        + setupScript.group(1),
+                    "the image is built with the tools the lamp asks for, or not at all; "
+                  + "the lamp's previous image, if it had one, is unchanged")
+                .withEvidence(new Evidence.Value("last lines of its output", output))
+                .withFix(Fix.of("the output above shows each command of the script as bash ran it, the "
+                              + "failing one last; fix it, or remove it, in `image.extra_setup_script`"))
+                .withFix(Fix.of("the script runs as root on Debian, without the package lists: "
+                              + "run `apt-get update` before `apt-get install`"));
         return error(code,
                 what.contains("build") ? "Could not build the sandbox image" : "Could not start the sandbox",
                 what + " exited with code " + exitCode
