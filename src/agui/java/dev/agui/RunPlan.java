@@ -373,7 +373,10 @@ sealed interface RunPlan {
     /// agent needs one.
     private static LampPrompt withWhatTheClientGives(LampPrompt prompt, RunInput input) {
         prompt = prompt.withContext("where this message comes from", WHERE_IT_COMES_FROM
-                + (input.options().acceptsFiles() ? "To give them a file, use your tool `send_file`." : "That app takes no files from you."));
+                + (input.options().acceptsFiles()
+                        ? "To give them a file, use your tool `send_file`. `lamp show` does not reach that app: to show them your screen, "
+                          + "take a screenshot with `lamp screenshot` and send it with `send_file`."
+                        : "That app takes no files from you."));
         for (RunInput.Context context : input.context())
             prompt = prompt.withContext(context.description().isBlank() ? "what the client says" : context.description(), context.value());
         if (!input.tools().isEmpty())

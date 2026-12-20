@@ -248,8 +248,8 @@ export default function (pi) {
                         label: "Send a file",
                         description: "Put a copy of a file into this conversation, where the person can open and save it. "
                             + "Use it to give the person a file you made or found, such as a report, a picture or an archive. "
-                            + "It does not open anything on your desktop: to have the person look at something that runs or is "
-                            + "visible there, run `lamp show` instead.",
+                            + "It does not open anything on your desktop, as `lamp show` does. To send a picture of your screen, "
+                            + "send a screenshot from `lamp screenshot`.",
                         promptSnippet: "Put a copy of a file into this conversation, for the person to open and save",
                         parameters: Type.Object({
                             path: Type.String({ description: "the file, such as ~/workspace/report.pdf; a relative path starts at the working directory" }),

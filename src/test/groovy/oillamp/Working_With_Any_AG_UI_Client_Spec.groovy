@@ -279,7 +279,7 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             lamp?.close()
     }
 
-    def 'The agent is told that a message comes from an AG-UI client, and whether it can send files there, when the client #says'() {
+    def 'The agent is told that a message comes from an AG-UI client, whether it can send files there, and how to show its screen, when the client #says'() {
         reportInfo '''
             The program that opens a lamp can give the agent standing instructions about itself, such
             as "The user talks to you through our app, and sees your desktop". The same person can
@@ -289,6 +289,10 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             So with each message from an AG-UI client, the server tells the agent where the message
             comes from, and how the agent can give the person a file. A client that takes files says
             so with `acceptsFiles`, and the agent then has the tool `send_file`.
+
+            `lamp show`, with which the agent asks the person to look at its desktop, does not reach
+            an AG-UI client. To show the person its screen in a client that takes files, the agent
+            takes a screenshot with `lamp screenshot` and sends the picture with `send_file`.
         '''
         given: 'a lamp that serves AG-UI on this machine, whose agent notes the context it is given'
             var host = new ScenarioHost(tmp)
@@ -315,19 +319,20 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             var answer = phone.run([threadId: 'thread-1', runId: 'run-1', forwardedProps: forwardedProps,
                                     messages: [[id: 'user-1', role: 'user', content: 'Say hello']]])
 
-        then: 'the context names AG-UI, and says whether the agent can send files'
+        then: 'the context names AG-UI, says whether the agent can send files, and whether it can show its screen with `lamp screenshot`'
             answer.status == 200
             var context = contexts.poll(5, TimeUnit.SECONDS)
             context.contains('AG-UI')
             context.contains(aboutFiles)
+            context.contains('`lamp screenshot`') == showsScreenshots
 
         cleanup:
             lamp?.close()
 
         where:
-            forwardedProps                  | aboutFiles                        || says
-            [oillamp: [acceptsFiles: true]] | 'use your tool `send_file`'       || 'accepts files'
-            [:]                             | 'That app takes no files from you' || 'says nothing about files'
+            forwardedProps                  | aboutFiles                         | showsScreenshots || says
+            [oillamp: [acceptsFiles: true]] | 'use your tool `send_file`'        | true             || 'accepts files'
+            [:]                             | 'That app takes no files from you' | false            || 'says nothing about files'
     }
 
     def 'A message refused while the agent worked reaches the agent with the client\'s next message'() {

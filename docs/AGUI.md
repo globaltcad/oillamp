@@ -489,7 +489,8 @@ than the protocol, or departs from it.
   except that a run may be refused for another major version.
 - **Where a message comes from.** The agent is told, as context of each run, that the message comes from an
   AG-UI client and not from the app of whoever opened the lamp, that the person sees neither its desktop nor its
-  files there, and whether `send_file` works.
+  files there, and whether `send_file` works. Where it does, the agent is told to show its screen with a screenshot
+  from `lamp screenshot`, since `lamp show` does not reach the client.
 - **A cut-off answer.** A history may end with a user message whose answer the client never got. The new
   message then goes after what the agent said until it was stopped, or, if it said nothing, both go in one.
 - **What the agent cannot use.** A message part that is neither text nor a file the server takes ("Files"
