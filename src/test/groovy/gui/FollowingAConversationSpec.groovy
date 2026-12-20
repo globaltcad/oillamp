@@ -11,6 +11,8 @@ import dev.cli.LampConversation
 import dev.cli.LampId
 import dev.cli.LampMessage
 import dev.cli.LampToolCall
+import dev.cli.LampAgentProgress
+import dev.cli.LampSubagent
 import spock.lang.Specification
 import sprouts.Tuple
 
@@ -101,6 +103,67 @@ class FollowingAConversationSpec extends Specification {
             entries[1].state() == Entry.State.DONE
             entries[2].state() == Entry.State.FAILED
             working.activity() == new Genie.Activity.Using('read')
+    }
+
+    def 'While a genie\'s subagents work, its `spawn_agents` entry counts them on its line and lists them as what it prints'() {
+        reportInfo """
+            A genie can hand parts of a task to subagents with its tool `spawn_agents`, which runs
+            them in parallel. oillamp reports each change of them as `SubagentsChanged`, which the
+            app hears as `PiEvent.Subagents`. While the call runs, its entry's line says how many
+            are done of how many, how many failed, and who runs with which tool, and what it
+            prints is one line per subagent, with marks rather than words, so it reads the same
+            in every language: ○ waiting, ◐ running, ✓ done, ✗ failed, ■ stopped. Once the call
+            is done, it prints the call's result, with each subagent's report, and a late change
+            changes nothing.
+        """
+        given: 'a genie that started `spawn_agents` for "tests", "docs" and "lint"'
+            var working = genie.withDraft('check everything').send()
+                    .hear(new PiEvent.ToolStarted('call_1', 'spawn_agents', '{"tasks":[…]}', '{"tasks":[…]}'))
+
+        when: 'oillamp reports that "tests" runs `bash`, "docs" runs and "lint" waits'
+            var change = new LampAgentProgress.SubagentsChanged(new LampId.ToolCall('call_1'), Tuple.of(LampSubagent,
+                    new LampSubagent('tests', LampSubagent.State.RUNNING, 'bash', 1, 100, Optional.empty()),
+                    new LampSubagent('docs', LampSubagent.State.RUNNING, '', 0, 0, Optional.empty()),
+                    new LampSubagent('lint', LampSubagent.State.WAITING, '', 0, 0, Optional.empty())))
+            var event = LampApiConversionUtil.chatEventFor(change, [:]).orElseThrow()
+            var heard = working.hear(event)
+
+        then: 'the app hears it as `PiEvent.Subagents` for the call'
+            event == new PiEvent.Subagents('call_1', Tuple.of(PiEvent.Subagents.Subagent,
+                    new PiEvent.Subagents.Subagent('tests', PiEvent.Subagents.State.RUNNING, 'bash', ''),
+                    new PiEvent.Subagents.Subagent('docs', PiEvent.Subagents.State.RUNNING, '', ''),
+                    new PiEvent.Subagents.Subagent('lint', PiEvent.Subagents.State.WAITING, '', '')))
+
+        and: 'the entry, still running, counts none of three done, and names who runs; what it prints lists all three'
+            with(heard.transcript().entries().last()) {
+                title() == 'spawn_agents'
+                text() == '✓ 0/3 · ◐ tests (bash), docs'
+                detail() == '◐ tests · bash\n◐ docs\n○ lint'
+                isWriting()
+            }
+
+        when: '"tests" is done, "docs" failed, and "lint" was stopped'
+            var later = heard.hear(new PiEvent.Subagents('call_1', Tuple.of(PiEvent.Subagents.Subagent,
+                    new PiEvent.Subagents.Subagent('tests', PiEvent.Subagents.State.DONE, 'bash', ''),
+                    new PiEvent.Subagents.Subagent('docs', PiEvent.Subagents.State.FAILED, 'read', '429 rate limited\ntry later'),
+                    new PiEvent.Subagents.Subagent('lint', PiEvent.Subagents.State.STOPPED, '', ''))))
+
+        then: 'the line counts one done and one failed, and the list says why "docs" failed, on its one line'
+            later.transcript().entries().last().text() == '✓ 1/3 · ✗ 1'
+            later.transcript().entries().last().detail() == '✓ tests\n✗ docs · 429 rate limited try later\n■ lint'
+
+        when: 'the call finishes with its report, and a late change comes after it'
+            var done = later
+                    .hear(new PiEvent.ToolFinished('call_1', false, '1 of 3 subagents finished; 2 did not.'))
+                    .hear(new PiEvent.Subagents('call_1', Tuple.of(PiEvent.Subagents.Subagent,
+                            new PiEvent.Subagents.Subagent('tests', PiEvent.Subagents.State.RUNNING, '', ''))))
+
+        then: 'the entry prints the report, keeps its last count, and the late change changed nothing'
+            with(done.transcript().entries().last()) {
+                text() == '✓ 1/3 · ✗ 1'
+                detail() == '1 of 3 subagents finished; 2 did not.'
+                state() == Entry.State.DONE
+            }
     }
 
     def 'A tool\'s entry keeps its short summary to show on one line, and all of what it does to show when asked'() {

@@ -26,6 +26,20 @@ public sealed interface PiEvent {
     /// @param output what the tool printed, shortened to what fits in the chat
     record ToolFinished(String call, boolean failed, String output) implements PiEvent {}
 
+    /// The subagents the genie started with its tool `spawn_agents`, the use `call`, changed:
+    /// one started, used a tool or ended. Names them all, as they are now.
+    record Subagents(String call, Tuple<Subagent> subagents) implements PiEvent {
+
+        /// How far a subagent is.
+        public enum State { WAITING, RUNNING, DONE, FAILED, STOPPED }
+
+        /// One subagent, by the name the genie gave it.
+        ///
+        /// @param lastTool the tool it used last, such as `bash`, or nothing before its first
+        /// @param error    why it failed, or nothing
+        public record Subagent(String name, State state, String lastTool, String error) {}
+    }
+
     /// One answer of the genie is complete.
     ///
     /// @param text   the whole answer, as pi finally recorded it

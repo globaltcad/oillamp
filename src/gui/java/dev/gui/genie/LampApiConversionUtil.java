@@ -122,6 +122,10 @@ final class LampApiConversionUtil {
             case LampAgentProgress.ToolResult result -> Optional.of(new PiEvent.ToolFinished(result.toolCallId().value(), result.failed(),
                     result.text().length() <= TOOL_OUTPUT_SHOWN ? result.text() : result.text().substring(0, TOOL_OUTPUT_SHOWN) + "\n[…]"));
             case LampAgentProgress.Retrying retrying -> Optional.of(new PiEvent.Retrying(retrying.attempt(), retrying.most(), retrying.why()));
+            case LampAgentProgress.SubagentsChanged changed -> Optional.of(new PiEvent.Subagents(changed.toolCallId().value(),
+                    changed.subagents().mapTo(PiEvent.Subagents.Subagent.class, subagent -> new PiEvent.Subagents.Subagent(
+                            subagent.name(), PiEvent.Subagents.State.valueOf(subagent.state().name()),
+                            subagent.lastTool(), subagent.error().orElse("")))));
             case LampAgentProgress.ConversationOpened _, LampAgentProgress.MessageToAgent _,
                  LampAgentProgress.MessageFromAgentStarted _, LampAgentProgress.ToolCallStarted _,
                  LampAgentProgress.ToolCallArguments _, LampAgentProgress.ClientToolWaiting _,
