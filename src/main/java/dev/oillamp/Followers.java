@@ -126,6 +126,17 @@ final class Followers implements LampEventSink {
     /// the same kind of the same message or tool call, so that a follower who joins late gets
     /// what was written so far in a few events rather than in every piece.
     private void joinOrAdd(LampEvent.RunProgress progress) {
+        // Each names all of its call's subagents, so it takes the place of the call's one before,
+        // wherever that is: the agent may run two calls at once, whose news alternate.
+        if (progress.progress() instanceof LampAgentProgress.SubagentsChanged changed) {
+            for (int i = running.size() - 1; i >= 0; i--)
+                if (running.get(i) instanceof LampEvent.RunProgress earlier && earlier.run().equals(progress.run())
+                        && earlier.progress() instanceof LampAgentProgress.SubagentsChanged before
+                        && before.toolCallId().equals(changed.toolCallId())) {
+                    running.set(i, progress);
+                    return;
+                }
+        }
         if (running.getLast() instanceof LampEvent.RunProgress last && last.run().equals(progress.run())) {
             Optional<LampAgentProgress> joined = joined(last.progress(), progress.progress());
             if (joined.isPresent()) {

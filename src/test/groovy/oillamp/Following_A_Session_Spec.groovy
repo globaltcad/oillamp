@@ -7,6 +7,7 @@ import dev.cli.LampId
 import dev.lamp.Lamp
 import dev.cli.LampPrompt
 import dev.cli.LampEvent
+import dev.cli.LampAgentProgress
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -52,8 +53,15 @@ class Following_A_Session_Spec extends Specification {
         host.machine { it.reallyRuns('ssh-keygen') }
         lamp = host.lampPath()
         assert host.oillamp.run('at', lamp.toString()).succeeded()
-        host.machine { it.agent { String prompt ->
+        host.machine { it.agentAtWork { String prompt, agent ->
             if (prompt.startsWith('wait')) release.await()
+            // Three news of its subagents, and the last of them still at work until released.
+            if (prompt.startsWith('subagents'))
+                agent.spawnAgents('{"tasks":[{"name":"tests","task":"Run the tests."}]}', [
+                        '[{"name":"tests","state":"waiting"}]',
+                        '[{"name":"tests","state":"running","lastTool":"bash"}]',
+                        '[{"name":"tests","state":"running","lastTool":"read"}]'],
+                        { release.await() }, 'All 1 subagents finished.')
             'Done: ' + prompt
         } }
         held = host.client.at(CliCommand.At.of(lamp))
@@ -117,6 +125,34 @@ class Following_A_Session_Spec extends Specification {
         then: '`follow` ends with success, after reporting the session\'s summary'
             following.outcome.status() == LampExitStatus.SUCCESS
             followed.any { it instanceof LampEvent.Summary }
+    }
+
+    def '`oillamp follow`, started while the agent\'s subagents work, reports only the latest news of them'() {
+        reportInfo """
+            While the agent's `spawn_agents` call runs, the session reports each change of its
+            subagents as `SubagentsChanged`, which names all of them as they are now. A follower
+            who joins late needs only the latest of them, so the session keeps only that one for
+            the run in progress, rather than every change since the run started.
+        """
+        given: 'the agent is at work on "subagents, please", whose subagent "tests" changed three times and still works'
+            var heard = new CopyOnWriteArrayList<LampEvent>()
+            held.prompt(LampPrompt.fresh('subagents, please'), { LampEvent event -> heard << event })
+            eventually { heard.count { it instanceof LampEvent.RunProgress && it.progress() instanceof LampAgentProgress.SubagentsChanged } == 3 }
+
+        when: '`oillamp follow <lamp>` starts, and catches up'
+            var following = follow()
+            eventually { followed.any { it instanceof LampEvent.AgentStatus } }
+            var caughtUp = followed.subList(0, followed.findIndexOf { it instanceof LampEvent.AgentStatus })
+            var changes = caughtUp.findAll { it instanceof LampEvent.RunProgress && it.progress() instanceof LampAgentProgress.SubagentsChanged }
+
+        then: 'it was told of the subagents once, as they are now: "tests" running `read`'
+            changes.size() == 1
+            changes.first().progress().subagents()*.lastTool() == ['read']
+
+        cleanup:
+            release.countDown()
+            held.close()
+            following?.join(30_000)
     }
 
     def 'When an application stops following a session, the session keeps running'() {

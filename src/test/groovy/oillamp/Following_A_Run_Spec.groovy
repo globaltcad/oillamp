@@ -9,6 +9,7 @@ import dev.cli.LampPrompt
 import dev.cli.LampEvent
 import dev.cli.LampId
 import dev.cli.LampAgentProgress
+import dev.cli.LampSubagent
 import dev.cli.LampRunOutcome
 import dev.lamp.LampFailedException
 import dev.oillamp.OilLamp
@@ -64,8 +65,17 @@ class Following_A_Run_Spec extends Specification {
         // Each question is saved as its run ends, as a job's run is, so that its end carries its snapshot.
         host.givenConfig(lamp, 'schema_version = 1\n[autosave]\nchat_quiet_minutes = 0\n')
         assert host.oillamp.run('at', lamp.toString()).succeeded()
-        host.machine { it.agent { String prompt ->
+        host.machine { it.agentAtWork { String prompt, agent ->
             prompts << prompt
+            // Hands two tasks to subagents, one of which fails, with a third the tool describes strangely.
+            if (prompt.startsWith('check everything')) {
+                agent.spawnAgents('{"tasks":[{"name":"tests","task":"Run the tests."},{"name":"docs","task":"Read the docs."}]}', [
+                        '[{"name":"tests","state":"running","lastTool":"","turns":0,"tokens":0},{"name":"docs","state":"waiting","lastTool":"","turns":0,"tokens":0}]',
+                        '[{"name":"tests","state":"running","lastTool":"bash","turns":1,"tokens":120},{"name":"docs","state":"running","lastTool":"","turns":0,"tokens":0},{"name":"odd","state":"dancing"}]',
+                        '[{"name":"tests","state":"done","lastTool":"bash","turns":2,"tokens":300},{"name":"docs","state":"failed","lastTool":"read","turns":1,"tokens":80,"error":"429 rate limited"}]'],
+                        '1 of 2 subagents finished; 1 did not.')
+                return 'The tests pass; the docs could not be read.'
+            }
             if (prompt.startsWith('wait')) release.await()
             if (prompt.startsWith('forever')) Thread.sleep(60_000)
             if (prompt.startsWith('todos')) return '⚙ bash: ' + LONG_COMMAND + '\nThe list is in ~/outbox.'
@@ -117,6 +127,40 @@ class Following_A_Run_Spec extends Specification {
             finished.outcome() == LampRunOutcome.FINISHED
             finished.answer() == 'There are two files here.'
             finished.snapshot().isPresent()
+    }
+
+    def 'While the agent\'s subagents work, `SubagentsChanged` names each of them as it is, and the last one before the result says how each ended'() {
+        reportInfo """
+            An agent can hand parts of a task to subagents with its tool `spawn_agents`, which
+            runs them in parallel and returns when all have finished. While they work, the run
+            reports `SubagentsChanged` for the call, each time one of them starts, uses a tool or
+            ends, so that a chat app can show who is working on what. Each names all of them as
+            they are now. A subagent the tool describes in a way oillamp does not know is left out.
+        """
+        when: '`Lamp.prompt` hands over "check everything" to an agent that hands two tasks to subagents, one of which fails, with a third the tool describes strangely, and the run finishes'
+            var run = held.prompt(LampPrompt.fresh('check everything'), { LampEvent event -> }).run()
+            waitFor(LampEvent.RunFinished) { it.run().id() == run.id() }
+            var steps = progressOf(run.id())
+            var ended = steps.find { it instanceof LampAgentProgress.ToolCallEnded }
+            var result = steps.find { it instanceof LampAgentProgress.ToolResult }
+            var changes = steps.findAll { it instanceof LampAgentProgress.SubagentsChanged }
+
+        then: 'three `SubagentsChanged` came for the `spawn_agents` call, after it was called and before its result'
+            ended.call().name() == 'spawn_agents'
+            changes.size() == 3
+            changes.every { it.toolCallId() == ended.call().id() }
+            steps.indexOf(changes.first()) > steps.indexOf(ended)
+            steps.indexOf(changes.last()) < steps.indexOf(result)
+
+        and: 'the first says "tests" runs and "docs" waits; the second leaves out the subagent it does not know'
+            changes[0].subagents()*.state() == [LampSubagent.State.RUNNING, LampSubagent.State.WAITING]
+            changes[1].subagents()*.name() == ['tests', 'docs']
+
+        and: 'the last says how each ended, and the result has the report'
+            changes.last().subagents().stream().toList() == [
+                    new LampSubagent('tests', LampSubagent.State.DONE, 'bash', 2, 300, Optional.empty()),
+                    new LampSubagent('docs', LampSubagent.State.FAILED, 'read', 1, 80, Optional.of('429 rate limited'))]
+            result.text() == '1 of 2 subagents finished; 1 did not.'
     }
 
     def 'A tool call carries a long command whole as its `input`, and shortened as its `summary`'() {

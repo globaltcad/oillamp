@@ -68,7 +68,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
      */
     static final Set<String> VALUE_API = [
             'CliCommand', 'LampId', 'LampEvent', 'LampProblem', 'LampExitStatus', 'LampSave', 'LampSaveKind',
-            'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep',
+            'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSubagent',
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
             'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',

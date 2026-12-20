@@ -283,7 +283,7 @@ export default function (pi) {
             changed();
 
             await Promise.all(agents.map((agent) => inPlace(agent, async () => {
-                if (signal?.aborted) { agent.state = "stopped"; return; }
+                if (signal?.aborted) { agent.state = "stopped"; changed(); return; }
                 await runChild(agent, agents.length, model, thinking, signal, changed);
             })));
 

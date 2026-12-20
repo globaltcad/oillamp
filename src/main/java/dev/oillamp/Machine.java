@@ -284,6 +284,18 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         /// Replaces the conversation's shared state with `json`, as the agent does with its tool
         /// `replace_shared_state`.
         void replaceSharedState(String json);
+
+        /// Calls `spawn_agents`, as oillamp's extension in pi does: a message of the agent's that
+        /// calls it, an update of the tool for each of `updates`, and the tool's result, `report`.
+        ///
+        /// @param updates each the list of subagents an update has in its details, as JSON
+        default void spawnAgents(String argumentsJson, java.util.List<String> updates, String report) {
+            spawnAgents(argumentsJson, updates, () -> { }, report);
+        }
+
+        /// The same, with `beforeTheResult` run after the updates and before the result, as while
+        /// the last subagents still work.
+        void spawnAgents(String argumentsJson, java.util.List<String> updates, Runnable beforeTheResult, String report);
     }
 
     /// A client's answer to a call of its tool.

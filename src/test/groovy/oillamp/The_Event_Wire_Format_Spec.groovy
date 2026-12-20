@@ -232,6 +232,9 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.RunProgress(new LampId.Run('run-12'), new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))),
             new LampEvent.RunProgress(new LampId.Run('run-12'), new LampAgentProgress.ToolResult(new LampId.Message('m-8'), new LampId.ToolCall('call-1'), '2026-06-14', false)),
             new LampEvent.RunProgress(new LampId.Run('run-12'), new LampAgentProgress.StateChanged('{"servings":6}')),
+            new LampEvent.RunProgress(new LampId.Run('run-12'), new LampAgentProgress.SubagentsChanged(new LampId.ToolCall('call-2'), Tuple.of(dev.cli.LampSubagent,
+                    new dev.cli.LampSubagent('tests', dev.cli.LampSubagent.State.RUNNING, 'bash', 1, 120L, Optional.empty()),
+                    new dev.cli.LampSubagent('docs', dev.cli.LampSubagent.State.FAILED, '', 0, 0L, Optional.of('429 rate limited'))))),
             new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.empty())), Tuple.of(LampRun, RUN)),
             new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun)),
             new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.of(

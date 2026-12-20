@@ -190,8 +190,9 @@ record Translation(
                     yield unchanged();
                 }
             }
+            // Not shown to AG-UI clients yet; the call's result has each subagent's report.
             case LampAgentProgress.ConversationOpened _, LampAgentProgress.Retrying _, LampAgentProgress.MessageToAgent _,
-                 LampAgentProgress.MessageFromAgentStarted _ -> unchanged();
+                 LampAgentProgress.MessageFromAgentStarted _, LampAgentProgress.SubagentsChanged _ -> unchanged();
         };
     }
 

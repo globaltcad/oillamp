@@ -22,6 +22,9 @@ import dev.cli.LampId;
 import dev.cli.LampRunOutcome;
 import dev.cli.LampProblem;
 import dev.cli.LampAgentProgress;
+import dev.cli.LampSubagent;
+
+import sprouts.Tuple;
 
 /// The agent, as a running session holds it: pi in RPC mode, in the sandbox, reached through ssh.
 ///
@@ -76,6 +79,8 @@ final class Harness implements AutoCloseable {
     /// The model requests that may fail in a row before the run fails with the last error.
     private static final int MOST_FAILURES = 3;
     private static final String PROVIDER = PiSetupUtil.PROVIDER;
+    /// The tool of oillamp's extension that starts subagents, whose updates list them.
+    private static final String SPAWN_AGENTS = "spawn_agents";
 
     private final Machine machine;
     private final LampLayout layout;
@@ -590,6 +595,14 @@ final class Harness implements AutoCloseable {
                     }
                     currentRole = "";
                 }
+                // The subagents of a spawn_agents call, which oillamp's extension reports with
+                // each change; see src/main/resources/agent/oillamp-subagents.js.
+                case "tool_execution_update" -> {
+                    if (!event.path("toolName").asText("").equals(SPAWN_AGENTS)) return;
+                    Optional<Tuple<LampSubagent>> subagents = subagents(event.path("partialResult").path("details").path("oillampSubagents"));
+                    if (subagents.isPresent())
+                        progress.accept(new LampAgentProgress.SubagentsChanged(new LampId.ToolCall(event.path("toolCallId").asText()), subagents.get()));
+                }
                 case "tool_execution_end" -> {
                     String tool = event.path("toolName").asText("");
                     JsonNode state = event.path("result").path("details").path("state");
@@ -599,6 +612,29 @@ final class Harness implements AutoCloseable {
                 default -> { }
             }
         }
+    }
+
+    /// The subagents in the details of a `spawn_agents` update, as the extension lists them; empty
+    /// when there is no such list. One the list describes in a way oillamp does not know, as an
+    /// extension the agent changed might, is left out.
+    private static Optional<Tuple<LampSubagent>> subagents(JsonNode list) {
+        if (!list.isArray()) return Optional.empty();
+        Tuple<LampSubagent> subagents = Tuple.of(LampSubagent.class);
+        for (JsonNode agent : list) {
+            try {
+                String error = agent.path("error").asText("");
+                subagents = subagents.add(new LampSubagent(
+                        agent.path("name").asText(""),
+                        LampSubagent.State.valueOf(agent.path("state").asText("").toUpperCase(java.util.Locale.ROOT)),
+                        agent.path("lastTool").asText(""),
+                        Math.max(0, agent.path("turns").asInt(0)),
+                        Math.max(0, agent.path("tokens").asLong(0)),
+                        error.isBlank() ? Optional.empty() : Optional.of(error)));
+            } catch (IllegalArgumentException unknown) {
+                // left out, as said above
+            }
+        }
+        return Optional.of(subagents);
     }
 
     /// The file the agent sent, in the result of its tool `send_file`, which is the extension's. Another

@@ -79,7 +79,8 @@ final class RunMessages {
             case LampAgentProgress.ToolResult result -> unfinished.ifPresent(message -> message.results.put(result.toolCallId(),
                     new LampMessage.ToolResult(result.messageId(), result.toolCallId(), result.text(), result.failed(), result.files())));
             case LampAgentProgress.ConversationOpened _, LampAgentProgress.Retrying _, LampAgentProgress.ToolCallStarted _,
-                 LampAgentProgress.ToolCallArguments _, LampAgentProgress.ClientToolWaiting _, LampAgentProgress.StateChanged _ -> { }
+                 LampAgentProgress.ToolCallArguments _, LampAgentProgress.ClientToolWaiting _, LampAgentProgress.StateChanged _,
+                 LampAgentProgress.SubagentsChanged _ -> { }
         }
         unfinished.ifPresent(message -> events.stream().filter(AgUiEvent::isOfAMessage).forEach(message.events::add));
         if (unfinished.filter(Unfinished::isFinished).isPresent()) finish();

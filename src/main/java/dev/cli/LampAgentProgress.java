@@ -17,7 +17,8 @@ import sprouts.Tuple;
 /// [ToolCallEnded] for each tool it calls, and [MessageFromAgentEnded]; and for each of those
 /// calls, once the tool is done, a [ToolResult]. A tool the client provides has a
 /// [ClientToolWaiting] before its result. A [StateChanged] follows each change the agent makes to
-/// the conversation's shared state.
+/// the conversation's shared state. While the agent's `spawn_agents` tool runs, a
+/// [SubagentsChanged] follows each change of its subagents.
 ///
 /// Every piece of a message from the agent comes after its [MessageFromAgentStarted] and before
 /// its [MessageFromAgentEnded]; every piece of a call after its [ToolCallStarted] and before its
@@ -93,4 +94,9 @@ public sealed interface LampAgentProgress {
     ///
     /// @param stateJson the whole state as it is now, as JSON text
     record StateChanged(String stateJson) implements LampAgentProgress {}
+    /// The subagents of the agent's `spawn_agents` call `toolCallId` changed: one started, used a
+    /// tool, answered or ended. Each event names all of the call's subagents as they are now, so
+    /// the last one is all a client needs. They come after the call's [ToolCallEnded] and before
+    /// its [ToolResult], which has each subagent's report.
+    record SubagentsChanged(LampId.ToolCall toolCallId, Tuple<LampSubagent> subagents) implements LampAgentProgress {}
 }

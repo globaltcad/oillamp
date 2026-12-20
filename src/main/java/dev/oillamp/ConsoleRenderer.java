@@ -431,6 +431,8 @@ final class ConsoleRenderer {
                     case LampAgentProgress.ClientToolWaiting ignored -> { }
                     case LampAgentProgress.ToolResult ignored -> { }
                     case LampAgentProgress.StateChanged ignored -> { }
+                    // The call's result says how each subagent did.
+                    case LampAgentProgress.SubagentsChanged ignored -> { }
                 }
             }
             // `status` prints the same as text; this is its form for applications.

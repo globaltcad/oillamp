@@ -1004,7 +1004,7 @@ final class SimulatedMachine implements Machine {
 
         /// The tools pi has whatever the lamp, which a client's tool must not be called like.
         private static final Set<String> OWN_TOOLS = Set.of("read", "bash", "edit", "write", "grep", "find", "ls",
-                "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state");
+                "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state", "spawn_agents");
 
         /// What oillamp's extension does with `/oillamp-begin`: remembers the run's ids, context and
         /// client tools, and saves the key and the state.
@@ -1381,6 +1381,25 @@ final class SimulatedMachine implements Machine {
             @Override public void replaceSharedState(String json) {
                 call("replace_shared_state", JSON.createObjectNode().put("state", json).toString(),
                         "The shared state is replaced.", false, Optional.of(json));
+            }
+
+            @Override public void spawnAgents(String argumentsJson, List<String> updates, Runnable beforeTheResult, String report) {
+                String id = "call-" + toolCalls.incrementAndGet();
+                callingMessage(id, "spawn_agents", argumentsJson);
+                com.fasterxml.jackson.databind.node.ObjectNode start = JSON.createObjectNode()
+                        .put("type", "tool_execution_start").put("toolCallId", id).put("toolName", "spawn_agents");
+                start.set("args", JSON.valueToTree(parsed(argumentsJson)));
+                say(start);
+                for (String subagents : updates) {
+                    com.fasterxml.jackson.databind.node.ObjectNode update = JSON.createObjectNode()
+                            .put("type", "tool_execution_update").put("toolCallId", id).put("toolName", "spawn_agents");
+                    var partial = update.putObject("partialResult");
+                    partial.putArray("content").addObject().put("type", "text").put("text", "subagents at work");
+                    partial.putObject("details").set("oillampSubagents", parsed(subagents));
+                    say(update);
+                }
+                beforeTheResult.run();
+                result(id, "spawn_agents", report, false, Optional.empty());
             }
 
             @Override public List<dev.cli.LampMessage> priorMessages() {

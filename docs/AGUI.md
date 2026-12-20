@@ -142,7 +142,8 @@ proxy's address, so someone guessing also slows the owner down for that minute; 
 - `RUN_STARTED` is sent straight away when the lamp accepts the run; the stream stays quiet while
   the run waits for its turn behind other runs (a Genies chat, a job).
 - Run events: text and reasoning streaming, tool calls and results, `STATE_SNAPSHOT` from
-  `StateChanged`, `state` in the input → `withState`; `RUN_FINISHED` / `RUN_ERROR`.
+  `StateChanged`, `state` in the input → `withState`; `RUN_FINISHED` / `RUN_ERROR`. A
+  `spawn_agents` call's `SubagentsChanged` is not sent yet; its result has each subagent's report.
 - Client tools (frontend tools): AG-UI ends a run when the agent calls one, and the client sends
   the result in a new run; the lamp run instead waits. Bridge: the server ends the AG-UI run while
   the lamp run keeps waiting; a new run whose messages carry the result for the waiting call
