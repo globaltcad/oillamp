@@ -397,6 +397,63 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
     }
 
     /// An API for describing a simulated machine and a [#build()] method create a [SimulatedMachine].
+    /// The desktop of a simulated sandbox, as a viewer sees it through the VNC socket: a VNC server
+    /// (RFB 3.8, without a password, as wayvnc in a real sandbox) whose whole screen has one
+    /// colour. [SimulationBuilder#desktop] puts it into the sandbox.
+    ///
+    /// A scenario paints it another colour with [#paint], and learns which sizes viewers asked it to
+    /// take from [#sizesAsked]. It takes each size asked, as wayvnc does for an unrecorded desktop.
+    final class SimulatedDesktop {
+
+        private int width;
+        private int height;
+        private int rgb;
+        private final java.util.List<String> sizesAsked = new java.util.ArrayList<>();
+        private final java.util.List<Consumer<Object>> viewers = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        /// A desktop of `width` by `height` pixels, all of the colour `rgb`, such as `0xff0000` for red.
+        public SimulatedDesktop(int width, int height, int rgb) {
+            this.width = width;
+            this.height = height;
+            this.rgb = rgb;
+        }
+
+        /// Paints the whole desktop `rgb`, and sends it to each viewer that waits for a change.
+        public void paint(int rgb) {
+            synchronized (this) {
+                this.rgb = rgb;
+            }
+            changed(this);
+        }
+
+        /// The sizes viewers asked the desktop to take, in order, each as `<width>x<height>`.
+        public synchronized java.util.List<String> sizesAsked() { return java.util.List.copyOf(sizesAsked); }
+
+        /// The desktop's size now, as `<width>x<height>`.
+        public synchronized String size() { return width + "x" + height; }
+
+        /// Its width, height and colour now.
+        synchronized int[] now() { return new int[] {width, height, rgb}; }
+
+        /// A viewer asked it to take `width` by `height`.
+        void resize(int width, int height) {
+            synchronized (this) {
+                sizesAsked.add(width + "x" + height);
+                this.width = width;
+                this.height = height;
+            }
+        }
+
+        /// Tells each viewer that the desktop changed, and who changed it: a viewer that asked it to
+        /// take a size, or the desktop itself.
+        void changed(Object by) { viewers.forEach(viewer -> viewer.accept(by)); }
+
+        /// `viewer` is told of each change from now on, and who made it.
+        void connected(Consumer<Object> viewer) { viewers.add(viewer); }
+
+        void disconnected(Consumer<Object> viewer) { viewers.remove(viewer); }
+    }
+
     /// Instances of this can create any number of simulated machine instances.
     ///
     /// Start from [#ubuntuWithEverything()] when the host is not what a scenario is
@@ -521,6 +578,13 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         /// file was still there, so the path existed with nothing listening behind it.
         public SimulationBuilder endpointRefusingConnections(String socketFileName) {
             builder.endpointRefusingConnections(socketFileName);
+            return this;
+        }
+
+        /// A sandbox whose desktop speaks VNC through its socket, as wayvnc in a real sandbox does,
+        /// and shows `desktop`. Without it, the socket takes connections and answers nothing.
+        public SimulationBuilder desktop(SimulatedDesktop desktop) {
+            builder.desktop(desktop);
             return this;
         }
 

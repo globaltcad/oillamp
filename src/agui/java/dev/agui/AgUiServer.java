@@ -96,12 +96,13 @@ public final class AgUiServer implements AutoCloseable {
         loginSha256s.forEach((username, hash) -> tokens.add(new LampAguiToken.Login(username, hash.toLowerCase(Locale.ROOT))));
         Access access = new Access(Set.copyOf(hosts.stream().map(host -> host.toLowerCase(Locale.ROOT)).toList()),
                 Set.copyOf(allowedWebOrigins), tokens);
-        LampConnection connection = new LampConnection(client, lamp);
+        Threads threads = new Threads();
+        Desktop desktop = new Desktop();
+        LampConnection connection = new LampConnection(client, lamp, threads::showDesktop);
         HttpServer server = HttpServer.create(address, 0);
         ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
         Clients heard = new Clients(clients);
-        Threads threads = new Threads();
-        serve(server, access, clock, connection, heard, requests, false, threads);
+        serve(server, access, clock, connection, heard, requests, false, threads, desktop);
         AutoCloseable meetingPoint = () -> {};
         if (identity.isPresent()) {
             try {
@@ -117,7 +118,7 @@ public final class AgUiServer implements AutoCloseable {
         if (identity.isPresent() && tor.isPresent()) {
             try {
                 torServer = HttpServer.create(new InetSocketAddress(java.net.InetAddress.ofLiteral("127.0.0.1"), 0), 0);
-                serve(torServer, access, clock, connection, heard, requests, true, threads);
+                serve(torServer, access, clock, connection, heard, requests, true, threads, desktop);
                 onion = tor.get().open(identity.get(), torServer.getAddress());
             } catch (IOException | RuntimeException failed) {
                 if (torServer != null) torServer.stop(0);
@@ -129,9 +130,9 @@ public final class AgUiServer implements AutoCloseable {
     }
 
     private static void serve(HttpServer server, Access access, Clock clock, LampConnection connection, Clients heard,
-                              ExecutorService requests, boolean torIngress, Threads threads) {
+                              ExecutorService requests, boolean torIngress, Threads threads, Desktop desktop) {
         server.setExecutor(requests);
-        server.createContext("/", new Endpoint(access, new RefusedTokens(clock), connection, heard, torIngress, threads));
+        server.createContext("/", new Endpoint(access, new RefusedTokens(clock), connection, heard, torIngress, threads, desktop));
         server.start();
     }
 

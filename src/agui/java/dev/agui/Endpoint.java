@@ -30,6 +30,7 @@ import dev.lamp.LampFileContent;
 import dev.cli.LampAguiClient;
 import dev.cli.LampAguiToken;
 import dev.cli.LampAttachment;
+import dev.cli.LampEvent;
 import dev.cli.LampFile;
 import dev.cli.LampId;
 import dev.cli.LampMessage;
@@ -60,8 +61,9 @@ final class Endpoint implements HttpHandler {
     private static final long MOST_THROWN_AWAY = 256L * 1024 * 1024;
     /// The largest body taken of a request that renames a thread.
     private static final int LARGEST_RENAMING = 64 * 1024;
-    /// What clients can do with threads here, as the list of them says.
-    private static final List<String> ABILITIES = List.of("rename", "delete");
+    /// What clients can do here, as the list of threads says: rename and delete threads, and watch
+    /// the desktop at any time, with `GET /desktop`.
+    private static final List<String> ABILITIES = List.of("rename", "delete", "desktop");
     /// How long the stream may be quiet before the server writes a comment line.
     private static final Duration QUIET = Duration.ofSeconds(10);
 
@@ -70,6 +72,7 @@ final class Endpoint implements HttpHandler {
     private final LampConnection connection;
     private final Clients clients;
     private final Threads threads;
+    private final Desktop desktop;
 
     /// What a request asks, by its method and path.
     private sealed interface Request {
@@ -80,6 +83,7 @@ final class Endpoint implements HttpHandler {
         record DeleteThread(String threadId) implements Request {}
         /// @param file empty when the path names no file there could be
         record GetFile(Optional<LampId.File> file) implements Request {}
+        record WatchDesktop() implements Request {}
         record Run() implements Request {}
         record Unknown() implements Request {}
 
@@ -90,7 +94,8 @@ final class Endpoint implements HttpHandler {
             Optional<String> thread = last >= 1 && parts.get(last - 1).equals("threads") ? Optional.of(decoded(parts.get(last))) : Optional.empty();
             return switch (method) {
                 case "GET" -> last >= 2 && parts.get(last - 2).equals("files") ? new GetFile(ServedAt.fileAt(rawPath)) : thread.<Request>map(OpenThread::new)
-                        .orElseGet(() -> last >= 0 && parts.get(last).equals("threads") ? new ListThreads() : new Unknown());
+                        .orElseGet(() -> last >= 0 && parts.get(last).equals("threads") ? new ListThreads()
+                                : last >= 0 && parts.get(last).equals("desktop") ? new WatchDesktop() : new Unknown());
                 case "PATCH" -> thread.<Request>map(RenameThread::new).orElseGet(Unknown::new);
                 case "DELETE" -> thread.<Request>map(DeleteThread::new).orElseGet(Unknown::new);
                 case "POST" -> last >= 2 && parts.get(last).equals("stop") && parts.get(last - 2).equals("threads")
@@ -105,6 +110,7 @@ final class Endpoint implements HttpHandler {
                 case ListThreads _ -> before(rawPath, "/threads");
                 case OpenThread _, RenameThread _, DeleteThread _, StopThread _ -> before(rawPath, "/threads/");
                 case GetFile _ -> before(rawPath, "/files/");
+                case WatchDesktop _ -> before(rawPath, "/desktop");
                 case Run _, Unknown _ -> rawPath;
             };
         }
@@ -124,13 +130,14 @@ final class Endpoint implements HttpHandler {
     private final boolean torIngress;
 
     Endpoint(Access access, RefusedTokens refusedTokens, LampConnection connection, Clients clients,
-             boolean torIngress, Threads threads) {
+             boolean torIngress, Threads threads, Desktop desktop) {
         this.access = access;
         this.refusedTokens = refusedTokens;
         this.connection = connection;
         this.clients = clients;
         this.torIngress = torIngress;
         this.threads = threads;
+        this.desktop = desktop;
     }
 
     private Access.Verdict judge(HttpExchange exchange, Headers headers, InetAddress from) {
@@ -207,7 +214,8 @@ final class Endpoint implements HttpHandler {
         Request request = Request.of(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
         if (request instanceof Request.Unknown) {
             exchange.getResponseHeaders().set("Allow", "GET, POST, PATCH, DELETE");
-            respond(exchange, 405, "send a run with POST, list the threads with GET /threads, get a file with GET /files/<hash>/<name>, or change one with PATCH or DELETE /threads/<threadId>", origin);
+            respond(exchange, 405, "send a run with POST, list the threads with GET /threads, get a file with GET /files/<hash>/<name>, "
+                    + "watch the desktop with GET /desktop?width=<w>&height=<h>, or change a thread with PATCH or DELETE /threads/<threadId>", origin);
             return;
         }
         Optional<RunInput> input = Optional.empty();
@@ -229,6 +237,7 @@ final class Endpoint implements HttpHandler {
             case Request.RenameThread rename -> rename(exchange, origin, rename.threadId(), lamp.get());
             case Request.DeleteThread delete -> delete(exchange, origin, delete.threadId(), lamp.get());
             case Request.GetFile get -> file(exchange, origin, get.file(), lamp.get());
+            case Request.WatchDesktop _ -> watchDesktop(exchange, origin, lamp.get());
             case Request.Run _ -> run(exchange, origin, input.orElseThrow(), lamp.get(), here);
             case Request.Unknown _ -> throw new IllegalStateException("answered above");
         }
@@ -496,6 +505,102 @@ final class Endpoint implements HttpHandler {
         });
     }
 
+    // ─── the desktop ──────────────────────────────────────────────────────────────────────
+
+    /// The smallest and the largest size a client may ask the desktop to take.
+    private static final int LEAST_SIDE = 200, MOST_WIDTH = 3840, MOST_HEIGHT = 2160;
+    /// How long the desktop has to take the size asked, before the first picture goes out anyway.
+    private static final Duration RESIZING = Duration.ofSeconds(2);
+    /// The least time between two pictures, and the most: an unchanged desktop is sent again so
+    /// often, so that the server learns when the client has gone, and frees the desktop.
+    private static final Duration LEAST_BETWEEN = Duration.ofMillis(200), MOST_BETWEEN = Duration.ofSeconds(2);
+    private static final String BOUNDARY = "oillamp-desktop";
+    /// The longest name a client may give itself as `watcher`.
+    private static final int LONGEST_WATCHER = 128;
+
+    /// Streams the desktop to one client, as JPEG pictures in `multipart/x-mixed-replace`, at the
+    /// size the request's `width` and `height` ask for, which the desktop is asked to take. When
+    /// the client goes, the desktop is asked to take its own size again. While one client watches,
+    /// another is refused, unless it comes under the same `watcher` ([Desktop]).
+    private void watchDesktop(HttpExchange exchange, Optional<String> origin, Lamp lamp) throws IOException, InterruptedException {
+        Map<String, String> query = parameters(exchange.getRequestURI().getRawQuery());
+        Optional<Integer> width = number(query.get("width")), height = number(query.get("height"));
+        if (width.isEmpty() || height.isEmpty()) {
+            respond(exchange, 400, "say the size of the panel the desktop is shown in, as GET /desktop?width=<w>&height=<h> in pixels", origin);
+            return;
+        }
+        int w = Math.clamp(width.get(), LEAST_SIDE, MOST_WIDTH), h = Math.clamp(height.get(), LEAST_SIDE, MOST_HEIGHT);
+        Optional<String> watcher = Optional.ofNullable(query.get("watcher")).filter(name -> !name.isBlank() && name.length() <= LONGEST_WATCHER);
+        DesktopView view;
+        try {
+            view = DesktopView.open(lamp.desktop());
+        } catch (IllegalStateException notRunning) {
+            respond(exchange, 503, "the lamp's session is not running", origin);
+            return;
+        }
+        Optional<Desktop.Watch> watch = desktop.take(watcher, view::close);
+        if (watch.isEmpty()) {
+            view.close();
+            refuse(exchange, Refusal.DESKTOP_TAKEN, "another app watches the desktop now; it can be watched once that app stops", origin);
+            return;
+        }
+        try (view) {
+            view.askForSize(w, h);
+            view.awaitSize(w, h, RESIZING);
+            Headers response = exchange.getResponseHeaders();
+            response.set("Content-Type", "multipart/x-mixed-replace; boundary=" + BOUNDARY);
+            response.set("Cache-Control", "no-cache");
+            response.set("X-Accel-Buffering", "no");
+            allowOrigin(response, origin);
+            exchange.sendResponseHeaders(200, 0);
+            OutputStream out = exchange.getResponseBody();
+            long seen = -1;
+            while (true) {
+                seen = view.awaitChange(seen, MOST_BETWEEN);
+                byte[] picture = view.jpeg(w, h);
+                out.write(("--" + BOUNDARY + "\r\nContent-Type: image/jpeg\r\nContent-Length: " + picture.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.write(picture);
+                out.write("\r\n".getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                Thread.sleep(LEAST_BETWEEN);
+            }
+        } finally {
+            // A stream of the same watcher that took over has asked for its own size already.
+            if (desktop.leave(watch.get())) giveBackItsSize(lamp);
+        }
+    }
+
+    /// Asks the desktop to take its own size again, through a connection of its own, as the one of
+    /// the stream may be closed.
+    private static void giveBackItsSize(Lamp lamp) {
+        try (DesktopView view = DesktopView.open(lamp.desktop())) {
+            LampEvent.SessionOpened own = lamp.session();
+            view.askForSize(own.desktopWidth(), own.desktopHeight());
+        } catch (IOException | IllegalStateException gone) {
+            // The session ended, and with it the desktop.
+        }
+    }
+
+    private static Optional<Integer> number(@Nullable String text) {
+        try {
+            return text == null ? Optional.empty() : Optional.of(Integer.parseInt(text));
+        } catch (NumberFormatException notOne) {
+            return Optional.empty();
+        }
+    }
+
+    /// The parameters of `rawQuery`, decoded; of one given twice, the last.
+    private static Map<String, String> parameters(@Nullable String rawQuery) {
+        Map<String, String> all = new HashMap<>();
+        if (rawQuery == null) return all;
+        for (String parameter : rawQuery.split("&")) {
+            int is = parameter.indexOf('=');
+            all.put(URLDecoder.decode(is < 0 ? parameter : parameter.substring(0, is), StandardCharsets.UTF_8),
+                    is < 0 ? "" : URLDecoder.decode(parameter.substring(is + 1), StandardCharsets.UTF_8));
+        }
+        return all;
+    }
+
     // ─── runs ─────────────────────────────────────────────────────────────────────────────
 
     /// Runs what the request asks, and streams it.
@@ -523,7 +628,7 @@ final class Endpoint implements HttpHandler {
                     return lamp.prompt(RunPlan.prompt(said, input, lamp.conversationHead(now.id())
                             .orElseThrow(() -> new IllegalStateException("the thread's conversation is empty"))), observer);
                 }));
-                Optional<RunFeed.Follower> follower = feed.resume(input.runId(), answer.results(), next, tellPerson(input));
+                Optional<RunFeed.Follower> follower = feed.resume(input.runId(), answer.results(), next, tellPerson(input), input.options().watchesDesktop());
                 if (follower.isEmpty()) busy(exchange, origin);
                 else stream(exchange, origin, input, feed, follower.get(), here);
             }
@@ -541,7 +646,8 @@ final class Endpoint implements HttpHandler {
             feed = new RunFeed(input.threadId().value(), input.runId(), RunPlan.before(plan, conversation),
                     plan.messageId().map(id -> new LampMessage.ToAgent(new LampId.Message(id), plan.text(), RunPlan.filesOf(plan.files()))),
                     stateAt(plan, input, conversation),
-                    input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), tellPerson(input), over -> threads.end(thread, over));
+                    input.tools().stream().map(RunInput.Tool::name).collect(Collectors.toSet()), tellPerson(input),
+                    input.options().watchesDesktop(), over -> threads.end(thread, over));
             if (!threads.begin(thread, feed)) {
                 busy(exchange, origin);
                 return;

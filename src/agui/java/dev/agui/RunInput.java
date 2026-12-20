@@ -147,9 +147,10 @@ record RunInput(
     /// @param keepRunning    the run goes on when the connection that sent it closes
     /// @param refuseOutdated the run is refused when its history does not reach the thread's end
     /// @param acceptsFiles   the client can take files from the agent, so that it may send some
+    /// @param watchesDesktop the client shows the agent's desktop when the agent runs `lamp show`
     /// @param notice         what to post, and where, once the agent is done or asks something
     /// @param tags           what the thread is, for a run that starts it; a later run's are passed over
-    record Options(boolean keepRunning, boolean refuseOutdated, boolean acceptsFiles, Optional<Notice> notice, LampConversationTags tags) {}
+    record Options(boolean keepRunning, boolean refuseOutdated, boolean acceptsFiles, boolean watchesDesktop, Optional<Notice> notice, LampConversationTags tags) {}
 
     /// Reads a request's body.
     ///
@@ -202,7 +203,7 @@ record RunInput(
         JsonNode options = input.path("forwardedProps").path("oillamp");
         return new RunInput(threadId, runId, messages, stateJson, tools, context,
                 new Options(options.path("keepRunning").asBoolean(false), options.path("refuseOutdated").asBoolean(false),
-                        options.path("acceptsFiles").asBoolean(false), Notice.read(options.path("notify")), tags(options.path("tags"))));
+                        options.path("acceptsFiles").asBoolean(false), options.path("watchesDesktop").asBoolean(false), Notice.read(options.path("notify")), tags(options.path("tags"))));
     }
 
     /// The tags in `tags`, an object of texts, or none when it is missing.

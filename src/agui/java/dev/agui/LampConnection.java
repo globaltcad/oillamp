@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Consumer;
 
+import dev.cli.LampEvent;
 import dev.cli.LampId;
 import dev.lamp.Lamp;
 import dev.lamp.LampClient;
@@ -22,9 +24,13 @@ final class LampConnection implements AutoCloseable {
     private boolean closed;
     private BusyConversations busy = new BusyConversations();
 
-    LampConnection(LampClient client, Path directory) {
+    private final Consumer<String> desktopShown;
+
+    /// @param desktopShown told what the agent shows each time it runs `lamp show`
+    LampConnection(LampClient client, Path directory, Consumer<String> desktopShown) {
         this.client = client;
         this.directory = directory;
+        this.desktopShown = desktopShown;
     }
 
     /// The session, joined; empty when it is not running, or not yet.
@@ -34,7 +40,9 @@ final class LampConnection implements AutoCloseable {
         lamp.ifPresent(Lamp::close);
         lamp = Optional.empty();
         BusyConversations heard = new BusyConversations();
-        Lamp joined = client.onEvent(heard).join(directory);
+        Lamp joined = client.onEvent(heard.andThen(event -> {
+            if (event instanceof LampEvent.LookAtDesktop look) desktopShown.accept(look.what());
+        })).join(directory);
         busy = heard;
         try {
             if (joined.awaitRunning(JOINING)) lamp = Optional.of(joined);

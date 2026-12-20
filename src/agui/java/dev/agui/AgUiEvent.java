@@ -173,6 +173,19 @@ sealed interface AgUiEvent {
     }
 
     /// The conversation's shared state, whole, as it is now.
+    /// The agent asks the person to look at its desktop, with `lamp show`: an activity of
+    /// oillamp's own, for clients that watch desktops, with the agent's words and the address of
+    /// [Endpoint]'s `GET /desktop`. AG-UI has clients pass over activities they do not know.
+    record DesktopShown(String messageId, String what) implements AgUiEvent {
+        static final String TYPE = "oillamp.desktop";
+
+        @Override public ObjectNode json(ServedAt here) {
+            ObjectNode json = typed("ACTIVITY_SNAPSHOT").put("messageId", messageId).put("activityType", TYPE);
+            json.putObject("content").put("what", what).put("url", here.base() + "/desktop");
+            return json;
+        }
+    }
+
     record StateSnapshot(JsonNode snapshot) implements AgUiEvent {
         @Override public ObjectNode json(ServedAt here) {
             ObjectNode json = typed("STATE_SNAPSHOT");

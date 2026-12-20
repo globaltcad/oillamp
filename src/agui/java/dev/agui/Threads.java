@@ -37,6 +37,10 @@ final class Threads {
         return true;
     }
 
+    /// The agent asks the person to look at its desktop, saying it shows `what`: each run tells
+    /// its clients that watch desktops. The agent works on one run at a time, so that is its run.
+    void showDesktop(String what) { runs.values().forEach(run -> run.showDesktop(what)); }
+
     /// `run` is over.
     void end(LampId.ConversationKey thread, RunFeed run) { runs.remove(thread, run); }
 }

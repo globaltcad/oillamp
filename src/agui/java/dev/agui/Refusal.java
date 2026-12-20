@@ -13,7 +13,9 @@ enum Refusal {
     /// The run answers a tool call that has been answered already.
     ALREADY_ANSWERED,
     /// The history has a message of the agent's that the conversation does not have there.
-    DIFFERENT_HISTORY;
+    DIFFERENT_HISTORY,
+    /// Another client watches the desktop. It can be watched once that client stops.
+    DESKTOP_TAKEN;
 
     static final String HEADER = "Oillamp-Refusal";
 

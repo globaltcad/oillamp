@@ -219,7 +219,7 @@ proxy may put its prefix before each path.
 
 | Request | Answer |
 |---|---|
-| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running", "tags"}], "can": ["rename", "delete"]}`, the thread written to last first; `can` and `tags` are described below |
+| `GET …/threads` | `{"threads": [{"threadId", "title", "updatedAt", "running", "tags"}], "can": ["rename", "delete", "desktop"]}`, the thread written to last first; `can` and `tags` are described below |
 | `GET …/threads/<threadId>` | the thread's messages and state, and the run the agent works on, as Server-Sent Events |
 | `POST …/threads/<threadId>/stop` | `204`; stops the thread's run, if there is one |
 
@@ -435,7 +435,7 @@ result of a client's tool reaches the waiting agent as text only, so files in it
 `send_file` in this run, which puts a copy of a file into the conversation. The `content` of its
 `TOOL_CALL_RESULT` is a list then: a text part, and the file, whose `metadata` has
 `"audience": ["user"]`. A call that fails has a plain text. This has nothing to do with `lamp show`, with
-which the agent asks the person to look at its desktop; that does not go over AG-UI.
+which the agent asks the person to look at its desktop; see "The agent's desktop" below.
 
 **In a snapshot**, a `user` or `tool` message with files has a list of parts as its `content`. Each
 file has a `source` of the type `url`. A message without files has a plain text.
@@ -478,6 +478,48 @@ Limits:
 - A file the agent sends may have 64 MiB.
 - The agent can write in the directory its files are in. It cannot make the server return a file from
   elsewhere, but it can change what one of them contains. One it makes larger than 64 MiB is answered with `404`.
+
+## The agent's desktop
+
+Built (2026-12-20). `Watching_The_Agents_Desktop_Over_AG_UI_Spec` describes it. AG-UI has no way to
+stream a desktop, so this is oillamp's own, and other clients never see it.
+
+**Asking.** A run with `forwardedProps.oillamp.watchesDesktop: true` tells the agent that `lamp show`
+shows the person its desktop. When the agent runs `lamp show "what it is"` during the run
+(`LampEvent.LookAtDesktop`), the run's stream gets an activity, which AG-UI has clients pass over when
+they do not know its type:
+
+```json
+{"type": "ACTIVITY_SNAPSHOT", "messageId": "<uuid>-desktop", "activityType": "oillamp.desktop",
+ "content": {"what": "what it is", "url": "https://agent.example.com/agent/desktop"}}
+```
+
+The address is made as those of files are. The activity is not kept: a client that opens the thread
+later does not see it. Without `watchesDesktop` and with `acceptsFiles`, the agent is told to send a
+screenshot from `lamp screenshot` instead.
+
+**Watching.** The person may watch the desktop at any time, also before the agent runs `lamp show`,
+as in Genies: `can` in the list of threads names `desktop`, so that a client offers it only where the
+server has one. `GET …/desktop?width=<w>&height=<h>` with the token streams the desktop as
+`multipart/x-mixed-replace; boundary=oillamp-desktop`, each part a JPEG with `Content-Length`. The
+size is that of the panel the client shows the desktop in, in the desktop's pixels, from 200 by 200
+up to 3840 by 2160. The server asks the desktop to take it, as Genies does with its panel, and waits
+up to two seconds for the first picture at that size. A recorded desktop keeps its own size; its
+pictures are then made smaller to fit. A picture goes out after each change, at most five a second,
+and the same one again after two quiet seconds, by which the server learns that the client has gone.
+Then it asks the desktop to take its own size again (`display.width` and `display.height`).
+
+**One at a time.** The desktop has one size, so one client watches it. Another client's
+`GET /desktop` is refused meanwhile with `409` and `Oillamp-Refusal: desktop-taken`. A client may name
+itself with the parameter `watcher`, up to 128 characters of its own choosing. A `GET /desktop` under
+the `watcher` that watches now ends that client's stream and is served at once, such as when its panel
+changed its size: the server would learn that the old connection is gone only when a write to it
+fails, seconds later. A program on the
+lamp's machine that opens the desktop itself, such as Genies, is not counted: it and a client may ask
+for different sizes, and the last request wins.
+
+The server reads the desktop through `Lamp.desktop()`, the VNC socket, and only looks: it sends no
+pointer or keys.
 
 ## Any AG-UI client
 

@@ -92,6 +92,8 @@ final class RunFeed {
     /// Has the person told that the agent is done, or asks something, by what the client of the latest
     /// AG-UI run asked for. Nothing once they stopped the agent themselves.
     private Runnable tellPerson;
+    /// Whether the client of the latest AG-UI run watches desktops.
+    private boolean watchesDesktop;
 
     /// A feed whose lamp run [#start] starts.
     ///
@@ -100,9 +102,11 @@ final class RunFeed {
     /// @param state       the thread's shared state as the run begins, as JSON text
     /// @param clientTools the names of the tools the client carries out
     /// @param tellPerson  run when the AG-UI run ends, other than by the person's own doing
+    /// @param watchesDesktop whether the client shows the agent's desktop when the agent runs `lamp show`
     /// @param whenOver    told when the agent is done, before any client is
     RunFeed(String threadId, String runId, Iterable<LampMessage> before, Optional<LampMessage.ToAgent> message,
-            Optional<String> state, Set<String> clientTools, Runnable tellPerson, Consumer<RunFeed> whenOver) {
+            Optional<String> state, Set<String> clientTools, Runnable tellPerson, boolean watchesDesktop, Consumer<RunFeed> whenOver) {
+        this.watchesDesktop = watchesDesktop;
         this.threadId = threadId;
         this.messages = new RunMessages(before, message);
         this.state = state;
@@ -175,10 +179,13 @@ final class RunFeed {
     ///
     /// @param next what the client sent along, for when the agent has finished this lamp run
     /// @param tellPerson run when this AG-UI run ends, other than by the person's own doing
+    /// @param watchesDesktop whether the client shows the agent's desktop when the agent runs `lamp show`
     /// @return empty when the agent no longer waits, such as because another client answered
-    synchronized Optional<Follower> resume(String runId, Tuple<RunInput.Message.ToolResult> results, Optional<Next> next, Runnable tellPerson) {
+    synchronized Optional<Follower> resume(String runId, Tuple<RunInput.Message.ToolResult> results, Optional<Next> next, Runnable tellPerson,
+                                           boolean watchesDesktop) {
         if (owedByClient().isEmpty()) return Optional.empty();
         this.tellPerson = tellPerson;
+        this.watchesDesktop = watchesDesktop;
         phase = new Phase.Working(runId, next);
         Translation.Given given = translation.given(results);
         translation = given.after();
@@ -186,6 +193,13 @@ final class RunFeed {
         Follower follower = follow(List.of(started()));
         given.answerNow().ifPresent(this::answer);
         return Optional.of(follower);
+    }
+
+    /// The agent asks the person to look at its desktop, saying it shows `what`. The followers of
+    /// the AG-UI run in progress are told if its client watches desktops.
+    synchronized void showDesktop(String what) {
+        if (phase instanceof Phase.Working && watchesDesktop)
+            send(List.of(new AgUiEvent.DesktopShown(UUID.randomUUID() + "-desktop", what)));
     }
 
     /// The client of `follower` is gone. The agent works on.

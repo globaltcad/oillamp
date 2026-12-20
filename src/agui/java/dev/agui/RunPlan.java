@@ -369,14 +369,20 @@ sealed interface RunPlan {
             that does not hold for this message. They see what you write, but neither your desktop \
             nor the files in your sandbox.\s""";
 
+    /// What an agent is told whose person's app shows its desktop.
+    String SHOWING_THE_DESKTOP = """
+            That app shows them your desktop live when you run `lamp show "what it is"`, beside or above the \
+            conversation, at the size of the panel they watch it in, and they can close it. Positions \
+            from an older screenshot are then wrong.""";
+
     /// `prompt`, with the client's context and tools. AG-UI lets a description be empty, and the
     /// agent needs one.
     private static LampPrompt withWhatTheClientGives(LampPrompt prompt, RunInput input) {
         prompt = prompt.withContext("where this message comes from", WHERE_IT_COMES_FROM
-                + (input.options().acceptsFiles()
-                        ? "To give them a file, use your tool `send_file`. `lamp show` does not reach that app: to show them your screen, "
-                          + "take a screenshot with `lamp screenshot` and send it with `send_file`."
-                        : "That app takes no files from you."));
+                + (input.options().acceptsFiles() ? "To give them a file, use your tool `send_file`. " : "That app takes no files from you. ")
+                + (input.options().watchesDesktop() ? SHOWING_THE_DESKTOP
+                   : input.options().acceptsFiles() ? "`lamp show` does not reach that app: to show them your screen, "
+                                                      + "take a screenshot with `lamp screenshot` and send it with `send_file`." : ""));
         for (RunInput.Context context : input.context())
             prompt = prompt.withContext(context.description().isBlank() ? "what the client says" : context.description(), context.value());
         if (!input.tools().isEmpty())

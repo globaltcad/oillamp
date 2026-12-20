@@ -165,6 +165,79 @@ class AgUiClient {
         }
     }
 
+    /**
+     * The agent's desktop as a client watches it, `GET /desktop?width=…&height=…`: the server's
+     * answer, and the pictures it streams, one JPEG at a time.
+     */
+    static class DesktopWatch implements Closeable {
+        /** The HTTP status. */
+        int status
+        /** The response's headers, by lowercase name. */
+        Map<String, List<String>> headers
+        /** The body of an answer that is no stream of pictures, such as a refusal's reason. */
+        String text = ''
+        private InputStream body
+
+        /** The next picture the server sends, decoded; fails when none comes within ten seconds. */
+        java.awt.image.BufferedImage nextPicture() {
+            var reading = java.util.concurrent.CompletableFuture.supplyAsync { readPart() }
+            byte[] jpeg = reading.get(10, java.util.concurrent.TimeUnit.SECONDS)
+            javax.imageio.ImageIO.read(new ByteArrayInputStream(jpeg))
+        }
+
+        /** The next picture that is not the colour `rgb` in its middle, as a stream sends again what it sent before. */
+        java.awt.image.BufferedImage nextPictureOtherThan(int rgb) {
+            var deadline = System.currentTimeMillis() + 10_000
+            while (true) {
+                var picture = nextPicture()
+                if (!sameColour(colourAtTheMiddleOf(picture), rgb)) return picture
+                assert System.currentTimeMillis() < deadline : 'no other picture came'
+            }
+        }
+
+        /** One part of `multipart/x-mixed-replace`: its headers up to an empty line, then `Content-Length` bytes. */
+        private byte[] readPart() {
+            int length = -1
+            String line
+            while ((line = readLine()) != null) {
+                if (line.isEmpty() && length >= 0) break
+                if (line.toLowerCase().startsWith('content-length:')) length = line.substring(15).trim() as int
+            }
+            assert length >= 0 : 'the stream ended'
+            body.readNBytes(length)
+        }
+
+        private String readLine() {
+            var line = new ByteArrayOutputStream()
+            int b
+            while ((b = body.read()) >= 0 && b != 10) if (b != 13) line.write(b)
+            b < 0 && line.size() == 0 ? null : line.toString(StandardCharsets.US_ASCII)
+        }
+
+        @Override void close() { body?.close() }
+    }
+
+    /** The colour at the middle of `picture`, as `0xRRGGBB`. */
+    static int colourAtTheMiddleOf(java.awt.image.BufferedImage picture) { picture.getRGB(picture.width.intdiv(2), picture.height.intdiv(2)) & 0xffffff }
+
+    /** Whether two colours are the same but for what JPEG changes of them. */
+    static boolean sameColour(int one, int other) {
+        [16, 8, 0].every { Math.abs(((one >> it) & 0xff) - ((other >> it) & 0xff)) <= 24 }
+    }
+
+    /** Begins to watch the agent's desktop at `width` by `height` pixels, with the client's token, as `watcher` if it is given. */
+    DesktopWatch watchDesktop(int width, int height, String watcher = null) {
+        var query = "width=${width}&height=${height}" + (watcher == null ? '' : "&watcher=${URLEncoder.encode(watcher, StandardCharsets.UTF_8)}")
+        var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/desktop?${query}"))
+                .header('Authorization', 'Bearer ' + token).GET().build(), HttpResponse.BodyHandlers.ofInputStream())
+        var watch = new DesktopWatch(status: response.statusCode(), headers: response.headers().map(), body: response.body())
+        if (watch.status != 200) {
+            watch.text = response.body().text
+            watch.close()
+        }
+        watch
+    }
+
     /** The browser's preflight for a web page from `origin`: `OPTIONS /`, without a token. */
     HttpResponse<String> preflight(String origin) {
         http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))

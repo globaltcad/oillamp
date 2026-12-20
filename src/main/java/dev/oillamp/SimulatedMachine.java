@@ -1,6 +1,11 @@
 package dev.oillamp;
 
 import java.io.EOFException;
+import java.util.function.Consumer;
+import java.nio.charset.StandardCharsets;
+import java.nio.channels.Channels;
+import java.io.DataOutputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
@@ -70,6 +75,7 @@ final class SimulatedMachine implements Machine {
     private final boolean interactive;
     private final Set<String> passThrough;
     private final Set<String> deadEndpoints;
+    private final Optional<Machine.SimulatedDesktop> desktop;
     private final Set<String> refusedWindows;
     private final Duration terminalStaysOpen;
     private final boolean terminalConnects;
@@ -99,6 +105,7 @@ final class SimulatedMachine implements Machine {
     private SimulatedMachine(Builder builder) {
         this.passThrough = Set.copyOf(builder.passThrough);
         this.deadEndpoints = Set.copyOf(builder.deadEndpoints);
+        this.desktop = builder.desktop;
         this.refusedWindows = Set.copyOf(builder.refusedWindows);
         this.terminalStaysOpen = builder.terminalStaysOpen;
         this.terminalConnects = builder.terminalConnects;
@@ -387,7 +394,160 @@ final class SimulatedMachine implements Machine {
         ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
         server.bind(UnixDomainSocketAddress.of(socket));
         listening.put(socket.toString(), server);
-        Thread.ofVirtual().name("simulated-sandbox-" + name).start(() -> accept(server));
+        Optional<Machine.SimulatedDesktop> shown = name.equals("vnc.sock") ? desktop : Optional.empty();
+        Thread.ofVirtual().name("simulated-sandbox-" + name).start(() -> {
+            if (shown.isPresent()) serveDesktop(server, shown.get());
+            else accept(server);
+        });
+    }
+
+
+    /// Serves viewers of `desktop` on `server` until it closes, as wayvnc does in a real sandbox:
+    /// RFB 3.8 without a password. It sends pixels only in the format the AG-UI server's viewer asks
+    /// for: 32 bits, blue in the first byte, red in the third. It knows the client messages of RFC
+    /// 6143, and the SetDesktopSize request of its ExtendedDesktopSize extension.
+    private static void serveDesktop(ServerSocketChannel server, Machine.SimulatedDesktop desktop) {
+        while (server.isOpen()) {
+            try {
+                SocketChannel channel = server.accept();
+                Thread.ofVirtual().name("simulated-desktop-viewer").start(() -> new DesktopViewer(channel, desktop).run());
+            } catch (IOException closed) {
+                return;
+            }
+        }
+    }
+
+    /// One viewer's connection.
+    private static final class DesktopViewer {
+        private final Machine.SimulatedDesktop desktop;
+        private final SocketChannel channel;
+        private final DataInputStream in;
+        private final DataOutputStream out;
+        /// The viewer asked for an update, and gets one with the next change.
+        private boolean waiting;
+        /// The desktop changed while the viewer did not wait; it gets the change with its next request.
+        private boolean missed;
+        /// The change missed was a size this viewer asked for.
+        private boolean missedItsSize;
+        /// Tells this viewer of a change of the desktop, and who made it.
+        private final Consumer<Object> told = by -> changed(by == this);
+
+        DesktopViewer(SocketChannel channel, Machine.SimulatedDesktop desktop) {
+            this.channel = channel;
+            this.desktop = desktop;
+            this.in = new DataInputStream(Channels.newInputStream(channel));
+            this.out = new DataOutputStream(Channels.newOutputStream(channel));
+        }
+
+        void run() {
+            try (channel) {
+                greet();
+                desktop.connected(told);
+                while (true) read(in.readUnsignedByte());
+            } catch (EOFException | java.nio.channels.ClosedChannelException gone) {
+                // The viewer went away, which is how a viewer ends.
+            } catch (IOException gone) {
+                // The same, with the connection reset.
+            } finally {
+                desktop.disconnected(told);
+            }
+        }
+
+        private void greet() throws IOException {
+            out.write("RFB 003.008\n".getBytes(StandardCharsets.US_ASCII));
+            in.readNBytes(12);
+            out.write(new byte[] {1, 1});                // one security type: none
+            in.readUnsignedByte();
+            out.writeInt(0);                             // security passed
+            in.readUnsignedByte();                       // shared or not: a simulated desktop shares
+            byte[] name = "simulated sandbox".getBytes(StandardCharsets.UTF_8);
+            int[] now = desktop.now();
+            out.writeShort(now[0]);
+            out.writeShort(now[1]);
+            out.write(new byte[] {32, 24, 0, 1, 0, (byte) 255, 0, (byte) 255, 0, (byte) 255, 16, 8, 0, 0, 0, 0});
+            out.writeInt(name.length);
+            out.write(name);
+            out.flush();
+        }
+
+        private void read(int type) throws IOException {
+            switch (type) {
+                case 0 -> in.skipNBytes(19);                                   // SetPixelFormat
+                case 2 -> { in.skipNBytes(1); in.skipNBytes(4L * in.readUnsignedShort()); }   // SetEncodings
+                case 3 -> {                                                    // FramebufferUpdateRequest
+                    boolean incremental = in.readUnsignedByte() != 0;
+                    in.skipNBytes(8);
+                    boolean now, asked;
+                    synchronized (this) {
+                        waiting = true;
+                        now = !incremental || missed;
+                        asked = missedItsSize;
+                        missed = false;
+                        missedItsSize = false;
+                    }
+                    if (now) changed(asked);
+                }
+                case 4 -> in.skipNBytes(7);                                    // KeyEvent
+                case 5 -> in.skipNBytes(5);                                    // PointerEvent
+                case 6 -> { in.skipNBytes(3); in.skipNBytes(Integer.toUnsignedLong(in.readInt())); }   // ClientCutText
+                case 251 -> {                                                  // SetDesktopSize
+                    in.skipNBytes(1);
+                    int w = in.readUnsignedShort(), h = in.readUnsignedShort();
+                    int screens = in.readUnsignedByte();
+                    in.skipNBytes(1 + 16L * screens);
+                    desktop.resize(w, h);
+                    desktop.changed(this);
+                }
+                default -> throw new IOException("a message no viewer sends: " + type);
+            }
+        }
+
+        /// Sends the whole desktop if the viewer waits for it, with its new size first if it
+        /// changed. `asked` says whether this viewer asked for that size.
+        synchronized void changed(boolean asked) {
+            if (!waiting) {
+                missed = true;
+                missedItsSize |= asked;
+                return;
+            }
+            waiting = false;
+            int[] now = desktop.now();
+            int w = now[0], h = now[1], colour = now[2];
+            try {
+                out.writeByte(0);
+                out.writeByte(0);
+                out.writeShort(2);
+                // The size, as ExtendedDesktopSize says it: who changed it, and that it went well.
+                out.writeShort(asked ? 1 : 0);
+                out.writeShort(0);
+                out.writeShort(w);
+                out.writeShort(h);
+                out.writeInt(-308);
+                out.write(new byte[] {1, 0, 0, 0});
+                out.writeInt(1);
+                out.writeShort(0);
+                out.writeShort(0);
+                out.writeShort(w);
+                out.writeShort(h);
+                out.writeInt(0);
+                // The pixels, raw.
+                out.writeShort(0);
+                out.writeShort(0);
+                out.writeShort(w);
+                out.writeShort(h);
+                out.writeInt(0);
+                byte[] row = new byte[w * 4];
+                for (int x = 0; x < w; x++) {
+                    row[4 * x] = (byte) colour;
+                    row[4 * x + 1] = (byte) (colour >> 8);
+                    row[4 * x + 2] = (byte) (colour >> 16);
+                }
+                for (int y = 0; y < h; y++) out.write(row);
+                out.flush();
+            } catch (IOException gone) {
+                // The viewer went away; its reading thread ends the connection.
+            }
+        }
     }
 
     /// A simulated server: it answers, reads whatever is sent, and goes away when the client does.
@@ -1599,6 +1759,7 @@ final class SimulatedMachine implements Machine {
         private final List<String> foreignSubIds = new ArrayList<>();
         private final List<String> passThrough = new ArrayList<>();
         private final List<String> deadEndpoints = new ArrayList<>();
+        private Optional<Machine.SimulatedDesktop> desktop = Optional.empty();
         private final List<String> refusedWindows = new ArrayList<>();
 
         /// How long a simulated window stays open.
@@ -1717,6 +1878,8 @@ final class SimulatedMachine implements Machine {
         public void randomToken(String token) { this.randomToken = token; }
         public void scriptCommand(String prefix, Outcome outcome) { scriptedCommands.put(prefix, outcome); }
         public void filesystemType(String type) { this.filesystemType = type; }
+        public void desktop(Machine.SimulatedDesktop desktop) { this.desktop = Optional.of(desktop); }
+
         public void endpointRefusingConnections(String socketFileName) {
             deadEndpoints.add(socketFileName);
         }
