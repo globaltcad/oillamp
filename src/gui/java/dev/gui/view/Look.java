@@ -5,6 +5,7 @@ import java.awt.Color;
 import javax.swing.AbstractButton;
 import javax.swing.ButtonModel;
 import javax.swing.JComponent;
+import javax.swing.JTextField;
 import javax.swing.text.JTextComponent;
 
 import dev.gui.model.Fonts;
@@ -90,7 +91,7 @@ final class Look extends StyleSheet {
         add(group(Skin.DESKTOP), it -> island(p, p.NIGHT(), it));
         // A page of the genie, or the settings: the night, lit by the lamp, with the sea all
         // around it. Its content gives up as much of its own padding.
-        add(group(Skin.PAGE), it -> lamplit(p, island(p, p.NIGHT(), it)).margin(SEA_ABOVE, CANAL, SEA_BELOW, 0).padding(0));
+        add(group(Skin.PAGE), it -> sunken(p, lamplit(p, island(p, p.NIGHT(), it)).margin(SEA_ABOVE, CANAL, SEA_BELOW, 0).padding(0)));
         // Under the header, what the genie's lamp asks of the user: the brass along its left.
         add(group(Skin.BANNER), it -> island(p, p.YOURS(), it)
             .borderAt(UI.Edge.LEFT, 3, p.BRASS())
@@ -164,8 +165,7 @@ final class Look extends StyleSheet {
             )
         );
         add(type(AbstractButton.class).group(Skin.FLAME_BUTTON), it ->
-            lit(FLAME_HOVER, it
-                .backgroundColor(p.FLAME())
+            lit(FLAME_HOVER, raised(p, p.FLAME(), it)
                 .foregroundColor(p.ON_FLAME())
                 .borderRadius(10)
                 .border(0, p.FLAME())
@@ -177,8 +177,7 @@ final class Look extends StyleSheet {
             )
         );
         add(type(AbstractButton.class).group(Skin.QUIET_BUTTON), it ->
-            lit(hover, it
-                .backgroundColor(p.RAISED())
+            lit(hover, raised(p, p.RAISED(), it)
                 .foregroundColor(p.TEXT())
                 .borderRadius(10)
                 .border(1, p.BORDER())
@@ -198,20 +197,23 @@ final class Look extends StyleSheet {
                 .cursor(UI.Cursor.HAND)
             )
         );
-        add(type(JTextComponent.class).group(Skin.INPUT), it -> it
-            .backgroundColor(p.RAISED())
-            .foregroundColor(p.TEXT())
-            .borderRadius(10)
-            .border(1, p.BORDER())
-            .padding(6, 10, 6, 10)
-            .componentFont(f -> f.family(fonts.FONT()).size(13).color(p.TEXT()))
-        );
-        add(group(Skin.COMPOSER), it -> it
+        // A longer text stands in a box of its own, such as the composer, and only that is stamped.
+        add(type(JTextComponent.class).group(Skin.INPUT), it -> {
+            var field = it
+                .backgroundColor(p.RAISED())
+                .foregroundColor(p.TEXT())
+                .borderRadius(10)
+                .border(1, p.BORDER())
+                .padding(6, 10, 6, 10)
+                .componentFont(f -> f.family(fonts.FONT()).size(13).color(p.TEXT()));
+            return it.component() instanceof JTextField ? stamped(p, field) : field;
+        });
+        add(group(Skin.COMPOSER), it -> stamped(p, it
             .backgroundColor(p.CARD())
             .borderRadius(14)
             .border(1, p.BORDER())
             .padding(8)
-        );
+        ));
         // The schedule: choices as chips, the days of a calendar, jobs as tiles, and times.
         add(type(AbstractButton.class).group(Skin.CHIP), it ->
             lit(hover, it
@@ -261,16 +263,73 @@ final class Look extends StyleSheet {
             .border(0, p.TRANSPARENT());
     }
 
+    // In an etched palette the light falls from the top left, on everything alike: what stands out
+    // has its upper left edges lit and its lower right ones in shade, and what is stamped into the
+    // surface the other way round. The surfaces themselves stay matt.
+
+    /// `it`, a button of `ground`: in an etched palette standing out a little; flat otherwise.
+    static <C extends JComponent> ComponentStyleDelegate<C> raised(Palette p, Color ground, ComponentStyleDelegate<C> it) {
+        ComponentStyleDelegate<C> flat = it.backgroundColor(ground);
+        if (!p.ETCHED()) return flat;
+        // On a light metal, light has to be stronger to show; on a dark one, it soon looks like gloss.
+        boolean dark = ContrastUtil.luminance(ground) < 0.18;
+        return flat
+            .gradient("matt", g -> g
+                .span(UI.Span.TOP_LEFT_TO_BOTTOM_RIGHT)
+                .colors(new Color(255, 255, 255, dark ? 8 : 40), new Color(255, 255, 255, 0))
+                .clipTo(UI.ComponentArea.BODY)
+            )
+            .shadow("lit edge", s -> s
+                .color(new Color(255, 255, 255, dark ? 20 : 120))
+                .offset(1, 1).blurRadius(1).spreadRadius(0).isInset(true)
+            );
+    }
+
+    /// `it`, a field with a border: in an etched palette stamped into the surface, with the shadow of
+    /// its upper left edges on its floor; as it is otherwise.
+    private static <C extends JComponent> ComponentStyleDelegate<C> stamped(Palette p, ComponentStyleDelegate<C> it) {
+        if (!p.ETCHED()) return it;
+        Color shade = ContrastUtil.mix(p.BORDER(), Color.BLACK, p.isDark() ? 0.45 : 0.14);
+        Color lit = ContrastUtil.mix(p.BORDER(), Color.WHITE, p.isDark() ? 0.08 : 0.45);
+        return it
+            .borderColors(shade, lit, lit, shade)
+            .shadow("cut", s -> s
+                .color(new Color(0, 0, 0, p.isDark() ? 80 : 30))
+                .offset(1, 1).blurRadius(3).spreadRadius(0).isInset(true)
+            );
+    }
+
+    /// `it`, a page: in an etched palette lying a little lower than the surface around it, whose upper
+    /// left edges cast a faint, wide shadow on it, and whose lower right ones catch a little light.
+    private static <C extends JComponent> ComponentStyleDelegate<C> sunken(Palette p, ComponentStyleDelegate<C> it) {
+        if (!p.ETCHED()) return it;
+        return it
+            .shadow("cut", s -> s
+                .color(new Color(0, 0, 0, p.isDark() ? 95 : 38))
+                .offset(2, 2).blurRadius(7).spreadRadius(0).isInset(true)
+            )
+            .shadow("lit edge", s -> s
+                .color(new Color(255, 255, 255, p.isDark() ? 16 : 130))
+                .offset(-1, -1).blurRadius(1).spreadRadius(0).isInset(true)
+            );
+    }
+
+    /// `it`, a field in a box of its own, which needs no second one: not stamped.
+    static <C extends JComponent> ComponentStyleDelegate<C> unstamped(Palette p, ComponentStyleDelegate<C> it) {
+        return it.shadow("cut", s -> s.color(p.TRANSPARENT()));
+    }
+
     /// `it`, with the lamp's glow from its top, a little left of the middle, fading out toward
-    /// its far corner.
+    /// its far corner; in an etched palette, with the light from its top left.
     private static <C extends JComponent> ComponentStyleDelegate<C> lamplit(Palette p, ComponentStyleDelegate<C> it) {
         return it.gradient("lamplight", g -> g
             .type(UI.GradientType.RADIAL)
             .boundary(UI.ComponentBoundary.OUTER_TO_EXTERIOR)
             .span(UI.Span.TOP_LEFT_TO_BOTTOM_RIGHT)
-            .offset(it.componentWidth() * 0.35, 0)
+            .offset(it.componentWidth() * (p.ETCHED() ? 0.05 : 0.35), 0)
             .size(Math.max(it.componentWidth(), it.componentHeight()) * 0.9f)
-            .colors(p.GLOW(), p.TRANSPARENT())
+            // Light on metal fades out as light; fading to the black of TRANSPARENT leaves a grey ring.
+            .colors(p.GLOW(), p.ETCHED() ? ViewPartsUtil.withAlpha(p.GLOW(), 0) : p.TRANSPARENT())
             .clipTo(UI.ComponentArea.BODY)
         );
     }

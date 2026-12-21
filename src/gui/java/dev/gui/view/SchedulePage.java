@@ -477,7 +477,7 @@ final class SchedulePage {
                 )
                 .add(
                     button(words.viewAsString(Lang.SchedulePage::STOP)).group(Skin.QUIET_BUTTON).isVisibleIf(working)
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.STOP, p.TEXT())))
+                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.STOP, p.TEXT(), p)))
                     .withTooltip(words.viewAsString(Lang.SchedulePage::STOP_THIS_RUN_WHAT_THE_GENIE_DID_SO_FAR_IS_KEPT))
                     .onClick(_ -> app.stopRun(selected(), moment.run()))
                 )
@@ -498,7 +498,7 @@ final class SchedulePage {
             .add("growx, wmin 0",
                 panel("fill, wrap 1, ins 22 18 22 18, gap 8", "[grow, center]").group(Skin.TILE)
                 .isVisibleIf(none)
-                .add(ViewPartsUtil.lamp(Val.of(Genie.Phase.ASLEEP), 56))
+                .add(ViewPartsUtil.lamp(Val.of(Genie.Phase.ASLEEP), palette, 56))
                 .add("growx, wmin 0",
                     ViewPartsUtil.words(theme, words.viewAsString(Lang.SchedulePage::NOTHING_ON_THE_SCHEDULE_YET), 15, 2f, Palette::TEXT)
                     .withStyle(it -> it.text(t -> t.placement(UI.Placement.TOP)))
@@ -552,7 +552,7 @@ final class SchedulePage {
                 )
                 .add("top",
                     button("").group(Skin.ICON_BUTTON).withTooltip(words.viewAsString(Lang.SchedulePage::CHANGE_SWITCH_OFF_OR_REMOVE_THIS_JOB))
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.MORE, p.SUBTEXT())))
+                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.MORE, p.SUBTEXT(), p)))
                     .onMousePress(it -> ViewPartsUtil.toggleBelow(it.getEvent(), () -> menu(id)))
                     .onPressed(Keyboard.Key.SPACE, it -> ViewPartsUtil.toggleBelow(it.getEvent(), () -> menu(id)))
                 )

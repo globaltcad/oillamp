@@ -678,7 +678,7 @@ final class HostAccessPage {
                 .add("top, gaptop 2",
                     label("")
                     .withStyle(palette, (p, it) -> it
-                        .icon(SignSvgUtil.sign(SignSvgUtil.SLEEP, p.BRASS()))
+                        .icon(SignSvgUtil.sign(SignSvgUtil.SLEEP, p.BRASS(), p))
                     )
                 )
                 .add("growx, wmin 0",

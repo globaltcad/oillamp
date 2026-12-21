@@ -40,7 +40,10 @@ back to the genie's chat.
 Under Personalization the user picks the palette, the language and the tone: *Playful*, the
 genie's voice, or *Technical*, which speaks of sandboxes, agents, starting and stopping. In the
 technical tone the app names itself *Oillamp - GUI*, hides the genie mascot everywhere, and
-skips the waking animation. Language and tone take effect at once, and awake genies are given new
+skips the waking animation. It also turns from plum, paper and amber to graphite and steel, with
+the lamp, the signs and the fields etched into the surface, like the name on the wallpaper of a
+lamp's desktop (`Palette.GRAPHITE` and `Palette.STEEL`). The light falls from the top left on
+all of them (`Look`). Language and tone take effect at once, and awake genies are given new
 instructions in them without their lamps going out. So is a genie left running, when the app opens
 again and joins its lamp. Each is kept in `look.json` only once the user picks it: picking a
 language leaves the tone to the way the app is started, and picking a tone leaves the language to

@@ -4,6 +4,7 @@ import dev.gui.Genies
 import dev.gui.genie.Shelf
 import dev.gui.genie.SystemLook
 import dev.gui.model.Genie
+import dev.gui.model.Lang
 import dev.gui.model.Palette
 import dev.gui.model.Settings
 import oillamp.ScenarioHost
@@ -134,6 +135,56 @@ class FittingInWithTheDesktopSpec extends Specification {
         cleanup:
             var done = new CountDownLatch(1)
             SwingUtilities.invokeAndWait { again?.quit(false, Optional.empty(), { done.countDown() }) }
+            done.await(60, TimeUnit.SECONDS)
+    }
+
+    def 'the technical tone brings a palette of its own, as dark or as light as the one the user picked'() {
+        reportInfo """
+            Let's consider a user who has Genies in its dark palette, a lamp burning at night, and
+            changes the tone from playful to technical: the window turns from plum and amber to
+            graphite and steel, and what is drawn on it looks etched into it. It stays dark. When
+            they then switch to the light palette, they get brushed steel instead of warm paper,
+            and back in the playful tone, the warm paper. The shelf only keeps that they
+            picked light, so the next start finds the palette of whatever tone it comes in; and
+            changing the tone alone picks neither, and leaves dark or light to the desktop.
+        """
+        given: 'Genies in the playful tone, in the dark palette'
+            var sandbox = new ScenarioHost(tmp)
+            sandbox.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(80)) }
+            var shelf = sandbox.home.resolve('genies')
+            var dark = { String name -> name == 'GTK_THEME' ? Optional.of('Adwaita:dark') : Optional.<String>empty() }
+            Genies app = Genies.open(shelf, Tuple.of(Genie), Settings.defaults(), sandbox.launcher, dark)
+
+        expect:
+            app.state().get().palette() == Palette.DARK
+            !app.state().get().palette().ETCHED()
+
+        when: 'the user chooses the technical tone'
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(it.lang().withTone(Lang.Tone.TECHNICAL)) } }
+
+        then:
+            app.state().get().palette() == Palette.GRAPHITE
+            app.state().get().palette().isDark()
+            app.state().get().palette().ETCHED()
+            new Shelf(shelf).palette() == Optional.empty()
+
+        when: 'they switch to the light palette'
+            SwingUtilities.invokeAndWait { app.state().update { it.withPalette(Palette.LIGHT) } }
+
+        then:
+            app.state().get().palette() == Palette.STEEL
+            !app.state().get().palette().isDark()
+            new Shelf(shelf).palette() == Optional.of(Palette.LIGHT)
+
+        when: 'they go back to the playful tone'
+            SwingUtilities.invokeAndWait { app.state().update { it.withLang(it.lang().withTone(Lang.Tone.PLAYFUL)) } }
+
+        then:
+            app.state().get().palette() == Palette.LIGHT
+
+        cleanup:
+            var done = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app?.quit(false, Optional.empty(), { done.countDown() }) }
             done.await(60, TimeUnit.SECONDS)
     }
 
