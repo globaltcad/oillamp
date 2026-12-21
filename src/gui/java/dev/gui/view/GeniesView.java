@@ -77,6 +77,14 @@ public final class GeniesView extends JPanel {
     private static final int ROW_HEIGHT = 23;
     /// How far the highlight of the row under the pointer stays from the rows above and below it.
     private static final int ROW_GAP = 1;
+    /// Below this width of the chat, in the window's units, as on a phone, the composer's buttons
+    /// stand in a row above its text, which then has the whole width. A tablet has room for them
+    /// beside it.
+    private static final int BUTTONS_BESIDE_TEXT_FROM = 480;
+    /// Below this height of the chat, the outbox keeps to one row, which leaves room to write.
+    private static final int TWO_OUTBOX_ROWS_FROM = 450;
+    /// The least and the most height of the composer's text; a longer one scrolls.
+    private static final int LEAST_TEXT = 36, MOST_TEXT = 160;
 
     private final Var<GeniesState> state;
     private final Genies app;
@@ -1441,7 +1449,7 @@ public final class GeniesView extends JPanel {
                 panel(state.viewAs(Layout.class, GeniesView::arrangement)).withMinSize(0, 0)
                 .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
                 .add(
-                    panel("fill, wrap 1, ins 0, gap 0, hidemode 3", "[grow]", "[grow][][]").group(Skin.PAGE)
+                    panel("fill, wrap 1, ins 0, gap 0, hidemode 3", "[grow]", "[grow, shrinkprio 200][]").group(Skin.PAGE)
                     .withMinSize(0, 0)
                     // The chat keeps its sea in its parts' own room at its edges, so they stay
                     // where they are, rather than giving it up from a scroll bar as a page does.
@@ -1455,9 +1463,10 @@ public final class GeniesView extends JPanel {
                             catching(theme.get(), chatWords.get(), genie.get().name(), fileDrop.destination(), it.componentWidth(), it.componentHeight(), status.progress())
                         )
                     )
-                    .add("grow, push, wmin 0", transcript())
-                    .add("growx, wmin 0", outbox())
-                    .add("growx, wmin 0", bottomBar())
+                    // Where height is short, the conversation, which scrolls, gives way first, so
+                    // that nothing under it is cut off.
+                    .add("grow, push, wmin 0, hmin 0", transcript())
+                    .add("growx, wmin 0", underTheConversation())
                 )
                 .add(splitGrip(shown))
                 .add(desktopPane(shown))
@@ -1763,22 +1772,55 @@ public final class GeniesView extends JPanel {
             );
     }
 
+    /*
+     *  Under the conversation, in a column as wide as it is, centered as it is:
+     *
+     *      OUTBOX [file ✕] [file ✕]              the genie's outbox, if anything is in it
+     *      Juniper is answering in another…      why nothing can be sent, if so
+     *      ┌──────────────────────────────┐
+     *      │ the card                     │      the composer; or a sleeping genie's status, with
+     *      └──────────────────────────────┘      Wake; or New conversation, in the overview
+     *
+     *  There is one card, and what is in it follows the genie, so it stays where it is while the
+     *  genie wakes and the composer takes the place of its progress.
+     */
+    private UIForAnySwing<?, ?> underTheConversation() {
+        Val<Boolean> answeringElsewhere = genie.viewAs(Boolean.class, it -> it.conversations().aside().isPresent());
+        return
+            box("fill, ins 4 18 16 18", "[grow, center]")
+            .add("growx, wmin 0, wmax " + ChatRows.COLUMN,
+                box("fillx, wrap 1, ins 0, gap 0, hidemode 3", "[grow]")
+                .add("growx, wmin 0, gapbottom 4", outbox())
+                .add("growx, wmin 0, hmin pref, gapbottom 4",
+                    ViewPartsUtil.wrapped(
+                        theme,
+                        Viewable.of(String.class, name, chatWords, (who, words) -> words.IS_ANSWERING_IN_ANOTHER_CONVERSATION(who)),
+                        Palette::SUBTEXT,
+                        answeringElsewhere
+                    )
+                )
+                .add("growx, wmin 0, gaptop 6", card())
+            );
+    }
+
     /// The files in the genie's outbox, any of which the user can save.
     private UIForAnySwing<?, ?> outbox() {
+        Val<Integer> rowsShown = state.viewAs(Integer.class, it -> it.chatHeight() < TWO_OUTBOX_ROWS_FROM ? 1 : 2);
         return
-            box("fill, ins 4 18 4 18, gap 8, hidemode 3", "[][grow]")
+            box("fill, ins 0, gap 8, hidemode 3", "[][grow]")
             .isVisibleIf(handouts.viewAs(Boolean.class, it -> !it.isEmpty()))
             .add("top, gaptop 6", label(chatWords.viewAsString(Lang.Chat::OUTBOX)).group(Skin.SECTION))
-            // Many files wrap into two rows at most, and the rest is a scroll sideways away,
-            // so they never push the composer off the page. The shelf takes the cell's width,
-            // however wide its files are in one row.
-            .add("growx, w 0, wmin 0",
+            // Many files wrap into a row or two, and the rest is a scroll sideways away, so they
+            // never push the composer off the page. The shelf takes the cell's width, however wide
+            // its files are in one row, and always the height of its rows and scroll bar.
+            .add("growx, w 0, wmin 0, hmin pref",
                 scrollPane().withEmptyBorder(0)
                 .withVerticalScrollBarPolicy(UI.Active.NEVER)
                 .withHorizontalScrollBarPolicy(UI.Active.AS_NEEDED)
                 .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
                 .add(
-                    UI.of(new Shelf(2, 6))
+                    UI.of(new Shelf(rowsShown.get(), 6))
+                    .onView(Viewable.cast(rowsShown), it -> it.getComponent().wrapInto(rowsShown.get()))
                     .addAll(handouts, file -> UI.of(UI.use(look, () -> handout(file).get(JBox.class))))
                 )
             );
@@ -1883,137 +1925,183 @@ public final class GeniesView extends JPanel {
         });
     }
 
-    /// The composer while the genie is awake; otherwise a bar that wakes it, and says how
-    /// waking goes.
-    private UIForAnySwing<?, ?> bottomBar() {
+    /// The card under the conversation: the composer while the user can write to the genie;
+    /// otherwise what they can do instead, which takes the composer's place in it.
+    private UIForAnySwing<?, ?> card() {
         Val<Boolean> awake = phase.viewAs(Boolean.class, Genie.Phase::isAwake);
-        Val<Boolean> overview = genie.viewAs(Boolean.class, it -> it.conversations().overview());
-        // A lamp from elsewhere whose folder is gone has nothing to wake.
-        Val<Boolean> canWake = genie.viewAs(Boolean.class, it -> (it.phase() == Genie.Phase.ASLEEP || it.phase() == Genie.Phase.BROKEN) && !it.lampGone());
-        Val<Boolean> canSend = genie.viewAs(Boolean.class, Genie::canSend);
+        Val<Boolean> asleep = awake.viewAs(Boolean.class, it -> !it);
+        Val<Boolean> inOverview = genie.viewAs(Boolean.class, it -> it.phase().isAwake() && it.conversations().overview());
         Val<Boolean> canAttach = genie.viewAs(Boolean.class, it -> it.phase().isAwake()
             && !it.conversations().overview() && !it.draftImages().sending());
-        Val<Boolean> answeringElsewhere = genie.viewAs(Boolean.class, it -> it.conversations().aside().isPresent());
         return
-            box("fill, wrap 1, ins 6 18 16 18, gap 0, hidemode 3", "[grow]")
-            .add("growx, wmin 0, gapbottom 6",
-                ViewPartsUtil.wrapped(
-                    theme,
-                    Viewable.of(String.class, name, chatWords, (who, words) -> words.IS_ANSWERING_IN_ANOTHER_CONVERSATION(who)),
-                    Palette::SUBTEXT,
-                    answeringElsewhere
-                )
-            )
-            .add("growx, wmin 0",
-                panel("fill, ins 0, gap 8, hidemode 3", "[][grow][]", "[][bottom]").group(Skin.COMPOSER).isVisibleIf(composing)
-                .withDropSite(site -> fileDrop.onDraft(site, canAttach, this::attachFile))
-                .add("span 3, wrap, growx, wmin 0", draftPreviews())
-                .add("span 3, wrap, growx, wmin 0", ViewPartsUtil.note(theme,
-                    chatWords.viewAsString(words -> words.ATTACHMENT_LIMIT_REACHED(dev.gui.genie.ChatAttachments.MAX_COUNT)),
-                    genie.viewAs(Boolean.class, it -> it.draftImages().limitReached())))
-                .add(
-                    button("").group(Skin.ICON_BUTTON)
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT())))
-                    .isEnabledIf(canAttach)
-                    .withTooltip(chatWords.viewAsString(Lang.Chat::ATTACH_FILES_TO_MESSAGE))
-                    .onClick(_ -> chooseAttachments())
-                )
-                .add("growx, wmin 0, hmin 36, hmax 160",
-                    scrollPane().withEmptyBorder(0).withMinSize(0, 36)
-                    .withHorizontalScrollBarPolicy(UI.Active.NEVER)
-                    .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
-                    .add(
-                        // Bound here rather than with textArea(draft): when the draft changes,
-                        // SwingTree 1.0.0 sets the text with Swing's own listeners taken off the
-                        // text, so the caret and the drawn lines keep the old text, and letters typed
-                        // after sending are not drawn. Here, Swing's listeners stay; only the
-                        // writing back into the draft is held off while the draft sets the text.
-                        textArea(draft.get()).group(Skin.INPUT).peek(ViewPartsUtil::softWrap)
-                        .peek(this::installAttachmentPasteAction)
-                        // The text area's own site takes text; this one also stages files.
-                        .withDropSite(site -> fileDrop.onDraft(site, canAttach, this::attachFile))
-                        .peek(area -> Viewable.cast(draft).onChange(From.ALL, it -> {
-                            String text = it.currentValue().orElse("");
-                            if (area.getText().equals(text)) return;
-                            settingDraft = true;
-                            area.setText(text);
-                            settingDraft = false;
-                        }))
-                        .onTextChange(it -> {
-                            if (!settingDraft) draft.set(From.VIEW, it.getComponent().getText());
-                        })
-                        // The composer is the box; the text in it needs no second one.
-                        .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).border(0, p.TRANSPARENT()))
-                        .withTooltip(chatWords.viewAsString(Lang.Chat::RETURN_SENDS_SHIFT_AND_RETURN_STARTS_A_NEW_LINE))
-                        // Swing stops laying out at the scroll pane, so the composer never learns
-                        // that the text grew or shrank; told here, it grows up to its hmax, then scrolls.
-                        .onTextChange(it ->
-                            SwingUtilities.getAncestorOfClass(JScrollPane.class, it.getComponent()).getParent().revalidate()
-                        )
-                        .onKeyPress(it -> {
-                            KeyEvent key = it.getEvent();
-                            if (key.getKeyCode() != KeyEvent.VK_ENTER) return;
-                            key.consume();
-                            // Swing makes a new line only of a plain Return, so Shift and Return
-                            // would do nothing at all; the line is put in here.
-                            if (key.isShiftDown()) it.getComponent().replaceSelection("\n");
-                            else send();
-                        })
-                    )
-                )
-                .add(
-                    button(chatWords.viewAsString(it -> it.SEND() + "  ➤")).group(Skin.FLAME_BUTTON).isEnabledIf(canSend)
-                    // With nothing to send, it steps back rather than glowing half-lit.
-                    .withStyle(Themed.of(canSend, theme), (themed, it) -> {
-                        var on = themed.item();
-                        Palette p = themed.palette();
-                        return on
-                            ? it
-                            : it.backgroundColor(p.RAISED())
-                              .foregroundColor(p.SUBTEXT())
-                              .componentFont(f -> f.color(p.SUBTEXT()))
-                              .cursor(UI.Cursor.DEFAULT);
-                    })
-                    .onClick(_ -> send())
-                )
-            )
-            .add("growx, wmin 0",
+            // At least as tall as a composer of one line, so it does not jump between the three.
+            panel("fill, ins 0, hidemode 3", "[grow]", "[" + LEAST_TEXT + "::, center]").group(Skin.COMPOSER)
+            .withDropSite(site -> fileDrop.onDraft(site, canAttach, this::attachFile))
+            .add("growx, wmin 0", composer(composing, canAttach))
+            .add("growx, wmin 0", lampStatus(asleep))
+            .add("alignx center",
                 button(chatWords.viewAsString(Lang.Chat::NEW_CONVERSATION)).group(Skin.FLAME_BUTTON)
-                .isVisibleIf(Viewable.of(Boolean.class, awake, overview, (on, home) -> on && home))
+                .isVisibleIf(inOverview)
                 .isEnabledIf(phase.viewAs(Boolean.class, it -> it == Genie.Phase.READY))
                 .withTooltip(chatWords.viewAsString(Lang.Chat::START_A_NEW_CONVERSATION_OR_SELECT_ONE_IN_THE_TREE_TO_RETURN_TO_IT))
                 .onClick(_ -> app.startAfresh(genie.get().id()))
+            );
+    }
+
+    /// How the composer's parts stand in it, in the order it adds them: the files of the draft, the
+    /// note on too many of them, the button that attaches, the text, and Send.
+    ///
+    ///     from BUTTONS_BESIDE_TEXT_FROM          narrower, as on a phone
+    ///
+    ///     [file] [file]                          [file] [file]
+    ///     ＋  the text                 [Send]     ＋           [Send]
+    ///                                            the text
+    ///
+    /// The files are never cut off. The text gets about a third of the chat's height at most, so
+    /// that in a short window some of the conversation stays in sight.
+    private static Layout composerLayout(GeniesState it) {
+        String text = "growx, wmin 0, hmin " + LEAST_TEXT + ", hmax " + Math.clamp(it.chatHeight() * 3L / 10, LEAST_TEXT, MOST_TEXT);
+        // No gap between the rows: a part has its own under it, which goes with it while it is hidden.
+        LayoutConstraint fill = LayoutConstraint.of("fill, ins 0, gap 8 0, hidemode 3");
+        LayoutConstraint columns = LayoutConstraint.of("[][grow][]");
+        if (it.chatWidth() >= BUTTONS_BESIDE_TEXT_FROM)
+            return
+                Layout.mig(fill, columns, LayoutConstraint.of("[][bottom]"))
+                .withChildConstraints(
+                    MigAddConstraint.of("span 3, wrap, growx, wmin 0, hmin pref, gapbottom 8"),
+                    MigAddConstraint.of("span 3, wrap, growx, wmin 0, hmin pref, gapbottom 8"),
+                    MigAddConstraint.of(""),
+                    MigAddConstraint.of(text),
+                    MigAddConstraint.of("")
+                );
+        return
+            Layout.mig(fill, columns, LayoutConstraint.of(""))
+            .withChildConstraints(
+                MigAddConstraint.of("cell 0 0 3 1, growx, wmin 0, hmin pref, gapbottom 8"),
+                MigAddConstraint.of("cell 0 1 3 1, growx, wmin 0, hmin pref, gapbottom 8"),
+                MigAddConstraint.of("cell 0 2, gapbottom 4"),
+                MigAddConstraint.of("cell 0 3 3 1, " + text),
+                MigAddConstraint.of("cell 2 2, gapbottom 4")
+            );
+    }
+
+    /// What the user writes to the genie, with the files that go along.
+    private UIForAnySwing<?, ?> composer(Val<Boolean> shown, Val<Boolean> canAttach) {
+        Val<Boolean> canSend = genie.viewAs(Boolean.class, Genie::canSend);
+        return
+            box().withLayout(state.viewAs(Layout.class, GeniesView::composerLayout)).isVisibleIf(shown)
+            .add(draftPreviews())
+            .add(ViewPartsUtil.note(theme,
+                chatWords.viewAsString(words -> words.ATTACHMENT_LIMIT_REACHED(dev.gui.genie.ChatAttachments.MAX_COUNT)),
+                genie.viewAs(Boolean.class, it -> it.draftImages().limitReached())))
+            .add(
+                button("").group(Skin.ICON_BUTTON)
+                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT())))
+                .isEnabledIf(canAttach)
+                .withTooltip(chatWords.viewAsString(Lang.Chat::ATTACH_FILES_TO_MESSAGE))
+                .onClick(_ -> chooseAttachments())
+            )
+            .add(
+                scrollPane().withEmptyBorder(0).withMinSize(0, LEAST_TEXT)
+                .withHorizontalScrollBarPolicy(UI.Active.NEVER)
+                .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
+                .add(
+                    // Bound here rather than with textArea(draft): when the draft changes,
+                    // SwingTree 1.0.0 sets the text with Swing's own listeners taken off the
+                    // text, so the caret and the drawn lines keep the old text, and letters typed
+                    // after sending are not drawn. Here, Swing's listeners stay; only the
+                    // writing back into the draft is held off while the draft sets the text.
+                    textArea(draft.get()).group(Skin.INPUT).peek(ViewPartsUtil::softWrap)
+                    .peek(this::installAttachmentPasteAction)
+                    // The text area's own site takes text; this one also stages files.
+                    .withDropSite(site -> fileDrop.onDraft(site, canAttach, this::attachFile))
+                    .peek(area -> Viewable.cast(draft).onChange(From.ALL, it -> {
+                        String text = it.currentValue().orElse("");
+                        if (area.getText().equals(text)) return;
+                        settingDraft = true;
+                        area.setText(text);
+                        settingDraft = false;
+                    }))
+                    .onTextChange(it -> {
+                        if (!settingDraft) draft.set(From.VIEW, it.getComponent().getText());
+                    })
+                    // The composer is the box; the text in it needs no second one.
+                    .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).border(0, p.TRANSPARENT()))
+                    .withTooltip(chatWords.viewAsString(Lang.Chat::RETURN_SENDS_SHIFT_AND_RETURN_STARTS_A_NEW_LINE))
+                    // Swing stops laying out at the scroll pane, so the composer never learns
+                    // that the text grew or shrank; told here, it grows up to the most the
+                    // composer gives it, then scrolls.
+                    .onTextChange(it ->
+                        SwingUtilities.getAncestorOfClass(JScrollPane.class, it.getComponent()).getParent().revalidate()
+                    )
+                    .onKeyPress(it -> {
+                        KeyEvent key = it.getEvent();
+                        if (key.getKeyCode() != KeyEvent.VK_ENTER) return;
+                        key.consume();
+                        // Swing makes a new line only of a plain Return, so Shift and Return
+                        // would do nothing at all; the line is put in here.
+                        if (key.isShiftDown()) it.getComponent().replaceSelection("\n");
+                        else send();
+                    })
+                )
+            )
+            .add(
+                button(chatWords.viewAsString(it -> it.SEND() + "  ➤")).group(Skin.FLAME_BUTTON).isEnabledIf(canSend)
+                // With nothing to send, it steps back rather than glowing half-lit.
+                .withStyle(Themed.of(canSend, theme), (themed, it) -> {
+                    var on = themed.item();
+                    Palette p = themed.palette();
+                    return on
+                        ? it
+                        : it.backgroundColor(p.RAISED())
+                          .foregroundColor(p.SUBTEXT())
+                          .componentFont(f -> f.color(p.SUBTEXT()))
+                          .cursor(UI.Cursor.DEFAULT);
+                })
+                .onClick(_ -> send())
+            );
+    }
+
+    /// How a genie that is not awake is, such as how waking it goes, with the button that wakes it.
+    private UIForAnySwing<?, ?> lampStatus(Val<Boolean> shown) {
+        // A lamp from elsewhere whose folder is gone has nothing to wake.
+        Val<Boolean> canWake = genie.viewAs(Boolean.class, it -> (it.phase() == Genie.Phase.ASLEEP || it.phase() == Genie.Phase.BROKEN) && !it.lampGone());
+        return
+            box("fill, ins 0 8 0 0, gap 12, hidemode 3", "[grow][]").isVisibleIf(shown)
+            .add("growx, wmin 0",
+                waving(
+                    label(Viewable.of(String.class, genie, chatWords, (it, words) -> it.phase() == Genie.Phase.FALLING_ASLEEP
+                        ? words.FALLING_ASLEEP(it.name(), it.activity().words(words.lang()))
+                        : words.WAKING(it.name(), it.activity().words(words.lang()))
+                    ))
+                    .group(Skin.SUBTITLE),
+                    genie
+                )
+                .isVisibleIf(phase.viewAs(Boolean.class, Genie.Phase::isBetween))
             )
             .add("growx, wmin 0",
-                panel("fill, ins 4 8 4 4, gap 12, hidemode 3", "[grow][][]").group(Skin.COMPOSER)
-                .isVisibleIf(awake.viewAs(Boolean.class, it -> !it))
-                .add("growx, wmin 0",
-                    waving(
-                        label(Viewable.of(String.class, genie, chatWords, (it, words) -> switch (it.phase()) {
-                            case WAKING -> words.WAKING(it.name(), it.activity().words(words.lang()));
-                            case FALLING_ASLEEP -> words.FALLING_ASLEEP(it.name(), it.activity().words(words.lang()));
-                            default -> it.lampGone()
-                                ? words.THE_FOLDER_OF_ITS_LAMP_IS_GONE(it.name(), it.elsewhere().map(String::valueOf).orElse(""))
-                                : words.IS_ASLEEP_ITS_SANDBOX_IS_OFF(it.name());
-                        }))
-                        .group(Skin.SUBTITLE),
-                        genie
-                    )
-                    .isVisibleIf(phase.viewAs(Boolean.class, it -> it != Genie.Phase.BROKEN))
+                ViewPartsUtil.wrapped(
+                    theme,
+                    Viewable.of(String.class, genie, chatWords, (it, words) -> it.lampGone()
+                        ? words.THE_FOLDER_OF_ITS_LAMP_IS_GONE(it.name(), it.elsewhere().map(String::valueOf).orElse(""))
+                        : words.IS_ASLEEP_ITS_SANDBOX_IS_OFF(it.name())
+                    ),
+                    Palette::SUBTEXT,
+                    phase.viewAs(Boolean.class, it -> it == Genie.Phase.ASLEEP)
                 )
-                .add("growx, wmin 0",
-                    ViewPartsUtil.wrapped(
-                        theme,
-                        Viewable.of(String.class, genie, chatWords, (it, words) -> words.COULD_NOT_WAKE_BECAUSE(it.name(), it.activity().words(words.lang()))),
-                        Palette::TROUBLE,
-                        phase.viewAs(Boolean.class, it -> it == Genie.Phase.BROKEN)
-                    )
+            )
+            .add("growx, wmin 0",
+                ViewPartsUtil.wrapped(
+                    theme,
+                    Viewable.of(String.class, genie, chatWords, (it, words) -> words.COULD_NOT_WAKE_BECAUSE(it.name(), it.activity().words(words.lang()))),
+                    Palette::TROUBLE,
+                    phase.viewAs(Boolean.class, it -> it == Genie.Phase.BROKEN)
                 )
-                .add(
-                    button(Viewable.of(String.class, phase, chatWords, (it, words) -> it == Genie.Phase.BROKEN ? words.TRY_AGAIN() : "✦  " + words.WAKE()))
-                    .group(Skin.FLAME_BUTTON).isVisibleIf(canWake)
-                    .onClick(_ -> app.wake(genie.get().id()))
-                )
+            )
+            .add(
+                button(Viewable.of(String.class, phase, chatWords, (it, words) -> it == Genie.Phase.BROKEN ? words.TRY_AGAIN() : "✦  " + words.WAKE()))
+                .group(Skin.FLAME_BUTTON).isVisibleIf(canWake)
+                .onClick(_ -> app.wake(genie.get().id()))
             );
     }
 
