@@ -820,3 +820,5 @@ tasks.register('geniesRelease') {
     description = 'Builds Genies as an AppImage, a .deb, a snap and a flatpak, all in build/dist.'
     dependsOn('geniesAppImage', 'geniesDeb', 'geniesSnap', 'geniesFlatpak')
 }
+
+apply from: 'tools/visual-review/visual-review.gradle'
