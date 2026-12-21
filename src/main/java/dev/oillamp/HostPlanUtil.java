@@ -157,6 +157,8 @@ final class HostPlanUtil {
         if (!podman.rootless())
             problems = problems.add(ProblemCatalogUtil.podmanNotRootless(
                     "podman info reports host.security.rootless = false"));
+        if (podman.copiesEveryLayer())
+            problems = problems.add(ProblemCatalogUtil.podmanStorageSlow());
 
         if (facts.userns() instanceof UserNameSpaceFacts.Fails failure) {
             problems = problems.add(failure.apparmorRestricted()

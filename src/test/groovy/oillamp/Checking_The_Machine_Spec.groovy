@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.LampEvent
 import dev.cli.LampExitStatus
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
@@ -351,6 +352,47 @@ class Checking_The_Machine_Spec extends Specification {
             var problem = outcome.errors().find { it.code().value() == 'OIL-PODMAN-005' }
             problem.title().contains('did not respond')
             problem.fixes().any { it.description().contains('PATH') }
+    }
+
+    def 'When podman uses its slow `vfs` storage driver, `oillamp at` warns before it builds the sandbox image, and carries on'() {
+        reportInfo """
+            Podman stores an image as layers, and its storage driver decides how. The `overlay` driver
+            keeps only what each layer changed. The `vfs` driver keeps a full copy of the filesystem for
+            every layer, so the sandbox image needs around 40 GB instead of 5, and takes much longer to
+            build. Podman stays on `vfs` once its storage was created with it, even after an upgrade to
+            a version that would choose `overlay`.
+
+            Let's consider a machine whose podman uses `vfs`. The sandbox works there, so oillamp does
+            not refuse to start. But nothing else would tell the user why the build is slow and the disk
+            fills up, so `oillamp at` reports the warning `OIL-PODMAN-006` before the step that builds
+            the image. The remedy is `podman system reset`, which deletes every podman container, image
+            and volume of the user. So oillamp only names the command, with that consequence, and does
+            not run it.
+
+            The scenario runs `oillamp at --dry-run`, which prints the steps without carrying them out.
+        """
+        given: 'a machine whose podman uses the `vfs` storage driver'
+            host.machine { it.podmanStorageDriver('vfs') }
+
+        when: '`oillamp at --dry-run` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--dry-run')
+
+        then: 'it succeeds, and still plans to build the sandbox image'
+            outcome.status() == LampExitStatus.SUCCESS
+            outcome.stepKinds().contains('BuildImage')
+
+        and: 'it reports `OIL-PODMAN-006` once, as a warning, before the step that builds the image'
+            outcome.errors().isEmpty()
+            outcome.console().count('OIL-PODMAN-006') == 1
+            outcome.console().indexOf('OIL-PODMAN-006') < outcome.console().indexOf('build sandbox image')
+
+        and: 'the remedy names `podman system reset`, and says that it deletes more than oillamp\'s image'
+            var problem = outcome.events().find { it instanceof LampEvent.Warning && it.problem().code().value() == 'OIL-PODMAN-006' }.problem()
+            var reset = problem.fixes().find { it.command().orElse('') == 'podman system reset' }
+            reset.description().contains('ALL your podman containers, images and volumes')
+
+        and: 'no step of the plan runs that command'
+            outcome.steps().every { !it.contains('system reset') }
     }
 
     def '`oillamp doctor` needs no graphical session, but the startup shell and desktop viewer do'() {

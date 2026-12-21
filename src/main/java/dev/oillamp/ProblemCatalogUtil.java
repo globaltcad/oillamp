@@ -45,6 +45,7 @@ final class ProblemCatalogUtil {
     public static final Code PODMAN_USERNS_BROKEN  = new Code("OIL-PODMAN-003");
     public static final Code PODMAN_APPARMOR       = new Code("OIL-PODMAN-004");
     public static final Code PODMAN_UNUSABLE       = new Code("OIL-PODMAN-005");
+    public static final Code PODMAN_STORAGE_SLOW   = new Code("OIL-PODMAN-006");
     public static final Code LAMP_INVALID_PATH     = new Code("OIL-LAMP-001");
     public static final Code LAMP_NOT_EMPTY        = new Code("OIL-LAMP-002");
     public static final Code LAMP_FORBIDDEN_PATH   = new Code("OIL-LAMP-003");
@@ -393,6 +394,23 @@ final class ProblemCatalogUtil {
               + "give the agent far more of the host than the sandbox is meant to allow")
             .withFix(Fix.of("run oillamp as your normal user, not with sudo"))
             .withFix(Fix.run("check what podman reports", "podman info --format json"));
+    }
+
+    public static LampProblem podmanStorageSlow() {
+        return warning(PODMAN_STORAGE_SLOW, "Podman uses its slow storage driver, vfs",
+                "podman stores images with the `vfs` driver, which keeps a full copy of the "
+              + "filesystem for every image layer",
+                "oillamp works, but building the sandbox image takes much longer and can need around "
+              + "40 GB of disk space instead of 5. Most machines can use the `overlay` driver, but podman "
+              + "stays on `vfs` once its storage was created with it, even after an upgrade")
+            .withEvidence(new Evidence.Value("podman storage driver", "vfs"))
+            .withFix(Fix.run("stop every lamp, then let podman start over with empty storage. This deletes "
+                           + "ALL your podman containers, images and volumes, not only oillamp's; your lamp "
+                           + "directories stay, and oillamp builds its image again",
+                             "podman system reset"))
+            .withFix(Fix.run("check that this now prints `overlay`; if it still prints `vfs`, install "
+                           + "fuse-overlayfs and reset again",
+                             "podman info --format '{{.Store.GraphDriverName}}'"));
     }
 
     public static LampProblem usernsBroken(Evidence.Command evidence) {

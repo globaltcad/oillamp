@@ -14,6 +14,10 @@ record PodmanFacts(
     /// Passing the GPU into the container needs `--group-add keep-groups`, which only crun supports.
     public boolean supportsKeepGroups() { return ociRuntime.equals("crun"); }
 
+    /// Podman's `vfs` storage driver keeps a full copy of the filesystem for every image layer, where
+    /// `overlay` keeps only what the layer changed. Podman stays on `vfs` once its storage uses it.
+    public boolean copiesEveryLayer() { return storageDriver.equals("vfs"); }
+
     public boolean isAtLeastMinimum() { return compareVersions(version, MINIMUM_VERSION) >= 0; }
 
     /// Podman 6 removed the slirp4netns network mode, even if the helper is installed.

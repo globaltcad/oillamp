@@ -2379,6 +2379,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-PODMAN-003` | `podman unshare true` fails. |
 | `OIL-PODMAN-004` | Ubuntu's AppArmor restriction on user namespaces blocks podman. |
 | `OIL-PODMAN-005` | podman is installed but did not answer when asked for its version. |
+| `OIL-PODMAN-006` | podman uses the `vfs` storage driver, which is slow and stores every image layer as a full copy (a warning; oillamp carries on). |
 | `OIL-LAMP-001` | The lamp's path cannot be attached by podman (it contains a colon). |
 | `OIL-LAMP-002` | Directory is not empty and not a lamp (use `--init` to proceed anyway). |
 | `OIL-LAMP-003` | Refused path: `/`, your home directory, or a system directory. |

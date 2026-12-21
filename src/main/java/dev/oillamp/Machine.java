@@ -702,6 +702,12 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
             return this;
         }
 
+        /// The storage driver `podman info` reports: `overlay`, unless this says otherwise.
+        public SimulationBuilder podmanStorageDriver(String driver) {
+            builder.storageDriver(driver);
+            return this;
+        }
+
         public SimulationBuilder withoutPodman() {
             builder.noPodman();
             return this;

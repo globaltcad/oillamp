@@ -1825,6 +1825,7 @@ final class SimulatedMachine implements Machine {
         private Optional<String> podmanVersion = Optional.empty();
         private String ociRuntime = "crun";
         private boolean rootless = true;
+        private String storageDriver = "overlay";
         private boolean usernsWorks = true;
         private boolean apparmorRestricted = false;
 
@@ -1862,6 +1863,7 @@ final class SimulatedMachine implements Machine {
             this.rootless = rootless;
             installPackages(Tuple.of(String.class, "podman"));
         }
+        public void storageDriver(String driver) { this.storageDriver = driver; }
         public void offering(String pkg, String version) { notOffered.remove(pkg); offeredVersions.put(pkg, version); }
         public void notOffering(String pkg) { offeredVersions.remove(pkg); notOffered.add(pkg); }
         public void noPodman() {
@@ -1972,8 +1974,8 @@ final class SimulatedMachine implements Machine {
                 script("podman info --format json",
                         """
                         {"host":{"security":{"rootless":%s},"ociRuntime":{"name":"%s"},\
-                        "cgroupVersion":"v2"},"store":{"graphDriverName":"overlay"}}
-                        """.formatted(rootless, ociRuntime));
+                        "cgroupVersion":"v2"},"store":{"graphDriverName":"%s"}}
+                        """.formatted(rootless, ociRuntime, storageDriver));
                 if (usernsWorks) script("podman unshare true", "");
                 else scriptedCommands.put("podman unshare true", new Outcome.Finished(1, "",
                         apparmorRestricted
