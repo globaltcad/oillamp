@@ -247,6 +247,12 @@ public record GeniesState(
     /// How long the desktop is along the split: what the chat and the grip leave of the area.
     public int desktopPart() { return splitLength() - Split.GRIP - chatPart(); }
 
+    /// How wide the chat is: the area's width, or its part of it beside the desktop.
+    public int chatWidth() { return desktopOnScreen() && sideBySide() ? chatPart() : area.width(); }
+
+    /// How tall the chat is: the area's height, or its part of it above the desktop.
+    public int chatHeight() { return desktopOnScreen() && !sideBySide() ? chatPart() : height(); }
+
     /// The user drags the grip between the chat and the desktop, to give the chat `part` of the
     /// area's length. While they hold it, the desktop may get less than it needs.
     public GeniesState withChatPart(int part) {

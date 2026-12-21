@@ -34,7 +34,7 @@ import swingtree.UI;
 /// Nothing is measured and kept but that width, to notice that it changed.
 final class Shelf extends JPanel implements Scrollable {
 
-    private final int rows;
+    private int rows;
     private final int gap;
     /// The width shown by the scroll pane when the shelf last said how big it is.
     private int toldFor = -1;
@@ -46,6 +46,13 @@ final class Shelf extends JPanel implements Scrollable {
         this.gap = gap;
         setOpaque(false);
         setLayout(new Rows());
+    }
+
+    /// Wraps the children into at most `rows` rows from now on.
+    void wrapInto(int rows) {
+        if (rows == this.rows) return;
+        this.rows = rows;
+        layOutAgain();
     }
 
     @Override public void addNotify() {
@@ -62,15 +69,18 @@ final class Shelf extends JPanel implements Scrollable {
     /// than the rows were wrapped at.
     private final ComponentAdapter resizes = new ComponentAdapter() {
         @Override public void componentResized(ComponentEvent event) {
-            if (shown() == toldFor) return;
-            // The scroll pane is laid out on its own, as a root of its own layouts; but it
-            // may need another height now, which what holds it decides.
-            invalidate();
-            if (SwingUtilities.getAncestorOfClass(JScrollPane.class, Shelf.this) instanceof JScrollPane pane
-                && pane.getParent() instanceof JComponent holder) holder.revalidate();
-            else revalidate();
+            if (shown() != toldFor) layOutAgain();
         }
     };
+
+    private void layOutAgain() {
+        // The scroll pane is laid out on its own, as a root of its own layouts; but it
+        // may need another height now, which what holds it decides.
+        invalidate();
+        if (SwingUtilities.getAncestorOfClass(JScrollPane.class, this) instanceof JScrollPane pane
+            && pane.getParent() instanceof JComponent holder) holder.revalidate();
+        else revalidate();
+    }
 
     /// The width the scroll pane shows, or the shelf's own outside one.
     private int shown() { return getParent() instanceof JViewport viewport ? viewport.getWidth() : getWidth(); }
