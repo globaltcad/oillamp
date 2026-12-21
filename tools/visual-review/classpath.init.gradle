@@ -1,0 +1,24 @@
+// Given to the Gradle build of each version that is drawn, with `--init-script`, so that a commit
+// from before this tool existed can be drawn too. It adds one task, which compiles the GUI and
+// writes down what is needed to run it: the java program, the GUI's classpath, and Groovy, in
+// which the scenarios are written.
+rootProject { project ->
+    project.afterEvaluate {
+        // The checks of the build are not what this is for, and take more time than compiling.
+        project.tasks.withType(JavaCompile).configureEach { options.errorprone?.enabled = false }
+        project.tasks.register('visualReviewClasspath') {
+            dependsOn 'guiClasses'
+            def target = new File(project.projectDir, 'visual-review-classpath.txt')
+            def gui = project.files({ project.sourceSets.gui.runtimeClasspath })
+            def groovy = project.configurations.detachedConfiguration(
+                project.dependencies.create('org.apache.groovy:groovy:5.0.6'),
+                project.dependencies.create('org.apache.groovy:groovy-json:5.0.6')
+            )
+            def java = project.javaToolchains.launcherFor(project.java.toolchain)
+            doLast {
+                def lines = [java.get().executablePath.asFile.path] + (groovy.files + gui.files).findAll { it.exists() }*.path
+                target.setText(lines.join('\n') + '\n', 'UTF-8')
+            }
+        }
+    }
+}

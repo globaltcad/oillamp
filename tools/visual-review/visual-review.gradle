@@ -1,0 +1,51 @@
+// `./gradlew visualReview`: see README.md in this folder. All the work is done by
+// `visual_review.py`; this only passes the options on.
+
+import org.gradle.api.tasks.options.Option
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
+
+abstract class VisualReview extends DefaultTask {
+
+    private List<String> arguments = []
+
+    @Inject abstract ExecOperations getExec()
+    @Internal abstract DirectoryProperty getTool()
+
+    private void pass(String name, String value) { arguments += ["--$name".toString(), value] }
+
+    @Option(option = 'category', description = 'What to draw, such as "chat" or "chat,schedule"; everything by default.')
+    void setCategory(String names) { arguments = [names] + arguments }
+    @Option(option = 'before', description = 'The older version: a commit, branch or tag.')
+    void setBefore(String version) { pass('before', version) }
+    @Option(option = 'after', description = 'The newer version, or "worktree" for the working files.')
+    void setAfter(String version) { pass('after', version) }
+    @Option(option = 'sizes', description = 'Window sizes, such as "420x800,1280x800".')
+    void setSizes(String sizes) { pass('sizes', sizes) }
+    @Option(option = 'theme', description = 'light, dark, or all to switch between them on the page.')
+    void setTheme(String theme) { pass('theme', theme) }
+    @Option(option = 'tone', description = 'playful, technical, or all to switch between them on the page.')
+    void setTone(String tone) { pass('tone', tone) }
+    @Option(option = 'language', description = 'english, german, spanish, japanese, chinese, several such as "english,german", or all.')
+    void setLanguage(String language) { pass('language', language) }
+    @Option(option = 'scale', description = 'How large the user interface is drawn, such as 2 for a HiDPI screen.')
+    void setScale(String scale) { pass('scale', scale) }
+    @Option(option = 'show', description = 'Opens the page in the browser when it is done.')
+    void setShow(boolean show) { if (show) arguments += ['--open'] }
+    @Option(option = 'list', description = 'Lists the categories, and draws nothing.')
+    void setList(boolean list) { if (list) arguments += ['--list'] }
+
+    @TaskAction
+    void run() {
+        def windows = System.getProperty('os.name').startsWith('Windows')
+        def command = [windows ? 'python' : 'python3', tool.file('visual_review.py').get().asFile.path] + arguments
+        def ended = exec.exec { commandLine(command); ignoreExitValue = true }
+        if (ended.exitValue != 0) throw new GradleException('The visual review found a problem. It is described above.')
+    }
+}
+
+tasks.register('visualReview', VisualReview) {
+    group = 'verification'
+    description = 'Draws the GUI of two versions in many states and sizes, and writes a page to compare them. Needs python3 and a display.'
+    tool = file('tools/visual-review')
+}

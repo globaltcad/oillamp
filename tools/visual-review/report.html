@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<!-- The page `report.py` fills in. It uses nothing from the network, and works opened as a file. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#eceef1, #17191c); --panel: light-dark(#fff, #212429); --line: light-dark(#d3d7dd, #383d45);
+  --text: light-dark(#1d2126, #e6e8eb); --dim: light-dark(#5a626d, #a2a9b3); --accent: light-dark(#0b5cad, #7db8f5);
+  --changed: light-dark(#a64b00, #f5a45d); --bad: light-dark(#b3261e, #ff8a80); --good: light-dark(#1b6e3c, #74cf98);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 290px 1fr; font: 14px/1.4 system-ui, sans-serif; color: var(--text); background: var(--ground); }
+button, select, textarea, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed=true], button[aria-current=true] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+nav { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+nav header { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0 0 8px; } h2 { font-size: 17px; margin: 0; } h3 { font-size: 14px; margin: 0; }
+dl { margin: 0 0 10px; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 13px; }
+dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; } dd span { color: var(--dim); display: block; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.group { display: inline-flex; } .group button { border-radius: 0; margin-left: -1px; } .group button:first-child { border-radius: 6px 0 0 6px; margin: 0; } .group button:last-child { border-radius: 0 6px 6px 0; }
+.group button[aria-pressed=true] { position: relative; }
+#tree { overflow: auto; padding: 8px 8px 20px; flex: 1; }
+#tree button { display: flex; width: 100%; gap: 8px; justify-content: space-between; align-items: baseline; text-align: left; border-color: transparent; background: none; padding: 4px 8px; }
+#tree .category { font-weight: 600; margin-top: 8px; }
+#tree .scenario { padding-left: 18px; }
+#tree [aria-current=true] { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.count { font-size: 12px; font-weight: 600; color: var(--changed); white-space: nowrap; } .count.bad { color: var(--bad); }
+main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#overview { overflow: auto; padding: 16px 20px 40px; }
+#overview section { margin-bottom: 30px; } #overview p { margin: 2px 0 10px; color: var(--dim); }
+.scene { margin: 0 0 18px; } .scene h3 { margin-bottom: 6px; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.card { padding: 6px; display: block; text-align: left; font-size: 12px; }
+.card img { display: block; height: 150px; border-radius: 3px; background: var(--ground); max-width: 100%; object-fit: contain; }
+.card > div { position: relative; width: fit-content; } .card i { position: absolute; border: 1px solid #ff00a8; background: #ff00a826; }
+.card span { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; }
+.card.changed { border-color: var(--changed); border-width: 2px; padding: 5px; }
+.state { font-weight: 600; color: var(--dim); } .state.changed { color: var(--changed); } .state.only-before, .state.only-after { color: var(--bad); } .state.ok { color: var(--good); }
+.error { color: var(--bad); margin: 0 0 6px; overflow-wrap: anywhere; }
+#detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bar { padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+#settings { gap: 8px 22px; } #settings .group button { display: inline-flex; gap: 7px; align-items: baseline; }
+#stage { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 14px; }
+#stage.stacked { flex-direction: column; }
+figure { margin: 0; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+figcaption { font-weight: 600; height: 26px; display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; }
+.scroller { flex: 1; min-height: 0; overflow: auto; }
+.canvas { position: relative; outline: 1px solid var(--line); background: var(--panel); }
+.canvas img, .canvas canvas { position: absolute; left: 0; top: 0; display: block; user-select: none; -webkit-user-drag: none; }
+.canvas.large img, .canvas.large canvas { image-rendering: pixelated; }
+.box { position: absolute; border: 2px solid #ff00a8; border-radius: 3px; pointer-events: none; box-shadow: 0 0 0 1px #fff8; }
+.divider { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; cursor: ew-resize; touch-action: none; }
+.divider::before { content: ''; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: #ff00a8; }
+.divider::after { content: '◂▸'; position: sticky; display: block; top: 45%; width: 28px; line-height: 28px; text-align: center; font-size: 11px; border-radius: 14px; background: #ff00a8; color: #fff; }
+#notes { display: flex; gap: 8px; align-items: center; padding: 8px 14px; background: var(--panel); border-top: 1px solid var(--line); }
+#notes textarea { flex: 1; min-width: 120px; height: 38px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); resize: vertical; }
+.dim { color: var(--dim); } .right { margin-left: auto; } label { display: inline-flex; gap: 6px; align-items: center; }
+kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); max-width: 640px; width: 90vw; }
+dialog::backdrop { background: #0008; } dialog textarea { width: 100%; height: 240px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+dialog table { border-spacing: 12px 5px; margin: 8px -12px; }
+@media (max-width: 800px) { body { display: block; height: auto; } nav { max-height: 45vh; } main { display: block; } #detail { height: 100vh; } #notes { flex-wrap: wrap; } .card img { max-width: calc(100vw - 60px); } }
+</style>
+</head>
+<body>
+<nav aria-label="Views">
+  <header>
+    <h1>Visual review</h1>
+    <dl id="versions"></dl>
+    <div class="row">
+      <div class="group" id="filter"></div>
+      <button id="toOverview">Overview</button>
+      <button id="export">All notes …</button>
+      <button id="help" aria-label="Keyboard shortcuts">?</button>
+    </div>
+  </header>
+  <div id="tree"></div>
+</nav>
+<main>
+  <div id="settings" class="bar" hidden></div>
+  <div id="overview"></div>
+  <div id="detail" hidden>
+    <div class="bar">
+      <div><h2 id="title"></h2><span id="state"></span></div>
+      <div class="row right"><button id="previous">◂ Previous change</button><button id="next">Next change ▸</button></div>
+    </div>
+    <div class="bar">
+      <div class="group" id="sizes" role="group" aria-label="Window size"></div>
+      <div class="group" id="modes" role="group" aria-label="How to compare"></div>
+      <div class="group" id="zooms" role="group" aria-label="Zoom"></div>
+      <label id="marking"><input type="checkbox" id="marks"> Mark changes</label>
+    </div>
+    <div id="stage"></div>
+    <div id="notes">
+      <div class="group" id="verdicts" role="group" aria-label="Your verdict"></div>
+      <textarea id="note" aria-label="Your note on this view" placeholder="Your note on this view, kept in this browser"></textarea>
+    </div>
+  </div>
+</main>
+<dialog id="keys">
+  <h2>Keyboard shortcuts</h2>
+  <table>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>another window size; they scroll a zoomed picture that has the focus, and move the line of Swipe when that has it</td></tr>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>another scenario</td></tr>
+    <tr><td><kbd>N</kbd> <kbd>P</kbd></td><td>next, previous change</td></tr>
+    <tr><td><kbd>1</kbd> to <kbd>5</kbd></td><td>side by side, swipe, flip, fade, difference</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>flip between before and after</td></tr>
+    <tr><td><kbd>M</kbd></td><td>mark the changes</td></tr>
+    <tr><td><kbd>Z</kbd></td><td>next zoom</td></tr>
+    <tr><td><kbd>T</kbd> <kbd>O</kbd> <kbd>L</kbd></td><td>next theme, tone, language, if drawn in several</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>back to the overview</td></tr>
+  </table>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="exported">
+  <h2>Your notes</h2>
+  <p class="dim">As Markdown, to paste into a review or a chat.</p>
+  <textarea id="markdown" readonly aria-label="Your notes as Markdown"></textarea>
+  <form method="dialog" class="row" style="margin-top:8px"><button type="button" id="copy">Copy</button><button>Close</button></form>
+</dialog>
+<!-- DATA -->
+<script>
+'use strict';
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const MODES = [['side', 'Side by side'], ['swipe', 'Swipe'], ['flip', 'Flip'], ['fade', 'Fade'], ['difference', 'Difference']];
+const ZOOMS = [['fit', 'Fit'], [1, '100%'], [2, '200%']];
+const VERDICTS = [['ok', '✓ Good'], ['fix', '✗ Needs work']];
+const STATES = { changed: 'changed', same: 'same', 'only-before': 'only before', 'only-after': 'only after', moving: 'same but for what moves' };
+
+/** Makes an element: attributes, or properties for names such as `onclick` and `textContent`. */
+function make(tag, attributes = {}, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes))
+    if (name in made && typeof value !== 'string' || name === 'textContent' || name === 'className') made[name] = value; else made.setAttribute(name, value);
+  made.append(...children);
+  return made;
+}
+
+// Everything was drawn in each combination of the personalization settings. Each has its scenarios
+// and their views, one after the other, each knowing where it belongs.
+for (const combination of DATA.combinations) {
+  combination.scenarios = []; combination.views = [];
+  for (const category of combination.categories)
+    for (const scenario of category.scenarios) {
+      scenario.category = category;
+      combination.scenarios.push(scenario);
+      for (const view of scenario.views) {
+        view.scenario = scenario;
+        view.key = view.file.replace(/\.png$/, '');
+        view.id = combination.id + '/' + view.key;
+        combination.views.push(view);
+      }
+    }
+}
+// The settings, each with the choices that were drawn.
+const SETTINGS = Object.keys(DATA.combinations[0].settings).map(name => [name, [...new Set(DATA.combinations.map(it => it.settings[name]))]]);
+const capital = text => text[0].toUpperCase() + text.slice(1);
+
+// The combination shown, and its scenarios and views.
+let shown, scenarios, views;
+function show(combination) { shown = combination; ({ scenarios, views } = combination); }
+const isChange = view => view.state !== 'same' && view.state !== 'moving';
+const comparable = view => view.state === 'changed' || view.state === 'moving';
+const failed = scenario => Object.keys(scenario.errors).length > 0;
+
+const chosen = { view: null, mode: 'side', zoom: 'fit', marks: true, side: 'after', only: DATA.combinations.some(it => it.views.some(isChange)) };
+show(DATA.combinations.find(it => it.views.some(isChange)) || DATA.combinations[0]);
+const shownViews = scenario => chosen.only ? scenario.views.filter(isChange) : scenario.views;
+// The one the user looks at stays in the list, also where it did not change.
+const shownScenarios = () => scenarios.filter(it => shownViews(it).length || failed(it) || it === chosen.view?.scenario);
+
+// The user's notes, kept by the browser. Without a place to keep them, they last as long as the page.
+const place = 'visual-review ' + DATA.key;
+let notes = {};
+try { notes = JSON.parse(localStorage.getItem(place)) || {}; } catch { /* kept in the page alone */ }
+function keep(view, change) {
+  const note = { ...notes[view.id], ...change };
+  if (note.text || note.verdict) notes[view.id] = note; else delete notes[view.id];
+  try { localStorage.setItem(place, JSON.stringify(notes)); } catch { /* as above */ }
+}
+
+// The pictures are in script elements, as Base64. Each becomes a URL when it is first shown.
+const urls = new Map();
+function url(picture) {
+  if (!urls.has(picture)) {
+    const bytes = Uint8Array.from(atob(document.getElementById(picture).textContent), it => it.charCodeAt(0));
+    urls.set(picture, URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
+  }
+  return urls.get(picture);
+}
+
+function buttons(group, choices, now, choose, disabled = () => false) {
+  // The buttons are made anew, so the one that takes the place of the focused one takes the focus.
+  const focused = [...group.children].indexOf(document.activeElement);
+  group.replaceChildren(...choices.map(([value, text]) =>
+    make('button', { textContent: text, 'aria-pressed': String(value === now), disabled: disabled(value), onclick: () => { choose(value); draw(); } })));
+  if (focused >= 0) group.children[focused]?.focus();
+}
+
+// ─── the list on the left ────────────────────────────────────────────────────────────────────
+
+/** The user's verdicts on a scenario's views, such as ✓ or ✓✗. */
+const judged = scenario => VERDICTS.filter(([verdict]) => scenario.views.some(it => notes[it.id]?.verdict === verdict)).map(it => it[1][0]).join('');
+
+function drawTree() {
+  buttons($('filter'), [[true, `Changed (${views.filter(isChange).length})`], [false, `All (${views.length})`]], chosen.only, it => chosen.only = it);
+  $('toOverview').setAttribute('aria-pressed', String(!chosen.view));
+  const rows = [];
+  let category = null;
+  for (const scenario of shownScenarios()) {
+    if (scenario.category !== category) {
+      category = scenario.category;
+      const here = category;
+      rows.push(make('button', { className: 'category', textContent: category.title, onclick: () => { chosen.view = null; draw(); $('category ' + here.id).scrollIntoView(); } }));
+    }
+    const changes = scenario.views.filter(isChange).length, current = chosen.view?.scenario === scenario;
+    rows.push(make('button', { className: 'scenario', 'aria-current': String(current), disabled: !scenario.views.length, onclick: () => { open(near(scenario)); } },
+      scenario.name, make('span', { className: failed(scenario) ? 'count bad' : 'count', textContent: [judged(scenario), failed(scenario) ? 'not drawn' : changes || ''].join(' ') })));
+  }
+  if (!rows.length) rows.push(make('p', { className: 'dim', textContent: 'Nothing changed.' }));
+  $('tree').replaceChildren(...rows);
+  $('tree').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
+}
+
+// ─── the overview ────────────────────────────────────────────────────────────────────────────
+
+// Pictures are read when they come near the screen: there can be hundreds.
+const coming = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) if (isIntersecting) { target.src = url(target.dataset.picture); coming.unobserve(target); }
+}, { root: $('overview'), rootMargin: '600px' });
+
+function errorsOf(scenario) {
+  const words = [
+    ...Object.entries(scenario.errors).map(([side, error]) => `Could not be drawn ${side}: ${error}`),
+    ...Object.entries(scenario.warnings).map(([side, lines]) => `Something went wrong inside the window ${side}: ${lines.join(' · ')}`),
+    ...scenario.ownBridge.map(side => `Drawn ${side} with the bridge that version came with, whose example data may differ.`),
+  ];
+  return words.map(textContent => make('p', { className: 'error', textContent }));
+}
+
+function stateOf(view) {
+  const verdict = notes[view.id]?.verdict;
+  if (verdict) return make('b', { className: verdict === 'ok' ? 'state ok' : 'state only-after', textContent: VERDICTS.find(it => it[0] === verdict)[1] });
+  return make('b', { className: 'state ' + view.state, textContent: STATES[view.state] + (view.state === 'changed' ? ' ' + share(view) : '') });
+}
+
+const share = view => view.share < 0.01 ? '<1%' : Math.round(view.share * 100) + '%';
+
+function drawOverview() {
+  coming.disconnect();
+  const parts = [];
+  for (const category of shown.categories) {
+    const among = category.scenarios.filter(it => shownViews(it).length || failed(it));
+    if (!among.length) continue;
+    parts.push(make('section', { id: 'category ' + category.id }, make('h2', { textContent: category.title }), make('p', { textContent: category.description }),
+      ...among.map(scenario => make('div', { className: 'scene' }, make('h3', { textContent: scenario.name }), ...errorsOf(scenario),
+        make('div', { className: 'cards' }, ...shownViews(scenario).map(view => {
+          const picture = make('img', { alt: '', style: `aspect-ratio: ${view.width} / ${view.height}` });
+          picture.dataset.picture = view.after || view.side;
+          coming.observe(picture);
+          return make('button', { className: 'card ' + view.state, 'aria-label': `${scenario.name}, ${view.size}, ${STATES[view.state]}`, onclick: () => open(view) },
+            make('div', {}, picture, ...view.boxes.map(([x, y, w, h]) => {
+              const part = (length, all) => 100 * length / DATA.scale / all + '%';
+              return make('i', { style: `left:${part(x, view.width)};top:${part(y, view.height)};width:${part(w, view.width)};height:${part(h, view.height)}` });
+            })), make('span', {}, view.size.replace('x', ' × '), stateOf(view)));
+        }))))));
+  }
+  if (!parts.length) parts.push(make('section', {}, make('h2', { textContent: 'Nothing changed' }), make('p', { textContent: 'Every view looks the same in both versions. "All" shows them.' })));
+  const at = $('overview').scrollTop;
+  $('overview').replaceChildren(...parts);
+  $('overview').scrollTop = at;
+}
+
+// ─── one view ────────────────────────────────────────────────────────────────────────────────
+
+/** The view of `scenario` at the size most like the one shown now, a changed one if possible. */
+function near(scenario) {
+  const from = chosen.view, among = shownViews(scenario).length ? shownViews(scenario) : scenario.views;
+  if (!from) return among[0];
+  const far = it => Math.abs(it.width - from.width) * 10 + Math.abs(it.height - from.height);
+  return among.reduce((best, it) => far(it) < far(best) ? it : best);
+}
+
+function open(view) {
+  // Only leaving the overview is a step for the browser's Back: it leads there from any view.
+  if (!chosen.view) history.pushState(null, '', '#' + view.id);
+  chosen.view = view;
+  draw();
+  if (matchMedia('(max-width: 800px)').matches) $('detail').scrollIntoView();
+}
+
+function step(by) {
+  const changes = views.filter(isChange), at = views.indexOf(chosen.view);
+  const next = by > 0 ? changes.find(it => views.indexOf(it) > at) : changes.findLast(it => views.indexOf(it) < at);
+  if (next) open(next);
+}
+
+/** One picture, or both on top of each other. At a `scale` of 1, a window is as large as it says. */
+function layers(view, scale, pictures) {
+  const width = view.width * scale, height = view.height * scale;
+  const canvas = make('div', { className: scale > DATA.scale ? 'canvas large' : 'canvas', style: `width:${width}px;height:${height}px` });
+  for (const [side, picture] of pictures) {
+    const image = make('img', { alt: `${side === 'before' ? 'Before' : 'After'}: ${view.scenario.name}, ${view.size}`, style: `width:${width}px;height:${height}px`, draggable: false });
+    image.dataset.side = side;
+    image.src = url(picture);
+    canvas.append(image);
+  }
+  if (chosen.marks && view.state === 'changed')
+    for (const [x, y, w, h] of view.boxes) {
+      const by = scale / DATA.scale;
+      canvas.append(make('div', { className: 'box', style: `left:${x * by - 3}px;top:${y * by - 3}px;width:${w * by + 6}px;height:${h * by + 6}px` }));
+    }
+  return canvas;
+}
+
+function figure(caption, canvas) {
+  return make('figure', {}, make('figcaption', {}, ...caption), make('div', { className: 'scroller', tabIndex: 0 }, canvas));
+}
+
+/** The largest scale, up to 1, at which `across` by `down` pictures of `view` fit. */
+function fitting(view, across, down) {
+  const room = $('stage'), gap = 12;
+  const width = (room.clientWidth - 28 - gap * (across - 1)) / across, height = (room.clientHeight - 24 - gap * (down - 1)) / down - 26;
+  return Math.max(0.05, Math.min(1, width / view.width, height / view.height));
+}
+
+const caption = side => [side === 'before' ? 'Before' : 'After', make('span', { className: 'dim', textContent: DATA[side].label })];
+
+let staged = {};
+function drawStage() {
+  // What the user looks at stays in place while the same view is shown another way.
+  const old = $('stage').querySelector('.scroller'), again = staged.key === chosen.view.key && staged.zoom === chosen.zoom;
+  const at = old && [old.scrollLeft, old.scrollTop], focused = old && document.activeElement === old;
+  fillStage();
+  const now = $('stage').querySelector('.scroller'), view = chosen.view;
+  if (again && at) [now.scrollLeft, now.scrollTop] = at;
+  else if (view.boxes.length) {
+    const [x, y] = view.boxes[0], by = now.firstChild.offsetWidth / view.width / DATA.scale;
+    now.scrollLeft = x * by - 40; now.scrollTop = y * by - 40;
+  }
+  if (focused) now.focus();
+  staged = { key: view.key, zoom: chosen.zoom };
+}
+
+function fillStage() {
+  const view = chosen.view, stage = $('stage'), same = view.state === 'same';
+  // An unchanged view has one picture for both sides, so there is nothing to compare.
+  const mode = comparable(view) ? chosen.mode : 'one';
+  stage.className = '';
+  const scale = (across, down) => chosen.zoom === 'fit' ? fitting(view, across, down) : chosen.zoom;
+  if (mode === 'one') {
+    const side = view.state === 'only-before' ? 'before' : 'after';
+    const words = same ? ['Before and after are the same'] : caption(side);
+    stage.replaceChildren(figure(words, layers(view, scale(1, 1), [[side, view.after || view.side]])));
+  } else if (mode === 'side') {
+    const stacked = fitting(view, 1, 2) > fitting(view, 2, 1);
+    stage.className = stacked ? 'stacked' : '';
+    const size = stacked ? scale(1, 2) : scale(2, 1);
+    stage.replaceChildren(...['before', 'after'].map(side => figure(caption(side), layers(view, size, [[side, view[side]]]))));
+    const [one, other] = stage.querySelectorAll('.scroller');
+    for (const [from, to] of [[one, other], [other, one]])
+      from.onscroll = () => { if (to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft; if (to.scrollTop !== from.scrollTop) to.scrollTop = from.scrollTop; };
+  } else {
+    const canvas = layers(view, scale(1, 1), [['before', view.before], ['after', view.after]]);
+    const after = canvas.querySelector('[data-side=after]');
+    let words = ['Before and after'];
+    if (mode === 'swipe') { words = ['Before on the left, after on the right']; swipe(canvas, after); }
+    if (mode === 'fade') {
+      const slider = make('input', { type: 'range', min: '0', max: '100', value: String(faded), 'aria-label': 'How much of the after picture shows' });
+      slider.oninput = () => { faded = slider.value; after.style.opacity = faded / 100; };
+      slider.oninput();
+      words = ['Before', slider, 'After'];
+    }
+    if (mode === 'flip') {
+      after.style.visibility = chosen.side === 'after' ? 'visible' : 'hidden';
+      words = [...caption(chosen.side), make('span', { className: 'dim', textContent: '· click the picture or press Space to flip' })];
+      canvas.style.cursor = 'pointer';
+      canvas.onclick = flip;
+    }
+    if (mode === 'difference') { words = ['What differs, in pink']; difference(canvas, view); }
+    stage.replaceChildren(figure(words, canvas));
+  }
+}
+
+function flip() {
+  if (chosen.mode === 'flip') chosen.side = chosen.side === 'after' ? 'before' : 'after'; else chosen.mode = 'flip';
+  drawDetail();
+}
+
+let divided = 0.5, faded = 50;
+function swipe(canvas, after) {
+  const divider = make('div', { className: 'divider', role: 'slider', tabIndex: 0, 'aria-label': 'Where before ends and after begins', 'aria-valuemin': '0', 'aria-valuemax': '100' });
+  const at = part => {
+    divided = Math.min(1, Math.max(0, part));
+    after.style.clipPath = `inset(0 0 0 ${divided * 100}%)`;
+    divider.style.left = divided * 100 + '%';
+    divider.setAttribute('aria-valuenow', Math.round(divided * 100));
+  };
+  const follow = event => { const area = canvas.getBoundingClientRect(); at((event.clientX - area.left) / area.width); };
+  canvas.onpointerdown = event => { event.preventDefault(); canvas.setPointerCapture(event.pointerId); follow(event); };
+  canvas.onpointermove = event => { if (canvas.hasPointerCapture(event.pointerId)) follow(event); };
+  divider.onkeydown = event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault(); event.stopPropagation();
+    at(divided + (event.key === 'ArrowLeft' ? -0.02 : 0.02));
+  };
+  canvas.append(divider);
+  at(divided);
+}
+
+/** Paints over the pictures: the after picture in pale grey, and what differs in pink, the more the stronger. */
+async function difference(canvas, view) {
+  const images = [...canvas.querySelectorAll('img')];
+  await Promise.all(images.map(it => it.decode()));
+  const width = images[1].naturalWidth, height = images[1].naturalHeight;
+  const [before, after] = images.map(image => {
+    const context = make('canvas', { width, height }).getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, width, height);
+  });
+  const a = before.data, b = after.data;
+  for (let i = 0; i < b.length; i += 4) {
+    // The same tolerance as in draw/Compare.groovy.
+    const by = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+    const pink = by > 3 ? Math.min(1, 0.3 + by / 60) : 0, grey = (190 + (b[i] * 0.3 + b[i + 1] * 0.59 + b[i + 2] * 0.11) * 0.25) * (1 - pink);
+    b[i] = grey + 255 * pink; b[i + 1] = grey; b[i + 2] = grey + 168 * pink;
+  }
+  const painted = make('canvas', { width, height, role: 'img', 'aria-label': 'The difference between before and after' });
+  painted.getContext('2d').putImageData(after, 0, 0);
+  painted.style.width = images[1].style.width;
+  painted.style.height = images[1].style.height;
+  images[1].after(painted);
+}
+
+function drawDetail() {
+  const view = chosen.view, changed = view.state === 'changed', changes = views.filter(isChange), at = views.indexOf(view);
+  $('title').textContent = `${view.scenario.category.title}: ${view.scenario.name}`;
+  const areas = view.boxes.length;
+  const words = [changed ? `${areas} ${areas === 1 ? 'area' : 'areas'} changed, ${share(view)} of the picture` : capital(STATES[view.state])];
+  if (changed && view.leftOut) words.push('what moves in both versions is not marked');
+  if (view.state === 'moving') words.push('look for yourself whether the animation, or something close to it, changed');
+  $('state').replaceChildren(make('span', { className: 'state ' + view.state, textContent: words.join(' · ') }), ...errorsOf(view.scenario));
+  buttons($('sizes'), view.scenario.views.map(it => [it, it.size.replace('x', ' × ') + (isChange(it) ? ' •' : '')]), view, it => chosen.view = it);
+  buttons($('modes'), MODES, comparable(view) ? chosen.mode : null, it => chosen.mode = it, () => !comparable(view));
+  buttons($('zooms'), ZOOMS, chosen.zoom, it => chosen.zoom = it);
+  $('marks').checked = chosen.marks;
+  $('marking').hidden = !changed;
+  $('previous').disabled = !changes.some(it => views.indexOf(it) < at);
+  $('next').disabled = !changes.some(it => views.indexOf(it) > at);
+  buttons($('verdicts'), VERDICTS, notes[view.id]?.verdict, it => keep(view, { verdict: notes[view.id]?.verdict === it ? undefined : it }));
+  $('note').value = notes[view.id]?.text || '';
+  drawStage();
+}
+
+/** Settings in words, such as "Dark theme, technical tone, English", and the scale unless it is 1. */
+const inWords = settings => capital([
+  ...Object.entries(settings).map(([name, choice]) => name === 'language' ? capital(choice) : `${choice} ${name}`), ...(DATA.scale === 1 ? [] : [`scale ${DATA.scale}`]),
+].join(', ') || 'in several settings');
+
+// ─── the personalization settings ────────────────────────────────────────────────────────────
+
+/** The combination shown, with `choice` for `setting` instead. */
+const withChoice = (setting, choice) => DATA.combinations.find(it => SETTINGS.every(([name]) => it.settings[name] === (name === setting ? choice : shown.settings[name])));
+
+/** Shows another combination, and in it the view the user looks at. */
+function change(combination) {
+  const { view } = chosen;
+  show(combination);
+  if (view) chosen.view = views.find(it => it.key === view.key) || null;
+}
+
+function drawSettings() {
+  const several = SETTINGS.filter(([, choices]) => choices.length > 1);
+  $('settings').hidden = !several.length;
+  while ($('settings').children.length < several.length) $('settings').append(make('div', { className: 'row' }, make('span', { className: 'dim' }), make('div', { className: 'group', role: 'group' })));
+  several.forEach(([setting, choices], index) => {
+    const [name, group] = $('settings').children[index].children;
+    name.textContent = capital(setting);
+    group.setAttribute('aria-label', capital(setting));
+    buttons(group, choices.map(it => [it, capital(it)]), shown.settings[setting], it => change(withChoice(setting, it)));
+    choices.forEach((choice, at) => {
+      const changes = withChoice(setting, choice).views.filter(isChange).length;
+      group.children[at].append(make('span', { className: changes ? 'count' : 'count dim', textContent: String(changes), title: `${changes} views changed` }));
+    });
+  });
+}
+
+function nextChoice(setting) {
+  const [, choices] = SETTINGS.find(([name]) => name === setting);
+  change(withChoice(setting, choices[(choices.indexOf(shown.settings[setting]) + 1) % choices.length]));
+  draw();
+}
+
+// ─── all of it ───────────────────────────────────────────────────────────────────────────────
+
+function draw() {
+  $('overview').hidden = !!chosen.view;
+  $('detail').hidden = !chosen.view;
+  drawSettings();
+  drawTree();
+  if (chosen.view) drawDetail(); else drawOverview();
+  const hash = '#' + (chosen.view?.id || shown.id);
+  if (location.hash !== hash) history.replaceState(null, '', hash);
+}
+
+function fromHash() {
+  const [first, key] = location.hash.slice(1).split('/');
+  const combination = DATA.combinations.find(it => it.id === first);
+  // Back from a view leads to the overview of the settings the user switched to there, if any.
+  if (combination && (key || !chosen.view)) show(combination);
+  // A link from before the page had settings names only the view.
+  chosen.view = views.find(it => it.key === (combination ? key : first)) || null;
+  draw();
+}
+
+function markdown() {
+  const parts = DATA.combinations.map(combination => [combination, linesOf(combination.views)]).filter(([, lines]) => lines.length);
+  if (!parts.length) return 'No notes yet.';
+  return [`Visual review of ${DATA.before.label} → ${DATA.after.label}`, ...parts.map(([combination, lines]) => `${inWords(combination.settings)}:\n\n${lines.join('\n')}`)].join('\n\n') + '\n';
+}
+
+function linesOf(views) {
+  return views.filter(it => notes[it.id]).map(it => {
+    const { verdict, text } = notes[it.id];
+    const said = [verdict === 'ok' ? 'good' : verdict === 'fix' ? 'needs work' : '', (text || '').trim().replace(/\n+/g, ' ')].filter(Boolean).join(': ');
+    return `- **${it.scenario.category.title}: ${it.scenario.name}**, ${it.size}: ${said}`;
+  });
+}
+
+$('versions').append(...['before', 'after'].flatMap(side => [make('dt', { textContent: side === 'before' ? 'Before' : 'After' }), make('dd', {}, DATA[side].label, make('span', { textContent: DATA[side].subject }))]),
+  // What the page has no switch for.
+  make('dt', { textContent: 'Drawn' }), make('dd', { textContent: inWords(Object.fromEntries(SETTINGS.filter(([, choices]) => choices.length === 1).map(([name, [choice]]) => [name, choice]))) }));
+document.title = `Visual review: ${DATA.before.label} → ${DATA.after.label}`;
+$('toOverview').onclick = () => { chosen.view = null; draw(); };
+$('previous').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('marks').onchange = event => { chosen.marks = event.target.checked; drawStage(); };
+$('note').oninput = event => keep(chosen.view, { text: event.target.value });
+$('help').onclick = () => $('keys').showModal();
+$('export').onclick = () => { $('markdown').value = markdown(); $('copy').textContent = 'Copy'; $('exported').showModal(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('markdown').value); $('copy').textContent = 'Copied'; }
+  catch { $('markdown').select(); $('copy').textContent = 'Press Ctrl+C to copy'; }
+};
+addEventListener('popstate', fromHash);
+let resizing;
+addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (chosen.view && chosen.zoom === 'fit') drawStage(); }, 100); });
+addEventListener('keydown', event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return;
+  if (event.target.matches('textarea, input[type=range]')) { if (event.key === 'Escape') event.target.blur(); return; }
+  if (event.key === '?') { $('keys').showModal(); return; }
+  const view = chosen.view, key = event.key.toLowerCase();
+  const setting = { t: 'theme', o: 'tone', l: 'language' }[key];
+  if (setting) { event.preventDefault(); nextChoice(setting); return; }
+  if (!view) { if (key === 'n') { step(1); event.preventDefault(); } return; }
+  // Space presses a button that has the focus.
+  if (key === ' ' && event.target.matches('button, input')) return;
+  // A zoomed picture that has the focus is scrolled with the arrows.
+  const held = event.target.closest?.('.scroller');
+  if (held && (key === 'arrowup' || key === 'arrowdown') && held.scrollHeight > held.clientHeight) return;
+  if (held && (key === 'arrowleft' || key === 'arrowright') && held.scrollWidth > held.clientWidth) return;
+  const sizes = view.scenario.views, all = shownScenarios().filter(it => it.views.length), at = all.indexOf(view.scenario);
+  const other = (list, index) => list[Math.min(list.length - 1, Math.max(0, index))];
+  const act = {
+    arrowleft: () => open(other(sizes, sizes.indexOf(view) - 1)), arrowright: () => open(other(sizes, sizes.indexOf(view) + 1)),
+    arrowup: () => open(near(other(all, at - 1))), arrowdown: () => open(near(other(all, at + 1))),
+    n: () => step(1), p: () => step(-1), escape: () => { chosen.view = null; draw(); },
+    m: () => { chosen.marks = !chosen.marks; draw(); }, z: () => { chosen.zoom = ZOOMS[(ZOOMS.findIndex(it => it[0] === chosen.zoom) + 1) % ZOOMS.length][0]; draw(); },
+    ' ': () => { if (comparable(view)) flip(); },
+  }[key] || (MODES[key - 1] && (() => { chosen.mode = MODES[key - 1][0]; draw(); }));
+  if (act) { event.preventDefault(); act(); }
+});
+fromHash();
+</script>
+</body>
+</html>
