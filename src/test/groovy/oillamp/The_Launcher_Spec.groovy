@@ -79,7 +79,7 @@ class The_Launcher_Spec extends Specification {
     private Path aLauncher() {
         var payload = Files.createDirectories(tmp.resolve('payload'))
         var java = Files.createDirectories(payload.resolve('runtime/bin')).resolve('java')
-        Files.writeString(java, '#!/bin/sh\nshift 4; echo "the runtime started with: $*"\n')
+        Files.writeString(java, '#!/bin/sh\nshift 5; echo "the runtime started with: $*"\n')
         Files.setPosixFilePermissions(java, PosixFilePermissions.fromString('rwxr-xr-x'))
         var filler = new byte[8 * 1024 * 1024]
         new Random(1).nextBytes(filler)
