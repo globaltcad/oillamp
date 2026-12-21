@@ -37,7 +37,8 @@ import sprouts.Tuple;
 /// @param advanced whether the settings show the advanced way to a model: Eden AI, a server
 ///                 elsewhere, or any model server on this computer. Otherwise they show the simple
 ///                 way, Ollama set up by Genies
-/// @param palette  the colours the window paints with
+/// @param palette  the colours the window paints with, always those of the tone of `lang`: given
+///                 others, the state takes the ones as dark or as light in that tone
 /// @param fonts    the font families the window writes in
 /// @param lang     the words the window shows
 /// @param accessTab which part of a genie's lamp its access page shows; the same for every genie,
@@ -64,6 +65,10 @@ public record GeniesState(
     Lang lang,
     AccessTab accessTab
 ) {
+
+    public GeniesState {
+        palette = palette.in(lang.tone());
+    }
 
     /// A width and a height, in developer units and NOT the window's own units.
     public record Area(int width, int height) {}

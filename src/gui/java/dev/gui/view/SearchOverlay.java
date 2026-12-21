@@ -286,7 +286,7 @@ final class SearchOverlay {
                     .prefSize(24, 24).minSize(24, 24).maxSize(24, 24)
                     .padding(0)
                     .borderRadius(7)
-                    .icon(SignSvgUtil.sign(SignSvgUtil.SEARCH, themed.item() ? themed.palette().BRASS() : themed.palette().SUBTEXT()))
+                    .icon(SignSvgUtil.sign(SignSvgUtil.SEARCH, themed.item() ? themed.palette().BRASS() : themed.palette().SUBTEXT(), themed.palette()))
                 )
                 // Clicked, it leaves the keyboard where it was, to give it back there on closing.
                 .peek(it -> it.setFocusable(false))
@@ -305,7 +305,7 @@ final class SearchOverlay {
             .isVisibleIf(partsShown)
             .withTooltip(words.viewAsString(Lang.Chat::WHAT_TO_FIND_IN_THE_CONVERSATION))
             // The bar is in a box; the field in it needs no second one.
-            .withStyle(theme, (now, it) -> it
+            .withStyle(theme, (now, it) -> Look.unstamped(now.palette(), it)
                 .backgroundColor(now.palette().TRANSPARENT()).border(0, now.palette().TRANSPARENT()).padding(2, 6, 2, 6)
                 .componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().TEXT()))
             )
@@ -337,7 +337,7 @@ final class SearchOverlay {
                 .prefSize(20, 24).minSize(20, 24)
                 .padding(0)
                 .borderRadius(7)
-                .icon(SignSvgUtil.sign(sign, p.SUBTEXT()))
+                .icon(SignSvgUtil.sign(sign, p.SUBTEXT(), p))
             );
     }
 

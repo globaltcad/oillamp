@@ -251,7 +251,7 @@ final class HomeFolders {
                             .text(Home.Folder::name)
                             // Drawn as each row is painted, which the tree is anew when the
                             // palette changes, as everything the style sheet styles.
-                            .icon(_ -> SignSvgUtil.sign(SignSvgUtil.FOLDER, palette.get().BRASS()))
+                            .icon(_ -> SignSvgUtil.sign(SignSvgUtil.FOLDER, palette.get().BRASS(), palette.get()))
                         )
                         .leafWhenEmpty(true)
                     )

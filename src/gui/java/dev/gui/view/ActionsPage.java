@@ -448,7 +448,7 @@ final class ActionsPage {
     ) {
         return tile(
             label("").withStyle(Themed.of(asleepSign, theme), (sleep, it) ->
-                it.icon(SignSvgUtil.sign(sleep.item() ? SignSvgUtil.SLEEP : SignSvgUtil.WAKE, colour.apply(sleep.palette())))
+                it.icon(SignSvgUtil.sign(sleep.item() ? SignSvgUtil.SLEEP : SignSvgUtil.WAKE, colour.apply(sleep.palette()), sleep.palette()))
             ),
             title,
             says,
@@ -463,7 +463,7 @@ final class ActionsPage {
         final Val<String> says,
         final UIForAnySwing<?, ?> doing
     ) {
-        return tile(label("").withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(sign, colour.apply(p)))), title, says, doing);
+        return tile(label("").withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(sign, colour.apply(p), p))), title, says, doing);
     }
 
     /// One action: its sign beside its title, a sentence on what it does, and its button, or

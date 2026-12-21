@@ -358,14 +358,14 @@ public final class GeniesView extends JPanel {
             .isVisibleIf(state.viewAs(Boolean.class, it -> it.genieList().shown() && it.hasGenies()))
             .add(
                 button(windowWords.viewAsString(Lang.Window::NEW_GENIE)).group(Skin.FLAME_BUTTON).withIconTextGap(6)
-                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.ON_FLAME())))
+                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.ON_FLAME(), p)))
                 .withTooltip(windowWords.viewAsString(Lang.Window::A_NEW_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN))
                 .onClick(_ -> app.newGenie())
             )
             .add(
                 toggleButton(Viewable.of(String.class, narrow, windowWords, (it, words) -> it ? "" : words.SETTINGS()), settingsShown)
                 .group(Skin.QUIET_BUTTON).withIconTextGap(6)
-                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.SETTINGS, p.TEXT())))
+                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.SETTINGS, p.TEXT(), p)))
                 .withTooltip(windowWords.viewAsString(Lang.Window::SETTINGS_THE_MODEL_EVERY_GENIE_USES))
             )
             .add(label(windowWords.viewAsString(Lang.Window::YOUR_GENIES)).group(Skin.SECTION).isVisibleIf(wide))
@@ -642,7 +642,7 @@ public final class GeniesView extends JPanel {
                     var on = themed.item();
                     Palette p = themed.palette();
                     return it
-                        .icon(SignSvgUtil.sign(on ? SignSvgUtil.UNFOLD : SignSvgUtil.FOLD, p.SUBTEXT()))
+                        .icon(SignSvgUtil.sign(on ? SignSvgUtil.UNFOLD : SignSvgUtil.FOLD, p.SUBTEXT(), p))
                         .padding(3, 5, 3, 5);
                 })
                 .withTooltip(Viewable.of(String.class, folded, windowWords, (on, words) ->
@@ -712,7 +712,7 @@ public final class GeniesView extends JPanel {
                         .add(
                             button("").group(Skin.ICON_BUTTON).isVisibleIf(selected).isEnabledIf(canForget)
                             .withStyle(palette, (p, it) -> it
-                                .icon(SignSvgUtil.sign(SignSvgUtil.DELETE, p.SUBTEXT()))
+                                .icon(SignSvgUtil.sign(SignSvgUtil.DELETE, p.SUBTEXT(), p))
                                 .padding(1, 6, 1, 6)
                             )
                             .withTooltip(windowWords.viewAsString(Lang.Window::DELETE_THE_CONVERSATION_THIS_GENIE_IS_IN))
@@ -721,7 +721,7 @@ public final class GeniesView extends JPanel {
                         .add(
                             button("").group(Skin.ICON_BUTTON).isVisibleIf(awake).isEnabledIf(idle)
                             .withStyle(palette, (p, it) -> it
-                                .icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT()))
+                                .icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT(), p))
                                 .padding(1, 6, 1, 6)
                             )
                             .withTooltip(windowWords.viewAsString(Lang.Window::START_A_NEW_CONVERSATION_WITH_THIS_GENIE))
@@ -1046,7 +1046,7 @@ public final class GeniesView extends JPanel {
                 .withTooltip(headerWords.viewAsString(Lang.Header::SOMETHING_WENT_WRONG_IN_GENIES_NOT_ONLY_IN_THIS_GENIE))
                 .onClick(_ -> showTroublesOrNotifications())
             )
-            .add("cell 1 0", ViewPartsUtil.lamp(phase, 30))
+            .add("cell 1 0", ViewPartsUtil.lamp(phase, palette, 30))
             .add("cell 2 0, growx, wmin 0",
                 box("fill, wrap 1, ins 0, gap 0")
                 .add("growx, wmin 0",
@@ -1070,18 +1070,18 @@ public final class GeniesView extends JPanel {
                 )
                 .add(
                     toggleButton(worded(Lang.Header::DESKTOP), desktopShown).group(Skin.QUIET_BUTTON).isVisibleIf(awake)
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.DESKTOP, p.TEXT())))
+                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.DESKTOP, p.TEXT(), p)))
                     .withTooltip(headerWords.viewAsString(Lang.Header::DESKTOP_WATCH_THE_GENIES_DESKTOP_AND_USE_IT))
                 )
                 .add(
                     button(worded(Lang.Header::STOP)).group(Skin.QUIET_BUTTON).isVisibleIf(working)
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.STOP, p.TEXT())))
+                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.STOP, p.TEXT(), p)))
                     .withTooltip(headerWords.viewAsString(Lang.Header::STOP_WHAT_THE_GENIE_IS_DOING))
                     .onClick(_ -> app.stop(genie.get().id()))
                 )
                 .add(
                     button(worded(Lang.Header::SLEEP)).group(Skin.QUIET_BUTTON).isVisibleIf(canSleepHere)
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.SLEEP, p.TEXT())))
+                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.SLEEP, p.TEXT(), p)))
                     .withTooltip(headerWords.viewAsString(Lang.Header::SLEEP_END_THE_GENIES_SANDBOX))
                     .onClick(_ -> app.sleep(genie.get().id()))
                 )
@@ -1125,7 +1125,7 @@ public final class GeniesView extends JPanel {
                     .borderRadius(15)
                     .border(1, bell.open() ? p.BRASS() : p.BORDER())
                     .backgroundColor(bell.open() ? p.RAISED() : p.TRANSPARENT())
-                    .icon(SignSvgUtil.sign(SignSvgUtil.bell(bell.needsALook() && !bell.open() ? Optional.of(p.FLAME()) : Optional.empty()), pen));
+                    .icon(SignSvgUtil.sign(SignSvgUtil.bell(bell.needsALook() && !bell.open() ? Optional.of(p.FLAME()) : Optional.empty()), pen, p));
             })
             .onClick(_ -> toggleNotifications());
     }
@@ -1627,7 +1627,7 @@ public final class GeniesView extends JPanel {
                 .add(
                     button(state.viewAsString(it -> it.narrow() ? "" : it.lang().DESKTOP().KEYS())).group(Skin.ICON_BUTTON).withIconTextGap(6)
                     .withStyle(theme, (now, it) -> it
-                        .icon(SignSvgUtil.sign(SignSvgUtil.KEYS, now.palette().SUBTEXT()))
+                        .icon(SignSvgUtil.sign(SignSvgUtil.KEYS, now.palette().SUBTEXT(), now.palette()))
                         .componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT()))
                     )
                     .withTooltip(desktopWords.viewAsString(Lang.Desktop::THE_KEYS_THAT_MAKE_A_WINDOW_ON_THE_DESKTOP_FULLSCREEN))
@@ -1996,7 +1996,7 @@ public final class GeniesView extends JPanel {
                 genie.viewAs(Boolean.class, it -> it.draftImages().limitReached())))
             .add(
                 button("").group(Skin.ICON_BUTTON)
-                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT())))
+                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.NEW, p.SUBTEXT(), p)))
                 .isEnabledIf(canAttach)
                 .withTooltip(chatWords.viewAsString(Lang.Chat::ATTACH_FILES_TO_MESSAGE))
                 .onClick(_ -> chooseAttachments())
@@ -2053,7 +2053,7 @@ public final class GeniesView extends JPanel {
                     Palette p = themed.palette();
                     return on
                         ? it
-                        : it.backgroundColor(p.RAISED())
+                        : Look.raised(p, p.RAISED(), it)
                           .foregroundColor(p.SUBTEXT())
                           .componentFont(f -> f.color(p.SUBTEXT()))
                           .cursor(UI.Cursor.DEFAULT);
@@ -2213,19 +2213,24 @@ public final class GeniesView extends JPanel {
             .add(
                 button("").group(Skin.ICON_BUTTON)
                 .isVisibleIf(state.viewAs(Boolean.class, GeniesState::hasGenies))
-                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.GENIES, p.SUBTEXT())))
+                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.GENIES, p.SUBTEXT(), p)))
                 .withTooltip(Viewable.of(String.class, genieList, windowWords, (it, words) -> it.shown() ? words.HIDE_YOUR_GENIES() : words.SHOW_YOUR_GENIES()))
                 .onClick(_ -> genieList.update(From.VIEW, Fold::toggled))
             )
-            .add(ViewPartsUtil.lamp(Val.of(Genie.Phase.READY), 26))
+            .add(ViewPartsUtil.lamp(Val.of(Genie.Phase.READY), palette, 26))
             .add(label(title).group(Skin.BRAND).withStyle(it -> it.componentFont(f -> f.size(15))))
         );
         return bar;
     }
 
-    /// The window's icon: Genies' icon, which the packages also install for the desktop's menus.
-    public static Image windowIcon() {
-        return SvgIcon.at("/dev/gui/genies.svg").withIconSize(128, 128).getImage();
+    /// The window's icon in `tone`: Genies' icon, which the packages also install for the desktop's
+    /// menus, or, in the technical tone, Oillamp's, a lamp stamped into a plate of steel.
+    public static Image windowIcon(Lang.Tone tone) {
+        String icon = switch (tone) {
+            case PLAYFUL -> "/dev/gui/genies.svg";
+            case TECHNICAL -> "/dev/gui/oillamp.svg";
+        };
+        return SvgIcon.at(icon).withIconSize(128, 128).getImage();
     }
 
     /// One of the ways to show the desktop, lit while it is the one in use.

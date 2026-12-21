@@ -89,7 +89,7 @@ final class ViewPartsUtil {
                 return it
                     .borderRadius(9)
                     .padding(4, PAGE_SWITCH_BUTTON_INSET, 4, PAGE_SWITCH_BUTTON_INSET)
-                    .icon(SignSvgUtil.sign(now.changed() ? SignSvgUtil.marked(sign, Optional.of(p.FLAME())) : sign, ink))
+                    .icon(SignSvgUtil.sign(now.changed() ? SignSvgUtil.marked(sign, Optional.of(p.FLAME())) : sign, ink, p))
                     .backgroundColor(now.shown() ? p.RAISED() : p.TRANSPARENT())
                     .componentFont(f -> f.family(themed.fonts().FONT()).size(PAGE_SWITCH_FONT_SIZE)
                         .weight(fixedWeight || now.shown() ? 2f : 1f).color(ink));
@@ -98,11 +98,15 @@ final class ViewPartsUtil {
 
     private record PageSegment(boolean shown, boolean changed) {}
 
-    /// The lamp of a genie in `phase`, drawn from SVG at `size`.
-    static UIForAnySwing<?, ?> lamp(Val<Genie.Phase> phase, int size) {
+    /// The lamp of a genie in `phase`, drawn from SVG at `size`: of brass, or etched into what is
+    /// behind it, as `palette` says.
+    static UIForAnySwing<?, ?> lamp(Val<Genie.Phase> phase, Val<Palette> palette, int size) {
+        Val<String> drawn = Viewable.of(String.class, phase, palette, (it, p) ->
+            p.ETCHED() ? LampSvgUtil.etched(it, p.isDark()) : LampSvgUtil.lamp(it)
+        );
         return
             box().withPrefSize(size, size).withMinSize(size, size)
-            .withStyle(phase.viewAsString(LampSvgUtil::lamp), (svg, it) ->
+            .withStyle(drawn, (svg, it) ->
                 it.image(img -> img.svg(svg).fitMode(UI.FitComponent.MIN_DIM))
             );
     }
@@ -142,7 +146,7 @@ final class ViewPartsUtil {
             case dev.gui.model.ChatAttachment.OtherFile other ->
                 previewLabel.withText(other.name()).peek(it -> it.setIconTextGap(8))
                     .withStyle(theme, (now, it) -> it
-                        .icon(SignSvgUtil.sign(SignSvgUtil.attachment(other.name()), now.palette().BRASS()))
+                        .icon(SignSvgUtil.sign(SignSvgUtil.attachment(other.name()), now.palette().BRASS(), now.palette()))
                         .backgroundColor(now.palette().RAISED()).border(1, now.palette().BORDER()).borderRadius(9)
                         .padding(8, 10, 8, 10)
                         .componentFont(font -> font.family(now.fonts().FONT()).size(12).color(now.palette().TEXT())));
