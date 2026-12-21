@@ -520,7 +520,7 @@ final class HistoryPage {
                 panel("fill, wrap 1, ins 22 18 22 18, gap 8", "[grow, center]")
                 .group(Skin.TILE)
                 .isVisibleIf(none)
-                .add(ViewPartsUtil.lamp(Val.of(Genie.Phase.ASLEEP), 56))
+                .add(ViewPartsUtil.lamp(Val.of(Genie.Phase.ASLEEP), palette, 56))
                 .add("growx, wmin 0",
                     ViewPartsUtil.words(theme, words.viewAsString(Lang.HistoryPage::NOTHING_SAVED_YET), 15, 2f, Palette::TEXT)
                     .withStyle(it -> it.text(t -> t.placement(UI.Placement.TOP)))
@@ -1082,7 +1082,7 @@ final class HistoryPage {
                 ))
             );
         // The genie's own lamp, on the branch it lives on.
-        return chip.lampIsOn() ? view.add(ViewPartsUtil.lamp(genie.viewAs(Genie.Phase.class, Genie::phase), 16)) : view;
+        return chip.lampIsOn() ? view.add(ViewPartsUtil.lamp(genie.viewAs(Genie.Phase.class, Genie::phase), palette, 16)) : view;
     }
 
     // ─── beside the moments: when it saves, how large it grows, and what a moment holds ────

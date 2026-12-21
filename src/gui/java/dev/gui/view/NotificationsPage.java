@@ -256,7 +256,7 @@ final class NotificationsPage {
             .add("gaptop 6",
                 button(logWords).group(Skin.QUIET_BUTTON)
                 .withStyle(Themed.of(logShown, theme), (themed, it) -> it
-                    .icon(SignSvgUtil.sign(themed.item() ? SignSvgUtil.FOLD : SignSvgUtil.UNFOLD, themed.palette().TEXT()))
+                    .icon(SignSvgUtil.sign(themed.item() ? SignSvgUtil.FOLD : SignSvgUtil.UNFOLD, themed.palette().TEXT(), themed.palette()))
                     .backgroundColor(themed.item() ? themed.palette().CARD() : themed.palette().RAISED())
                 )
                 .onClick(_ -> {
@@ -542,7 +542,7 @@ final class NotificationsPage {
                 .padding(6, 10, 6, 30)
                 // In front: the field paints its own background over what lies behind its words.
                 .image(UI.Layer.FOREGROUND, img -> img
-                    .image(SignSvgUtil.sign(SignSvgUtil.SEARCH, p.SUBTEXT()))
+                    .image(SignSvgUtil.sign(SignSvgUtil.SEARCH, p.SUBTEXT(), p))
                     .placement(UI.Placement.LEFT)
                     .size(14, 14)
                     // An offset, not padding: the size includes the padding.

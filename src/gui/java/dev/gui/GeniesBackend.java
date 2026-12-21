@@ -109,7 +109,7 @@ public final class GeniesBackend implements Genies {
     /// shelf, and a view nobody holds would be forgotten.
     private final Val<Tuple<String>> names;
     /// The window's palette. Kept as a field for the same reason: another one is kept on the shelf.
-    private final Val<Palette> palette;
+    private final Val<Boolean> dark;
     /// The window's language and tone, kept as a field as the palette is.
     private final Val<Lang> lang;
     /// The page on show. Kept as a field for the same reason: leaving the settings keeps them.
@@ -164,9 +164,10 @@ public final class GeniesBackend implements Genies {
         this.names = state.viewAs(Tuple.classTyped(String.class),
                 it -> it.genies().mapTo(String.class, genie -> genie.id() + " " + genie.name()));
         Viewable.cast(names).onChange(From.ALL, _ -> keepGenies());
-        // The palette is kept as soon as the user picks another.
-        this.palette = state.viewAs(Palette.class, GeniesState::palette);
-        Viewable.cast(palette).onChange(From.ALL, _ -> keepPalette());
+        // The palette is kept as soon as the user picks another: a dark or a light one, for the
+        // tone alone says which of either, and changing that picks no palette.
+        this.dark = state.viewAs(Boolean.class, it -> it.palette().isDark());
+        Viewable.cast(dark).onChange(From.ALL, _ -> keepPalette());
         // So are the language and tone, and the awake genies are told to answer in them.
         this.lang = state.viewAs(Lang.class, GeniesState::lang);
         Viewable.cast(lang).onChange(From.ALL, it -> {

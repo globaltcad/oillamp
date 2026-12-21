@@ -51,6 +51,8 @@ final class Main {
     private static Optional<ShelfClaim> claim = Optional.empty();
     /// The language and tone the window shows, held so that the title follows them.
     private @Nullable Val<Lang> language;
+    /// Its tone alone, held so that the window's icon follows it.
+    private @Nullable Val<Lang.Tone> tone;
 
     void main() {
         // Before anything logs, so that SwingTree's errors reach the error log too.
@@ -93,7 +95,7 @@ final class Main {
             SwingUtilities.invokeAndWait(() -> {
                 GeniesView.setUpLook(GeniesState.of(Tuple.of(Genie.class), shelf.settings(), Optional.empty())
                                                 .withPalette(palette).withLang(lang));
-                JOptionPane.getRootFrame().setIconImage(GeniesView.windowIcon());
+                JOptionPane.getRootFrame().setIconImage(GeniesView.windowIcon(lang.tone()));
                 JOptionPane.showMessageDialog(null,
                         answer == ShelfClaim.Answer.CLOSING
                             ? words.GENIES_IS_STILL_CLOSING_OPEN_IT_AGAIN_ONCE_ITS_WINDOW_HAS_GONE()
@@ -122,7 +124,10 @@ final class Main {
         frame.setJMenuBar(view.titleBar(title));
         frame.getRootPane().putClientProperty(FlatClientProperties.TITLE_BAR_SHOW_ICON, false);
         frame.getRootPane().putClientProperty(FlatClientProperties.TITLE_BAR_SHOW_TITLE, false);
-        frame.setIconImage(GeniesView.windowIcon());
+        // Its icon follows the tone too.
+        tone = app.state().viewAs(Lang.Tone.class, it -> it.lang().tone());
+        frame.setIconImage(GeniesView.windowIcon(tone.get()));
+        Viewable.cast(tone).onChange(From.ALL, it -> frame.setIconImage(GeniesView.windowIcon(it.currentValue().orElse(Lang.Tone.PLAYFUL))));
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) { quit(app, frame, title, view); }

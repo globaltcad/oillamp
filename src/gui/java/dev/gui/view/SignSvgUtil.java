@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+import dev.gui.model.Palette;
+
 import swingtree.api.IconDeclaration;
 
 /// The signs on Genies' buttons, drawn as SVG text with the same pen: lines one and a half
@@ -99,13 +101,26 @@ final class SignSvgUtil {
         return dot.map(it -> drawing + String.format("<circle cx='12.4' cy='3.6' r='2.6' fill='#%02x%02x%02x' stroke='none'/>", it.getRed(), it.getGreen(), it.getBlue())).orElse(drawing);
     }
 
-    /// `drawing`, one of the signs above, in `colour`, sixteen units square.
-    static IconDeclaration sign(String drawing, Color colour) {
+    /// `drawing`, one of the signs above, in `colour`, sixteen units square; etched into what is
+    /// behind it where `palette` says so.
+    static IconDeclaration sign(String drawing, Color colour, Palette palette) {
         String hex = String.format("#%02x%02x%02x", colour.getRed(), colour.getGreen(), colour.getBlue());
         String svg =
             "<svg xmlns='http://www.w3.org/2000/svg' width='" + SIGN_SIZE + "' height='" + SIGN_SIZE + "' viewBox='0 0 16 16' color='" + hex
             + "' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>"
-            + drawing + "</svg>";
+            + (palette.ETCHED() ? etching(drawing, colour) : "") + drawing + "</svg>";
         return SIGNS.computeIfAbsent(svg, IconDeclaration::ofSvg);
+    }
+
+    /// What makes `drawing` look cut into the surface, drawn under it: the shadow of the cut's
+    /// upper left edge, and the light its lower right edge catches. A sign in a light `colour` is on a dark
+    /// surface, where light shows little and shadow less, and one in a dark colour on a light one.
+    private static String etching(String drawing, Color colour) {
+        boolean onDark = ContrastUtil.luminance(colour) > 0.18;
+        return edge(drawing, "#000000", -0.6, onDark ? 0.6 : 0.2) + edge(drawing, "#ffffff", 0.6, onDark ? 0.2 : 0.9);
+    }
+
+    private static String edge(String drawing, String colour, double away, double opacity) {
+        return "<g transform='translate(" + away + " " + away + ")' color='" + colour + "' stroke='" + colour + "' opacity='" + opacity + "'>" + drawing + "</g>";
     }
 }
