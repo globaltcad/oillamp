@@ -298,6 +298,52 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             leaks.isEmpty()
     }
 
+    def 'A type that is not public declares nothing `public`, except where Java demands it'() {
+        reportInfo """
+            A `public` method of a package-private class cannot be called from another package, so
+            the word changes nothing for the compiler. It does change what a reader believes: the
+            method looks like a promise to callers outside, and one hesitates to rename or remove
+            it. And if the class itself ever became public, all those methods would become part of
+            the API at once, without anyone having chosen them.
+
+            So `public` is kept for what really is public, in the engine as well as in `dev.lamp`,
+            `dev.cli` and the AG-UI server. Java leaves no choice in a few places, and these are not
+            counted: a method that overrides or implements one of a supertype, the accessors of a
+            record, the constants, `values()` and `valueOf` of an enum, and whatever is declared
+            in an interface, together with the constructors of the records nested there.
+        """
+        given: 'every type that is neither public API nor nested in a type that is'
+            var server = new ClassFileImporter().importPackages('dev.agui')
+            var internal = (code.toList() + server.toList()).findAll {
+                !(outermostNameOf(it) in PUBLIC_API + 'AgUiServer') && it.simpleName != 'package-info'
+            }
+            assert internal.any { it.packageName == 'dev.oillamp' }
+            assert internal.any { it.packageName == 'dev.agui' }
+
+        when: 'what each of them declares `public` of its own accord is collected'
+            var needless = internal.collectMany { type ->
+                var name = type.fullName
+                var isPublic = { it.modifiers.contains(JavaModifier.PUBLIC) }
+                var found = []
+                if (isPublic(type) && !(type.enclosingClass.present && type.enclosingClass.get().interface))
+                    found << "the type ${name}"
+                if (!type.interface) {
+                    if (!isPublic(type))
+                        found.addAll(type.constructors.findAll(isPublic).collect { "a constructor of ${name}" })
+                    found.addAll(type.fields.findAll(isPublic)
+                            .findAll { !(type.enum && it.rawType == type) }
+                            .collect { "${name}.${it.name}" })
+                    found.addAll(type.methods.findAll(isPublic)
+                            .findAll { !isDemandedByJava(it) }
+                            .collect { "${name}.${it.name}()" })
+                }
+                return found
+            }
+
+        then: 'there is none'
+            needless.isEmpty()
+    }
+
     def 'Only the classes listed here may use files, processes, threads, `System` or `SecureRandom`'() {
         reportInfo """
             Oillamp's logic, such as which packages to install, whether a directory may become a
@@ -395,6 +441,20 @@ class The_Shape_Of_The_Code_Spec extends Specification {
 
         then: 'no decision-making class reaches for an effect'
             offenders.isEmpty()
+    }
+
+    /** Whether Java allows a method no other visibility than `public`, or writes it itself. */
+    private static boolean isDemandedByJava(method) {
+        var type = method.owner
+        int parameters = method.rawParameterTypes.size()
+        if (method.modifiers.contains(JavaModifier.SYNTHETIC)) return true
+        if (type.enum && method.name in ['values', 'valueOf']) return true
+        if (type.record && parameters == 0 && type.fields.any { it.name == method.name }) return true
+        // By name and number of parameters, because a type parameter of the supertype has another
+        // raw type there than in the method that implements it.
+        (type.allRawSuperclasses + type.allRawInterfaces).any { supertype ->
+            supertype.methods.any { it.name == method.name && it.rawParameterTypes.size() == parameters }
+        }
     }
 
     /**

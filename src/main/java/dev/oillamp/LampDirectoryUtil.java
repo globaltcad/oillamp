@@ -26,7 +26,7 @@ final class LampDirectoryUtil {
     /// Classifies what is at the lamp path.
     ///
     /// @param lampJson the contents of `.oillamp/lamp.json`, if the shell found and read it
-    public static LampState classify(Path root, DirListing listing, Optional<String> lampJson) {
+    static LampState classify(Path root, DirListing listing, Optional<String> lampJson) {
         if (!listing.exists())  return new LampState.Missing(root);
         if (!listing.readable()) return new LampState.Unreadable(root, "the directory cannot be read");
 
@@ -70,7 +70,7 @@ final class LampDirectoryUtil {
     }
 
     /// Writes `lamp.json` as text; the reverse of [#parse].
-    public static String render(LampMeta meta) {
+    static String render(LampMeta meta) {
         var node = JsonUtil.object()
                 .put("schemaVersion", meta.schemaVersion())
                 .put("agentId", meta.agentId().value())

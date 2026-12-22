@@ -74,17 +74,17 @@ final class Control {
     /// What a second oillamp is asking for.
     record Request(String op, Association<String, String> arguments) {
 
-        public static Request of(String op) {
+        static Request of(String op) {
             return new Request(op, Association.between(String.class, String.class));
         }
 
-        public Request with(String key, String value) {
+        Request with(String key, String value) {
             return new Request(op, arguments.put(key, value));
         }
 
-        public boolean flag(String key) { return arguments.get(key).orElse("false").equals("true"); }
+        boolean flag(String key) { return arguments.get(key).orElse("false").equals("true"); }
 
-        public String render() {
+        String render() {
             ObjectNode node = JsonUtil.object();
             node.put("op", op);
             for (Pair<String, String> argument : arguments)
@@ -92,7 +92,7 @@ final class Control {
             return node.toString();
         }
 
-        public static Optional<Request> parse(String line) {
+        static Optional<Request> parse(String line) {
             try {
                 JsonNode node = JsonUtil.READER.readTree(line);
                 JsonNode op = node.get("op");
@@ -116,38 +116,38 @@ final class Control {
     record Reply(boolean succeeded, Association<String, String> values, Tuple<String> argv,
                  Optional<Stream> stream) {
 
-        public static Reply ok() {
+        static Reply ok() {
             return new Reply(true, Association.between(String.class, String.class),
                              Tuple.of(String.class), Optional.empty());
         }
 
-        public static Reply failed(String why) { return Reply.ok().with("error", why).asFailure(); }
+        static Reply failed(String why) { return Reply.ok().with("error", why).asFailure(); }
 
         /// A refusal that says exactly what went wrong, so that the asking process reports
         /// `problem` itself, with its code, rather than a refusal in general.
-        public static Reply refused(LampProblem problem) {
+        static Reply refused(LampProblem problem) {
             return failed(problem.whatHappened()).with("problem", new LampEvent.Failure(problem).toJson());
         }
 
         /// The problem a [#refused] reply carries.
-        public Optional<LampProblem> problem() {
+        Optional<LampProblem> problem() {
             return values.get("problem").flatMap(LampEvent::fromJson)
                          .filter(LampEvent.Failure.class::isInstance).map(event -> ((LampEvent.Failure) event).problem());
         }
 
-        public Reply with(String key, String value) {
+        Reply with(String key, String value) {
             return new Reply(succeeded, values.put(key, value), argv, stream);
         }
 
-        public Reply withArgv(Tuple<String> argv) { return new Reply(succeeded, values, argv, stream); }
+        Reply withArgv(Tuple<String> argv) { return new Reply(succeeded, values, argv, stream); }
 
-        public Reply withStream(Stream stream) { return new Reply(succeeded, values, argv, Optional.of(stream)); }
+        Reply withStream(Stream stream) { return new Reply(succeeded, values, argv, Optional.of(stream)); }
 
         private Reply asFailure() { return new Reply(false, values, argv, stream); }
 
-        public String error() { return values.get("error").orElse("the session did not say why"); }
+        String error() { return values.get("error").orElse("the session did not say why"); }
 
-        public String render() {
+        String render() {
             ObjectNode node = JsonUtil.object();
             node.put("ok", succeeded);
             for (Pair<String, String> value : values)
@@ -159,7 +159,7 @@ final class Control {
             return node.toString();
         }
 
-        public static Reply parse(String line) {
+        static Reply parse(String line) {
             try {
                 JsonNode node = JsonUtil.READER.readTree(line);
                 Association<String, String> values = Association.between(String.class, String.class);

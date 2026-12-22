@@ -27,7 +27,7 @@ final class HostProbeUtil {
 
     private static final Duration QUICK = Duration.ofSeconds(5);
 
-    public static HostFacts probe(Machine machine, Path lampPathHint) {
+    static HostFacts probe(Machine machine, Path lampPathHint) {
         OsRelease os = probeOsRelease(machine);
         UserInfo user = probeUser(machine);
         Optional<PodmanFacts> podman = probePodman(machine);

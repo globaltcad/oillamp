@@ -25,15 +25,15 @@ final class SandboxPhase {
     private final Machine machine;
     private final Context context;
 
-    public SandboxPhase(Machine machine, Context context) {
+    SandboxPhase(Machine machine, Context context) {
         this.machine = machine;
         this.context = context;
     }
 
     /// What the sandbox turned out to be, once it was running.
-    public record Running(ContainerName container, ImageTag image, String readyJson) {}
+    record Running(ContainerName container, ImageTag image, String readyJson) {}
 
-    public Result<Running> start(LampDirStartupSnapshot prepared, HostFacts host) {
+    Result<Running> start(LampDirStartupSnapshot prepared, HostFacts host) {
         LampLayout layout = prepared.layout();
         ContainerName container = ContainerName.of(layout.agentId());
         // With the revision of the lamp's last `oillamp update`, so this start finds the image

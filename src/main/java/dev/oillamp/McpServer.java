@@ -33,16 +33,16 @@ import sprouts.Tuple;
 record McpServer(String name, URI url, String bearerTokenEnv, String description) {
 
     /// The longest name. The name is in a socket path, which the kernel limits to 107 bytes.
-    public static final int LONGEST_NAME = 32;
+    static final int LONGEST_NAME = 32;
     /// The longest description; it goes into the agent's guide and the harnesses' prompts.
-    public static final int LONGEST_DESCRIPTION = 300;
+    static final int LONGEST_DESCRIPTION = 300;
     /// The name of oillamp's own MCP server, the host tools, which no entry may take.
-    public static final String RESERVED_NAME = "oillamp";
+    static final String RESERVED_NAME = "oillamp";
     /// The port inside the sandbox where oillamp's MCP relay takes the harnesses' requests, for
     /// every server, each under its own name.
-    public static final int RELAY_PORT = 3130;
+    static final int RELAY_PORT = 3130;
 
-    public McpServer {
+    McpServer {
         Optional<String> wrong = nameProblem(name).or(() -> urlProblem(url.toString()))
                 .or(() -> tokenEnvProblem(bearerTokenEnv)).or(() -> descriptionProblem(description));
         if (wrong.isPresent()) throw new IllegalArgumentException("MCP server " + name + ": " + wrong.get());
@@ -50,10 +50,10 @@ record McpServer(String name, URI url, String bearerTokenEnv, String description
 
     /// The server's address as the harnesses inside the sandbox use it, such as
     /// `http://127.0.0.1:3130/my-knowledge-mcp`.
-    public String inSandboxUrl() { return "http://127.0.0.1:" + RELAY_PORT + "/" + name; }
+    String inSandboxUrl() { return "http://127.0.0.1:" + RELAY_PORT + "/" + name; }
 
     /// Whether oillamp sends a bearer token with each request.
-    public boolean hasToken() { return !bearerTokenEnv.isEmpty(); }
+    boolean hasToken() { return !bearerTokenEnv.isEmpty(); }
 
     /// Why `name` cannot name an MCP server, or empty if it can.
     static Optional<String> nameProblem(String name) {

@@ -33,11 +33,11 @@ record HostFacts(
     RootAccess rootAccess,
     String fileSystemTypeOfLamp
 ) {
-    public HostFacts {
+    HostFacts {
         if (cpuCount < 1)
             throw new IllegalArgumentException("A host has at least one CPU, got: " + cpuCount);
     }
 
-    public boolean isLinux()  { return os.isLinux(); }
-    public boolean hasGraphicalSession() { return !(session instanceof GraphicalSession.None); }
+    boolean isLinux()  { return os.isLinux(); }
+    boolean hasGraphicalSession() { return !(session instanceof GraphicalSession.None); }
 }

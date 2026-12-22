@@ -10,7 +10,7 @@ import java.nio.file.Path;
 record ConfigSource(Path origin, String text, Kind kind) {
 
     /// Which configuration layer this text came from. The lamp's file wins over the global one.
-    public enum Kind {
+    enum Kind {
         /// `~/.config/oillamp/config.toml` — optional defaults for every lamp.
         USER_GLOBAL,
         /// `<lamp>/oillamp.toml` — the lamp's own file, and the only one that must declare a schema version.
@@ -20,13 +20,13 @@ record ConfigSource(Path origin, String text, Kind kind) {
     }
 
     /// The label used when a value came from oillamp's own built-in defaults.
-    public static final Path BUILT_IN = Path.of("<built-in defaults>");
+    static final Path BUILT_IN = Path.of("<built-in defaults>");
 
-    public static ConfigSource userGlobal(Path origin, String text) {
+    static ConfigSource userGlobal(Path origin, String text) {
         return new ConfigSource(origin, text, Kind.USER_GLOBAL);
     }
 
-    public static ConfigSource lamp(Path origin, String text) {
+    static ConfigSource lamp(Path origin, String text) {
         return new ConfigSource(origin, text, Kind.LAMP);
     }
 

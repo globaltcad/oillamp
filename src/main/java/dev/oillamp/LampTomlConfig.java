@@ -54,7 +54,7 @@ record LampTomlConfig(
     Web web,
     AgUi agui
 ) {
-    public LampTomlConfig {
+    LampTomlConfig {
         // A published forward port would give the host's browser the forward's target, which the
         // user chose for the sandbox only.
         for (Web.Port port : web.ports()) {
@@ -65,44 +65,44 @@ record LampTomlConfig(
 
     /// The same configuration with other `[model]` settings, such as those an application gave
     /// on the command line for one session.
-    public LampTomlConfig withModel(Model changed) {
+    LampTomlConfig withModel(Model changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               changed, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[schedule]` settings.
-    public LampTomlConfig withSchedule(Schedule changed) {
+    LampTomlConfig withSchedule(Schedule changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, changed, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
-    public LampTomlConfig withHostAccess(HostAccess changed) {
+    LampTomlConfig withHostAccess(HostAccess changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, changed, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[autosave]` settings.
-    public LampTomlConfig withAutosave(Autosave changed) {
+    LampTomlConfig withAutosave(Autosave changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, changed, history, web, agui);
     }
 
     /// The same configuration with other `[web]` settings.
-    public LampTomlConfig withWeb(Web changed) {
+    LampTomlConfig withWeb(Web changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, changed, agui);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
-    public LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
+    LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, changed, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with another `[history]` setting.
-    public LampTomlConfig withHistory(History changed) {
+    LampTomlConfig withHistory(History changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, changed, web, agui);
     }
@@ -117,9 +117,9 @@ record LampTomlConfig(
     /// @param publish which ports are published
     /// @param ports   the ports published from the start with `listed`, `any` and `ask`, each with
     ///                a name; sorted by name
-    public record Web(LampWebPublishing publish, Tuple<Port> ports) {
+    record Web(LampWebPublishing publish, Tuple<Port> ports) {
 
-        public Web {
+        Web {
             for (int i = 0; i < ports.size(); i++) {
                 Optional<String> clash = Port.clash(ports.get(i), ports.sliceFirst(i));
                 if (clash.isPresent()) throw new IllegalArgumentException(clash.get());
@@ -128,7 +128,7 @@ record LampTomlConfig(
 
         /// The ports a session publishes as it opens: none with `off`, the listed ones otherwise.
         /// With `ask` and `any`, more may follow during the session.
-        public Tuple<Port> published() {
+        Tuple<Port> published() {
             return switch (publish) {
                 case OFF -> Tuple.of(Port.class);
                 case LISTED, ASK, ANY -> ports;
@@ -140,18 +140,18 @@ record LampTomlConfig(
         /// What makes a name or a port wrong is said here once, by [#nameProblem], [#portProblem],
         /// [#forwardProblem] and [#clash], for the loader and for the constructors
         /// alike.
-        public record Port(String name, int port) {
+        record Port(String name, int port) {
             /// The longest name, so that the host's path to `web-<name>.sock` stays well inside the
             /// kernel's 107-byte limit on socket paths.
-            public static final int LONGEST_NAME = 32;
+            static final int LONGEST_NAME = 32;
 
-            public Port {
+            Port {
                 Optional<String> wrong = nameProblem(name).or(() -> portProblem(port));
                 if (wrong.isPresent()) throw new IllegalArgumentException("web port " + name + " = " + port + ": " + wrong.get());
             }
 
             /// `web-<name>.sock` in the infra socket directory, where the sandbox serves this port.
-            public String socketFileName() { return "web-" + name + ".sock"; }
+            String socketFileName() { return "web-" + name + ".sock"; }
 
             /// Why `name` cannot name a web port, or empty if it can.
             static Optional<String> nameProblem(String name) {
@@ -209,7 +209,7 @@ record LampTomlConfig(
     ///
     /// Whoever can use the server can do what the agent can do, host access included. So every
     /// request needs a token, and a web page also an origin the user allowed.
-    public sealed interface AgUi {
+    sealed interface AgUi {
         /// The port the template writes, which a server turned off keeps where the file has none.
         int DEFAULT_PORT = 7700;
 
@@ -317,11 +317,11 @@ record LampTomlConfig(
     /// How far a lamp's history may grow beyond its first snapshot, the baseline, on all branches
     /// together: `[history].max_growth_gb`. Past it, each save deletes the snapshots saved longest
     /// ago. Zero never deletes a snapshot. Like recording retention, a GB here is 1024 cubed bytes.
-    public record History(double maxGrowthGb) {
+    record History(double maxGrowthGb) {
         /// The largest `max_growth_gb` a lamp can have.
         static final double MOST_GB = 10_000;
 
-        public History {
+        History {
             if (!Double.isFinite(maxGrowthGb) || maxGrowthGb < 0 || maxGrowthGb > MOST_GB)
                 throw new IllegalArgumentException("history.max_growth_gb must be between 0 and 10000");
         }
@@ -329,23 +329,23 @@ record LampTomlConfig(
     }
 
     /// The version of the config schema this build writes and understands.
-    public static final int SCHEMA_VERSION = 1;
+    static final int SCHEMA_VERSION = 1;
 
     /// @param background the colour the wallpaper is drawn on, as `#rrggbb`, or empty for the
     ///                   wallpaper's own, see [LampWallpaper#background()]
-    public record Display(int width, int height, double scale, GpuMode gpu, WindowLayout windows,
-                          LampWallpaper wallpaper, String background) {
-        public Display {
+    record Display(int width, int height, double scale, GpuMode gpu, WindowLayout windows,
+                   LampWallpaper wallpaper, String background) {
+        Display {
             if (width  < 640 || width  > 7680) throw new IllegalArgumentException("display.width out of range: " + width);
             if (height < 480 || height > 4320) throw new IllegalArgumentException("display.height out of range: " + height);
             if (scale  < 0.5 || scale  > 4.0)  throw new IllegalArgumentException("display.scale out of range: " + scale);
             if (!background.isEmpty() && !LampWallpaper.isColour(background))
                 throw new IllegalArgumentException("display.background is not a colour such as \"#15121c\": " + background);
         }
-        public String size() { return width + "x" + height; }
+        String size() { return width + "x" + height; }
         /// The colour the desktop's wallpaper is drawn on: [#background] or, where that is empty,
         /// the wallpaper's own.
-        public String backgroundShown() { return background.isEmpty() ? wallpaper.background() : background; }
+        String backgroundShown() { return background.isEmpty() ? wallpaper.background() : background; }
     }
 
     /// `[open_on_start]`: what `oillamp at` opens once the sandbox is up.
@@ -353,14 +353,14 @@ record LampTomlConfig(
     /// @param shell       the shell window
     /// @param viewer      the viewer onto the sandbox's desktop
     /// @param opencodeWeb OpenCode's web interface, in the user's browser
-    public record OpenOnStart(boolean shell, boolean viewer, boolean opencodeWeb) {
+    record OpenOnStart(boolean shell, boolean viewer, boolean opencodeWeb) {
 
         /// What one session opens: these settings, with what `flags` say in their place.
         ///
         /// An `embedded` session opens nothing, because its application shows it. With
         /// `NO_WINDOWS`, `opencodeWeb` stays as it is: OpenCode is started and its link printed,
         /// and only the browser is left closed.
-        public OpenOnStart forSession(ValueSet<CliCommand.At.Flag> flags, boolean embedded) {
+        OpenOnStart forSession(ValueSet<CliCommand.At.Flag> flags, boolean embedded) {
             if (embedded) return new OpenOnStart(false, false, false);
             boolean windows = !flags.contains(CliCommand.At.Flag.NO_WINDOWS);
             return new OpenOnStart(
@@ -375,14 +375,14 @@ record LampTomlConfig(
         }
     }
 
-    public record Viewer(ClipboardMode clipboard, boolean viewOnly, int maxFps) {
-        public Viewer {
+    record Viewer(ClipboardMode clipboard, boolean viewOnly, int maxFps) {
+        Viewer {
             if (maxFps < 1 || maxFps > 120) throw new IllegalArgumentException("viewer.max_fps out of range: " + maxFps);
         }
     }
 
     /// Which terminal emulator opens the sandbox shell.
-    public sealed interface Terminal {
+    sealed interface Terminal {
         /// Detect it: the desktop's own terminal first, then the first installed one from the table.
         record Auto() implements Terminal {}
         record Profile(TerminalProfileId id) implements Terminal {}
@@ -390,9 +390,9 @@ record LampTomlConfig(
         record Custom(Tuple<String> template) implements Terminal {}
     }
 
-    public record Recording(boolean enabled, String codec, int crf, int maxFps,
-                            int maxAgeDays, int maxTotalGb) {
-        public Recording {
+    record Recording(boolean enabled, String codec, int crf, int maxFps,
+                     int maxAgeDays, int maxTotalGb) {
+        Recording {
             if (crf < 0 || crf > 51)   throw new IllegalArgumentException("recording.crf out of range: " + crf);
             if (maxFps < 1)            throw new IllegalArgumentException("recording.max_fps must be positive");
             if (maxAgeDays < 0)        throw new IllegalArgumentException("recording.max_age_days cannot be negative");
@@ -400,19 +400,19 @@ record LampTomlConfig(
         }
     }
 
-    public record Limits(String memory, int cpus, int pids) {
-        public Limits {
+    record Limits(String memory, int cpus, int pids) {
+        Limits {
             if (!memory.matches("\\d+[kmgKMG]?")) throw new IllegalArgumentException("limits.memory: " + memory);
             if (cpus < 0)  throw new IllegalArgumentException("limits.cpus cannot be negative");
             if (pids < 64) throw new IllegalArgumentException("limits.pids is far too low: " + pids);
         }
         /// `cpus = 0` means all host CPUs but one, so the host's own desktop stays responsive.
-        public int resolveCpus(int hostCpuCount) { return cpus > 0 ? cpus : Math.max(1, hostCpuCount - 1); }
+        int resolveCpus(int hostCpuCount) { return cpus > 0 ? cpus : Math.max(1, hostCpuCount - 1); }
     }
 
     /// `[llm]`. `apiKeyEnv` and `apiKeyFile` are not used yet.
-    public record Llm(String forward, String basePath, String apiKeyEnv, String apiKeyFile,
-                      Tuple<String> models, String providerName) {}
+    record Llm(String forward, String basePath, String apiKeyEnv, String apiKeyFile,
+               Tuple<String> models, String providerName) {}
 
     /// `[model]`: where oillamp sends the sandbox's model requests, and where it finds the key.
     ///
@@ -424,8 +424,8 @@ record LampTomlConfig(
     ///                `http://127.0.0.1:11434/v1`. Plain `http` only for a service on this
     ///                machine's loopback, so the key never crosses a network unencrypted
     /// @param keyEnv  the host environment variable holding the key, read when a session starts
-    public record Model(URI service, String keyEnv) {
-        public Model {
+    record Model(URI service, String keyEnv) {
+        Model {
             if (!keyEnv.matches("[A-Za-z_][A-Za-z0-9_]*"))
                 throw new IllegalArgumentException("model.key_env is not a variable name: " + keyEnv);
         }
@@ -434,7 +434,7 @@ record LampTomlConfig(
         /// model list says where each model is served. Any other service is the user's own
         /// choice, and its model list says nothing about regions, so filtering it by region
         /// would leave no model at all.
-        public boolean euOnly() {
+        boolean euOnly() {
             String host = Optional.ofNullable(service.getHost()).orElse("");
             return host.equals("edenai.run") || host.endsWith(".edenai.run");
         }
@@ -447,8 +447,8 @@ record LampTomlConfig(
     ///
     /// @param name  used only with [GitIdentity#CUSTOM]
     /// @param email used only with [GitIdentity#CUSTOM]
-    public record Git(GitIdentity identity, String name, String email) {
-        public Git {
+    record Git(GitIdentity identity, String name, String email) {
+        Git {
             if (name.matches("(?s).*[\\r\\n].*") || email.matches("(?s).*[\\r\\n].*"))
                 throw new IllegalArgumentException("git.name and git.email are one line each");
         }
@@ -458,12 +458,12 @@ record LampTomlConfig(
     ///
     /// @param maxParallelSubagents how many subagents pi's `spawn_agents` tool runs at once; 0
     ///                             leaves pi without the tool
-    public record AgentTools(Tuple<String> install, Association<String, String> versions, int maxParallelSubagents) {
-        public AgentTools {
+    record AgentTools(Tuple<String> install, Association<String, String> versions, int maxParallelSubagents) {
+        AgentTools {
             if (maxParallelSubagents < 0) throw new IllegalArgumentException("agent_tools.max_parallel_subagents cannot be negative");
         }
         /// Whether pi gets the `spawn_agents` tool in this lamp.
-        public boolean subagents() { return maxParallelSubagents > 0 && install.contains("pi"); }
+        boolean subagents() { return maxParallelSubagents > 0 && install.contains("pi"); }
     }
 
     /// `[image]`: what goes into the sandbox image. Every value is a build argument, and so part of
@@ -473,8 +473,8 @@ record LampTomlConfig(
     /// @param extraSetupScript   a bash script, run as root in a layer of its own after the
     ///                           harnesses are installed and before oillamp creates the two users,
     ///                           copies its own files and removes every setuid bit; empty for none
-    public record Image(String base, String nodeVersion, String jdkPackage, Tuple<String> extraAptPackages,
-                        String extraSetupScript) {}
+    record Image(String base, String nodeVersion, String jdkPackage, Tuple<String> extraAptPackages,
+                 String extraSetupScript) {}
 
     /// `[environment]`: what the agent's shells find set, applied at each session start, without
     /// building a new image.
@@ -486,14 +486,14 @@ record LampTomlConfig(
     /// @param variables     environment variables, by name; never one in [#isReserved]
     /// @param prependToPath absolute directories put in front of `PATH`, the first one first,
     ///                      behind only the agent's own `~/.local/bin` and SDKMAN's candidates
-    public record Environment(Association<String, String> variables, Tuple<String> prependToPath) {
+    record Environment(Association<String, String> variables, Tuple<String> prependToPath) {
 
         /// What a variable name must look like to be written into a file the shell sources.
-        public static final String NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";
+        static final String NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";
 
         /// What a directory in `prepend_to_path` must look like: absolute, and without `:`, which
         /// separates `PATH`'s entries, spaces or the characters a shell expands.
-        public static final String DIRECTORY_PATTERN = "/[A-Za-z0-9._@+=,/-]*";
+        static final String DIRECTORY_PATTERN = "/[A-Za-z0-9._@+=,/-]*";
 
         /// Variables that the sandbox sets itself, or that the shell sets for every user, and that
         /// `[environment]` may therefore not set: the proxy, the display, the model relay, the
@@ -518,7 +518,7 @@ record LampTomlConfig(
                 "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY");
 
         /// Whether `[environment]` may not set this variable, because the sandbox sets it.
-        public static boolean isReserved(String name) {
+        static boolean isReserved(String name) {
             if (RESERVED.contains(name)) return true;
             if (RESERVED_IN_EITHER_CASE.contains(name.toUpperCase(Locale.ROOT))) return true;
             for (String prefix : RESERVED_PREFIXES)
@@ -528,18 +528,18 @@ record LampTomlConfig(
     }
 
     /// `[host]`. `autoInstall = false` has the same effect as `--no-install`: missing host packages are reported, not installed.
-    public record Host(boolean autoInstall) {}
+    record Host(boolean autoInstall) {}
 
     /// `[timeouts]`. The wait for readiness is doubled straight after an image build.
-    public record Timeouts(int containerReadySeconds, int terminalConnectSeconds, int stopSeconds) {
-        public Timeouts {
+    record Timeouts(int containerReadySeconds, int terminalConnectSeconds, int stopSeconds) {
+        Timeouts {
             if (containerReadySeconds  < 1) throw new IllegalArgumentException("timeouts.container_ready_seconds");
             if (terminalConnectSeconds < 1) throw new IllegalArgumentException("timeouts.terminal_connect_seconds");
             if (stopSeconds            < 1) throw new IllegalArgumentException("timeouts.stop_seconds");
         }
-        public Duration containerReady()  { return Duration.ofSeconds(containerReadySeconds); }
-        public Duration terminalConnect() { return Duration.ofSeconds(terminalConnectSeconds); }
-        public Duration stop()            { return Duration.ofSeconds(stopSeconds); }
+        Duration containerReady()  { return Duration.ofSeconds(containerReadySeconds); }
+        Duration terminalConnect() { return Duration.ofSeconds(terminalConnectSeconds); }
+        Duration stop()            { return Duration.ofSeconds(stopSeconds); }
     }
 
     /// `[schedule]`: whether jobs may wake the agent while a session runs, and the limits on the
@@ -553,10 +553,10 @@ record LampTomlConfig(
     /// @param notesMaxKb              how large the agent's notes may grow, in kilobytes
     /// @param maxDelayMinutes         how late a job's run may start; a run found later than this
     ///                                is missed, not made. 0 for no limit
-    public record Schedule(boolean enabled, int maxAgentJobs, int minAgentIntervalMinutes,
-                           int maxAgentDays, int maxAgentRunsPerDay, int maxRunMinutes,
-                           int notesMaxKb, int maxDelayMinutes) {
-        public Schedule {
+    record Schedule(boolean enabled, int maxAgentJobs, int minAgentIntervalMinutes,
+                    int maxAgentDays, int maxAgentRunsPerDay, int maxRunMinutes,
+                    int notesMaxKb, int maxDelayMinutes) {
+        Schedule {
             if (maxAgentJobs < 0)            throw new IllegalArgumentException("schedule.max_agent_jobs cannot be negative");
             if (minAgentIntervalMinutes < 1) throw new IllegalArgumentException("schedule.min_agent_interval_minutes");
             if (maxAgentDays < 1)            throw new IllegalArgumentException("schedule.max_agent_days");
@@ -565,15 +565,15 @@ record LampTomlConfig(
             if (notesMaxKb < 1)              throw new IllegalArgumentException("schedule.notes_max_kb");
             if (maxDelayMinutes < 0)         throw new IllegalArgumentException("schedule.max_delay_minutes cannot be negative");
         }
-        public Schedule switchedOn() {
+        Schedule switchedOn() {
             return new Schedule(true, maxAgentJobs, minAgentIntervalMinutes, maxAgentDays,
                                 maxAgentRunsPerDay, maxRunMinutes, notesMaxKb, maxDelayMinutes);
         }
-        public Duration minAgentInterval() { return Duration.ofMinutes(minAgentIntervalMinutes); }
-        public Duration maxAgentLife()     { return Duration.ofDays(maxAgentDays); }
-        public Duration maxRun()           { return Duration.ofMinutes(maxRunMinutes); }
+        Duration minAgentInterval() { return Duration.ofMinutes(minAgentIntervalMinutes); }
+        Duration maxAgentLife()     { return Duration.ofDays(maxAgentDays); }
+        Duration maxRun()           { return Duration.ofMinutes(maxRunMinutes); }
         /// How late a run may start, or empty when there is no limit.
-        public Optional<Duration> maxDelay() {
+        Optional<Duration> maxDelay() {
             return maxDelayMinutes == 0 ? Optional.empty() : Optional.of(Duration.ofMinutes(maxDelayMinutes));
         }
     }
@@ -590,11 +590,11 @@ record LampTomlConfig(
     /// @param chatQuietMinutes how long a chat must have been quiet before it is saved, once for
     ///                  all its questions. `beforeRun` and `afterRun` then apply to jobs' runs
     ///                  only. 0 saves around each question as around a job's run
-    public record Autosave(boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes) {
+    record Autosave(boolean startup, boolean shutdown, boolean beforeRun, boolean afterRun, int chatQuietMinutes) {
         /// The longest a chat can be left unsaved: a day.
-        public static final int MOST_QUIET_MINUTES = 24 * 60;
+        static final int MOST_QUIET_MINUTES = 24 * 60;
 
-        public Autosave {
+        Autosave {
             if (chatQuietMinutes < 0 || chatQuietMinutes > MOST_QUIET_MINUTES)
                 throw new IllegalArgumentException("autosave.chat_quiet_minutes must be between 0 and " + MOST_QUIET_MINUTES);
         }
@@ -604,14 +604,14 @@ record LampTomlConfig(
         boolean savesEachQuestion() { return chatQuietMinutes == 0; }
     }
 
-    public Optional<Forward> forwardNamed(String name) {
+    Optional<Forward> forwardNamed(String name) {
         for (Forward forward : forwards)
             if (forward.name().equals(name)) return Optional.of(forward);
         return Optional.empty();
     }
 
     /// The forward that `llm.forward` names, if both are configured.
-    public Optional<Forward> llmForward() {
+    Optional<Forward> llmForward() {
         return llm.flatMap(config -> forwardNamed(config.forward()));
     }
 
@@ -631,10 +631,10 @@ record LampTomlConfig(
     /// @param checkerModel        the model that judges, as the service names it; empty to judge
     ///                            with the model the agent answers with
     /// @param maxReadBytes        how much of one file the agent may be handed
-    public record HostAccess(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist,
-                             Tuple<String> changeAllowlist, String checkerInstructions,
-                             String checkerModel, int maxReadBytes) {
-        public HostAccess {
+    record HostAccess(LampHostAccess may, LampHostAccessGuards guards, Tuple<String> readAllowlist,
+                      Tuple<String> changeAllowlist, String checkerInstructions,
+                      String checkerModel, int maxReadBytes) {
+        HostAccess {
             if (maxReadBytes < 1) throw new IllegalArgumentException("host_access.max_read_bytes");
             for (String folder : readAllowlist.addAll(changeAllowlist))
                 if (!isAllowlistFolder(folder))
@@ -643,18 +643,18 @@ record LampTomlConfig(
         }
 
         /// Whether a session serves the host tools at all.
-        public boolean enabled() { return may != LampHostAccess.NOTHING; }
+        boolean enabled() { return may != LampHostAccess.NOTHING; }
 
         /// Whether a model judges each request, before it happens.
-        public boolean checks() { return enabled() && guards.checks(); }
+        boolean checks() { return enabled() && guards.checks(); }
 
         /// Whether commands run with nothing but the allowlists in their way: no checker, and
         /// nobody asked. Allowed, and warned about loudly.
-        public boolean runsCommandsUnchecked() {
+        boolean runsCommandsUnchecked() {
             return may == LampHostAccess.MAY_READ_CHANGE_RUN && !guards.checks();
         }
 
-        public HostAccess withCheckerInstructions(String changed) {
+        HostAccess withCheckerInstructions(String changed) {
             return new HostAccess(may, guards, readAllowlist, changeAllowlist, changed, checkerModel, maxReadBytes);
         }
 

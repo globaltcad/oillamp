@@ -15,7 +15,7 @@ enum DistroFamily {
     ARCH,
     UNKNOWN;
 
-    public Optional<PackageManager> packageManager() {
+    Optional<PackageManager> packageManager() {
         return switch (this) {
             case DEBIAN  -> Optional.of(PackageManager.APT);
             case FEDORA  -> Optional.of(PackageManager.DNF);

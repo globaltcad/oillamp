@@ -31,104 +31,104 @@ final class ProblemCatalogUtil {
 
     // ─── codes ─────────────────────────────────────────────────────────────────────────────
 
-    public static final Code HOST_NOT_LINUX        = new Code("OIL-HOST-001");
-    public static final Code HOST_UNKNOWN_DISTRIBUTION = new Code("OIL-HOST-002");
-    public static final Code HOST_NO_GRAPHICS      = new Code("OIL-HOST-003");
-    public static final Code HOST_NO_SUBIDS        = new Code("OIL-HOST-010");
-    public static final Code PKG_MISSING           = new Code("OIL-PKG-001");
-    public static final Code PKG_NO_SUDO           = new Code("OIL-PKG-002");
-    public static final Code PKG_INSTALL_FAILED    = new Code("OIL-PKG-003");
-    public static final Code PKG_PKEXEC_REFUSED    = new Code("OIL-PKG-004");
-    public static final Code PKG_PODMAN_NOT_OFFERED_NEW_ENOUGH = new Code("OIL-PKG-005");
-    public static final Code PODMAN_TOO_OLD        = new Code("OIL-PODMAN-001");
-    public static final Code PODMAN_NOT_ROOTLESS   = new Code("OIL-PODMAN-002");
-    public static final Code PODMAN_USERNS_BROKEN  = new Code("OIL-PODMAN-003");
-    public static final Code PODMAN_APPARMOR       = new Code("OIL-PODMAN-004");
-    public static final Code PODMAN_UNUSABLE       = new Code("OIL-PODMAN-005");
-    public static final Code PODMAN_STORAGE_SLOW   = new Code("OIL-PODMAN-006");
-    public static final Code LAMP_INVALID_PATH     = new Code("OIL-LAMP-001");
-    public static final Code LAMP_NOT_EMPTY        = new Code("OIL-LAMP-002");
-    public static final Code LAMP_FORBIDDEN_PATH   = new Code("OIL-LAMP-003");
-    public static final Code LAMP_NEWER_SCHEMA     = new Code("OIL-LAMP-004");
-    public static final Code LAMP_BAD_FILESYSTEM   = new Code("OIL-LAMP-005");
-    public static final Code LAMP_NOT_WRITABLE     = new Code("OIL-LAMP-006");
-    public static final Code LAMP_STILL_RUNNING    = new Code("OIL-LAMP-007");
-    public static final Code LAMP_NOT_REMOVED      = new Code("OIL-LAMP-008");
-    public static final Code NO_SUCH_RECORDING     = new Code("OIL-LAMP-009");
-    public static final Code RECORDING_NOT_OPENED  = new Code("OIL-LAMP-010");
-    public static final Code LAMP_TAMPERED         = new Code("OIL-LAMP-011");
-    public static final Code AGENT_FILE_LINKED     = new Code("OIL-LAMP-012");
-    public static final Code AGENT_FILE_NOT_WRITTEN = new Code("OIL-LAMP-013");
-    public static final Code WORKSPACE_SOURCE     = new Code("OIL-LAMP-014");
-    public static final Code WORKSPACE_MOUNT_POINT = new Code("OIL-LAMP-015");
-    public static final Code NO_SUCH_SNAPSHOT      = new Code("OIL-HISTORY-001");
-    public static final Code HISTORY_DAMAGED       = new Code("OIL-HISTORY-002");
-    public static final Code SAVE_FAILED           = new Code("OIL-HISTORY-003");
-    public static final Code FILES_NOT_SAVED       = new Code("OIL-HISTORY-004");
-    public static final Code RESTORE_WHILE_RUNNING = new Code("OIL-HISTORY-005");
-    public static final Code RESTORE_FAILED        = new Code("OIL-HISTORY-006");
-    public static final Code HISTORY_BUSY          = new Code("OIL-HISTORY-007");
-    public static final Code NOT_ON_THIS_BRANCH    = new Code("OIL-HISTORY-008");
-    public static final Code NO_SUCH_BRANCH        = new Code("OIL-HISTORY-009");
-    public static final Code BRANCH_EXISTS         = new Code("OIL-HISTORY-010");
-    public static final Code BRANCH_IS_CURRENT     = new Code("OIL-HISTORY-011");
-    public static final Code SCHEDULE_REFUSED      = new Code("OIL-SCHEDULE-001");
-    public static final Code SCHEDULE_DAMAGED      = new Code("OIL-SCHEDULE-002");
-    public static final Code NO_SUCH_JOB           = new Code("OIL-SCHEDULE-003");
-    public static final Code SCHEDULE_OFF          = new Code("OIL-SCHEDULE-004");
-    public static final Code RUN_FAILED            = new Code("OIL-SCHEDULE-005");
-    public static final Code AGENT_RUNS_NOT_LISTED = new Code("OIL-SCHEDULE-006");
-    public static final Code MODEL_NAMED_OTHERWISE = new Code("OIL-MODEL-001");
-    public static final Code NO_SUCH_CONVERSATION  = new Code("OIL-CONVERSATION-001");
-    public static final Code CONVERSATION_MOVED_ON = new Code("OIL-CONVERSATION-002");
-    public static final Code MESSAGE_ID_TAKEN      = new Code("OIL-CONVERSATION-003");
-    public static final Code CONVERSATION_KEY_TAKEN = new Code("OIL-CONVERSATION-004");
-    public static final Code NO_TOOL_CALL_WAITING  = new Code("OIL-RUN-001");
-    public static final Code CLIENT_TOOL_NAME_TAKEN = new Code("OIL-RUN-002");
-    public static final Code FILE_NOT_TAKEN        = new Code("OIL-RUN-003");
-    public static final Code LOCK_BUSY             = new Code("OIL-LOCK-001");
-    public static final Code LOCK_RECOVERED        = new Code("OIL-LOCK-002");
-    public static final Code CONFIG_UNPARSEABLE    = new Code("OIL-CONFIG-001");
-    public static final Code CONFIG_UNKNOWN_KEY    = new Code("OIL-CONFIG-002");
-    public static final Code CONFIG_WRONG_TYPE     = new Code("OIL-CONFIG-003");
-    public static final Code CONFIG_INVALID_VALUE  = new Code("OIL-CONFIG-004");
-    public static final Code CONFIG_DEFAULT_LEFT_OUT = new Code("OIL-CONFIG-005");
-    public static final Code GPU_SOFTWARE          = new Code("OIL-GPU-001");
-    public static final Code SSH_KEYGEN_FAILED     = new Code("OIL-SSH-001");
-    public static final Code TERM_NONE_FOUND       = new Code("OIL-TERM-001");
-    public static final Code TERM_NO_CONNECT       = new Code("OIL-TERM-002");
-    public static final Code TERM_NOT_STARTED      = new Code("OIL-TERM-003");
-    public static final Code VIEWER_DIED           = new Code("OIL-VIEW-001");
-    public static final Code SSH_PRIMARY_TAKEN     = new Code("OIL-SSH-002");
-    public static final Code NET_SOCKET_PATH_LONG  = new Code("OIL-NET-001");
-    public static final Code NET_CANNOT_LISTEN     = new Code("OIL-NET-002");
-    public static final Code NET_FORWARD_UNREACHABLE = new Code("OIL-NET-010");
-    public static final Code NET_LOG_NOT_WRITTEN   = new Code("OIL-NET-011");
-    public static final Code NET_WEB_NOT_PUBLISHED = new Code("OIL-NET-012");
-    public static final Code NET_WEB_NOT_ANSWERING = new Code("OIL-NET-013");
-    public static final Code NET_WEB_TOO_MANY      = new Code("OIL-NET-014");
-    public static final Code NET_MCP_TOKEN_UNUSED  = new Code("OIL-NET-015");
-    public static final Code AGUI_NOT_STARTED      = new Code("OIL-AGUI-001");
-    public static final Code AGUI_KEY_UNUSABLE     = new Code("OIL-AGUI-002");
-    public static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
-    public static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
-    public static final Code OPENCODE_BROWSER_NOT_OPENED = new Code("OIL-WEB-003");
-    public static final Code SESSION_NOT_RUNNING   = new Code("OIL-SESSION-001");
-    public static final Code SESSION_UNREACHABLE   = new Code("OIL-SESSION-002");
-    public static final Code SESSION_REFUSED       = new Code("OIL-SESSION-003");
-    public static final Code IMAGE_BUILD_FAILED    = new Code("OIL-IMAGE-001");
-    public static final Code IMAGE_OLD             = new Code("OIL-IMAGE-002");
-    public static final Code IMAGE_LEFTOVERS       = new Code("OIL-IMAGE-003");
-    public static final Code SANDBOX_START_FAILED  = new Code("OIL-SANDBOX-001");
-    public static final Code SANDBOX_DIED          = new Code("OIL-SANDBOX-002");
-    public static final Code SANDBOX_NOT_READY     = new Code("OIL-SANDBOX-003");
-    public static final Code SANDBOX_ENDPOINT_DEAD = new Code("OIL-SANDBOX-004");
-    public static final Code SANDBOX_NOT_REMOVED   = new Code("OIL-SANDBOX-005");
-    public static final Code SANDBOX_STATE_UNKNOWN = new Code("OIL-SANDBOX-006");
-    public static final Code EXEC_NOT_FOUND        = new Code("OIL-EXEC-001");
-    public static final Code INTERNAL              = new Code("OIL-INTERNAL-001");
+    static final Code HOST_NOT_LINUX        = new Code("OIL-HOST-001");
+    static final Code HOST_UNKNOWN_DISTRIBUTION = new Code("OIL-HOST-002");
+    static final Code HOST_NO_GRAPHICS      = new Code("OIL-HOST-003");
+    static final Code HOST_NO_SUBIDS        = new Code("OIL-HOST-010");
+    static final Code PKG_MISSING           = new Code("OIL-PKG-001");
+    static final Code PKG_NO_SUDO           = new Code("OIL-PKG-002");
+    static final Code PKG_INSTALL_FAILED    = new Code("OIL-PKG-003");
+    static final Code PKG_PKEXEC_REFUSED    = new Code("OIL-PKG-004");
+    static final Code PKG_PODMAN_NOT_OFFERED_NEW_ENOUGH = new Code("OIL-PKG-005");
+    static final Code PODMAN_TOO_OLD        = new Code("OIL-PODMAN-001");
+    static final Code PODMAN_NOT_ROOTLESS   = new Code("OIL-PODMAN-002");
+    static final Code PODMAN_USERNS_BROKEN  = new Code("OIL-PODMAN-003");
+    static final Code PODMAN_APPARMOR       = new Code("OIL-PODMAN-004");
+    static final Code PODMAN_UNUSABLE       = new Code("OIL-PODMAN-005");
+    static final Code PODMAN_STORAGE_SLOW   = new Code("OIL-PODMAN-006");
+    static final Code LAMP_INVALID_PATH     = new Code("OIL-LAMP-001");
+    static final Code LAMP_NOT_EMPTY        = new Code("OIL-LAMP-002");
+    static final Code LAMP_FORBIDDEN_PATH   = new Code("OIL-LAMP-003");
+    static final Code LAMP_NEWER_SCHEMA     = new Code("OIL-LAMP-004");
+    static final Code LAMP_BAD_FILESYSTEM   = new Code("OIL-LAMP-005");
+    static final Code LAMP_NOT_WRITABLE     = new Code("OIL-LAMP-006");
+    static final Code LAMP_STILL_RUNNING    = new Code("OIL-LAMP-007");
+    static final Code LAMP_NOT_REMOVED      = new Code("OIL-LAMP-008");
+    static final Code NO_SUCH_RECORDING     = new Code("OIL-LAMP-009");
+    static final Code RECORDING_NOT_OPENED  = new Code("OIL-LAMP-010");
+    static final Code LAMP_TAMPERED         = new Code("OIL-LAMP-011");
+    static final Code AGENT_FILE_LINKED     = new Code("OIL-LAMP-012");
+    static final Code AGENT_FILE_NOT_WRITTEN = new Code("OIL-LAMP-013");
+    static final Code WORKSPACE_SOURCE     = new Code("OIL-LAMP-014");
+    static final Code WORKSPACE_MOUNT_POINT = new Code("OIL-LAMP-015");
+    static final Code NO_SUCH_SNAPSHOT      = new Code("OIL-HISTORY-001");
+    static final Code HISTORY_DAMAGED       = new Code("OIL-HISTORY-002");
+    static final Code SAVE_FAILED           = new Code("OIL-HISTORY-003");
+    static final Code FILES_NOT_SAVED       = new Code("OIL-HISTORY-004");
+    static final Code RESTORE_WHILE_RUNNING = new Code("OIL-HISTORY-005");
+    static final Code RESTORE_FAILED        = new Code("OIL-HISTORY-006");
+    static final Code HISTORY_BUSY          = new Code("OIL-HISTORY-007");
+    static final Code NOT_ON_THIS_BRANCH    = new Code("OIL-HISTORY-008");
+    static final Code NO_SUCH_BRANCH        = new Code("OIL-HISTORY-009");
+    static final Code BRANCH_EXISTS         = new Code("OIL-HISTORY-010");
+    static final Code BRANCH_IS_CURRENT     = new Code("OIL-HISTORY-011");
+    static final Code SCHEDULE_REFUSED      = new Code("OIL-SCHEDULE-001");
+    static final Code SCHEDULE_DAMAGED      = new Code("OIL-SCHEDULE-002");
+    static final Code NO_SUCH_JOB           = new Code("OIL-SCHEDULE-003");
+    static final Code SCHEDULE_OFF          = new Code("OIL-SCHEDULE-004");
+    static final Code RUN_FAILED            = new Code("OIL-SCHEDULE-005");
+    static final Code AGENT_RUNS_NOT_LISTED = new Code("OIL-SCHEDULE-006");
+    static final Code MODEL_NAMED_OTHERWISE = new Code("OIL-MODEL-001");
+    static final Code NO_SUCH_CONVERSATION  = new Code("OIL-CONVERSATION-001");
+    static final Code CONVERSATION_MOVED_ON = new Code("OIL-CONVERSATION-002");
+    static final Code MESSAGE_ID_TAKEN      = new Code("OIL-CONVERSATION-003");
+    static final Code CONVERSATION_KEY_TAKEN = new Code("OIL-CONVERSATION-004");
+    static final Code NO_TOOL_CALL_WAITING  = new Code("OIL-RUN-001");
+    static final Code CLIENT_TOOL_NAME_TAKEN = new Code("OIL-RUN-002");
+    static final Code FILE_NOT_TAKEN        = new Code("OIL-RUN-003");
+    static final Code LOCK_BUSY             = new Code("OIL-LOCK-001");
+    static final Code LOCK_RECOVERED        = new Code("OIL-LOCK-002");
+    static final Code CONFIG_UNPARSEABLE    = new Code("OIL-CONFIG-001");
+    static final Code CONFIG_UNKNOWN_KEY    = new Code("OIL-CONFIG-002");
+    static final Code CONFIG_WRONG_TYPE     = new Code("OIL-CONFIG-003");
+    static final Code CONFIG_INVALID_VALUE  = new Code("OIL-CONFIG-004");
+    static final Code CONFIG_DEFAULT_LEFT_OUT = new Code("OIL-CONFIG-005");
+    static final Code GPU_SOFTWARE          = new Code("OIL-GPU-001");
+    static final Code SSH_KEYGEN_FAILED     = new Code("OIL-SSH-001");
+    static final Code TERM_NONE_FOUND       = new Code("OIL-TERM-001");
+    static final Code TERM_NO_CONNECT       = new Code("OIL-TERM-002");
+    static final Code TERM_NOT_STARTED      = new Code("OIL-TERM-003");
+    static final Code VIEWER_DIED           = new Code("OIL-VIEW-001");
+    static final Code SSH_PRIMARY_TAKEN     = new Code("OIL-SSH-002");
+    static final Code NET_SOCKET_PATH_LONG  = new Code("OIL-NET-001");
+    static final Code NET_CANNOT_LISTEN     = new Code("OIL-NET-002");
+    static final Code NET_FORWARD_UNREACHABLE = new Code("OIL-NET-010");
+    static final Code NET_LOG_NOT_WRITTEN   = new Code("OIL-NET-011");
+    static final Code NET_WEB_NOT_PUBLISHED = new Code("OIL-NET-012");
+    static final Code NET_WEB_NOT_ANSWERING = new Code("OIL-NET-013");
+    static final Code NET_WEB_TOO_MANY      = new Code("OIL-NET-014");
+    static final Code NET_MCP_TOKEN_UNUSED  = new Code("OIL-NET-015");
+    static final Code AGUI_NOT_STARTED      = new Code("OIL-AGUI-001");
+    static final Code AGUI_KEY_UNUSABLE     = new Code("OIL-AGUI-002");
+    static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
+    static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
+    static final Code OPENCODE_BROWSER_NOT_OPENED = new Code("OIL-WEB-003");
+    static final Code SESSION_NOT_RUNNING   = new Code("OIL-SESSION-001");
+    static final Code SESSION_UNREACHABLE   = new Code("OIL-SESSION-002");
+    static final Code SESSION_REFUSED       = new Code("OIL-SESSION-003");
+    static final Code IMAGE_BUILD_FAILED    = new Code("OIL-IMAGE-001");
+    static final Code IMAGE_OLD             = new Code("OIL-IMAGE-002");
+    static final Code IMAGE_LEFTOVERS       = new Code("OIL-IMAGE-003");
+    static final Code SANDBOX_START_FAILED  = new Code("OIL-SANDBOX-001");
+    static final Code SANDBOX_DIED          = new Code("OIL-SANDBOX-002");
+    static final Code SANDBOX_NOT_READY     = new Code("OIL-SANDBOX-003");
+    static final Code SANDBOX_ENDPOINT_DEAD = new Code("OIL-SANDBOX-004");
+    static final Code SANDBOX_NOT_REMOVED   = new Code("OIL-SANDBOX-005");
+    static final Code SANDBOX_STATE_UNKNOWN = new Code("OIL-SANDBOX-006");
+    static final Code EXEC_NOT_FOUND        = new Code("OIL-EXEC-001");
+    static final Code INTERNAL              = new Code("OIL-INTERNAL-001");
     /// Reported not by the engine but by `dev.lamp`, for an engine that ended without a word.
-    public static final Code ENGINE_ENDED          = new Code("OIL-ENGINE-001");
+    static final Code ENGINE_ENDED          = new Code("OIL-ENGINE-001");
 
     // ─── network ───────────────────────────────────────────────────────────────────────────
 
@@ -160,7 +160,7 @@ final class ProblemCatalogUtil {
     /// so the user is told here.
     /// One port of `[web]` could not be published, because the session could not listen for it
     /// on this machine. The session goes on without it.
-    public static LampProblem webPortNotPublished(LampTomlConfig.Web.Port port, LampProblem cause) {
+    static LampProblem webPortNotPublished(LampTomlConfig.Web.Port port, LampProblem cause) {
         return warning(NET_WEB_NOT_PUBLISHED, "A web server in the sandbox could not be published",
                 "the session could not listen on this machine for '" + port.name() + "' (port "
               + port.port() + " in the sandbox): " + cause.whatHappened(),
@@ -171,7 +171,7 @@ final class ProblemCatalogUtil {
 
     /// The AG-UI server that `[agui]` turns on could not start, so the session does not start
     /// either: a client the user set up would otherwise find nothing there, and not know why.
-    public static LampProblem aguiNotStarted(int port, String why) {
+    static LampProblem aguiNotStarted(int port, String why) {
         return error(AGUI_NOT_STARTED, "The AG-UI server could not be started",
                 "the session could not serve the agent over AG-UI on port " + port + " of this machine: " + why,
                 "`[agui]` in oillamp.toml asks for the server, and a session without it would leave its clients unanswered")
@@ -182,7 +182,7 @@ final class ProblemCatalogUtil {
     /// The lamp's AG-UI identity key, which `serve = "anywhere"` needs, cannot be used. The session
     /// does not start, and never makes a new key over one that exists: that would silently change
     /// the lamp's address, and every device would lose it.
-    public static LampProblem aguiKeyUnusable(Path key, Path publicKey, String why) {
+    static LampProblem aguiKeyUnusable(Path key, Path publicKey, String why) {
         return error(AGUI_KEY_UNUSABLE, "The AG-UI identity key cannot be used",
                 "the lamp's identity key for `serve = \"anywhere\"` in `[agui]`, " + key + " with " + publicKey.getFileName()
                         + ", cannot be used: " + why,
@@ -194,7 +194,7 @@ final class ProblemCatalogUtil {
     }
 
     /// An application gave a token for an MCP server that the lamp does not have.
-    public static LampProblem mcpTokenForNoServer(String server, Tuple<McpServer> servers) {
+    static LampProblem mcpTokenForNoServer(String server, Tuple<McpServer> servers) {
         return warning(NET_MCP_TOKEN_UNUSED, "A token for an MCP server the lamp does not have",
                 "the application gave a token for the MCP server \"" + server + "\", but the lamp lists "
               + (servers.isEmpty() ? "no MCP servers" : "only " + String.join(", ", servers.mapTo(String.class, McpServer::name)))
@@ -204,7 +204,7 @@ final class ProblemCatalogUtil {
     }
 
     /// The session published as many ports during the session as it will, and publishes no more.
-    public static LampProblem tooManyWebPorts(int most) {
+    static LampProblem tooManyWebPorts(int most) {
         return warning(NET_WEB_TOO_MANY, "No more web servers are published this session",
                 "the agent opened more ports than the " + most + " a session publishes while it runs; "
               + "further ports are neither published nor asked about until the session ends",
@@ -215,7 +215,7 @@ final class ProblemCatalogUtil {
     }
 
     /// A connection to a published web server found nothing in the sandbox to take it.
-    public static LampProblem webServerNotAnswering(LampTomlConfig.Web.Port port, String reason) {
+    static LampProblem webServerNotAnswering(LampTomlConfig.Web.Port port, String reason) {
         return warning(NET_WEB_NOT_ANSWERING, "Nothing in the sandbox answered for '" + port.name() + "'",
                 "a connection to the link for '" + port.name() + "' (port " + port.port()
               + " in the sandbox) found nothing to take it: " + reason,
@@ -228,7 +228,7 @@ final class ProblemCatalogUtil {
                     : "start the server in the sandbox, listening on 127.0.0.1:" + port.port()));
     }
 
-    public static LampProblem forwardUnreachable(Forward forward, String why) {
+    static LampProblem forwardUnreachable(Forward forward, String why) {
         return warning(NET_FORWARD_UNREACHABLE, "A forward target cannot be reached",
                 "the forward '" + forward.name() + "' could not connect to " + forward.target(),
                 "the sandbox sees this as a closed connection on 127.0.0.1:" + forward.port()
@@ -241,7 +241,7 @@ final class ProblemCatalogUtil {
 
     /// The network log cannot be written. The session carries on; its connections are only not
     /// recorded.
-    public static LampProblem networkLogNotWritten(Path file, String why) {
+    static LampProblem networkLogNotWritten(Path file, String why) {
         return warning(NET_LOG_NOT_WRITTEN, "The network log cannot be written",
                 "oillamp could not write to " + file + ": " + why,
                 "the session works as before, but what the sandbox connects to is not recorded "
@@ -252,7 +252,7 @@ final class ProblemCatalogUtil {
 
     // ─── host ──────────────────────────────────────────────────────────────────────────────
 
-    public static LampProblem hostNotLinux(String osName) {
+    static LampProblem hostNotLinux(String osName) {
         return error(HOST_NOT_LINUX, "Unsupported operating system",
                 "oillamp is running on " + osName + ", but the sandbox needs Linux",
                 "the sandbox is a rootless Podman container using Linux user namespaces; "
@@ -260,7 +260,7 @@ final class ProblemCatalogUtil {
             .withEvidence(new Evidence.Value("os.name", osName));
     }
 
-    public static LampProblem hostUnknownDistribution(String distroId, Tuple<String> requiredPackages) {
+    static LampProblem hostUnknownDistribution(String distroId, Tuple<String> requiredPackages) {
         return error(HOST_UNKNOWN_DISTRIBUTION, "Unsupported Linux distribution",
                 "the distribution reports ID=" + distroId + ", whose package manager oillamp does not know",
                 "oillamp installs host prerequisites with apt-get, dnf, zypper or pacman; on other "
@@ -273,7 +273,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("skip the check once the packages are there", "oillamp doctor"));
     }
 
-    public static LampProblem hostNoGraphics(boolean needsShell) {
+    static LampProblem hostNoGraphics(boolean needsShell) {
         return error(HOST_NO_GRAPHICS, "No graphical session found",
                 "neither WAYLAND_DISPLAY nor DISPLAY is set in this environment",
                  needsShell ? "the startup shell window needs a graphical session; --no-viewer leaves out only the viewer"
@@ -284,7 +284,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("host checks that do not need a display still work", "oillamp doctor"));
     }
 
-    public static LampProblem hostNoSubIds(String user) {
+    static LampProblem hostNoSubIds(String user) {
         return error(HOST_NO_SUBIDS, "No subordinate UID/GID range for the user",
                 "/etc/subuid and /etc/subgid contain no range of at least 65536 ids for " + user,
                 "rootless Podman maps container users onto these ids; without them the sandbox "
@@ -297,7 +297,7 @@ final class ProblemCatalogUtil {
 
     // ─── packages and sudo ─────────────────────────────────────────────────────────────────
 
-    public static LampProblem packagesMissing(Tuple<String> missing, String installCommand,
+    static LampProblem packagesMissing(Tuple<String> missing, String installCommand,
                                           Installing installing) {
         LampProblem problem = error(PKG_MISSING, "Required host packages missing",
                 "these packages are not installed: " + String.join(" ", missing),
@@ -320,7 +320,7 @@ final class ProblemCatalogUtil {
         };
     }
 
-    public static LampProblem noSudo(String detail) {
+    static LampProblem noSudo(String detail) {
         return error(PKG_NO_SUDO, "Cannot become root",
                 detail,
                 "host packages and the subordinate id range can only be set up with root rights")
@@ -329,7 +329,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("or install the prerequisites yourself; oillamp then needs no root rights"));
     }
 
-    public static LampProblem installFailed(PackageManager manager, Evidence.Command command) {
+    static LampProblem installFailed(PackageManager manager, Evidence.Command command) {
         return error(PKG_INSTALL_FAILED, "Package installation failed",
                 manager.executable() + " exited with code " + command.exitCode(),
                 "without the prerequisites oillamp cannot start a sandbox")
@@ -341,7 +341,7 @@ final class ProblemCatalogUtil {
     /// pkexec ran nothing: it exits with 126 when the person closed its password window, and
     /// with 127 when it could not get permission at all, because no desktop component is
     /// running that shows the window, or the password was refused.
-    public static LampProblem pkexecRefused(Evidence.Command command) {
+    static LampProblem pkexecRefused(Evidence.Command command) {
         String whatHappened = command.exitCode() == 126
                 ? "the password window was closed without the password being entered"
                 : "pkexec could not get permission: no password window could be shown in this "
@@ -358,7 +358,7 @@ final class ProblemCatalogUtil {
     /// Podman is not installed, and the repositories only offer a version older than oillamp
     /// needs, so installing it would only lead to `OIL-PODMAN-001` afterwards, with the
     /// distribution's other packages changed for nothing.
-    public static LampProblem offeredPodmanTooOld(String distribution, String offered, String required) {
+    static LampProblem offeredPodmanTooOld(String distribution, String offered, String required) {
         return error(PKG_PODMAN_NOT_OFFERED_NEW_ENOUGH, "The distribution's podman is too old",
                 distribution + " offers podman " + offered + ", but oillamp needs " + required + " or newer",
                 "older versions lack the rootless user-namespace and keep-id mapping options "
@@ -382,7 +382,7 @@ final class ProblemCatalogUtil {
                           + "binary in ~/.local/bin or /usr/local/bin"));
     }
 
-    public static LampProblem podmanTooOld(String found, String required) {
+    static LampProblem podmanTooOld(String found, String required) {
         return error(PODMAN_TOO_OLD, "Podman too old",
                 "found podman " + found + ", but oillamp needs at least " + required,
                 "older versions lack the rootless user-namespace and keep-id mapping options "
@@ -391,7 +391,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("install a newer podman", "sudo apt-get install -y podman"));
     }
 
-    public static LampProblem podmanNotRootless(String detail) {
+    static LampProblem podmanNotRootless(String detail) {
         return error(PODMAN_NOT_ROOTLESS, "Podman is not running rootless",
                 detail,
                 "oillamp deliberately never runs a container as real root; a rootful podman would "
@@ -400,7 +400,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("check what podman reports", "podman info --format json"));
     }
 
-    public static LampProblem podmanStorageSlow() {
+    static LampProblem podmanStorageSlow() {
         return warning(PODMAN_STORAGE_SLOW, "Podman uses its slow storage driver, vfs",
                 "podman stores images with the `vfs` driver, which keeps a full copy of the "
               + "filesystem for every image layer",
@@ -417,7 +417,7 @@ final class ProblemCatalogUtil {
                              "podman info --format '{{.Store.GraphDriverName}}'"));
     }
 
-    public static LampProblem usernsBroken(Evidence.Command evidence) {
+    static LampProblem usernsBroken(Evidence.Command evidence) {
         return error(PODMAN_USERNS_BROKEN, "Rootless user namespaces do not work",
                 "the functional check `podman unshare true` failed",
                 "every part of the sandbox — the read-only image, the two container users, the "
@@ -427,7 +427,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("look for the underlying error", "podman unshare true"));
     }
 
-    public static LampProblem apparmorBlocked(Evidence.Command evidence) {
+    static LampProblem apparmorBlocked(Evidence.Command evidence) {
         return error(PODMAN_APPARMOR, "Blocked by Ubuntu's AppArmor user-namespace restriction",
                 "kernel.apparmor_restrict_unprivileged_userns is 1 and `podman unshare true` fails",
                 "Ubuntu 23.10 and newer only let programs with a matching AppArmor profile create "
@@ -444,7 +444,7 @@ final class ProblemCatalogUtil {
 
     // ─── lamp ──────────────────────────────────────────────────────────────────────────────
 
-    public static LampProblem lampForbiddenPath(Path requested, String why) {
+    static LampProblem lampForbiddenPath(Path requested, String why) {
         return error(LAMP_FORBIDDEN_PATH, "Refusing to use a system or home directory as a lamp",
                 requested + " " + why,
                 "a lamp owns the directory it lives in: oillamp writes its state into it, gives part "
@@ -457,7 +457,7 @@ final class ProblemCatalogUtil {
 
     /// A path podman cannot mount. `--volume` separates the host path, the container path and
     /// the options with colons, so a colon inside the host path would be read as one of them.
-    public static LampProblem lampInvalidPath(Path requested, String why) {
+    static LampProblem lampInvalidPath(Path requested, String why) {
         return error(LAMP_INVALID_PATH, "This directory cannot hold a lamp",
                 requested + " " + why,
                 "parts of the lamp are mounted into the sandbox with `podman run --volume "
@@ -466,7 +466,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("choose a directory whose path has no colon in it"));
     }
 
-    public static LampProblem lampNotEmpty(Path root, Tuple<String> sampleEntries) {
+    static LampProblem lampNotEmpty(Path root, Tuple<String> sampleEntries) {
         return error(LAMP_NOT_EMPTY, "Directory is not empty and not a lamp",
                 root + " already contains files, but no .oillamp/lamp.json",
                 "oillamp will not scatter lamp state over a directory you are using for something else")
@@ -476,7 +476,7 @@ final class ProblemCatalogUtil {
                              "oillamp at " + root + " --init"));
     }
 
-    public static LampProblem lampNewerSchema(Path root, int found, int supported) {
+    static LampProblem lampNewerSchema(Path root, int found, int supported) {
         return error(LAMP_NEWER_SCHEMA, "Lamp created by a newer oillamp",
                 "the lamp declares schema version " + found + ", this build understands " + supported,
                 "a newer layout may hold state this version would misread or destroy")
@@ -484,7 +484,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("upgrade oillamp to a version that understands this lamp"));
     }
 
-    public static LampProblem lampBadFilesystem(Path root, String fsType) {
+    static LampProblem lampBadFilesystem(Path root, String fsType) {
         return error(LAMP_BAD_FILESYSTEM, "Lamp is on a filesystem without Unix socket support",
                 root + " is on a " + fsType + " filesystem",
                 "the sandbox talks to the host only through Unix domain sockets inside the lamp; "
@@ -493,7 +493,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("put the lamp on a local filesystem, for example under your home directory"));
     }
 
-    public static LampProblem lampNotWritable(Path root, String reason) {
+    static LampProblem lampNotWritable(Path root, String reason) {
         return error(LAMP_NOT_WRITABLE, "Cannot write to the lamp directory",
                 reason,
                 "oillamp stores the lamp's identity, keys, logs and recordings there")
@@ -512,7 +512,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("move the contents out of " + local + " before retrying"));
     }
 
-    public static LampProblem lampSocketDirReplaced(Path directory, String pointsTo) {
+    static LampProblem lampSocketDirReplaced(Path directory, String pointsTo) {
         return error(LAMP_TAMPERED, "A socket directory of this lamp was replaced by a link",
                 directory + " should be a directory oillamp made, but it is a symbolic link to "
               + pointsTo,
@@ -532,7 +532,7 @@ final class ProblemCatalogUtil {
     /// symbolic link. A warning: the session goes on without the file.
     ///
     /// @param consequence what the session does without the file
-    public static LampProblem agentFileBehindALink(Path file, Path link, String consequence) {
+    static LampProblem agentFileBehindALink(Path file, Path link, String consequence) {
         return warning(AGENT_FILE_LINKED, "A file in the agent's home was not written, because of a link",
                 "oillamp did not write " + file + ": " + link + " is a symbolic link. " + consequence,
                 "the agent can change anything in its home, and runs as you on this machine. Had "
@@ -549,7 +549,7 @@ final class ProblemCatalogUtil {
     /// could not be kept. A warning: the session goes on without it.
     ///
     /// @param consequence what the session does without the file
-    public static LampProblem agentFileNotWritten(Path file, String why, String consequence) {
+    static LampProblem agentFileNotWritten(Path file, String why, String consequence) {
         return warning(AGENT_FILE_NOT_WRITTEN, "A file in the agent's home was not written",
                 "oillamp did not write " + file + ": " + why + ". " + consequence,
                 "the file is the agent's, so oillamp leaves it as it is rather than replace what "
@@ -558,7 +558,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("correct or remove " + file + "; the next session writes it again"));
     }
 
-    public static LampProblem lockBusy(Path root, long supervisorPid, String startedAt) {
+    static LampProblem lockBusy(Path root, long supervisorPid, String startedAt) {
         return new LampProblem(LOCK_BUSY, Severity.ERROR, "Lamp is already running",
                 "a session started at " + startedAt + " holds " + root + " (supervisor pid " + supervisorPid + ")",
                 "one lamp runs at most one sandbox, so two sessions cannot fight over the same agent "
@@ -579,7 +579,7 @@ final class ProblemCatalogUtil {
     /// Unlike [#lockBusy], there is no session here to watch, join or stop.
     ///
     /// @param sessionMeta the lamp's `session.json`, which is not there, or could not be read
-    public static LampProblem lockBusyWithoutSession(Path root, Path sessionMeta) {
+    static LampProblem lockBusyWithoutSession(Path root, Path sessionMeta) {
         return new LampProblem(LOCK_BUSY, Severity.ERROR, "Lamp is busy",
                 "something else is using " + root + " right now: a session that is starting or ending "
               + "there, or another oillamp command, such as a save",
@@ -595,7 +595,7 @@ final class ProblemCatalogUtil {
     ///
     /// Deleting the agent's home under a running container would leave the session using
     /// directories that no longer exist, and a container with no lamp left to stop it with.
-    public static LampProblem lampStillRunning(Path root, String what) {
+    static LampProblem lampStillRunning(Path root, String what) {
         return new LampProblem(LAMP_STILL_RUNNING, Severity.ERROR, "That lamp is in use",
                 what,
                 "removing a lamp deletes the agent's home, and doing that under a running "
@@ -612,7 +612,7 @@ final class ProblemCatalogUtil {
     /// The infra sockets and recordings belong to the infra user, which this user can only delete
     /// through podman's user namespace. `remove` does that, so reaching this means podman was
     /// missing or refused.
-    public static LampProblem lampNotRemoved(Path path, String why) {
+    static LampProblem lampNotRemoved(Path path, String why) {
         return error(LAMP_NOT_REMOVED, "Part of the lamp could not be removed",
                 path + " is still there: " + why,
                 "some of a lamp is owned by the sandbox's own users, which is what stops the "
@@ -625,7 +625,7 @@ final class ProblemCatalogUtil {
     /// `oillamp recordings --open` named a session with no recording.
     ///
     /// Lists the sessions that do have recordings, since the usual cause is a mistyped id.
-    public static LampProblem noSuchRecording(String session, Path lamp, Path directory,
+    static LampProblem noSuchRecording(String session, Path lamp, Path directory,
                                           Tuple<RecordingFile> existing) {
         Tuple<String> ids = Tuple.of(String.class);
         for (RecordingFile file : existing)
@@ -643,7 +643,7 @@ final class ProblemCatalogUtil {
     ///
     /// oillamp hands the file to `xdg-open`, so this usually means no program is set up to
     /// open `.mkv` files, or there is no desktop.
-    public static LampProblem recordingNotOpened(Path file, String why) {
+    static LampProblem recordingNotOpened(Path file, String why) {
         return error(RECORDING_NOT_OPENED, "That recording could not be opened",
                 why,
                 "oillamp asks the desktop to open the file rather than choosing a video player "
@@ -653,7 +653,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("or open " + file + " from your file manager"));
     }
 
-    public static LampProblem lockRecovered(Path root, String what) {
+    static LampProblem lockRecovered(Path root, String what) {
         return new LampProblem(LOCK_RECOVERED, Severity.WARNING, "Cleaned up after a previous crashed session",
                 what,
                 "a supervisor died without running its shutdown sequence; oillamp removed the "
@@ -666,7 +666,7 @@ final class ProblemCatalogUtil {
     // ─── history ───────────────────────────────────────────────────────────────────────────
 
     /// `oillamp history <dir> restore` named a snapshot that is not there, or not only one.
-    public static LampProblem noSuchSnapshot(String given, Path lamp, String why) {
+    static LampProblem noSuchSnapshot(String given, Path lamp, String why) {
         return error(NO_SUCH_SNAPSHOT, "No such snapshot",
                 "'" + given + "' does not name one snapshot of " + lamp + ": " + why,
                 "a restore replaces the agent's home, so oillamp only does it for a snapshot "
@@ -675,7 +675,7 @@ final class ProblemCatalogUtil {
     }
 
     /// The history could not be read: a file in it is missing or not what oillamp wrote.
-    public static LampProblem historyDamaged(Path history, String detail) {
+    static LampProblem historyDamaged(Path history, String detail) {
         return error(HISTORY_DAMAGED, "The lamp's history cannot be read",
                 detail,
                 "without it oillamp cannot list or restore snapshots; the agent's home itself "
@@ -689,7 +689,7 @@ final class ProblemCatalogUtil {
 
     /// A save stopped part of the way. Nothing it wrote counts until the last step, so the
     /// history is as it was before.
-    public static LampProblem saveFailed(Path lamp, String reason) {
+    static LampProblem saveFailed(Path lamp, String reason) {
         return error(SAVE_FAILED, "The lamp could not be saved",
                 reason,
                 "no snapshot was made, so the lamp's state right now cannot be restored later; "
@@ -699,14 +699,14 @@ final class ProblemCatalogUtil {
     }
 
     /// Maintenance can fail after a successful save or after publishing a history boundary.
-    public static LampProblem historyPruningFailed(Path lamp, String reason) {
+    static LampProblem historyPruningFailed(Path lamp, String reason) {
         return asWarning(error(SAVE_FAILED, "History cleanup did not finish", reason,
                 "saved states remain available within the published history boundaries; unused objects may still occupy disk space")
                 .withFix(Fix.run("retry cleanup once the cause is fixed", "oillamp history " + lamp + " prune --yes")));
     }
 
     /// A save made its snapshot, but had to leave some files out.
-    public static LampProblem filesNotSaved(Path lamp, Tuple<String> skipped) {
+    static LampProblem filesNotSaved(Path lamp, Tuple<String> skipped) {
         int shown = Math.min(skipped.size(), 10);
         StringBuilder list = new StringBuilder();
         for (int i = 0; i < shown; i++) list.append(i == 0 ? "" : "\n").append(skipped.get(i));
@@ -724,7 +724,7 @@ final class ProblemCatalogUtil {
     /// `oillamp history <dir> restore`, `switch` or `reset` on a lamp whose session is running.
     ///
     /// @param action what was refused, as a person would say it: `restore`, `switch` or `reset`
-    public static LampProblem restoreWhileRunning(Path lamp, String action) {
+    static LampProblem restoreWhileRunning(Path lamp, String action) {
         return error(RESTORE_WHILE_RUNNING, "Stop the session before you " + action,
                 "a session is running on " + lamp,
                 "a " + action + " rewrites the agent's home, and programs in the sandbox would go on "
@@ -735,7 +735,7 @@ final class ProblemCatalogUtil {
 
     /// A switch to another branch stopped part of the way. The lamp is still on `branch`, whose
     /// newest snapshot, the safety save, holds it as it was.
-    public static LampProblem switchFailed(Path lamp, String reason, String branch, String safetySnapshot) {
+    static LampProblem switchFailed(Path lamp, String reason, String branch, String safetySnapshot) {
         return error(RESTORE_FAILED, "The switch did not finish",
                 reason,
                 "the agent's home is now partly switched, and the lamp is still on the branch " + branch
@@ -747,7 +747,7 @@ final class ProblemCatalogUtil {
 
     /// A reset stopped part of the way. The branch was not moved yet, so it still ends at the
     /// snapshot it ended at; what had not been saved may be lost.
-    public static LampProblem resetFailed(Path lamp, String reason, String branch, String newestSnapshot) {
+    static LampProblem resetFailed(Path lamp, String reason, String branch, String newestSnapshot) {
         return error(RESTORE_FAILED, "The reset did not finish",
                 reason,
                 "the agent's home is now partly reset, and the branch " + branch + " still ends at "
@@ -761,8 +761,8 @@ final class ProblemCatalogUtil {
     /// current branch; the way to another branch's past is a branch of its own.
     ///
     /// @param holders the branches the snapshot is on
-    public static LampProblem notOnThisBranch(LampSave snapshot, String current, Tuple<String> holders,
-                                              Path lamp, String action) {
+    static LampProblem notOnThisBranch(LampSave snapshot, String current, Tuple<String> holders,
+                                       Path lamp, String action) {
         return error(NOT_ON_THIS_BRANCH, "The snapshot is on another branch",
                 "the snapshot " + snapshot.shortId() + " is on " + (holders.size() == 1 ? "the branch " : "the branches ")
               + holders.join(", ")
@@ -775,7 +775,7 @@ final class ProblemCatalogUtil {
     }
 
     /// `switch` or `branch --delete` named a branch the history does not have.
-    public static LampProblem noSuchBranch(String name, Path lamp, Tuple<String> branches) {
+    static LampProblem noSuchBranch(String name, Path lamp, Tuple<String> branches) {
         return error(NO_SUCH_BRANCH, "No such branch",
                 "the history of " + lamp + " has no branch called '" + name + "'"
               + (branches.isEmpty() ? "" : "; it has " + branches.join(", ")),
@@ -784,7 +784,7 @@ final class ProblemCatalogUtil {
     }
 
     /// `branch <name>` named a branch that is there already.
-    public static LampProblem branchExists(String name, Path lamp) {
+    static LampProblem branchExists(String name, Path lamp) {
         return error(BRANCH_EXISTS, "That branch is there already",
                 "the history of " + lamp + " already has a branch called '" + name + "'",
                 "starting it again would move it, and its snapshots would no longer be on it")
@@ -793,7 +793,7 @@ final class ProblemCatalogUtil {
     }
 
     /// `branch --delete` named the branch the lamp is on.
-    public static LampProblem branchIsCurrent(String name, Path lamp) {
+    static LampProblem branchIsCurrent(String name, Path lamp) {
         return error(BRANCH_IS_CURRENT, "The lamp is on that branch",
                 "'" + name + "' is the branch the lamp is on, so it cannot be deleted",
                 "every save goes to the branch the lamp is on, so the lamp always needs that one")
@@ -801,7 +801,7 @@ final class ProblemCatalogUtil {
     }
 
     /// `branch <name>` without a snapshot, in a lamp that has never been saved.
-    public static LampProblem nothingToBranchFrom(String name, String current, Path lamp) {
+    static LampProblem nothingToBranchFrom(String name, String current, Path lamp) {
         return error(NO_SUCH_SNAPSHOT, "No snapshot to start the branch at",
                 "the branch " + current + " of " + lamp + " has no snapshot yet, so the branch '" + name
               + "' has nowhere to start",
@@ -810,7 +810,7 @@ final class ProblemCatalogUtil {
     }
 
     /// A restore stopped part of the way. The safety save before it holds the lamp as it was.
-    public static LampProblem restoreFailed(Path lamp, String reason, String safetySnapshot) {
+    static LampProblem restoreFailed(Path lamp, String reason, String safetySnapshot) {
         return error(RESTORE_FAILED, "The restore did not finish",
                 reason,
                 "the agent's home is now partly restored; oillamp saved it just before it began, "
@@ -821,7 +821,7 @@ final class ProblemCatalogUtil {
     }
 
     /// Another save or restore held the history for longer than oillamp waited.
-    public static LampProblem historyBusy(Path lamp, Duration waited) {
+    static LampProblem historyBusy(Path lamp, Duration waited) {
         return error(HISTORY_BUSY, "Another save is still running",
                 "another oillamp process has been saving or restoring " + lamp + " for over "
               + waited.toSeconds() + " seconds",
@@ -835,14 +835,14 @@ final class ProblemCatalogUtil {
 
     /// A job was not added or changed: its time could not be read, or it breaks one of the
     /// rules, such as the agent's limit on jobs. Said the same way to the user and to the agent.
-    public static LampProblem scheduleRefused(String why) {
+    static LampProblem scheduleRefused(String why) {
         return error(SCHEDULE_REFUSED, "The schedule was not changed",
                 why,
                 "the schedule is as it was before");
     }
 
     /// The file that holds a lamp's schedule could not be read or written.
-    public static LampProblem scheduleDamaged(Path file, String reason) {
+    static LampProblem scheduleDamaged(Path file, String reason) {
         return error(SCHEDULE_DAMAGED, "The schedule cannot be read",
                 reason,
                 "no job can run or be changed until oillamp can read the schedule again")
@@ -851,7 +851,7 @@ final class ProblemCatalogUtil {
                           + "move it aside, and oillamp starts an empty schedule"));
     }
 
-    public static LampProblem noSuchJob(String id, Path lamp) {
+    static LampProblem noSuchJob(String id, Path lamp) {
         return error(NO_SUCH_JOB, "There is no such job",
                 "the schedule of " + lamp + " has no job called '" + id + "'",
                 "nothing was changed")
@@ -860,7 +860,7 @@ final class ProblemCatalogUtil {
 
     /// Jobs are on the schedule, but `schedule.enabled` is off and no session started with
     /// `--enable-scheduling` runs, so none of them will run.
-    public static LampProblem scheduleOff(Path config) {
+    static LampProblem scheduleOff(Path config) {
         return warning(SCHEDULE_OFF, "The schedule is switched off",
                 "`schedule.enabled` is not true in " + config,
                 "jobs stay on the schedule, but none of them runs")
@@ -873,7 +873,7 @@ final class ProblemCatalogUtil {
     /// model under another, which the session uses from now on: Eden AI names a model by its
     /// endpoint, such as `mistral/mistral-small-latest`, and by the name provider routing takes,
     /// such as `mistral-small-latest`, and pi and the program that chose the model may use either.
-    public static LampProblem modelNamedOtherwise(String wanted, String piName, Path lamp) {
+    static LampProblem modelNamedOtherwise(String wanted, String piName, Path lamp) {
         return warning(MODEL_NAMED_OTHERWISE, "pi knows the model " + wanted + " as " + piName,
                 "pi does not offer a model named " + wanted + ", but offers the same model as " + piName
               + "; the model service names each model in more than one way, and pi uses another than the one chosen",
@@ -884,7 +884,7 @@ final class ProblemCatalogUtil {
     }
 
     /// The agent could not be woken for a run, or stopped answering in the middle of one.
-    public static LampProblem runFailed(String run, String reason) {
+    static LampProblem runFailed(String run, String reason) {
         return warning(RUN_FAILED, "The agent could not do " + run,
                 reason,
                 "the run ended without the agent finishing it; the next run starts the agent again")
@@ -893,7 +893,7 @@ final class ProblemCatalogUtil {
 
     /// The file that lists the runs of the agent's own jobs could not be written, so a run that
     /// leaves no snapshot does not count against `schedule.max_agent_runs_per_day`.
-    public static LampProblem agentRunsNotListed(Path file, String why) {
+    static LampProblem agentRunsNotListed(Path file, String why) {
         return warning(AGENT_RUNS_NOT_LISTED, "The agent's runs cannot be counted",
                 "oillamp could not write to " + file + ": " + why,
                 "a run of the agent's own jobs counts against `schedule.max_agent_runs_per_day` only "
@@ -908,7 +908,7 @@ final class ProblemCatalogUtil {
     /// A question was given a conversation head that no longer describes its conversation.
     ///
     /// @param why what changed since the head was read
-    public static LampProblem conversationMovedOn(String conversation, String why) {
+    static LampProblem conversationMovedOn(String conversation, String why) {
         return error(CONVERSATION_MOVED_ON, "The conversation is no longer where the question expected it",
                 "the question was to continue conversation " + conversation + " from a head that is out of date: " + why,
                 "the question was not asked, so that nothing another client added is overwritten")
@@ -916,49 +916,49 @@ final class ProblemCatalogUtil {
                     + "from there, or start a branch at the old head with `LampPrompt.forkFrom`"));
     }
 
-    public static LampProblem messageIdTaken(String conversation, dev.cli.LampId.Message messageId) {
+    static LampProblem messageIdTaken(String conversation, dev.cli.LampId.Message messageId) {
         return error(MESSAGE_ID_TAKEN, "The conversation already has a message with that id",
                 "conversation " + conversation + " already has a message with the id '" + messageId + "', on one of its branches",
                 "the question was not asked, as two messages with one id could not be told apart")
             .withFix(Fix.of("give the question an id that is new to the conversation, or none, and Lamp chooses one"));
     }
 
-    public static LampProblem conversationKeyTaken(String key, String conversation) {
+    static LampProblem conversationKeyTaken(String key, String conversation) {
         return error(CONVERSATION_KEY_TAKEN, "Another conversation has that key",
                 "the key '" + key + "' already names conversation " + conversation,
                 "the question was not asked, as one key names one conversation")
             .withFix(Fix.of("continue that conversation, which `Lamp.conversationWithKey` finds, or choose another key"));
     }
 
-    public static LampProblem noToolCallWaiting(dev.cli.LampId.ToolCall toolCallId, String why) {
+    static LampProblem noToolCallWaiting(dev.cli.LampId.ToolCall toolCallId, String why) {
         return error(NO_TOOL_CALL_WAITING, "No tool call waits for that answer",
                 "the agent does not wait for an answer to the tool call '" + toolCallId + "': " + why,
                 "the answer was not given to the agent")
             .withFix(Fix.of("`Lamp.agentStatus().current()` names the call the agent waits for, if any"));
     }
 
-    public static LampProblem clientToolNameTaken(String name) {
+    static LampProblem clientToolNameTaken(String name) {
         return error(CLIENT_TOOL_NAME_TAKEN, "The agent has a tool of that name already",
                 "the client offered a tool called '" + name + "', which is the name of one of the agent's own tools",
                 "the question was not asked, as the agent could not tell the two tools apart")
             .withFix(Fix.of("give the client's tool another name"));
     }
 
-    public static LampProblem fileNotTaken(String name, String why) {
+    static LampProblem fileNotTaken(String name, String why) {
         return error(FILE_NOT_TAKEN, "A file could not be given to the agent",
                 "the file '" + name + "' that goes with the message could not be copied into the agent's home: " + why,
                 "the question was not asked, as the agent would miss the file")
             .withFix(Fix.of("attach a plain file of at most 64 MiB that you can read, or ask without it"));
     }
 
-    public static LampProblem historyVersionNotWritten(Path file, String reason) {
+    static LampProblem historyVersionNotWritten(Path file, String reason) {
         return new LampProblem(CONVERSATION_MOVED_ON, Severity.WARNING, "A conversation head read before this change may still be taken",
                 file + " could not be written: " + reason,
                 "a program holding a conversation head from before this change is not told that it is out of date",
                 Tuple.of(Evidence.class), Tuple.of(Fix.class), Optional.empty());
     }
 
-    public static LampProblem noSuchConversation(String which, Path lamp) {
+    static LampProblem noSuchConversation(String which, Path lamp) {
         return error(NO_SUCH_CONVERSATION, "There is no such conversation",
                 "the agent in " + lamp + " has no conversation, or no entry, that '" + which + "' names on its own",
                 "nothing was asked or changed")
@@ -968,14 +968,14 @@ final class ProblemCatalogUtil {
 
     // ─── configuration ─────────────────────────────────────────────────────────────────────
 
-    public static LampProblem configUnparseable(Path file, String detail) {
+    static LampProblem configUnparseable(Path file, String detail) {
         return error(CONFIG_UNPARSEABLE, "Config file cannot be parsed (TOML syntax)",
                 detail,
                 "oillamp cannot tell what policy you intended, and guessing would be worse than stopping")
             .withEvidence(new Evidence.File(file, detail));
     }
 
-    public static LampProblem configUnknownKey(Path file, String keyPath, String didYouMean) {
+    static LampProblem configUnknownKey(Path file, String keyPath, String didYouMean) {
         return error(CONFIG_UNKNOWN_KEY, "Unknown config key",
                 "'" + keyPath + "' is not a key oillamp knows",
                 "a typo in a key name would otherwise be silently ignored — and a silently ignored "
@@ -983,7 +983,7 @@ final class ProblemCatalogUtil {
             .withEvidence(new Evidence.Config(file, keyPath, "", didYouMean));
     }
 
-    public static LampProblem configWrongType(Path file, String keyPath, String value, String expected) {
+    static LampProblem configWrongType(Path file, String keyPath, String value, String expected) {
         return error(CONFIG_WRONG_TYPE, "Wrong config value type",
                 "'" + keyPath + "' is " + value + ", which is not " + expected,
                 "oillamp binds configuration to typed values so the rest of the program cannot "
@@ -993,7 +993,7 @@ final class ProblemCatalogUtil {
 
     /// A built-in default port of `web.ports` is not published, because a forward of the lamp
     /// uses that port. The lamp did not ask for it, so this is a warning, and the lamp starts.
-    public static LampProblem webDefaultLeftOut(LampTomlConfig.Web.Port port, Forward forward) {
+    static LampProblem webDefaultLeftOut(LampTomlConfig.Web.Port port, Forward forward) {
         return warning(CONFIG_DEFAULT_LEFT_OUT, "A built-in web port is not published",
                 "'" + port.name() + "' on port " + port.port() + " is published by default, but the forward '"
               + forward.name() + "' uses port " + port.port() + ", so it is left out",
@@ -1004,7 +1004,7 @@ final class ProblemCatalogUtil {
                     + " = <port> }`, and start it there; or set `publish = \"off\"` to say you want none"));
     }
 
-    public static LampProblem configInvalidValue(Path file, String keyPath, String value, String expected) {
+    static LampProblem configInvalidValue(Path file, String keyPath, String value, String expected) {
         return error(CONFIG_INVALID_VALUE, "Invalid config value",
                 "'" + keyPath + "' is " + value + ", but " + expected,
                 "the value parses but cannot work; catching it now beats a confusing failure "
@@ -1014,7 +1014,7 @@ final class ProblemCatalogUtil {
 
     // ─── misc ──────────────────────────────────────────────────────────────────────────────
 
-    public static LampProblem noTerminal(Tuple<String> supported) {
+    static LampProblem noTerminal(Tuple<String> supported) {
         return error(TERM_NONE_FOUND, "No supported terminal emulator found",
                 "none of the known terminal emulators is on PATH",
                 "oillamp opens your shell into the sandbox in a terminal window; without one there "
@@ -1024,7 +1024,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("or point oillamp at yours with terminal.command in oillamp.toml"));
     }
 
-    public static LampProblem socketPathTooLong(Path path, int limit) {
+    static LampProblem socketPathTooLong(Path path, int limit) {
         return error(NET_SOCKET_PATH_LONG, "Socket path too long",
                 path + " is " + path.toString().getBytes(StandardCharsets.UTF_8).length
                         + " bytes, the kernel limit is " + limit,
@@ -1033,7 +1033,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("make sure XDG_RUNTIME_DIR is set to a short path such as /run/user/1000"));
     }
 
-    public static LampProblem cannotListen(Path socket, String reason) {
+    static LampProblem cannotListen(Path socket, String reason) {
         return error(NET_CANNOT_LISTEN, "Cannot listen on a socket",
                 "oillamp could not bind " + socket + ": " + reason,
                 "the terminal and the viewer reach the sandbox through these sockets; without "
@@ -1044,7 +1044,7 @@ final class ProblemCatalogUtil {
     }
 
     /// A relay could not bind its TCP port on 127.0.0.1.
-    public static LampProblem cannotListenOnLoopback(int port, String label, String reason) {
+    static LampProblem cannotListenOnLoopback(int port, String label, String reason) {
         String address = "127.0.0.1:" + port;
         return error(NET_CANNOT_LISTEN, "Cannot listen on a port",
                 "oillamp could not bind " + address + ": " + reason,
@@ -1061,7 +1061,7 @@ final class ProblemCatalogUtil {
     ///
     /// Without a timeout, the session would wait for a shell that is never coming. The cause is
     /// usually the terminal's arguments, so the fix suggests running the command by hand.
-    public static LampProblem terminalDidNotConnect(Duration waited) {
+    static LampProblem terminalDidNotConnect(Duration waited) {
         return error(TERM_NO_CONNECT, "The terminal window did not connect",
                 "the terminal was started but no shell reached the sandbox within "
                         + waited.toSeconds() + "s",
@@ -1072,7 +1072,7 @@ final class ProblemCatalogUtil {
     }
 
     /// The terminal emulator itself would not start, as opposed to starting and never connecting.
-    public static LampProblem terminalNotStarted(Tuple<String> argv, String reason, String output) {
+    static LampProblem terminalNotStarted(Tuple<String> argv, String reason, String output) {
         LampProblem problem = error(TERM_NOT_STARTED, "The terminal window could not be opened",
                 "starting " + argv.first() + " failed: " + reason,
                 "the terminal setting is most likely wrong, and would be wrong in every session, "
@@ -1086,7 +1086,7 @@ final class ProblemCatalogUtil {
 
     /// The viewer window closed straight after opening. A warning, not an error: the session still
     /// works, and the user can open another viewer with `oillamp view`.
-    public static LampProblem viewerDiedImmediately(Tuple<String> argv, int exitCode, String output) {
+    static LampProblem viewerDiedImmediately(Tuple<String> argv, int exitCode, String output) {
         return warning(VIEWER_DIED, "The viewer window closed immediately",
                 argv.first() + " exited with code " + exitCode + " a moment after it was started",
                 "the session is running and you can still reach it; you simply cannot see the "
@@ -1097,7 +1097,7 @@ final class ProblemCatalogUtil {
     }
 
     /// A second connection to the primary SSH socket, which belongs to the terminal window only.
-    public static LampProblem extraPrimaryRejected(Path socket) {
+    static LampProblem extraPrimaryRejected(Path socket) {
         return warning(SSH_PRIMARY_TAKEN, "A second connection to the session's own socket was refused",
                 socket + " accepts one connection per session, and it is already in use",
                 "that socket is kept for the shell window oillamp opens; "
@@ -1108,14 +1108,14 @@ final class ProblemCatalogUtil {
 
     // ─── reaching a running session ────────────────────────────────────────────────────────
 
-    public static LampProblem noSessionRunning(Path lamp, String command) {
+    static LampProblem noSessionRunning(Path lamp, String command) {
         return error(SESSION_NOT_RUNNING, "No session is running for this lamp",
                 "there is no supervisor listening for " + lamp,
                 "`oillamp " + command + "` talks to a running session; there is nothing to talk to yet")
             .withFix(Fix.run("start one", "oillamp at " + lamp));
     }
 
-    public static LampProblem supervisorUnreachable(Path socket, String reason) {
+    static LampProblem supervisorUnreachable(Path socket, String reason) {
         return error(SESSION_UNREACHABLE, "The running session did not answer",
                 "its control socket " + socket + " is there but did not respond: " + reason,
                 "the supervisor may have been killed without tidying up, which leaves the socket "
@@ -1126,11 +1126,11 @@ final class ProblemCatalogUtil {
     /// The session answered, but said no. It is alive, so nothing needs cleaning up.
     /// What the session says when it will not take or stop a run. The session answers with
     /// what happened only; the command that asked says it was refused.
-    public static LampProblem runRefused(String reason) {
+    static LampProblem runRefused(String reason) {
         return error(SESSION_REFUSED, "The running session refused", reason, "nothing was asked or stopped");
     }
 
-    public static LampProblem sessionRefused(Path lamp, String command, String reason) {
+    static LampProblem sessionRefused(Path lamp, String command, String reason) {
         return error(SESSION_REFUSED, "The running session refused",
                 "`oillamp " + command + "` was refused by the session on " + lamp + ": " + reason,
                 "the session is running and answered, so there is nothing to clean up")
@@ -1139,7 +1139,7 @@ final class ProblemCatalogUtil {
 
     /// podman did not answer whether the sandbox is running. A warning: the session goes on, and
     /// the user is told once, not at every try.
-    public static LampProblem sandboxStateUnknown(String container, String reason) {
+    static LampProblem sandboxStateUnknown(String container, String reason) {
         return warning(SANDBOX_STATE_UNKNOWN, "podman did not say whether the sandbox is running",
                 "`podman wait " + container + "` failed: " + reason,
                 "oillamp waits with it for the sandbox to end, and tries again every two seconds; "
@@ -1148,7 +1148,7 @@ final class ProblemCatalogUtil {
                           + "passes; if it does not, check `podman ps` in another terminal"));
     }
 
-    public static LampProblem sshKeygenFailed(Evidence.Command command) {
+    static LampProblem sshKeygenFailed(Evidence.Command command) {
         return error(SSH_KEYGEN_FAILED, "Key generation failed",
                 "ssh-keygen exited with code " + command.exitCode(),
                 "the lamp needs its own key pair; oillamp never reuses your personal SSH keys for "
@@ -1217,7 +1217,7 @@ final class ProblemCatalogUtil {
 
     /// The image a session starts from was built long ago. A warning: the image still works,
     /// but nothing in it, Firefox and openssh included, has had an update since.
-    public static LampProblem imageOld(Path lamp, String image, long days) {
+    static LampProblem imageOld(Path lamp, String image, long days) {
         return warning(IMAGE_OLD, "The sandbox image is " + days + " days old",
                 image + " was built " + days + " days ago, and nothing in it has been updated since",
                 "Debian's security fixes, for Firefox and openssh among others, reach the sandbox "
@@ -1229,7 +1229,7 @@ final class ProblemCatalogUtil {
     /// A new image was built, and the ones before it are still on disk. A warning after every
     /// build: oillamp removes only the image an update replaces, and cleaning up the rest is
     /// left to the user, who alone knows which lamps they still need.
-    public static LampProblem imageLeftovers(String image) {
+    static LampProblem imageLeftovers(String image) {
         return warning(IMAGE_LEFTOVERS, "Old sandbox images stay on disk",
                 "oillamp built " + image + "; the images built before it are not removed",
                 "each image takes about 3.5 GB, and a new one is made by every update and by every "
@@ -1247,7 +1247,7 @@ final class ProblemCatalogUtil {
     ///
     /// Includes the last lines of the container's log, the only place the entrypoint explains
     /// why it stopped.
-    public static LampProblem sandboxDied(String container, String log) {
+    static LampProblem sandboxDied(String container, String log) {
         return error(SANDBOX_DIED, "The sandbox stopped while starting up",
                 "container " + container + " exited before it reported itself ready",
                 "the desktop, the VNC server and the ssh listener all have to come up; the "
@@ -1258,7 +1258,7 @@ final class ProblemCatalogUtil {
 
     /// Neither `podman stop` nor `podman rm -f` worked, so the container is still there.
     /// Not an internal error: it is a problem with podman or the machine, and the fix is a command.
-    public static LampProblem containerNotRemoved(String container, String stopError, String removeError) {
+    static LampProblem containerNotRemoved(String container, String stopError, String removeError) {
         return error(SANDBOX_NOT_REMOVED, "The sandbox container is still there",
                 "neither stopping nor removing container " + container + " worked",
                 "a container left behind keeps its memory and CPU reservations, and the next "
@@ -1272,7 +1272,7 @@ final class ProblemCatalogUtil {
                              "podman system migrate"));
     }
 
-    public static LampProblem sandboxNotReady(String container, Duration waited, String log) {
+    static LampProblem sandboxNotReady(String container, Duration waited, String log) {
         return error(SANDBOX_NOT_READY, "The sandbox did not become ready in time",
                 "container " + container + " was still starting after " + waited.toSeconds() + "s",
                 "oillamp waits for the sandbox to say it is ready rather than guessing, so that a "
@@ -1288,7 +1288,7 @@ final class ProblemCatalogUtil {
     /// A server can die after `ready.json` is written, or fail to start and leave the
     /// previous session's socket file in place. Either way the sandbox looks healthy until
     /// something connects, which is why oillamp connects before saying the session is ready.
-    public static LampProblem sandboxEndpointDead(String what, Path socket,
+    static LampProblem sandboxEndpointDead(String what, Path socket,
                                               String container, String log) {
         return error(SANDBOX_ENDPOINT_DEAD, "The sandbox is not answering on " + what,
                 socket + " refused the connection, although the sandbox reported itself ready",
@@ -1310,7 +1310,7 @@ final class ProblemCatalogUtil {
         return !log.isBlank() && !log.startsWith("(");
     }
 
-    public static LampProblem commandNotFound(String executable) {
+    static LampProblem commandNotFound(String executable) {
         return error(EXEC_NOT_FOUND, "Command not found",
                 executable + " is not on PATH",
                 "oillamp shells out to a small, fixed set of tools and cannot continue without this one")
@@ -1325,7 +1325,7 @@ final class ProblemCatalogUtil {
             .withEvidence(new Evidence.Excerpt("usage", usage));
     }
 
-    public static LampProblem internal(String where, String detail) {
+    static LampProblem internal(String where, String detail) {
         return error(INTERNAL, "Unexpected internal error (please report)",
                 detail,
                 "this is a bug in oillamp, not something you did wrong")
@@ -1333,7 +1333,7 @@ final class ProblemCatalogUtil {
             .withFix(Fix.of("re-run with --verbose and include the whole output in a bug report"));
     }
 
-    public static LampProblem gpuSoftware(String reason, Tuple<Fix> remedy) {
+    static LampProblem gpuSoftware(String reason, Tuple<Fix> remedy) {
         return new LampProblem(GPU_SOFTWARE, Severity.INFO, "GPU not used",
                 reason,
                 "the desktop falls back to software rendering, which is slower but always works",
@@ -1360,7 +1360,7 @@ final class ProblemCatalogUtil {
     }
 
     /// A readable reason from an exception: its message, or its class name if it has none.
-    public static String reason(Throwable failure) {
+    static String reason(Throwable failure) {
         String message = failure.getMessage();
         return message == null || message.isBlank()
                 ? failure.getClass().getSimpleName()
@@ -1369,7 +1369,7 @@ final class ProblemCatalogUtil {
 
     /// The same problem, reported as a warning: for a session that carries on after it, such as
     /// a save that failed at the start of a run.
-    public static LampProblem asWarning(LampProblem problem) {
+    static LampProblem asWarning(LampProblem problem) {
         return new LampProblem(problem.code(), Severity.WARNING, problem.title(), problem.whatHappened(),
                 problem.whyItMatters(), problem.evidence(), problem.fixes(), problem.logFile());
     }

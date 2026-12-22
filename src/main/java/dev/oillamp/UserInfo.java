@@ -11,10 +11,10 @@ import sprouts.ValueSet;
 /// user must be in the group that owns the render device.
 record UserInfo(String name, int uid, int gid, Path home, ValueSet<String> groups) {
 
-    public UserInfo {
+    UserInfo {
         if (name.isBlank()) throw new IllegalArgumentException("A user has a name");
         if (uid < 0)        throw new IllegalArgumentException("Negative uid: " + uid);
     }
 
-    public boolean isInGroup(String group) { return groups.contains(group); }
+    boolean isInGroup(String group) { return groups.contains(group); }
 }

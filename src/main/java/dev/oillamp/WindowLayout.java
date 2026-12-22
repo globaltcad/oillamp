@@ -14,5 +14,5 @@ import java.util.Locale;
 enum WindowLayout {
     FLOATING, TILING;
 
-    public String configName() { return name().toLowerCase(Locale.ROOT); }
+    String configName() { return name().toLowerCase(Locale.ROOT); }
 }

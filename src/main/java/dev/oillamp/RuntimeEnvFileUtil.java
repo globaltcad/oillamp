@@ -20,7 +20,7 @@ final class RuntimeEnvFileUtil {
 
     private RuntimeEnvFileUtil() {}
 
-    public static Result<String> render(Association<String, String> variables) {
+    static Result<String> render(Association<String, String> variables) {
         Tuple<String> lines = Tuple.of(String.class);
         for (Pair<String, String> entry : variables) {
             String key = entry.first();
@@ -44,7 +44,7 @@ final class RuntimeEnvFileUtil {
     /// key in particular stays on the host, and oillamp adds it to each model request on the way
     /// out (see `Egress`). `EDENAI_BASE_URL`, `EDENAI_API_KEY` and `EDENAI_EU_ONLY` are set by the
     /// sandbox itself, to the model relay, a placeholder and EU only.
-    public static final Tuple<String> INHERITED_FROM_HOST = Tuple.of(String.class,
+    static final Tuple<String> INHERITED_FROM_HOST = Tuple.of(String.class,
             "EDENAI_MAX_TOKENS");
 
     /// The variables for this session.
@@ -52,11 +52,11 @@ final class RuntimeEnvFileUtil {
     /// They are read by the entrypoint, which uses them to set up the display, the recorder and
     /// the network bridges, and by every login shell of the agent through
     /// `/etc/profile.d/oillamp.sh`, which turns them into the agent's environment.
-    public static Association<String, String> variables(LampTomlConfig config,
-                                                        LampLayout layout,
-                                                        SessionId session,
-                                                        String renderer,
-                                                        Association<String, String> fromHost) {
+    static Association<String, String> variables(LampTomlConfig config,
+                                                 LampLayout layout,
+                                                 SessionId session,
+                                                 String renderer,
+                                                 Association<String, String> fromHost) {
         Association<String, String> env = Association.betweenSorted(String.class, String.class)
             .put("OILLAMP_SESSION",         session.value())
             .put("OILLAMP_AGENT_ID",        layout.agentId().value())
@@ -129,7 +129,7 @@ final class RuntimeEnvFileUtil {
     }
 
     /// Wraps a value so that a POSIX shell reproduces it byte for byte.
-    public static String quote(String value) {
+    static String quote(String value) {
         return "'" + value.replace("'", "'\\''") + "'";
     }
 

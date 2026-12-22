@@ -9,11 +9,11 @@ package dev.oillamp;
 record AgentId(String value) {
 
     /// Base32 without `0`, `1`, `8` and `9`, which look like letters.
-    public static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
+    static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 
-    public static final int LENGTH = 8;
+    static final int LENGTH = 8;
 
-    public AgentId {
+    AgentId {
         if (!value.matches("[a-z2-7]{8}"))
             throw new IllegalArgumentException(
                     "An agent id is 8 characters of [a-z2-7], not: '" + value + "'");

@@ -110,7 +110,7 @@ final class ConsoleRenderer {
 
     /// Colour when output goes to a terminal and `NO_COLOR` is unset. The activity line only
     /// when standard output really is a terminal, never when it is redirected or piped.
-    public static ConsoleRenderer forMachine(Machine machine) {
+    static ConsoleRenderer forMachine(Machine machine) {
         boolean colour = machine.isInteractive() && machine.environmentVariable("NO_COLOR").isEmpty();
         boolean live = machine.isInteractive()
                         && Optional.ofNullable(System.console()).filter(Console::isTerminal).isPresent();
@@ -140,18 +140,18 @@ final class ConsoleRenderer {
     }
 
     /// Told once, as soon as the command line is read. Returns this renderer, not a copy.
-    public ConsoleRenderer verbose(boolean verbose) {
+    ConsoleRenderer verbose(boolean verbose) {
         this.verbose = verbose;
         return this;
     }
 
     /// Used by tests, which read [#text()] instead of watching a terminal.
-    public ConsoleRenderer quiet() {
+    ConsoleRenderer quiet() {
         echoToTerminal = false;
         return this;
     }
 
-    public String text() { return captured.toString(); }
+    String text() { return captured.toString(); }
 
     /// Prints without keeping a copy. For `main`, where nobody reads [#text()] and a session
     /// that runs for days would otherwise hold everything it ever printed (-> memory waste!).
@@ -170,17 +170,17 @@ final class ConsoleRenderer {
 
     /// Writes text directly to the starting terminal, without going through the event stream.
     /// The completion script must be plain text for the shell; pairing links are private to this output.
-    public void printPlain(String text) {
+    void printPlain(String text) {
         if (printAsJson) return;
         printLine(text.stripTrailing());
     }
 
-    public void printBrandedBanner(String version, String lamp) {
+    void printBrandedBanner(String version, String lamp) {
         if (printAsJson) return;
         printLine("🪔 oillamp " + version + (lamp.isEmpty() ? "" : " — " + lamp));
     }
 
-    public void render(LampEvent event) {
+    void render(LampEvent event) {
         if (printAsJson) {
             printLine(event.toJson());
             return;

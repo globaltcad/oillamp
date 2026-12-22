@@ -8,7 +8,7 @@ package dev.oillamp;
 enum ClipboardMode {
     TO_AGENT, BOTH, NONE;
 
-    public String configName() {
+    String configName() {
         return switch (this) {
             case TO_AGENT -> "to-agent";
             case BOTH     -> "both";

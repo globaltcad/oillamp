@@ -61,7 +61,7 @@ final class GitObjectUtil {
     ///
     /// @param id the object it names, 40 hexadecimal characters
     record Entry(String name, EntryMode mode, String id) {
-        public Entry {
+        Entry {
             if (!isPlainName(name))
                 throw new IllegalArgumentException("not a plain file name: \"" + name + "\"");
             if (!isObjectId(id))

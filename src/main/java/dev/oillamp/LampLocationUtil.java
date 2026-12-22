@@ -24,7 +24,7 @@ final class LampLocationUtil {
     ///
     /// Symlink resolution happens in the shell before this is called, so that a symlink into
     /// `/etc` cannot slip past the prefix check.
-    public static Result<Path> validate(Path requested, UserInfo user) {
+    static Result<Path> validate(Path requested, UserInfo user) {
         if (!requested.isAbsolute())
             return Result.err(ProblemCatalogUtil.lampForbiddenPath(requested, "is not an absolute path"));
 

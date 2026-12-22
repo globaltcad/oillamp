@@ -249,7 +249,7 @@ final class Supervisor {
     ///
     /// Returns only once the container is stopped and everything the session created is gone,
     /// however it ended.
-    public LampExitStatus run() {
+    LampExitStatus run() {
         sessionStarted = machine.now();
         state = new SessionState.Starting(sessionStarted, Tuple.of(HostAccess.RunLog.class));
 

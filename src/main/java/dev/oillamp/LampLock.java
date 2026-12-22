@@ -71,7 +71,7 @@ final class LampLock implements AutoCloseable {
     /// Tries to claim the lamp.
     ///
     /// @return the held lock, or empty if another session has it
-    public static Optional<LampLock> tryAcquire(Path lockFile) throws IOException {
+    static Optional<LampLock> tryAcquire(Path lockFile) throws IOException {
         return tryAcquire(lockFile, false);
     }
 
@@ -80,7 +80,7 @@ final class LampLock implements AutoCloseable {
     ///
     /// @return the held lock, or empty if another holds it in a way that excludes this, in this
     ///         process or in another
-    public static Optional<LampLock> tryAcquire(Path lockFile, boolean shared) throws IOException {
+    static Optional<LampLock> tryAcquire(Path lockFile, boolean shared) throws IOException {
         Path parent = lockFile.getParent();
         if (parent != null) Files.createDirectories(parent);
         synchronized (HELD) {
@@ -139,12 +139,12 @@ final class LampLock implements AutoCloseable {
     /// operating system does not make two threads of one process wait for each other.
     ///
     /// @return the held lock, or empty if it was still taken after `patience`
-    public static Optional<LampLock> acquireWithin(Path lockFile, Duration patience) throws IOException {
+    static Optional<LampLock> acquireWithin(Path lockFile, Duration patience) throws IOException {
         return acquireWithin(lockFile, false, patience);
     }
 
     /// The same, or with `shared` a share of it.
-    public static Optional<LampLock> acquireWithin(Path lockFile, boolean shared, Duration patience) throws IOException {
+    static Optional<LampLock> acquireWithin(Path lockFile, boolean shared, Duration patience) throws IOException {
         long deadline = System.nanoTime() + patience.toNanos();
         while (true) {
             Optional<LampLock> lock = tryAcquire(lockFile, shared);

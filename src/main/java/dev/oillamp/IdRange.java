@@ -4,19 +4,19 @@ package dev.oillamp;
 /// starting at `start`.
 record IdRange(int start, int count) implements Comparable<IdRange> {
 
-    public IdRange {
+    IdRange {
         if (start < 0)  throw new IllegalArgumentException("Negative id range start: " + start);
         if (count <= 0) throw new IllegalArgumentException("Empty id range: " + count);
     }
 
-    public int endExclusive() { return start + count; }
+    int endExclusive() { return start + count; }
 
-    public boolean overlaps(IdRange other) {
+    boolean overlaps(IdRange other) {
         return start < other.endExclusive() && other.start < endExclusive();
     }
 
     /// The `usermod --add-subuids` form.
-    public String asUsermodArgument() { return start + "-" + (endExclusive() - 1); }
+    String asUsermodArgument() { return start + "-" + (endExclusive() - 1); }
 
     @Override public int compareTo(IdRange other) { return Integer.compare(start, other.start); }
 

@@ -16,12 +16,12 @@ final class VncViewerUtil {
     private VncViewerUtil() {}
 
     /// The executable oillamp looks for on PATH, and installs as `tigervnc-viewer`.
-    public static final String EXECUTABLE = "vncviewer";
+    static final String EXECUTABLE = "vncviewer";
 
     /// The argv that opens the desktop.
     ///
     /// @param viewOnly the user watches without being able to type (`oillamp view                 --view-only`, or `viewer.view_only` in the configuration)
-    public static Tuple<String> argv(LampLayout layout, LampTomlConfig config, boolean viewOnly) {
+    static Tuple<String> argv(LampLayout layout, LampTomlConfig config, boolean viewOnly) {
         LampTomlConfig.Viewer viewer = config.viewer();
         Tuple<String> argv = Tuple.of(String.class,
                 EXECUTABLE,

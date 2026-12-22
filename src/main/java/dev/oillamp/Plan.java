@@ -9,7 +9,7 @@ import sprouts.Tuple;
 /// phase is reported around its work by [StartupPhaseUtil], not by the plans it runs.
 record Plan(Tuple<Step> steps) {
 
-    public static Plan of(Tuple<Step> steps) {
+    static Plan of(Tuple<Step> steps) {
         return new Plan(steps);
     }
 

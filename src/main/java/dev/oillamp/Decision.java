@@ -6,5 +6,5 @@ import java.util.Locale;
 enum Decision {
     ALLOW, DENY;
 
-    public String configName() { return name().toLowerCase(Locale.ROOT); }
+    String configName() { return name().toLowerCase(Locale.ROOT); }
 }

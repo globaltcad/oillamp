@@ -18,14 +18,14 @@ package dev.oillamp;
 /// next session build it again.
 record ImageTag(String value) {
 
-    public static final String REPOSITORY = "localhost/oillamp/sandbox";
+    static final String REPOSITORY = "localhost/oillamp/sandbox";
 
-    public ImageTag {
+    ImageTag {
         if (!value.matches("\\Qlocalhost/oillamp/sandbox\\E:[0-9a-f]{16}"))
             throw new IllegalArgumentException("Not an oillamp image tag: '" + value + "'");
     }
 
-    public static ImageTag ofHash(String hexHash) {
+    static ImageTag ofHash(String hexHash) {
         if (hexHash.length() < 16)
             throw new IllegalArgumentException("Build hash is too short: " + hexHash);
         return new ImageTag(REPOSITORY + ":" + hexHash.substring(0, 16));

@@ -25,10 +25,10 @@ final class LampPlanUtil {
     private LampPlanUtil() {}
 
     /// The container's infra user, which owns everything the agent must not be able to change.
-    public static final int INFRA_UID = 1001;
-    public static final int INFRA_GID = 1001;
+    static final int INFRA_UID = 1001;
+    static final int INFRA_GID = 1001;
     /// The container's agent user: the host user, mapped to this uid by `--userns=keep-id`.
-    public static final int AGENT_UID = 1000;
+    static final int AGENT_UID = 1000;
 
     /// Everything the lamp phase needs to know, gathered by [LampDirSetupUtil].
     ///
@@ -39,7 +39,7 @@ final class LampPlanUtil {
     /// @param sessionMetaExists  a stale `session.json` from a crashed session
     /// @param initialToml        the text to write if `oillamp.toml` does not exist, or empty when
     ///                          the command writes it after acquiring the lamp lock
-    public record Inputs(
+    record Inputs(
         LampState state,
         LampLayout layout,
         LampTomlConfig config,
@@ -76,7 +76,7 @@ final class LampPlanUtil {
     /// Every file the user or the agent may have edited is written with
     /// [Step.WritePolicy#IF_ABSENT], so running `oillamp at` again never overwrites an
     /// edited `oillamp.toml` or anything in the agent's home.
-    public static Result<Plan> planSkeleton(Inputs inputs) {
+    static Result<Plan> planSkeleton(Inputs inputs) {
         LampLayout layout = inputs.layout();
         Optional<LampProblem> refusal = setupProblem(inputs.state(), inputs.initRequested());
         if (refusal.isPresent()) return Result.err(refusal.get());
@@ -191,7 +191,7 @@ final class LampPlanUtil {
 
     /// The plan for `oillamp recordings --prune`: delete the recordings [RecordingRetentionUtil]
     /// selected. It is the same decision the next session start would make, done now.
-    public static Plan planPrune(Tuple<RecordingFile> doomed, LampTomlConfig.Recording policy) {
+    static Plan planPrune(Tuple<RecordingFile> doomed, LampTomlConfig.Recording policy) {
         if (doomed.isEmpty()) return Plan.of(Tuple.of(Step.class));
         Tuple<Path> paths = Tuple.of(Path.class);
         for (RecordingFile file : doomed) paths = paths.add(file.path());
@@ -209,7 +209,7 @@ final class LampPlanUtil {
     ///
     /// The agent's home goes last. If the state directory cannot be fully deleted, for example
     /// because podman is missing, the run stops there, with the agent's work still intact.
-    public static Plan planRemoval(Removal found) {
+    static Plan planRemoval(Removal found) {
         Tuple<Step> steps = Tuple.of(Step.class);
         if (found.runtimeDir().isPresent())
             steps = steps.add(new Step.RemoveTree(found.runtimeDir().get(),
@@ -248,17 +248,17 @@ final class LampPlanUtil {
     ///                        `agent_tools.max_parallel_subagents` is 0 and the agent should have none
     /// @param mcpServers      the pi extension and the opencode plugin that give the harnesses the
     ///                        lamp's MCP servers, or empty when the lamp lists none
-    public static Result<Plan> planSession(LampLayout layout,
-                                           String clientPublicKey,
-                                           String hostPublicKey,
-                                           String runtimeEnv,
-                                           String environment,
-                                           String agentGuide,
-                                           String gitConfig,
-                                           Optional<String> scheduleTools,
-                                           Optional<String> hostAccessTools,
-                                           Optional<String> subagentTools,
-                                           Optional<McpFiles> mcpServers) {
+    static Result<Plan> planSession(LampLayout layout,
+                                    String clientPublicKey,
+                                    String hostPublicKey,
+                                    String runtimeEnv,
+                                    String environment,
+                                    String agentGuide,
+                                    String gitConfig,
+                                    Optional<String> scheduleTools,
+                                    Optional<String> hostAccessTools,
+                                    Optional<String> subagentTools,
+                                    Optional<McpFiles> mcpServers) {
         Tuple<Step> steps = Tuple.of(Step.class);
         steps = steps.add(new Step.WriteFile(layout.runtimeEnvFile(), runtimeEnv, PosixMode.PUBLIC_FILE, Step.WritePolicy.ALWAYS));
         // Always written, even empty, so that variables a lamp no longer sets are gone.

@@ -15,7 +15,7 @@ final class AgentGitConfigUtil {
 
     /// A name and an email for git's `user.name` and `user.email`.
     record Author(String name, String email) {
-        public Author {
+        Author {
             if (name.isBlank() || email.isBlank())
                 throw new IllegalArgumentException("An author has a name and an email");
             if ((name + email).matches("(?s).*[\\r\\n].*"))
@@ -25,13 +25,13 @@ final class AgentGitConfigUtil {
 
     /// The default identity: oillamp's own, with the lamp's id in the email, so each commit says
     /// which lamp made it and none carries the user's name or address.
-    public static Author genie(AgentId lamp) {
+    static Author genie(AgentId lamp) {
         return new Author("genie agent", "genie@" + lamp.value());
     }
 
     /// The file's text. Without an author it holds only a comment, and git in the sandbox has no
     /// identity.
-    public static String render(Optional<Author> author) {
+    static String render(Optional<Author> author) {
         StringBuilder out = new StringBuilder()
                 .append("# Written by oillamp for this session, from [git] in oillamp.toml.\n")
                 .append("# Set user.name and user.email in ~/.gitconfig to override it.\n");

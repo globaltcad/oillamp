@@ -21,8 +21,8 @@ enum TerminalProfileId {
 
     TerminalProfileId(String executable) { this.executable = executable; }
 
-    public String executable() { return executable; }
+    String executable() { return executable; }
 
     /// The spelling used in `terminal.profile` in oillamp.toml.
-    public String configName() { return executable; }
+    String configName() { return executable; }
 }

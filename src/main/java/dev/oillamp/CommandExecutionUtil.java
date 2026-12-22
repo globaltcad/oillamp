@@ -2421,8 +2421,8 @@ final class CommandExecutionUtil {
     ///
     /// Nothing in the result has been reported yet, warnings included: the caller reports it,
     /// once, whichever way the phase went.
-    public record HostCheckupOutcome(HostFacts facts, Result<Plan> result) {
-        public boolean succeeded() { return result.isOk(); }
+    record HostCheckupOutcome(HostFacts facts, Result<Plan> result) {
+        boolean succeeded() { return result.isOk(); }
     }
 
     /// Probes the host, fixes what it is allowed to fix, then probes again and verifies.
@@ -2437,7 +2437,7 @@ final class CommandExecutionUtil {
     ///                   `config check` pass [Installing#NEVER], which is not the same
     ///                   as a user declining with `--no-install`: it changes what the user is
     ///                   told to do about missing packages.
-    public static HostCheckupOutcome performHostCompatibilityCheckup(
+    static HostCheckupOutcome performHostCompatibilityCheckup(
             Machine machine, Context context,
             Path lampPathHint,
             boolean requiresDisplay,
@@ -2511,7 +2511,7 @@ final class CommandExecutionUtil {
     }
 
     /// Exit code 3 when the host is not ready (missing packages, podman or subordinate ids), otherwise 1.
-    public static LampExitStatus hostNotReadyExitStatusFor(Tuple<LampProblem> problems) {
+    static LampExitStatus hostNotReadyExitStatusFor(Tuple<LampProblem> problems) {
         for (LampProblem problem : problems) {
             String code = problem.code().value();
             if (code.startsWith("OIL-PKG-") || code.startsWith("OIL-PODMAN-")

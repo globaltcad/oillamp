@@ -31,19 +31,19 @@ final class HostPlanUtil {
     /// @param requiresViewerPackage    whether to check for the desktop viewer package
     /// @param afterFixes               the second pass after the fixes: plan nothing, report everything still wrong
     /// @param willExecute              false for a dry run, where steps are only described
-    public record Options(Installing installing, boolean requiresGraphicalSession, boolean requiresTerminal,
-                          boolean requiresViewerPackage, boolean afterFixes, boolean willExecute) {
-        public Options verifying() {
+    record Options(Installing installing, boolean requiresGraphicalSession, boolean requiresTerminal,
+                   boolean requiresViewerPackage, boolean afterFixes, boolean willExecute) {
+        Options verifying() {
             return new Options(installing, requiresGraphicalSession, requiresTerminal, requiresViewerPackage, true, willExecute);
         }
 
         /// True only when oillamp may actually fix what it finds on this run.
-        public boolean mayInstall() {
+        boolean mayInstall() {
             return installing.allowed();
         }
     }
 
-    public static Result<Plan> plan(HostFacts facts, Options options) {
+    static Result<Plan> plan(HostFacts facts, Options options) {
         if (!facts.isLinux())
             return Result.err(ProblemCatalogUtil.hostNotLinux(facts.os().osName()));
 

@@ -37,19 +37,19 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
     /// Arrays of tables that a later file merges into by each table's `name`, by key path.
     static final Tuple<String> BY_NAME_ARRAYS = Tuple.of(String.class, "network.mcp");
 
-    public static ConfigTree of(JsonNode root, Path origin) {
+    static ConfigTree of(JsonNode root, Path origin) {
         return new ConfigTree(root, recordOrigins(Association.between(String.class, Path.class), "", root, origin));
     }
 
     /// Merges `later` on top of this tree.
-    public ConfigTree mergedWith(JsonNode later, Path origin) {
+    ConfigTree mergedWith(JsonNode later, Path origin) {
         return mergedWith(later, origin, false);
     }
 
     /// Merges `later` on top of this tree, and, with `listsReplaced`, replaces the arrays that
     /// are merged by name as a whole too, as a patch does: a server the later tree leaves out is
     /// removed.
-    public ConfigTree mergedWith(JsonNode later, Path origin, boolean listsReplaced) {
+    ConfigTree mergedWith(JsonNode later, Path origin, boolean listsReplaced) {
         JsonNode merged = merge(root, later, "", listsReplaced);
         Association<String, Path> recorded = recordOrigins(origins, "", later, origin);
         if (!listsReplaced)
@@ -117,7 +117,7 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
     }
 
     /// Which file last set this key path, if any.
-    public Optional<Path> originOf(String keyPath) {
+    Optional<Path> originOf(String keyPath) {
         Optional<Path> exact = origins.get(keyPath);
         if (exact.isPresent()) return exact;
         // Fall back to the nearest parent key, for example for an element inside an array of tables.

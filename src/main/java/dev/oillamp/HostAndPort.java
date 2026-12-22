@@ -3,7 +3,7 @@ package dev.oillamp;
 /// A TCP address as written in a forward's `target`, for example `llm.corp.example.com:8000`.
 record HostAndPort(String host, int port) {
 
-    public HostAndPort {
+    HostAndPort {
         if (host.isBlank())
             throw new IllegalArgumentException("A target needs a host");
         if (port < 1 || port > 65535)
@@ -11,7 +11,7 @@ record HostAndPort(String host, int port) {
     }
 
     /// Parses `host:port`. IPv6 literals are written in brackets, as in URLs.
-    public static HostAndPort parse(String text) {
+    static HostAndPort parse(String text) {
         int colon = text.lastIndexOf(':');
         if (colon < 0)
             throw new IllegalArgumentException("Expected host:port, got: '" + text + "'");

@@ -35,7 +35,7 @@ final class SandboxImageFilesUtil {
     ///
     /// @throws IllegalStateException if the manifest is missing, which means oillamp itself was
     ///         built incorrectly
-    public static Tuple<Entry> entries() {
+    static Tuple<Entry> entries() {
         String manifest = readText(MANIFEST).orElseThrow(() -> new IllegalStateException(
                 "the sandbox image manifest is missing from this build of oillamp"));
         Tuple<Entry> entries = Tuple.of(Entry.class);
@@ -52,7 +52,7 @@ final class SandboxImageFilesUtil {
     }
 
     /// The bytes of one image file, by its manifest path.
-    public static byte[] read(String path) {
+    static byte[] read(String path) {
         try (InputStream in = SandboxImageFilesUtil.class.getResourceAsStream(ROOT + path)) {
             if (in == null)
                 throw new IllegalStateException("the image manifest lists '" + path
@@ -70,7 +70,7 @@ final class SandboxImageFilesUtil {
     /// such as a package in `extra_apt_packages` or a line in the entrypoint, gives a new tag,
     /// so an outdated image is never reused. Paths are included so that moving a file counts as a
     /// change.
-    public static String hashOf(SortedMap<String, String> buildArguments) {
+    static String hashOf(SortedMap<String, String> buildArguments) {
         MessageDigest digest = sha256();
         for (Entry entry : entries()) {
             digest.update(entry.path().getBytes(StandardCharsets.UTF_8));

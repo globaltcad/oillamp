@@ -19,12 +19,12 @@ final class TerminalEmulatorUtil {
     private TerminalEmulatorUtil() {}
 
     /// Expands to the full ssh argv; must stand alone as a template token.
-    public static final String COMMAND_PLACEHOLDER = "{cmd}";
+    static final String COMMAND_PLACEHOLDER = "{cmd}";
     /// Expands to the window title; may sit inside a larger token, as in `--title={title}`.
-    public static final String TITLE_PLACEHOLDER = "{title}";
+    static final String TITLE_PLACEHOLDER = "{title}";
 
     /// One terminal's argument template, with `{cmd}` and `{title}` placeholders.
-    public record Profile(TerminalProfileId id, Tuple<String> template) {}
+    record Profile(TerminalProfileId id, Tuple<String> template) {}
 
     private static final Tuple<Profile> TABLE = Tuple.of(Profile.class,
         profile(TerminalProfileId.PTYXIS,         "ptyxis", "--new-window", "--", "{cmd}"),
@@ -41,15 +41,15 @@ final class TerminalEmulatorUtil {
         return new Profile(id, Tuple.of(String.class, template));
     }
 
-    public static Tuple<Profile> table() { return TABLE; }
+    static Tuple<Profile> table() { return TABLE; }
 
-    public static Optional<Profile> profileOf(TerminalProfileId id) {
+    static Optional<Profile> profileOf(TerminalProfileId id) {
         for (Profile p : TABLE) if (p.id() == id) return Optional.of(p);
         return Optional.empty();
     }
 
     /// The names `terminal.profile` accepts, in the order doctor lists them.
-    public static Tuple<String> supportedNames() {
+    static Tuple<String> supportedNames() {
         Tuple<String> names = Tuple.of(String.class);
         for (Profile p : TABLE) names = names.add(p.id().configName());
         return names;
@@ -60,9 +60,9 @@ final class TerminalEmulatorUtil {
     /// Preference order: `terminal.profile` if set, then the detected desktop's own
     /// terminal (GNOME or KDE), then the table order. Preferring the desktop's own terminal means
     /// the window looks like the ones the user opens themselves.
-    public static Result<Profile> choose(Optional<TerminalProfileId> requested,
-                                         Tuple<TerminalCandidate> available,
-                                         GraphicalSession session) {
+    static Result<Profile> choose(Optional<TerminalProfileId> requested,
+                                  Tuple<TerminalCandidate> available,
+                                  GraphicalSession session) {
         if (requested.isPresent()) {
             TerminalProfileId wanted = requested.get();
             for (TerminalCandidate candidate : available)
@@ -98,7 +98,7 @@ final class TerminalEmulatorUtil {
     /// Renders the argv that opens `command` in a titled window of this terminal.
     ///
     /// @param template the profile's template, or a user-supplied `terminal.command`
-    public static Tuple<String> render(Tuple<String> template, String title, Tuple<String> command) {
+    static Tuple<String> render(Tuple<String> template, String title, Tuple<String> command) {
         Tuple<String> argv = Tuple.of(String.class);
         for (String token : template) {
             if (token.equals(COMMAND_PLACEHOLDER))
@@ -110,5 +110,5 @@ final class TerminalEmulatorUtil {
     }
 
     /// The window title oillamp gives the sandbox terminal.
-    public static String titleFor(String lampName) { return "oillamp · " + lampName; }
+    static String titleFor(String lampName) { return "oillamp · " + lampName; }
 }

@@ -21,7 +21,7 @@ enum Installing {
     /// then points at `oillamp at`, the command that does install.
     NEVER;
 
-    public boolean allowed() {
+    boolean allowed() {
         return this == ALLOWED;
     }
 }

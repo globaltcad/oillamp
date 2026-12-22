@@ -49,7 +49,7 @@ record HostRequirements(DistroFamily family, Tuple<String> packages,
     private static final Need VIEWER = new Need("tigervnc-viewer", "tigervnc", "tigervnc", "tigervnc",
             "the window in which you watch the agent's desktop");
 
-    public static HostRequirements forFamily(DistroFamily family) {
+    static HostRequirements forFamily(DistroFamily family) {
         return forFamily(family, true);
     }
 
@@ -62,7 +62,7 @@ record HostRequirements(DistroFamily family, Tuple<String> packages,
     }
 
     /// The packages from this table that are not installed yet, in table order.
-    public Tuple<String> missingFrom(ValueSet<String> installed) {
+    Tuple<String> missingFrom(ValueSet<String> installed) {
         Tuple<String> missing = Tuple.of(String.class);
         for (String pkg : packages)
             if (!installed.contains(pkg)) missing = missing.add(pkg);

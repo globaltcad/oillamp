@@ -14,7 +14,7 @@ import sprouts.Tuple;
 record Rule(String label, Decision action,
                    Tuple<HostPattern> hosts, Tuple<PortRange> ports, Tuple<Cidr> cidrs) {
 
-    public Rule {
+    Rule {
         if (label.isBlank())
             throw new IllegalArgumentException("Every network rule needs a label — it is what denials quote");
     }

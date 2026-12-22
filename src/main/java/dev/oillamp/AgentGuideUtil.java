@@ -25,7 +25,7 @@ final class AgentGuideUtil {
 
     private AgentGuideUtil() {}
 
-    public static String render(LampTomlConfig config, boolean mountedWorkspace) {
+    static String render(LampTomlConfig config, boolean mountedWorkspace) {
         StringBuilder out = new StringBuilder();
         out.append("""
             # This machine

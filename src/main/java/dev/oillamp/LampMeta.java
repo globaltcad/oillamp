@@ -15,20 +15,20 @@ record LampMeta(
     Optional<Instant> lastSessionAt
 ) {
     /// The layout this build writes and fully understands.
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+    static final int CURRENT_SCHEMA_VERSION = 1;
 
-    public LampMeta {
+    LampMeta {
         if (schemaVersion < 1)
             throw new IllegalArgumentException("Schema version must be positive: " + schemaVersion);
         if (createdBy.isBlank())
             throw new IllegalArgumentException("A lamp records which oillamp created it");
     }
 
-    public static LampMeta createdNow(AgentId id, Instant now, String version) {
+    static LampMeta createdNow(AgentId id, Instant now, String version) {
         return new LampMeta(CURRENT_SCHEMA_VERSION, id, now, "oillamp " + version, Optional.empty());
     }
 
-    public LampMeta usedAt(Instant when) {
+    LampMeta usedAt(Instant when) {
         return new LampMeta(schemaVersion, agentId, createdAt, createdBy, Optional.of(when));
     }
 }

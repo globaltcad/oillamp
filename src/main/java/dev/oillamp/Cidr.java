@@ -10,14 +10,14 @@ import java.util.Optional;
 /// where it goes, whatever host name was used to get there.
 record Cidr(IpAddress network, int prefixLength) {
 
-    public Cidr {
+    Cidr {
         int limit = network.bitLength();
         if (prefixLength < 0 || prefixLength > limit)
             throw new IllegalArgumentException(
                     "A /" + prefixLength + " prefix is out of range for " + network.text());
     }
 
-    public static Optional<Cidr> parse(String text) {
+    static Optional<Cidr> parse(String text) {
         int slash = text.lastIndexOf('/');
         if (slash < 0) return Optional.empty();
         Optional<IpAddress> address = IpAddress.parse(text.substring(0, slash));
@@ -30,7 +30,7 @@ record Cidr(IpAddress network, int prefixLength) {
     }
 
     /// True when `candidate` lies in this network. Mixed address families never match.
-    public boolean contains(IpAddress candidate) {
+    boolean contains(IpAddress candidate) {
         if (candidate.ipv6() != network.ipv6()) return false;
         IpAddress reduced = masked(candidate, prefixLength);
         return reduced.high() == network.high() && reduced.low() == network.low();

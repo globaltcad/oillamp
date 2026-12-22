@@ -39,19 +39,19 @@ final class ConfigSection {
         this.problems = problems;
     }
 
-    public static ConfigSection root(ConfigTree tree) {
+    static ConfigSection root(ConfigTree tree) {
         return new ConfigSection(tree, "", tree.root(), new ArrayList<>());
     }
 
     /// Everything that went wrong while reading, in the order it was discovered.
-    public Tuple<LampProblem> problems() { return Tuple.of(LampProblem.class, problems); }
+    Tuple<LampProblem> problems() { return Tuple.of(LampProblem.class, problems); }
 
-    public String keyPath() { return keyPath; }
+    String keyPath() { return keyPath; }
 
     // ─── navigation ────────────────────────────────────────────────────────────────────────
 
     /// A sub-table. A missing table is not an error — it simply means "all defaults".
-    public ConfigSection table(String key) {
+    ConfigSection table(String key) {
         JsonNode child = node.get(key);
         String path = child(key);
         if (child == null || child.isNull())
@@ -64,7 +64,7 @@ final class ConfigSection {
     }
 
     /// An array of tables, as written `[[network.rules]]`.
-    public Tuple<ConfigSection> tableArray(String key) {
+    Tuple<ConfigSection> tableArray(String key) {
         JsonNode child = node.get(key);
         String path = child(key);
         Tuple<ConfigSection> sections = Tuple.of(ConfigSection.class);
@@ -86,48 +86,48 @@ final class ConfigSection {
     }
 
     /// True when the table is absent or has no keys — used to distinguish "off" from "default".
-    public boolean isEmpty() { return node.isEmpty(); }
+    boolean isEmpty() { return node.isEmpty(); }
 
-    public boolean has(String key) { return node.hasNonNull(key); }
+    boolean has(String key) { return node.hasNonNull(key); }
 
     /// The value at `key` as the file has it, of whatever type, without a problem for any: for a
     /// value that is kept but not used, such as `[agui]` with `serve = "off"`.
-    public Optional<JsonNode> raw(String key) {
+    Optional<JsonNode> raw(String key) {
         JsonNode value = node.get(key);
         return value == null || value.isNull() ? Optional.empty() : Optional.of(value);
     }
 
     // ─── scalars ───────────────────────────────────────────────────────────────────────────
 
-    public String string(String key, String fallback) {
+    String string(String key, String fallback) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return fallback;
         if (!value.isTextual()) return wrongType(key, value, "a string", fallback);
         return value.asText();
     }
 
-    public int integer(String key, int fallback) {
+    int integer(String key, int fallback) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return fallback;
         if (!value.isIntegralNumber()) return wrongType(key, value, "a whole number", fallback);
         return value.asInt();
     }
 
-    public double number(String key, double fallback) {
+    double number(String key, double fallback) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return fallback;
         if (!value.isNumber()) return wrongType(key, value, "a number", fallback);
         return value.asDouble();
     }
 
-    public boolean bool(String key, boolean fallback) {
+    boolean bool(String key, boolean fallback) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return fallback;
         if (!value.isBoolean()) return wrongType(key, value, "true or false", fallback);
         return value.asBoolean();
     }
 
-    public Tuple<String> strings(String key, Tuple<String> fallback) {
+    Tuple<String> strings(String key, Tuple<String> fallback) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return fallback;
         if (!value.isArray()) return wrongType(key, value, "an array of strings", fallback);
@@ -145,7 +145,7 @@ final class ConfigSection {
     }
 
     /// Reads an array whose elements may be numbers or strings, as a rule's `ports` may be.
-    public Tuple<String> scalarsAsText(String key) {
+    Tuple<String> scalarsAsText(String key) {
         JsonNode value = node.get(key);
         Tuple<String> out = Tuple.of(String.class);
         if (value == null || value.isNull()) return out;
@@ -163,7 +163,7 @@ final class ConfigSection {
     }
 
     /// A key/value table of strings, as `agent_tools.versions` is.
-    public Association<String, String> stringTable(String key) {
+    Association<String, String> stringTable(String key) {
         Association<String, String> out = Association.betweenSorted(String.class, String.class);
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return out;
@@ -180,7 +180,7 @@ final class ConfigSection {
     }
 
     /// A key/value table of whole numbers, as `web.ports` is.
-    public Association<String, Integer> integerTable(String key) {
+    Association<String, Integer> integerTable(String key) {
         Association<String, Integer> out = Association.betweenSorted(String.class, Integer.class);
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return out;
@@ -197,7 +197,7 @@ final class ConfigSection {
     }
 
         /// Reads a value from a fixed set of spellings, e.g. `gpu = "auto" | "on" | "off"`.
-    public <E> E oneOf(String key, E fallback, Function<String, Optional<E>> parse, String expected) {
+    <E> E oneOf(String key, E fallback, Function<String, Optional<E>> parse, String expected) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) return fallback;
         if (!value.isTextual()) return wrongType(key, value, expected, fallback);
@@ -212,7 +212,7 @@ final class ConfigSection {
     /// Like [#oneOf] but for a key with no sensible default: a missing or unusable value
     /// yields an empty result, so the caller can skip the whole entry instead of inventing one.
     /// Silently defaulting a rule's `action` would be the worst possible guess.
-    public <E> Optional<E> requiredOneOf(String key, Function<String, Optional<E>> parse, String expected) {
+    <E> Optional<E> requiredOneOf(String key, Function<String, Optional<E>> parse, String expected) {
         JsonNode value = node.get(key);
         if (value == null || value.isNull()) {
             invalid(key, "(missing)", "expected " + expected);
@@ -235,7 +235,7 @@ final class ConfigSection {
     /// Unknown keys are errors, not warnings, because a misspelled key would otherwise be ignored,
     /// and an ignored network rule setting is a hole in the sandbox. The message suggests the nearest
     /// known key, because the cause is almost always a typo.
-    public ConfigSection allowOnly(String... knownKeys) {
+    ConfigSection allowOnly(String... knownKeys) {
         for (Map.Entry<String, JsonNode> field : ((ObjectNode) node).properties()) {
             String key = field.getKey();
             boolean known = false;
@@ -250,17 +250,17 @@ final class ConfigSection {
     // ─── reporting ─────────────────────────────────────────────────────────────────────────
 
     /// Reports a value that parsed but cannot work, e.g. a width outside the supported range.
-    public void invalid(String key, String value, String expectation) {
+    void invalid(String key, String value, String expectation) {
         String path = child(key);
         report(ProblemCatalogUtil.configInvalidValue(fileOf(path), path, value, expectation));
     }
 
     /// Reports a problem about this table as a whole, e.g. two forwards sharing a port.
-    public void invalidHere(String value, String expectation) {
+    void invalidHere(String value, String expectation) {
         report(ProblemCatalogUtil.configInvalidValue(fileOf(keyPath), keyPath, value, expectation));
     }
 
-    public void report(LampProblem problem) { problems.add(problem); }
+    void report(LampProblem problem) { problems.add(problem); }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 

@@ -7,10 +7,10 @@ import sprouts.Tuple;
 /// The parts of `/etc/os-release` oillamp uses, plus Java's `os.name`.
 record OsRelease(String osName, String id, Tuple<String> idLike, String versionId, String prettyName) {
 
-    public boolean isLinux() { return osName.toLowerCase(Locale.ROOT).contains("linux"); }
+    boolean isLinux() { return osName.toLowerCase(Locale.ROOT).contains("linux"); }
 
     /// Which package manager this distribution uses, judged from `ID` and `ID_LIKE`.
-    public DistroFamily family() {
+    DistroFamily family() {
         if (matches("debian") || matches("ubuntu")) return DistroFamily.DEBIAN;
         if (matches("fedora") || matches("rhel"))   return DistroFamily.FEDORA;
         if (matches("suse") || matches("opensuse")) return DistroFamily.SUSE;

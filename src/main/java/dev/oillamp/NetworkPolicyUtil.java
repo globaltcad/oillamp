@@ -24,10 +24,10 @@ final class NetworkPolicyUtil {
     ///             connection failed
     record Verdict(Decision decision, String rule, Optional<IpAddress> address) {
 
-        public boolean allowed() { return decision == Decision.ALLOW; }
+        boolean allowed() { return decision == Decision.ALLOW; }
 
         /// What the agent is told, in the one sentence it will paste into its report.
-        public String explain(String host, int port) {
+        String explain(String host, int port) {
             if (rule.equals(UNSPECIFIED))
                 return "oillamp: connection to " + host + ":" + port + " denied: it is "
                      + UNSPECIFIED + ", and no rule can allow it";

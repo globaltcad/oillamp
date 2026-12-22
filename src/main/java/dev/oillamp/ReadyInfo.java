@@ -17,7 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 record ReadyInfo(String renderer, boolean gpuFallback, Optional<SessionId> session) {
 
     /// Used when the file cannot be read. The session may still be working perfectly.
-    public static ReadyInfo unknown() {
+    static ReadyInfo unknown() {
         return new ReadyInfo("unknown", false, Optional.empty());
     }
 
@@ -25,7 +25,7 @@ record ReadyInfo(String renderer, boolean gpuFallback, Optional<SessionId> sessi
     ///
     /// By the time this runs, oillamp has already connected to both of the sandbox's sockets, so
     /// the session is known to work. An unreadable field is no reason to stop it.
-    public static ReadyInfo parse(String json) {
+    static ReadyInfo parse(String json) {
         try {
             JsonNode node = JsonUtil.READER.readTree(json);
             JsonNode renderer = node.get("renderer");
@@ -49,7 +49,7 @@ record ReadyInfo(String renderer, boolean gpuFallback, Optional<SessionId> sessi
     }
 
     /// The one line the console shows when the desktop is up.
-    public String describe() {
+    String describe() {
         return "renderer " + renderer + (gpuFallback ? " (fell back from the GPU)" : "");
     }
 }

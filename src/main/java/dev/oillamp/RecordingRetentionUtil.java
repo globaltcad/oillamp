@@ -26,9 +26,9 @@ final class RecordingRetentionUtil {
     /// Returns the recordings to delete, oldest first.
     ///
     /// @return the recordings that fall outside the configured age and size budget
-    public static Tuple<RecordingFile> select(Tuple<RecordingFile> existing,
-                                              LampTomlConfig.Recording policy,
-                                              Instant now) {
+    static Tuple<RecordingFile> select(Tuple<RecordingFile> existing,
+                                       LampTomlConfig.Recording policy,
+                                       Instant now) {
         List<RecordingFile> newestFirst = new ArrayList<>();
         for (RecordingFile file : existing) newestFirst.add(file);
         newestFirst.sort((a, b) -> b.recordedAt().compareTo(a.recordedAt()));

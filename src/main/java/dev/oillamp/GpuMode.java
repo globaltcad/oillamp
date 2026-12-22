@@ -11,5 +11,5 @@ enum GpuMode {
     /// Never touch the GPU: pixman renderer and software GL.
     OFF;
 
-    public String configName() { return name().toLowerCase(Locale.ROOT); }
+    String configName() { return name().toLowerCase(Locale.ROOT); }
 }

@@ -12,25 +12,25 @@ import java.util.Set;
 /// modes are a type with named constants rather than bare integers.
 record PosixMode(int bits) {
 
-    public static final PosixMode PRIVATE_DIR   = PosixMode.of(0700);
-    public static final PosixMode PRIVATE_FILE  = PosixMode.of(0600);
-    public static final PosixMode PUBLIC_DIR    = PosixMode.of(0755);
-    public static final PosixMode PUBLIC_FILE   = PosixMode.of(0644);
-    public static final PosixMode SHARED_SOCKET = PosixMode.of(0666);
+    static final PosixMode PRIVATE_DIR   = PosixMode.of(0700);
+    static final PosixMode PRIVATE_FILE  = PosixMode.of(0600);
+    static final PosixMode PUBLIC_DIR    = PosixMode.of(0755);
+    static final PosixMode PUBLIC_FILE   = PosixMode.of(0644);
+    static final PosixMode SHARED_SOCKET = PosixMode.of(0666);
 
-    public PosixMode {
+    PosixMode {
         if (bits < 0 || bits > 0777)
             throw new IllegalArgumentException("Not a permission mode: " + Integer.toOctalString(bits));
     }
 
-    public static PosixMode of(int octalBits) { return new PosixMode(octalBits); }
+    static PosixMode of(int octalBits) { return new PosixMode(octalBits); }
 
     /// Parses an octal string such as `"0700"` or `"755"`.
-    public static PosixMode parse(String octal) {
+    static PosixMode parse(String octal) {
         return new PosixMode(Integer.parseInt(octal, 8));
     }
 
-    public Set<PosixFilePermission> permissions() {
+    Set<PosixFilePermission> permissions() {
         Set<PosixFilePermission> out = EnumSet.noneOf(PosixFilePermission.class);
         if ((bits & 0400) != 0) out.add(PosixFilePermission.OWNER_READ);
         if ((bits & 0200) != 0) out.add(PosixFilePermission.OWNER_WRITE);

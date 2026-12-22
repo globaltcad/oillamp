@@ -14,7 +14,7 @@ import java.util.Optional;
 /// this is its own tested type instead of string handling.
 record IpAddress(long high, long low, boolean ipv6) implements Comparable<IpAddress> {
 
-    public static IpAddress ofV4(int a, int b, int c, int d) {
+    static IpAddress ofV4(int a, int b, int c, int d) {
         checkOctet(a); checkOctet(b); checkOctet(c); checkOctet(d);
         long value = ((long) a << 24) | ((long) b << 16) | ((long) c << 8) | d;
         return new IpAddress(0L, value, false);
@@ -25,10 +25,10 @@ record IpAddress(long high, long low, boolean ipv6) implements Comparable<IpAddr
             throw new IllegalArgumentException("Not an IPv4 octet: " + octet);
     }
 
-    public int bitLength() { return ipv6 ? 128 : 32; }
+    int bitLength() { return ipv6 ? 128 : 32; }
 
     /// `0.0.0.0` or `::`: no particular address, which the operating system treats as this machine.
-    public boolean isUnspecified() { return high == 0L && low == 0L; }
+    boolean isUnspecified() { return high == 0L && low == 0L; }
 
     /// Parses a literal address. Returns empty for a host name, which the caller must resolve.
     ///
@@ -36,7 +36,7 @@ record IpAddress(long high, long low, boolean ipv6) implements Comparable<IpAddr
     /// "IPv4-mapped" address) is returned as the IPv4 address it stands for. The operating system
     /// connects to it as IPv4, so the policy has to judge it as IPv4. Judged as IPv6 it matched no
     /// deny rule, and the agent could reach the host's loopback through it.
-    public static Optional<IpAddress> parse(String text) {
+    static Optional<IpAddress> parse(String text) {
         String value = text.trim();
         if (value.startsWith("[") && value.endsWith("]"))
             value = value.substring(1, value.length() - 1);
@@ -52,7 +52,7 @@ record IpAddress(long high, long low, boolean ipv6) implements Comparable<IpAddr
     }
 
     /// The address as the bytes a socket connects to: 4 for IPv4, 16 for IPv6.
-    public byte[] toBytes() {
+    byte[] toBytes() {
         byte[] bytes = new byte[ipv6 ? 16 : 4];
         for (int i = 0; i < bytes.length; i++) {
             int fromEnd = bytes.length - 1 - i;
@@ -129,7 +129,7 @@ record IpAddress(long high, long low, boolean ipv6) implements Comparable<IpAddr
     }
 
     /// The canonical text form, as it appears in the network log and in denial messages.
-    public String text() {
+    String text() {
         if (!ipv6)
             return ((low >> 24) & 0xFF) + "." + ((low >> 16) & 0xFF) + "." + ((low >> 8) & 0xFF) + "." + (low & 0xFF);
         StringBuilder out = new StringBuilder();

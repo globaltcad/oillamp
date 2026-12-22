@@ -13,7 +13,7 @@ enum PackageManager {
     APT, DNF, ZYPPER, PACMAN;
 
     /// The program that installs, which names the output it prints in the log.
-    public String executable() {
+    String executable() {
         return switch (this) {
             case APT    -> "apt-get";
             case DNF    -> "dnf";
@@ -23,7 +23,7 @@ enum PackageManager {
     }
 
     /// The command line that installs `packages` without asking any question.
-    public Tuple<String> install(Tuple<String> packages) {
+    Tuple<String> install(Tuple<String> packages) {
         Tuple<String> command = switch (this) {
             case APT    -> Tuple.of(String.class, "apt-get", "install", "-y", "--no-install-recommends");
             case DNF    -> Tuple.of(String.class, "dnf", "install", "-y");
@@ -35,7 +35,7 @@ enum PackageManager {
 
     /// The command a person runs to update the package lists, the usual remedy when an
     /// install fails because they are out of date.
-    public String refreshCommand() {
+    String refreshCommand() {
         return switch (this) {
             case APT    -> "sudo apt-get update";
             case DNF    -> "sudo dnf makecache --refresh";
@@ -45,7 +45,7 @@ enum PackageManager {
     }
 
     /// The command line that asks which of `packages` are installed.
-    public Tuple<String> query(Tuple<String> packages) {
+    Tuple<String> query(Tuple<String> packages) {
         Tuple<String> command = switch (this) {
             case APT         -> Tuple.of(String.class, "dpkg-query", "-W", "-f=${Package} ${Status}\n");
             case DNF, ZYPPER -> Tuple.of(String.class, "rpm", "-q", "--queryformat", "%{NAME}\n");
@@ -61,7 +61,7 @@ enum PackageManager {
     /// - dpkg-query prints `<name> install ok installed` for an installed package.
     /// - rpm prints the bare name, and `package <name> is not installed` for a missing one.
     /// - pacman prints `<name> <version>`, and reports a missing one on standard error.
-    public ValueSet<String> installedIn(String output) {
+    ValueSet<String> installedIn(String output) {
         ValueSet<String> installed = ValueSet.of(String.class);
         for (String line : output.split("\n", -1)) {
             String trimmed = line.trim();
@@ -78,7 +78,7 @@ enum PackageManager {
 
     /// The command line that asks which of `packages` the repositories offer, and at which
     /// version, from the package lists the machine already has.
-    public Tuple<String> offered(Tuple<String> packages) {
+    Tuple<String> offered(Tuple<String> packages) {
         Tuple<String> command = switch (this) {
             case APT    -> Tuple.of(String.class, "apt-cache", "policy");
             case DNF    -> Tuple.of(String.class, "dnf", "-q", "repoquery", "--latest-limit", "1",
@@ -98,7 +98,7 @@ enum PackageManager {
     ///   `(none)` for a package that is known but cannot be installed.
     /// - dnf prints `<name> <version>` for each offered package.
     /// - zypper and pacman print blocks with lines `Name : <name>` and `Version : <version>`.
-    public Association<String, String> offeredIn(String output) {
+    Association<String, String> offeredIn(String output) {
         Association<String, String> offered = Association.between(String.class, String.class);
         String block = "";
         String name = "";

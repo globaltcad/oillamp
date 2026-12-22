@@ -8,17 +8,17 @@ import sprouts.Tuple;
 /// @param entries the names in the directory, sorted
 record DirListing(boolean exists, boolean readable, Tuple<String> entries) {
 
-    public static DirListing missing() {
+    static DirListing missing() {
         return new DirListing(false, true, Tuple.of(String.class));
     }
 
-    public static DirListing empty() {
+    static DirListing empty() {
         return new DirListing(true, true, Tuple.of(String.class));
     }
 
-    public static DirListing of(String... entries) {
+    static DirListing of(String... entries) {
         return new DirListing(true, true, Tuple.of(String.class, entries));
     }
 
-    public boolean isEmpty() { return entries.isEmpty(); }
+    boolean isEmpty() { return entries.isEmpty(); }
 }

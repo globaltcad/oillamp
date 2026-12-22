@@ -4,12 +4,12 @@ package dev.oillamp;
 /// [LampLayout#containerName()] rather than building it by hand.
 record ContainerName(String value) {
 
-    public ContainerName {
+    ContainerName {
         if (!value.matches("oillamp-[a-z2-7]{8}"))
             throw new IllegalArgumentException("Not an oillamp container name: '" + value + "'");
     }
 
-    public static ContainerName of(AgentId id) {
+    static ContainerName of(AgentId id) {
         return new ContainerName("oillamp-" + id.value());
     }
 

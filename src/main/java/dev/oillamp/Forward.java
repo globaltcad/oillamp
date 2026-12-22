@@ -9,17 +9,17 @@ package dev.oillamp;
 record Forward(String name, int port, HostAndPort target) {
 
     /// The port the egress proxy listens on inside the sandbox. A forward may not use it.
-    public static final int PROXY_PORT = 3128;
+    static final int PROXY_PORT = 3128;
     /// The port inside the sandbox where the harnesses reach the model service, through oillamp.
-    public static final int MODEL_PORT = 3129;
+    static final int MODEL_PORT = 3129;
     /// The port inside the sandbox where the harnesses reach the lamp's MCP servers, through
     /// oillamp; see [McpServer].
-    public static final int MCP_PORT = McpServer.RELAY_PORT;
+    static final int MCP_PORT = McpServer.RELAY_PORT;
     /// Where `lamp fetch`'s headless Firefox listens for Marionette, for the seconds of a fetch;
     /// never offered to the person. lamp-fetch's default (`MARIONETTE_PORT`) must be this port.
-    public static final int MARIONETTE_PORT = 2828;
+    static final int MARIONETTE_PORT = 2828;
 
-    public Forward {
+    Forward {
         if (!name.matches("[a-z0-9-]+"))
             throw new IllegalArgumentException("A forward name is lowercase letters, digits and dashes: " + name);
         if (port < 1024 || port > 65535)
@@ -33,8 +33,8 @@ record Forward(String name, int port, HostAndPort target) {
     }
 
     /// `fwd-<name>.sock` in the lamp's host socket directory.
-    public String socketFileName() { return "fwd-" + name + ".sock"; }
+    String socketFileName() { return "fwd-" + name + ".sock"; }
 
     /// What the agent's tools put in a base URL.
-    public String inContainerUrl(String path) { return "http://127.0.0.1:" + port + path; }
+    String inContainerUrl(String path) { return "http://127.0.0.1:" + port + path; }
 }

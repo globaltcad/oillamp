@@ -9,13 +9,13 @@ import sprouts.Tuple;
 record GpuFacts(Tuple<RenderNode> renderNodes) {
 
     /// Kernel drivers whose open-source Mesa graphics stack works in the sandbox.
-    public static final Tuple<String> SUPPORTED_DRIVERS =
+    static final Tuple<String> SUPPORTED_DRIVERS =
             Tuple.of(String.class, "i915", "xe", "amdgpu", "radeon", "nouveau", "virtio_gpu");
 
-    public static GpuFacts none() { return new GpuFacts(Tuple.of(RenderNode.class)); }
+    static GpuFacts none() { return new GpuFacts(Tuple.of(RenderNode.class)); }
 
     /// A `/dev/dri/renderD*` node, the group that owns it, and the kernel driver behind it.
-    public record RenderNode(Path path, String owningGroup, String driver) {
-        public boolean hasSupportedDriver() { return SUPPORTED_DRIVERS.contains(driver); }
+    record RenderNode(Path path, String owningGroup, String driver) {
+        boolean hasSupportedDriver() { return SUPPORTED_DRIVERS.contains(driver); }
     }
 }

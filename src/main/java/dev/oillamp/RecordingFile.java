@@ -15,12 +15,12 @@ import java.util.Optional;
 ///                   wf-recorder writes to the file until it is stopped
 record RecordingFile(Path path, Optional<Instant> startedAt, Instant recordedAt, long sizeBytes) {
 
-    public RecordingFile {
+    RecordingFile {
         if (sizeBytes < 0) throw new IllegalArgumentException("Negative file size: " + sizeBytes);
     }
 
     /// The session this recorded, when the file still carries its name.
-    public Optional<SessionId> session() {
+    Optional<SessionId> session() {
         Path name = path.getFileName();
         return name == null ? Optional.empty()
                 : SessionId.parse(name.toString().replaceFirst("\\.mkv$", ""));
@@ -30,7 +30,7 @@ record RecordingFile(Path path, Optional<Instant> startedAt, Instant recordedAt,
     ///
     /// Empty when the start is unknown, or after the end, which happens with a copied or restored
     /// file.
-    public Optional<Duration> duration() {
+    Optional<Duration> duration() {
         return startedAt.map(start -> Duration.between(start, recordedAt))
                         .filter(ran -> !ran.isNegative());
     }

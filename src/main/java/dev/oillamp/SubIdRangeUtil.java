@@ -17,11 +17,11 @@ final class SubIdRangeUtil {
     private SubIdRangeUtil() {}
 
     /// Below this, ranges would collide with real system and login users.
-    public static final int FLOOR = 100_000;
+    static final int FLOOR = 100_000;
 
     /// The first free block of `size` ids at or above [#FLOOR], aligned to `size`
     /// so that allocations stay tidy and human-readable in `/etc/subuid`.
-    public static IdRange allocate(Tuple<IdRange> existing, int size) {
+    static IdRange allocate(Tuple<IdRange> existing, int size) {
         if (size <= 0) throw new IllegalArgumentException("Range size must be positive: " + size);
         List<IdRange> sorted = new ArrayList<>();
         for (IdRange range : existing) sorted.add(range);

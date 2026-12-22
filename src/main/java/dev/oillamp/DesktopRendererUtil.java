@@ -22,7 +22,7 @@ final class DesktopRendererUtil {
     private DesktopRendererUtil() {}
 
     /// The decision, including the reason, which is printed at startup.
-    public sealed interface Decision {
+    sealed interface Decision {
         record Hardware(GpuFacts.RenderNode node) implements Decision {}
         /// Software rendering, and why.
         ///
@@ -39,9 +39,9 @@ final class DesktopRendererUtil {
         }
     }
 
-    public static final LampProblem.Code GPU_REQUIRED_BUT_UNAVAILABLE = new LampProblem.Code("OIL-GPU-003");
+    static final LampProblem.Code GPU_REQUIRED_BUT_UNAVAILABLE = new LampProblem.Code("OIL-GPU-003");
 
-    public static Decision decide(GpuMode mode, GpuFacts gpu, UserInfo user, Optional<PodmanFacts> podman) {
+    static Decision decide(GpuMode mode, GpuFacts gpu, UserInfo user, Optional<PodmanFacts> podman) {
         if (mode == GpuMode.OFF)
             return new Decision.Software("display.gpu is \"off\"");
 
@@ -106,7 +106,7 @@ final class DesktopRendererUtil {
 
     /// The line printed at startup when the GPU is not used: the reason, followed by the command
     /// that fixes it when there is one. The reason alone would leave the user to work out the fix.
-    public static Optional<String> noteLine(Decision decision) {
+    static Optional<String> noteLine(Decision decision) {
         return noteFor(decision).map(note -> note.whatHappened()
                 + note.fixes().stream()
                       .filter(fix -> fix.command().isPresent())
@@ -117,7 +117,7 @@ final class DesktopRendererUtil {
     }
 
     /// The informational note shown when the session falls back to software rendering.
-    public static Optional<LampProblem> noteFor(Decision decision) {
+    static Optional<LampProblem> noteFor(Decision decision) {
         return switch (decision) {
             case Decision.Hardware ignored -> Optional.empty();
             case Decision.Software software ->

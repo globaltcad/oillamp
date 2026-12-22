@@ -57,7 +57,7 @@ final class Relay<L extends Relay.Listening> implements AutoCloseable {
     /// @param admission    whether the relay admits one connection or any number
     /// @param label        what the far side is called in a problem message, such as "the shell (SSH)"
     record Route<L extends Listening>(L listening, Path sandbox, Admission admission, String label) {
-        public Route {
+        Route {
             if (label.isBlank()) throw new IllegalArgumentException("a relay needs a label for its problems");
         }
     }

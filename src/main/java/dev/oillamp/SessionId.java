@@ -16,25 +16,25 @@ record SessionId(String value) {
     private static final DateTimeFormatter FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
 
-    public SessionId {
+    SessionId {
         if (!value.matches("\\d{8}-\\d{6}"))
             throw new IllegalArgumentException("A session id looks like yyyyMMdd-HHmmss, not: '" + value + "'");
     }
 
-    public static SessionId at(Instant start) {
+    static SessionId at(Instant start) {
         return new SessionId(FORMAT.format(start));
     }
 
     /// Reads a session id from a name such as a recording's file name, or returns empty if the
     /// name is not a session id.
-    public static Optional<SessionId> parse(String name) {
+    static Optional<SessionId> parse(String name) {
         return name.matches("\\d{8}-\\d{6}")
                 ? Optional.of(new SessionId(name))
                 : Optional.empty();
     }
 
     /// When this session started, which is what its id encodes.
-    public Instant startedAt() {
+    Instant startedAt() {
         return LocalDateTime.parse(value, FORMAT).toInstant(ZoneOffset.UTC);
     }
 

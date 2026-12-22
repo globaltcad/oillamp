@@ -13,5 +13,5 @@ import java.util.Locale;
 enum GitIdentity {
     GENIE, HOST, CUSTOM, NONE;
 
-    public String configName() { return name().toLowerCase(Locale.ROOT); }
+    String configName() { return name().toLowerCase(Locale.ROOT); }
 }

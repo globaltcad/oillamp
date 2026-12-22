@@ -25,7 +25,7 @@ final class GeneratedFileTextUtil {
     /// `Writing_The_Lamp_File_Spec` checks this, because many users read the file as the
     /// documentation of the settings. An example that is not a default is a comment indented
     /// further, `#   key = …`, so that it is never taken for a commented-out default.
-    public static String defaultConfig() {
+    static String defaultConfig() {
         LampTomlConfig.HostAccess defaults = ConfigDefaultsUtil.lampConfig().hostAccess();
         return """
             # oillamp lamp configuration. Edited by you, never visible to the agent.
@@ -376,7 +376,7 @@ final class GeneratedFileTextUtil {
     /// After the command name it completes directories, because every command that takes a
     /// directory argument takes a lamp directory. Options are offered only to the commands that
     /// take them, the same ones [CliCommandParserUtil#parse] accepts.
-    public static String bashCompletion() {
+    static String bashCompletion() {
         return """
             # oillamp bash completion.
             #
@@ -481,7 +481,7 @@ final class GeneratedFileTextUtil {
     /// `ssh <lamp> 'some command'` does not, so without this file a scripted command would run
     /// with no proxy settings, no display and no `sdk`. Written only if absent, because after
     /// that it belongs to the agent.
-    public static String agentBashrc() {
+    static String agentBashrc() {
         return """
             # Written by oillamp when this lamp was created, and never again: from here on it is
             # yours. Add what you like.
@@ -495,7 +495,7 @@ final class GeneratedFileTextUtil {
     }
 
     /// The lamp's `README.txt`, so that someone who finds the directory later knows what it is.
-    public static String readme(LampLayout layout) {
+    static String readme(LampLayout layout) {
         return """
             This directory is an oillamp lamp: one sandboxed Linux machine with its own desktop,
             for an AI coding agent to work in.

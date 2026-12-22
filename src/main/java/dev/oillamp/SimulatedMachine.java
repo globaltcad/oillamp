@@ -51,7 +51,7 @@ import sprouts.Tuple;
 final class SimulatedMachine implements Machine {
 
     /// How `sudo` behaves on the simulated machine.
-    public enum Sudo { PASSWORDLESS, NEEDS_PASSWORD, UNAVAILABLE }
+    enum Sudo { PASSWORDLESS, NEEDS_PASSWORD, UNAVAILABLE }
 
     private final String operatingSystemName;
     private final Map<String, String> systemFiles;
@@ -1834,98 +1834,98 @@ final class SimulatedMachine implements Machine {
 
         private record RenderNode(String path, String group, String driver) {}
 
-        public void operatingSystemName(String name) { this.operatingSystemName = name; }
-        public void osRelease(String id, String idLike, String versionId, String prettyName) {
+        void operatingSystemName(String name) { this.operatingSystemName = name; }
+        void osRelease(String id, String idLike, String versionId, String prettyName) {
             this.osId = id; this.osIdLike = idLike; this.osVersionId = versionId; this.osPrettyName = prettyName;
         }
-        public void user(String name, int uid, int gid, Path home) {
+        void user(String name, int uid, int gid, Path home) {
             this.userName = name; this.uid = uid; this.gid = gid; this.home = home;
         }
-        public void groups(Tuple<String> groups) { this.groups = groups; }
-        public void runtimeDirectory(Path path) { environment.put("XDG_RUNTIME_DIR", path.toString()); }
-        public void environmentVariable(String name, String value) { environment.put(name, value); }
-        public void localAddress(String addressAndPrefix) { localAddresses.add(addressAndPrefix); }
-        public void processors(int count) { this.processors = count; }
-        public void session(String waylandDisplay, String x11Display, String desktop) {
+        void groups(Tuple<String> groups) { this.groups = groups; }
+        void runtimeDirectory(Path path) { environment.put("XDG_RUNTIME_DIR", path.toString()); }
+        void environmentVariable(String name, String value) { environment.put(name, value); }
+        void localAddress(String addressAndPrefix) { localAddresses.add(addressAndPrefix); }
+        void processors(int count) { this.processors = count; }
+        void session(String waylandDisplay, String x11Display, String desktop) {
             environment.put("WAYLAND_DISPLAY", waylandDisplay);
             environment.put("DISPLAY", x11Display);
             environment.put("XDG_CURRENT_DESKTOP", desktop);
         }
-        public void installPackages(Tuple<String> packages) {
+        void installPackages(Tuple<String> packages) {
             for (String pkg : packages) if (!installedPackages.contains(pkg)) installedPackages.add(pkg);
         }
-        public void removePackages(Tuple<String> packages) {
+        void removePackages(Tuple<String> packages) {
             for (String pkg : packages) installedPackages.remove(pkg);
         }
-        public void podman(String version, String ociRuntime, boolean rootless) {
+        void podman(String version, String ociRuntime, boolean rootless) {
             this.podmanVersion = Optional.of(version);
             this.ociRuntime = ociRuntime;
             this.rootless = rootless;
             installPackages(Tuple.of(String.class, "podman"));
         }
-        public void storageDriver(String driver) { this.storageDriver = driver; }
-        public void offering(String pkg, String version) { notOffered.remove(pkg); offeredVersions.put(pkg, version); }
-        public void notOffering(String pkg) { offeredVersions.remove(pkg); notOffered.add(pkg); }
-        public void noPodman() {
+        void storageDriver(String driver) { this.storageDriver = driver; }
+        void offering(String pkg, String version) { notOffered.remove(pkg); offeredVersions.put(pkg, version); }
+        void notOffering(String pkg) { offeredVersions.remove(pkg); notOffered.add(pkg); }
+        void noPodman() {
             this.podmanVersion = Optional.empty();
             removePackages(Tuple.of(String.class, "podman"));
         }
-        public void usernsFails(boolean apparmor) { this.usernsWorks = false; this.apparmorRestricted = apparmor; }
-        public void subIds(int start, int count) { this.subIds = Optional.of(new int[] { start, count }); }
-        public void noSubIds() { this.subIds = Optional.empty(); }
-        public void foreignSubIds(String user, int start, int count) {
+        void usernsFails(boolean apparmor) { this.usernsWorks = false; this.apparmorRestricted = apparmor; }
+        void subIds(int start, int count) { this.subIds = Optional.of(new int[] { start, count }); }
+        void noSubIds() { this.subIds = Optional.empty(); }
+        void foreignSubIds(String user, int start, int count) {
             foreignSubIds.add(user + ":" + start + ":" + count);
         }
-        public void executables(Tuple<String> names) {
+        void executables(Tuple<String> names) {
             for (String name : names) executables.put(name, Path.of("/usr/bin", name));
         }
-        public void clearTerminals() {
+        void clearTerminals() {
             for (var id : TerminalProfileId.values())
                 executables.remove(id.executable());
         }
-        public void removeExecutable(String name) { executables.remove(name); }
-        public void sudo(Sudo sudo) { this.sudo = sudo; }
-        public void interactive(boolean interactive) { this.interactive = interactive; }
-        public void renderNode(String path, String group, String driver) {
+        void removeExecutable(String name) { executables.remove(name); }
+        void sudo(Sudo sudo) { this.sudo = sudo; }
+        void interactive(boolean interactive) { this.interactive = interactive; }
+        void renderNode(String path, String group, String driver) {
             renderNodes.add(new RenderNode(path, group, driver));
         }
-        public void clearRenderNodes() { renderNodes.clear(); }
-        public void clock(Instant instant) { this.clock = instant; }
-        public void clockRuns() { this.clockRuns = true; }
-        public void clockRunsFaster(long times) { this.clockRuns = true; this.clockSpeed = times; }
-        public void zone(ZoneId zone) { this.zone = zone; }
-        public void agent(SimulatedAgentAtWork agent) { this.agent = Optional.of(agent); }
-        public void modelsOffered(Tuple<String> models) { this.modelsOffered = Optional.of(models); }
-        public void randomToken(String token) { this.randomToken = token; }
-        public void scriptCommand(String prefix, Outcome outcome) { scriptedCommands.put(prefix, outcome); }
-        public void filesystemType(String type) { this.filesystemType = type; }
-        public void desktop(Machine.SimulatedDesktop desktop) { this.desktop = Optional.of(desktop); }
+        void clearRenderNodes() { renderNodes.clear(); }
+        void clock(Instant instant) { this.clock = instant; }
+        void clockRuns() { this.clockRuns = true; }
+        void clockRunsFaster(long times) { this.clockRuns = true; this.clockSpeed = times; }
+        void zone(ZoneId zone) { this.zone = zone; }
+        void agent(SimulatedAgentAtWork agent) { this.agent = Optional.of(agent); }
+        void modelsOffered(Tuple<String> models) { this.modelsOffered = Optional.of(models); }
+        void randomToken(String token) { this.randomToken = token; }
+        void scriptCommand(String prefix, Outcome outcome) { scriptedCommands.put(prefix, outcome); }
+        void filesystemType(String type) { this.filesystemType = type; }
+        void desktop(Machine.SimulatedDesktop desktop) { this.desktop = Optional.of(desktop); }
 
-        public void endpointRefusingConnections(String socketFileName) {
+        void endpointRefusingConnections(String socketFileName) {
             deadEndpoints.add(socketFileName);
         }
-        public void windowRefusing(String executable) { refusedWindows.add(executable); }
-        public void commandFailing(String prefix, int exitCode, String stderr) {
+        void windowRefusing(String executable) { refusedWindows.add(executable); }
+        void commandFailing(String prefix, int exitCode, String stderr) {
             scriptedCommands.put(prefix,
                     new Outcome.Finished(exitCode, "", stderr, Duration.ofMillis(5)));
         }
-        public void terminalStaysOpen(Duration duration) { this.terminalStaysOpen = duration; }
-        public void terminalNeverConnects() { this.terminalConnects = false; }
-        public void stopsAfterClosingTheShell(Duration duration) { this.stopsAfterClosingTheShell = duration; }
+        void terminalStaysOpen(Duration duration) { this.terminalStaysOpen = duration; }
+        void terminalNeverConnects() { this.terminalConnects = false; }
+        void stopsAfterClosingTheShell(Duration duration) { this.stopsAfterClosingTheShell = duration; }
 
-        public void sandboxDiesAfter(Duration duration) { this.sandboxDiesAfter = Optional.of(duration); }
-        public void applicationLeavesAfter(Duration duration) { this.applicationLeavesAfter = duration; }
-        public void imageBuildTakes(Duration duration) { this.imageBuildTakes = Optional.of(duration); }
-        public void standardInput(InputStream input) { this.standardInput = Optional.of(input); }
+        void sandboxDiesAfter(Duration duration) { this.sandboxDiesAfter = Optional.of(duration); }
+        void applicationLeavesAfter(Duration duration) { this.applicationLeavesAfter = duration; }
+        void imageBuildTakes(Duration duration) { this.imageBuildTakes = Optional.of(duration); }
+        void standardInput(InputStream input) { this.standardInput = Optional.of(input); }
 
-        public void passThrough(Tuple<String> executables) {
+        void passThrough(Tuple<String> executables) {
             for (String executable : executables) {
                 passThrough.add(executable);
                 executables(Tuple.of(String.class, executable));
             }
         }
 
-        public Machine build() {
+        Machine build() {
             environment.putIfAbsent("HOME", home.toString());
             environment.putIfAbsent("USER", userName);
             environment.putIfAbsent("XDG_RUNTIME_DIR", "/run/user/" + uid);

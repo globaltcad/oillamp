@@ -45,7 +45,7 @@ final class StepRunnerUtil {
     private StepRunnerUtil() {}
 
     /// Runs every step, stopping at the first failure. Returns the problems it collected.
-    public static Result<Plan> run(Machine machine, Context context, Plan plan) {
+    static Result<Plan> run(Machine machine, Context context, Plan plan) {
         Tuple<LampProblem> warnings = Tuple.of(LampProblem.class);
 
         for (Step step : plan.steps()) {

@@ -5,15 +5,15 @@ import java.util.Optional;
 /// A port, or an inclusive range of ports, in a network rule's `ports` list.
 record PortRange(int from, int to) {
 
-    public PortRange {
+    PortRange {
         if (from < 1 || from > 65535) throw new IllegalArgumentException("Not a TCP port: " + from);
         if (to < from || to > 65535)  throw new IllegalArgumentException("Not a port range: " + from + "-" + to);
     }
 
-    public static PortRange single(int port) { return new PortRange(port, port); }
+    static PortRange single(int port) { return new PortRange(port, port); }
 
     /// Parses `443` or `"8000-8100"`. In TOML the first is a number and the second a string.
-    public static Optional<PortRange> parse(String text) {
+    static Optional<PortRange> parse(String text) {
         String value = text.trim();
         try {
             int dash = value.indexOf('-', 1);
@@ -26,7 +26,7 @@ record PortRange(int from, int to) {
         }
     }
 
-    public boolean contains(int port) { return port >= from && port <= to; }
+    boolean contains(int port) { return port >= from && port <= to; }
 
     @Override public String toString() { return from == to ? Integer.toString(from) : from + "-" + to; }
 }

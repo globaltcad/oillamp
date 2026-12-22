@@ -9,23 +9,23 @@ record PodmanFacts(
     int cgroupVersion
 ) {
     /// The oldest podman with the rootless keep-id mapping oillamp needs. Ubuntu 24.04 ships 4.9.x.
-    public static final String MINIMUM_VERSION = "4.9";
+    static final String MINIMUM_VERSION = "4.9";
 
     /// Passing the GPU into the container needs `--group-add keep-groups`, which only crun supports.
-    public boolean supportsKeepGroups() { return ociRuntime.equals("crun"); }
+    boolean supportsKeepGroups() { return ociRuntime.equals("crun"); }
 
     /// Podman's `vfs` storage driver keeps a full copy of the filesystem for every image layer, where
     /// `overlay` keeps only what the layer changed. Podman stays on `vfs` once its storage uses it.
-    public boolean copiesEveryLayer() { return storageDriver.equals("vfs"); }
+    boolean copiesEveryLayer() { return storageDriver.equals("vfs"); }
 
-    public boolean isAtLeastMinimum() { return compareVersions(version, MINIMUM_VERSION) >= 0; }
+    boolean isAtLeastMinimum() { return compareVersions(version, MINIMUM_VERSION) >= 0; }
 
     /// Podman 6 removed the slirp4netns network mode, even if the helper is installed.
     // TODO: remove when Podman 5 is no longer in general use, with the build retry in StepRunner.
-    public boolean supportsSlirp4netns() { return compareVersions(version, "6.0") < 0; }
+    boolean supportsSlirp4netns() { return compareVersions(version, "6.0") < 0; }
 
     /// Compares dotted numeric versions, ignoring any trailing suffix such as `-rc1`.
-    public static int compareVersions(String left, String right) {
+    static int compareVersions(String left, String right) {
         String[] a = left.split("[.-]");
         String[] b = right.split("[.-]");
         for (int i = 0; i < Math.max(a.length, b.length); i++) {

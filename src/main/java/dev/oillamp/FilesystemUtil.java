@@ -334,7 +334,7 @@ final class FilesystemUtil {
         }
     }
 
-    public static void createDirectory(Path path, PosixMode mode) throws IOException {
+    static void createDirectory(Path path, PosixMode mode) throws IOException {
         if (Files.isDirectory(path)) {
             setMode(path, mode);
             return;
@@ -347,13 +347,13 @@ final class FilesystemUtil {
     }
 
     /// Writes atomically, then applies the mode — never leaves a partially written file.
-    public static void writeFile(Path path, String content, PosixMode mode) throws IOException {
+    static void writeFile(Path path, String content, PosixMode mode) throws IOException {
         writeBytes(path, content.getBytes(StandardCharsets.UTF_8), mode);
     }
 
     /// The same for binary content, such as the wallpaper PNG in the image files. Writing it as text
     /// would corrupt it.
-    public static void writeBytes(Path path, byte[] content, PosixMode mode) throws IOException {
+    static void writeBytes(Path path, byte[] content, PosixMode mode) throws IOException {
         Path parent = path.getParent();
         if (parent != null) Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent == null ? path : parent, ".oillamp-", ".tmp");
@@ -367,7 +367,7 @@ final class FilesystemUtil {
     }
 
     /// Creates a directory and every missing parent, applying the mode to those it creates.
-    public static void createDirectories(Path path, PosixMode mode) throws IOException {
+    static void createDirectories(Path path, PosixMode mode) throws IOException {
         if (Files.isDirectory(path)) return;
         Path parent = path.getParent();
         if (parent != null) createDirectories(parent, mode);
@@ -378,13 +378,13 @@ final class FilesystemUtil {
     }
 
     /// Copies atomically, like [#writeBytes]: a private key is never there with a wider mode.
-    public static void copyFile(Path from, Path to, PosixMode mode) throws IOException {
+    static void copyFile(Path from, Path to, PosixMode mode) throws IOException {
         writeBytes(to, Files.readAllBytes(from), mode);
     }
 
     /// Points `link` at `target`, replacing anything else at that path, such as a link
     /// left by a crashed session that points somewhere else.
-    public static void createSymlink(Path link, Path target) throws IOException {
+    static void createSymlink(Path link, Path target) throws IOException {
         if (Files.isSymbolicLink(link)) {
             if (Files.readSymbolicLink(link).equals(target)) return;
             Files.delete(link);
@@ -396,13 +396,13 @@ final class FilesystemUtil {
         Files.createSymbolicLink(link, target);
     }
 
-    public static void setMode(Path path, PosixMode mode) throws IOException {
+    static void setMode(Path path, PosixMode mode) throws IOException {
         Files.setPosixFilePermissions(path, mode.permissions());
     }
 
-    public static boolean exists(Path path) { return Files.exists(path); }
+    static boolean exists(Path path) { return Files.exists(path); }
 
-    public static Optional<String> readString(Path path) {
+    static Optional<String> readString(Path path) {
         try {
             return Files.isReadable(path) ? Optional.of(Files.readString(path)) : Optional.empty();
         } catch (IOException e) {
@@ -412,7 +412,7 @@ final class FilesystemUtil {
     }
 
     /// A file's bytes exactly as they are; empty when there is no file.
-    public static Optional<byte[]> readBytes(Path path) throws IOException {
+    static Optional<byte[]> readBytes(Path path) throws IOException {
         try {
             return Optional.of(Files.readAllBytes(path));
         } catch (NoSuchFileException absent) {
@@ -420,7 +420,7 @@ final class FilesystemUtil {
         }
     }
 
-    public static void deleteIfPresent(Path path) throws IOException {
+    static void deleteIfPresent(Path path) throws IOException {
         Files.deleteIfExists(path);
     }
 
@@ -431,7 +431,7 @@ final class FilesystemUtil {
     ///
     /// Symlinks are deleted, never followed. The runtime directory holds a link into the lamp, and
     /// following it would delete the lamp's contents.
-    public static Tuple<Path> deleteTree(Path root) {
+    static Tuple<Path> deleteTree(Path root) {
         Tuple<Path> survivors = Tuple.of(Path.class);
         if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return survivors;
         if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
@@ -455,7 +455,7 @@ final class FilesystemUtil {
     /// modification times give its duration without opening it or needing `ffprobe`.
     ///
     /// @return the recordings; empty when the directory does not exist or cannot be read
-    public static Tuple<RecordingFile> listRecordings(Path directory) {
+    static Tuple<RecordingFile> listRecordings(Path directory) {
         Tuple<RecordingFile> found = Tuple.of(RecordingFile.class);
         if (!Files.isDirectory(directory)) return found;
         try (Stream<Path> entries = Files.list(directory)) {
@@ -491,7 +491,7 @@ final class FilesystemUtil {
     }
 
     /// Lists a directory for [LampDirectoryUtil].
-    public static DirListing list(Path path) {
+    static DirListing list(Path path) {
         if (!Files.exists(path)) return DirListing.missing();
         if (!Files.isDirectory(path) || !Files.isReadable(path))
             return new DirListing(true, false, Tuple.of(String.class));

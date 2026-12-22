@@ -22,7 +22,7 @@ final class ConfigDefaultsUtil {
 
     private ConfigDefaultsUtil() {}
 
-    public static LampTomlConfig lampConfig() {
+    static LampTomlConfig lampConfig() {
         return new LampTomlConfig(
             new LampTomlConfig.Display(1920, 1080, 1.0, GpuMode.AUTO, WindowLayout.FLOATING, LampWallpaper.WAVES_DARK, ""),
             new LampTomlConfig.OpenOnStart(true, true, false),
