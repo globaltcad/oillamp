@@ -168,6 +168,60 @@ class Showing_Pictures_To_Local_Models_Spec extends Specification {
             '/v1' | '/v1/models' | 401    | '{"error": "wrong key"}'
     }
 
+    def 'A harness that asks for the models with their endpoints gets each model of a service #kind as its own endpoint'() {
+        reportInfo """
+            pi's Eden AI extension asks for `GET /models?view=models`. Eden AI answers with its models and,
+            in each, the `endpoints` it can send a request to. The extension leaves out a model without
+            endpoints. Ollama and other servers ignore the `view` and answer with their plain list, so the
+            extension would drop every model, offer a few of Eden AI's instead, and refuse the model the
+            user chose.
+
+            Such a server runs each model itself. So the relay lists each model as its own one endpoint.
+        """
+        given: 'a service that answers with a plain list, whatever the view'
+            serve("${path}/models") { [200, JsonOutput.toJson([object: 'list', data: [[id: 'qwen2.5:0.5b', object: 'model'], [id: 'gemma3', object: 'model']]])] }
+            serve('/v1/api/show') { [404, 'Not found'] }
+            serve('/api/show') { Map request ->
+                [200, JsonOutput.toJson([capabilities: request.body.contains('gemma3') ? ['completion', 'vision'] : ['completion']])] }
+
+        and: 'a session with its address as `model.service`'
+            startASession(path)
+
+        when: 'the sandbox asks for the view, and for the plain list'
+            var view = new JsonSlurper().parseText(bodyOf(ask('/v3/models?view=models'))).data
+            var plain = new JsonSlurper().parseText(bodyOf(ask('/v3/models'))).data
+
+        then: 'in the view, each model has itself as its endpoint'
+            view*.id == ['qwen2.5:0.5b', 'gemma3']
+            view*.endpoints == [[[id: 'qwen2.5:0.5b']], [[id: 'gemma3']]]
+
+        and: 'the plain list has no endpoints, and both say which model takes pictures if the service told'
+            plain.every { !it.containsKey('endpoints') }
+            [view, plain].every { list -> list.collect { it.capabilities?.input_modalities } == [null, pictures] }
+
+        where:
+            kind                          | path      || pictures
+            'such as Ollama'              | '/v1'     || ['text', 'image']
+            'under a path of its own'     | '/openai' || null
+    }
+
+    def 'A list that has endpoints reaches the sandbox as the service wrote it, even where a model has none'() {
+        reportInfo """
+            Eden AI's own answer to `GET /models?view=models` says for each model which endpoints it has. A
+            model without any is one Eden AI cannot route to just now, and pi is right to leave it out. So
+            the relay adds nothing to a list in which the service speaks of endpoints itself.
+        """
+        given: 'a service that lists endpoints, and a model without them'
+            var list = '{"data": [ {"id": "a", "endpoints": [{"id": "x/a"}]},  {"id": "b", "endpoints": []}, {"id": "c"} ]}'
+            serve('/v3/models') { [200, list] }
+
+        and: 'a session with its address as `model.service`'
+            startASession('')
+
+        expect: 'the sandbox gets the same text'
+            bodyOf(ask('/v3/models?view=models')) == list
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
     /** Lets the stand-in answer requests for `path` with the status and the text `answer` gives. */

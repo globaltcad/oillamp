@@ -69,7 +69,8 @@ import sprouts.Tuple;
 /// each request gets the real key in place of the placeholder the sandbox holds, and goes on to the
 /// model service, [ModelRoute#service()], which `[model]` or `--model-service` name. The key never
 /// enters the sandbox. Answers
-/// go back as they are, except for Ollama's list of models, see [ModelListUtil].
+/// go back as they are, except for the list of models of a service other than Eden AI, see
+/// [ModelListUtil].
 ///
 /// The fourth is the MCP relay, for the lamp's `[[network.mcp]]` servers: a socat relay on
 /// `127.0.0.1:3130` forwards the harnesses' requests to [LampLayout#mcpSocket()], and each goes on
@@ -426,11 +427,15 @@ final class Egress implements AutoCloseable {
                         .getBytes(StandardCharsets.ISO_8859_1);
                 upstream.getOutputStream().write(head);
                 upstream.getOutputStream().flush();
-                Optional<URI> describing = ModelListUtil.describing(model.service())
-                        .filter(_ -> ModelListUtil.asksForTheList(model.service(), request.method(), target.get()));
-                if (describing.isEmpty()) pipeBothWays(client, in, out, upstream, up, down);
+                boolean asksForTheList = ModelListUtil.asksForTheList(model.service(), request.method(), target.get());
+                Optional<URI> describing = ModelListUtil.describing(model.service());
+                // Eden AI's list is long, and has the endpoints, so it goes on as it arrives.
+                boolean endpoints = ModelListUtil.asksForEndpoints(target.get())
+                        && !new LampTomlConfig.Model(model.service(), model.keyEnv()).euOnly();
+                if (!asksForTheList || (describing.isEmpty() && !endpoints)) pipeBothWays(client, in, out, upstream, up, down);
                 else {
-                    ModelList list = new ModelList(out, models -> modelsThatSee(describing.get(), models));
+                    ModelList list = new ModelList(out, endpoints,
+                            models -> describing.map(at -> modelsThatSee(at, models)).orElse(Set.of()));
                     pipeBothWays(client, in, list, upstream, up, down, Optional.empty(), list::finish);
                 }
             } finally {
@@ -447,20 +452,24 @@ final class Egress implements AutoCloseable {
     }
 
     /// The answer to a request for the service's list of models, held back until it is whole, so that
-    /// entries that do not say whether their model sees pictures can be completed ([ModelListUtil]).
+    /// entries that do not say whether their model sees pictures, or that lack the endpoints asked
+    /// for, can be completed ([ModelListUtil]).
     /// An answer that is no such list, or a very long one, goes on as the service wrote it.
     private static final class ModelList extends OutputStream {
 
         private static final int LONGEST = 4 * 1024 * 1024;
 
         private final OutputStream client;
+        private final boolean endpoints;
         private final Function<List<String>, Set<String>> seeing;
         private final ByteArrayOutputStream held = new ByteArrayOutputStream();
         private boolean passingOn;
 
-        /// @param seeing which of the models it is given see pictures
-        ModelList(OutputStream client, Function<List<String>, Set<String>> seeing) {
+        /// @param endpoints whether the list was asked for with each model's endpoints
+        /// @param seeing    which of the models it is given see pictures
+        ModelList(OutputStream client, boolean endpoints, Function<List<String>, Set<String>> seeing) {
             this.client = client;
+            this.endpoints = endpoints;
             this.seeing = seeing;
         }
 
@@ -495,7 +504,8 @@ final class Egress implements AutoCloseable {
             byte[] answer = held.toByteArray();
             Optional<ModelListUtil.Answered> list = ModelListUtil.read(answer);
             Set<String> see = list.map(ModelListUtil.Answered::unclear).filter(unclear -> !unclear.isEmpty()).map(seeing).orElse(Set.of());
-            passOn(see.isEmpty() ? answer : list.orElseThrow().with(see));
+            boolean addEndpoints = endpoints && list.map(ModelListUtil.Answered::knowsNoEndpoints).orElse(false);
+            passOn(see.isEmpty() && !addEndpoints ? answer : list.orElseThrow().with(see, addEndpoints));
         }
     }
 

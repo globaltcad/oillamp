@@ -12,7 +12,13 @@ import java.util.Set;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-/// Says in a model service's list of models which of Ollama's models can see pictures.
+/// Completes a model service's list of models with what pi needs to offer them: which of Ollama's
+/// models can see pictures, and an endpoint for each model of a service that knows no endpoints.
+///
+/// pi asks for Eden AI's `/models?view=models`, whose entries have the `endpoints` that Eden AI can
+/// send a request to, and leaves out a model without any (pi-edenai, `mapCatalog` in `index.ts`).
+/// Ollama and other services ignore the `view` and answer with their plain list. Without endpoints in
+/// it, pi would offer none of their models.
 ///
 /// pi shows a model pictures only when the model's entry in the service's `/models` has `"image"`
 /// among its `capabilities.input_modalities`, as Eden AI's entries do (pi-edenai, `mapEdenModel` in
@@ -43,6 +49,12 @@ final class ModelListUtil {
         return method.equals("GET") && target.replaceFirst("\\?.*", "").equals(path + "/models");
     }
 
+    /// Whether the list asked for with `target` is Eden AI's view of its models with their endpoints.
+    static boolean asksForEndpoints(String target) {
+        int query = target.indexOf('?');
+        return query >= 0 && List.of(target.substring(query + 1).split("&", -1)).contains("view=models");
+    }
+
     /// A list of models as a service answered with it.
     ///
     /// @param head the answer's status line and headers
@@ -61,12 +73,28 @@ final class ModelListUtil {
             return model.isObject() && model.path("id").isTextual() && !model.has("capabilities");
         }
 
-        /// The answer, with `seeing` among the unclear models said to take pictures.
-        byte[] with(Set<String> seeing) {
+        /// Whether the list has models, and the service speaks of endpoints in none of them. A list
+        /// that has them for some models is the service's own word on the others too.
+        boolean knowsNoEndpoints() {
+            boolean models = false;
+            for (JsonNode model : json.path("data")) {
+                if (model.has("endpoints")) return false;
+                models |= model.path("id").isTextual();
+            }
+            return models;
+        }
+
+        /// The answer, with `seeing` among the unclear models said to take pictures, and with
+        /// `endpoints`, each model as its own one endpoint.
+        byte[] with(Set<String> seeing, boolean endpoints) {
             ObjectNode completed = json.deepCopy();
             for (JsonNode model : completed.path("data"))
                 if (isUnclear(model) && seeing.contains(model.path("id").asText()))
                     ((ObjectNode) model).putObject("capabilities").putArray("input_modalities").add("text").add("image");
+            if (endpoints)
+                for (JsonNode model : completed.path("data"))
+                    if (model instanceof ObjectNode entry && entry.path("id").isTextual())
+                        entry.putArray("endpoints").addObject().put("id", entry.path("id").asText());
             byte[] body = completed.toString().getBytes(StandardCharsets.UTF_8);
             StringBuilder written = new StringBuilder();
             for (String line : head) {

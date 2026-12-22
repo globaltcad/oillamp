@@ -274,7 +274,7 @@ it already has.
 
 `Using_A_Model_On_This_Machine_Spec` (a spike) starts a lamp through `dev.lamp.Lamp` with
 `modelService("http://127.0.0.1:11434/v1")` and Ollama running `qwen2.5:0.5b` (checked on
-2026-09-28):
+2026-12-22):
 
 | Check | Result |
 |---|---|
@@ -676,6 +676,7 @@ the code that would otherwise look unnecessary.
 
 | What happened | Cause | Change |
 |---|---|---|
+| The agent never answered on a local Ollama model: `Model not found: edenai/qwen2.5:0.5b. pi offers 13 models from edenai`. | pi-edenai now asks for `/models?view=models` and leaves out models without `endpoints`, which Ollama's list never has. It then offered its built-in Eden AI models. | For a service other than Eden AI, the model relay lists each model as its own endpoint when that view is asked for. |
 | Adding an icon-only command could overwrite a labelled dock button with the same text. | Labels and icon-only commands shared one replacement and removal key. | Replacement distinguishes labels from commands; removal prefers a matching label and otherwise removes an icon-only command. Regression scenarios cover both insertion orders. |
 | The dock's default buttons took too much horizontal space. | Every button rendered a label beside its icon, and custom items required a label. | Terminal and Firefox are icon-only with command tooltips. Custom buttons can omit the label with `lamp dock add COMMAND --icon ICON`, and are replaced or removed by command. |
 | Starting a lamp appeared stuck while saving a large agent home. | Saving only reported its result, and did not start the CLI's activity line. | Startup, shutdown and manual saves show a temporary spinner with elapsed time on a terminal, replaced by the result when done. Redirected output gets a plain saving message. |

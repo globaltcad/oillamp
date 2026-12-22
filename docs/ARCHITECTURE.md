@@ -1469,6 +1469,12 @@ entry has no `capabilities`, and adds them for a model with `"vision"` (`ModelLi
 waits three seconds in all, sends no key with these questions, and follows no redirect. Whatever goes
 wrong, the sandbox gets the list as the service wrote it. Each question is in the network log.
 
+pi's Eden AI extension asks for `/models?view=models`, Eden AI's list of models with the `endpoints`
+each can be sent to, and leaves out a model without any. Ollama and other servers ignore the `view`
+and answer with a plain list, of which the extension would keep nothing and offer its built-in Eden AI
+models instead. So when a service other than Eden AI is asked for that view and its answer has
+`endpoints` in no entry, the relay lists each model as its own one endpoint.
+
 The key is read from the variable `model.key_env` names, in the environment oillamp was started
 from, when the session starts, and kept only in memory. Only a request for a path (`POST
 /v3/chat/completions`) is accepted: a proxy-style request naming a host, or `CONNECT`, is
