@@ -571,6 +571,43 @@ class The_Sandbox_Image_Spec extends Specification {
     }
 
     @Requires({ Spike.run('node', '--version').ok })
+    def 'opencode 2 offers the reasoning efforts that Eden\'s catalog names for a model, and no choice where it names none'() {
+        reportInfo """
+            Many models can think before they answer, and take a request's `reasoning_effort`,
+            such as `low` or `high`, to say how much. In opencode, the user picks the effort next
+            to the model. opencode 2 offers a choice for a model of a configured provider only
+            when the model's `capabilities.reasoning` lists the efforts in `effort`. With
+            `supported` alone, it offers none.
+
+            Which efforts a model accepts differs from model to model, and Eden's catalog names
+            them in `reasoning.supported_efforts`. `write-opencode-config.mjs` copies that list.
+            Some models can reason, but their entry names no efforts. For those it lists none,
+            because Eden may refuse a request with an effort the model does not know.
+
+            Here the script runs with Node.js, for opencode 2, and `fetch` answers from a stand-in
+            for Eden's catalog with three EU models: one that reasons with the efforts `low`,
+            `high` and `max`, one that reasons and names no efforts, and one that does not reason.
+        """
+        given: 'a stand-in for Eden\'s catalog with the three models'
+            var reasons = [capabilities: [output_modalities: ['text'], supports_reasoning: true]]
+            var catalog = [
+                    euModel('example/names-efforts') + reasons + [reasoning: [supported_efforts: ['low', 'high', 'max']]],
+                    euModel('example/names-no-efforts') + reasons + [reasoning: [supported_efforts: null]],
+                    euModel('example/does-not-reason'),
+            ]
+
+        when: '`write-opencode-config.mjs` writes the configuration for opencode 2'
+            var models = writeOpencodeConfiguration(catalog, '2').providers['edenai-eu'].models
+
+        then: 'the first model lists the efforts of its catalog entry'
+            models['example/names-efforts'].capabilities.reasoning == [supported: true, effort: ['low', 'high', 'max']]
+
+        and: 'the second is marked as reasoning, without efforts, and the third as not reasoning'
+            models['example/names-no-efforts'].capabilities.reasoning == [supported: true]
+            models['example/does-not-reason'].capabilities.reasoning == [supported: false]
+    }
+
+    @Requires({ Spike.run('node', '--version').ok })
     def 'opencode 2 in the sandbox does not update itself, so `oillamp update` decides its version'() {
         reportInfo """
             A lamp chooses its opencode with `agent_tools.versions.opencode`, and `oillamp update`

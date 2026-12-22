@@ -49,6 +49,13 @@ function maxOutputTokens(model) {
     return Number.isInteger(limit) && limit > 0 ? limit : FALLBACK_MAX_OUTPUT_TOKENS;
 }
 
+// The reasoning efforts a model accepts, such as ["low", "medium", "high"]. Empty when the catalog
+// names none: a guessed effort could have the request refused.
+function reasoningEfforts(model) {
+    const efforts = model.reasoning?.supported_efforts;
+    return Array.isArray(efforts) ? efforts.filter(effort => typeof effort === "string") : [];
+}
+
 const output = process.argv[2];
 const major = Number(process.argv[3] ?? "2");
 if (!output || !Number.isInteger(major)) {
@@ -78,6 +85,7 @@ async function euModels() {
             output: maxOutputTokens(model),
             tools: Boolean(capabilities.supports_function_calling),
             reasoning: Boolean(capabilities.supports_reasoning),
+            efforts: reasoningEfforts(model),
             inputs: inputs.map(kind => kind === "file" ? "pdf" : kind),
             cost: {
                 input: perMillion(pricing.input_cost_per_token),
@@ -131,7 +139,10 @@ function version2(models) {
                         tools: model.tools,
                         input: model.inputs,
                         output: ["text"],
-                        reasoning: { supported: model.reasoning },
+                        // opencode 2 offers a choice of effort only for the efforts listed here.
+                        reasoning: model.reasoning && model.efforts.length > 0
+                            ? { supported: true, effort: model.efforts }
+                            : { supported: model.reasoning },
                     },
                     cost: { input: model.cost.input, output: model.cost.output, cache: { read: model.cost.cacheRead } },
                     limit: { context: model.context, output: model.output },
