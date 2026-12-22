@@ -258,10 +258,10 @@ final class HostProbeUtil {
         if (machine.locateExecutable("sudo").isEmpty())
             return new RootAccess.Unavailable("sudo is not installed");
         Machine.Outcome outcome = machine.run(Machine.Command.of("sudo", "-n", "true").withTimeout(QUICK));
-        if (outcome.succeeded()) return new RootAccess.Sudo();
+        if (outcome.succeeded()) return new RootAccess.Sudo(false);
         if (outcome instanceof Machine.Outcome.NotFound)
             return new RootAccess.Unavailable("sudo is not installed");
-        if (machine.isInteractive()) return new RootAccess.Sudo();
+        if (machine.isInteractive()) return new RootAccess.Sudo(true);
         if (session instanceof GraphicalSession.None)
             return new RootAccess.Unavailable("sudo needs a password, but oillamp was started "
                     + "neither from an interactive terminal nor in a desktop session, where pkexec could ask for it");

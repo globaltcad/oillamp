@@ -538,6 +538,87 @@ class Checking_The_Machine_Spec extends Specification {
             outcome.stepDetails().every { !it.startsWith('pkexec ') }
     }
 
+    def 'Before #program asks for a password, `oillamp at` says what the password is for, and which commands do the same by hand'() {
+        reportInfo """
+            Let's consider someone who runs `oillamp at` for the first time, on a machine without
+            podman and without a block of subordinate ids (the spare user ids rootless podman
+            needs). Oillamp installs podman and adds the block, which needs root rights, so
+            #program asks for a password. An earlier oillamp let that prompt appear without a
+            word of explanation, which is suspicious for a program whose sandbox needs no root
+            rights.
+
+            So oillamp first prints what it is about to change, and that #program asks for the
+            password because of it. For someone who does not want to give oillamp root rights, it
+            also prints how to decline, and the commands to run in a terminal instead. These
+            always start with sudo, also where oillamp itself would use pkexec. The last one,
+            `podman system migrate`, has podman read its id map again.
+
+            In this scenario the password is not given, so `apt-get install` fails. The scenario
+            reads the events oillamp reported up to then.
+        """
+        given: 'a machine without podman and without subordinate ids, where sudo needs a password and #program does not get it'
+            host.machine {
+                it.withoutPodman().withoutSubordinateIds().sudoNeedsPassword().interactive(terminal)
+                  .commandFailing("${program} apt-get", exitCode, 'no password was provided')
+            }
+
+        when: '`oillamp at <dir>` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString())
+            var events = outcome.events().toList()
+            var notice = events.findIndexOf { it instanceof LampEvent.Summary && it.title() == 'oillamp needs your password' }
+            var install = events.findIndexOf { it instanceof LampEvent.StepStarted && it.step().kind() == 'InstallPackages' }
+
+        then: 'oillamp explains the password before it starts the step that installs the packages'
+            notice >= 0
+            notice < install
+
+        and: 'the explanation names podman and the block of ids as what oillamp sets up, and #program as the program that asks'
+            var lines = events[notice].lines().toList()
+            lines.any { it.contains('install') && it.contains('package(s)') && it.contains('podman') }
+            lines.any { it.contains('subordinate id range 100000-165535') }
+            lines.any { it.contains("${program} asks for your password") }
+
+        and: 'it says how to decline, and lists the commands to run in a terminal instead'
+            lines.any { it.contains(decline) }
+            lines.any { it.trim().startsWith('sudo apt-get install -y --no-install-recommends') && it.contains(' podman') }
+            lines.any { it.trim().startsWith('sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535') }
+            lines.any { it.trim() == 'podman system migrate' }
+
+        and: 'the explanation is printed on the console'
+            outcome.console().contains('oillamp needs your password')
+
+        where:
+            program  | terminal | exitCode | decline
+            'sudo'   | true     | 1        | 'press Ctrl+C'
+            'pkexec' | false    | 126      | 'close that window'
+    }
+
+    def '`oillamp at` does not announce a password where #situation'() {
+        reportInfo """
+            Let's consider a machine without podman, on which nobody will be asked for a password.
+            Where sudo is set up to work without one, oillamp installs podman right away. With
+            `--dry-run`, oillamp installs nothing and only prints its plan. In both cases the
+            explanation that oillamp prints before a password prompt would announce a prompt that
+            never comes, so oillamp leaves it out.
+        """
+        given: 'a terminal on a machine without podman, where #situation'
+            host.machine { sudo(it.withoutPodman().interactive(true)) }
+
+        when: '`oillamp at <dir>` is run, with `--dry-run` in the second case'
+            var outcome = host.oillamp.run(*(['at', host.lampPath().toString()] + options))
+
+        then: 'oillamp gets as far as the step that installs podman'
+            outcome.stepKinds().contains('InstallPackages')
+
+        and: 'it does not say that it needs a password'
+            !outcome.console().contains('oillamp needs your password')
+
+        where:
+            situation                                                  | sudo                       | options
+            'sudo works without a password'                            | { it.passwordlessSudo() }  | []
+            'sudo needs a password, but `--dry-run` installs nothing'  | { it.sudoNeedsPassword() } | ['--dry-run']
+    }
+
     def 'When `pkexec` exits with #exitCode because #situation, `oillamp at` reports `OIL-PKG-004` instead of a failed `apt-get`'() {
         reportInfo """
             Let's consider oillamp started without a terminal in a desktop session, on a machine

@@ -903,7 +903,8 @@ unchecked if they insist. *(added on 2026-11-19)*
 
 On a Debian or Ubuntu host, missing packages are installed with `sudo apt-get`, after showing the
 list and the reason for each. `--no-install` turns this off. A missing subordinate id range is
-added with `sudo usermod`.
+added with `sudo usermod`. Before sudo (or pkexec) asks for a password, oillamp says what it is for
+and prints the same commands for the user to run themselves.
 
 *Why:* one command from a stock desktop to a working sandbox. Other distributions get the package
 list to install themselves. *(D-17)*

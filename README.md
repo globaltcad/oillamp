@@ -43,7 +43,8 @@ flowchart LR
   but has not been tried there.
 - 🪟 **A graphical desktop session** (Wayland or X11), because oillamp opens windows.
 - That's it. You do **not** need Java, Docker or root. If `podman` (the program that runs the
-  sandbox) is missing, oillamp installs it for you and asks for your password once.
+  sandbox) is missing, oillamp installs it for you. It first says what it needs your password for,
+  and prints the commands in case you would rather run them yourself.
 
 ### 1. Get the program
 

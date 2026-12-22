@@ -170,7 +170,7 @@ final class HostPlanUtil {
 
     /// The install command for a person to type at a terminal.
     private static String typedInstallCommand(PackageManager manager, Tuple<String> missing) {
-        return String.join(" ", new RootAccess.Sudo().asRoot(manager.install(missing)));
+        return String.join(" ", RootAccess.typed(manager.install(missing)));
     }
 
     private static Step.InstallPackages installStep(HostRequirements requirements, PackageManager manager,

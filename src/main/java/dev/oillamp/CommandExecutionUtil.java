@@ -2481,6 +2481,10 @@ final class CommandExecutionUtil {
         if (plan.steps().isEmpty())
             return new HostCheckupOutcome(facts, planned);
 
+        // A dry run asks for no password, so it has none to explain.
+        if (!context.dryRun())
+            PasswordNoticeUtil.noticeFor(plan, facts.rootAccess()).ifPresent(context.sink()::accept);
+
         Result<Plan> executed = StepRunnerUtil.run(machine, context, plan);
         if (executed instanceof Result.Err<Plan> failure)
             return new HostCheckupOutcome(facts, failure);
