@@ -141,7 +141,7 @@ record SessionMachine(Settings settings) {
                                     Optional.empty(), running.runs()),
                             new SessionAction.Announce(new LampEvent.Info(answered.question().area(),
                                     "the person said " + (answered.yes() ? "yes" : "no")
-                                  + " to: " + answered.question().text())));
+                                  + " to: " + answered.question().recalled())));
 
             // What the agent did, kept for the host-access gate. There is no decision to make:
             // the run's log is part of the state, and the next state carries it on.

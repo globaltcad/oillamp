@@ -81,9 +81,9 @@ sealed interface SessionEvent {
                                              + " — " + failed.problem().code();
             case ShutdownCompleted done     -> "shutdown finished with " + done.problems().size()
                                              + " problem(s)";
-            case QuestionAsked asked        -> "the agent asks: " + asked.question().text();
+            case QuestionAsked asked        -> "the agent asks: " + asked.question().recalled();
             case UserAnswered answered      -> "the person said " + (answered.yes() ? "yes" : "no")
-                                             + " to " + answered.question().text();
+                                             + " to " + answered.question().recalled();
             case RunBegan began             -> began.run() + " began";
             case RunToolCalled called       -> called.run() + " ran " + called.tool();
             case RunThought thought         -> thought.run() + " thought something";

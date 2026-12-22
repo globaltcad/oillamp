@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /// Text the agent, a model or a program in the sandbox chose, made fit to show a person: the
@@ -26,6 +27,27 @@ final class UntrustedTextUtil {
     /// otherwise as it was, its spaces and their indentation too.
     static String printable(String text) {
         return NOT_SHOWN.matcher(text).replaceAll(" ");
+    }
+
+    /// Characters without a picture of their own: control, format, separator, private and
+    /// unassigned ones, and every space but the ordinary one.
+    private static final Pattern WITHOUT_A_PICTURE = Pattern.compile("[\\p{C}\\p{Zl}\\p{Zp}[\\p{Zs}&&[^ ]]]");
+
+    /// `line` with each character that has no picture written as its code, such as `\x1b` for escape,
+    /// and nothing left out. For text a person decides about, such as a command: bash
+    /// runs what stands behind an escape character, so [#printable], which drops the sequence a
+    /// terminal would read there, would hide it.
+    static String withCodes(String line) {
+        return WITHOUT_A_PICTURE.matcher(line).replaceAll(found -> Matcher.quoteReplacement(codeOf(found.group().codePointAt(0))));
+    }
+
+    private static String codeOf(int character) {
+        return switch (character) {
+            case '\t' -> "\\t";
+            case '\r' -> "\\r";
+            case '\n' -> "\\n";
+            default -> String.format(character < 0x100 ? "\\x%02x" : character < 0x10000 ? "\\u%04x" : "\\U%08x", character);
+        };
     }
 
     /// `text` on one line, with nothing in it but what a person reads, at most `most` characters

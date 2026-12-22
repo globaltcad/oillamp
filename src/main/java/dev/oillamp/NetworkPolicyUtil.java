@@ -39,6 +39,34 @@ final class NetworkPolicyUtil {
     /// The label used when no rule matched and `network.default` decided.
     static final String NO_RULE = "(default)";
 
+    /// Why `host:port` is refused whatever address the name has, or empty when that depends on the
+    /// address. [Egress] asks this before it looks a name up.
+    ///
+    /// A lookup is itself a message to the outside: DNS passes the name on to a server of whoever
+    /// owns the domain. The agent chooses the name, so a lookup made for a connection that is then
+    /// refused would let it send out what it likes, one name at a time, from a lamp that has no
+    /// network.
+    ///
+    /// The rules are read in their order, with the host and the port alone. The first one that
+    /// matches and names no addresses decides. One that names addresses may or may not match: if it
+    /// allows, only the address can tell; if it denies, the rules below it could still allow
+    /// another address, so the next one is read, unless it lists every address there is.
+    static Optional<Verdict> refusalWithoutLookup(NetworkPolicy policy, String host, int port) {
+        for (Rule rule : policy.rules()) {
+            if (!matchesHostAndPort(rule, host, port)) continue;
+            if (rule.action() == Decision.ALLOW) return Optional.empty();
+            if (rule.cidrs().isEmpty() || listsEveryAddress(rule)) return Optional.of(new Verdict(Decision.DENY, rule.label(), Optional.empty()));
+        }
+        return policy.defaultDecision() == Decision.ALLOW ? Optional.empty()
+                : Optional.of(new Verdict(Decision.DENY, NO_RULE, Optional.empty()));
+    }
+
+    /// Whether a rule has both `0.0.0.0/0` and `::/0` in its `cidrs`.
+    private static boolean listsEveryAddress(Rule rule) {
+        return rule.cidrs().stream().anyMatch(range -> range.prefixLength() == 0 && !range.network().ipv6())
+            && rule.cidrs().stream().anyMatch(range -> range.prefixLength() == 0 && range.network().ipv6());
+    }
+
     /// Decides a connection to `host:port`, given the addresses the host name resolved to.
     ///
     /// Each address is checked in the order the resolver returned them. The first allowed address
@@ -77,11 +105,14 @@ final class NetworkPolicyUtil {
     /// not list is ignored. So a rule with only `cidrs`, like the default deny rule, applies to
     /// every host name and port.
     private static boolean matches(Rule rule, String host, int port, IpAddress address) {
+        return matchesHostAndPort(rule, host, port)
+            && (rule.cidrs().isEmpty() || rule.cidrs().stream().anyMatch(c -> c.contains(address)));
+    }
+
+    private static boolean matchesHostAndPort(Rule rule, String host, int port) {
         if (!rule.hosts().isEmpty() && rule.hosts().stream().noneMatch(p -> p.matches(host)))
             return false;
         if (!rule.ports().isEmpty() && rule.ports().stream().noneMatch(r -> r.contains(port)))
-            return false;
-        if (!rule.cidrs().isEmpty() && rule.cidrs().stream().noneMatch(c -> c.contains(address)))
             return false;
         return true;
     }

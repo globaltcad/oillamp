@@ -102,7 +102,7 @@ sealed interface HostTool {
     static String nameOf(HostTool tool) { return kindOf(tool).toolName; }
 
     /// One line for the user and the log. It never includes a file's contents or a clipboard
-    /// text: those can be large, and they are not what the user is being asked to judge. A
+    /// text, which can be large; the question to the person quotes what is written. A
     /// command is included whole, because it is exactly what the person is asked to judge.
     static String describe(HostTool tool) {
         return switch (tool) {

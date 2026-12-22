@@ -8,10 +8,14 @@ import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardCopyOption;
@@ -19,6 +23,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.Optional;
@@ -324,7 +329,7 @@ final class FilesystemUtil {
 
     /// The attributes of `name` in `directory` itself, a link's own if it is one; empty when
     /// nothing has that name.
-    private static Optional<BasicFileAttributes> attributesOf(SecureDirectoryStream<Path> directory, Path name)
+    static Optional<BasicFileAttributes> attributesOf(SecureDirectoryStream<Path> directory, Path name)
             throws IOException {
         try {
             return Optional.of(directory.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
@@ -332,6 +337,130 @@ final class FilesystemUtil {
         } catch (NoSuchFileException missing) {
             return Optional.empty();
         }
+    }
+
+    // ─── folders the agent may be changing at this moment ───────────────────────────────────
+
+    /// A directory on the way to a file turned out to be a symbolic link, after its path had been
+    /// resolved and had none. Somebody swapped it, and nothing was read or written.
+    static final class DirectorySwapped extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        DirectorySwapped(Path where) {
+            super(where + " is a link that leads nowhere, or was swapped for a link after the path was checked");
+        }
+    }
+
+    /// Opens the directory at `real`, a path whose links were already followed, so that it is
+    /// certainly the directory that was checked: a symbolic link on the way, put there since, is
+    /// refused and never followed. What is then done through the returned handle happens in that
+    /// directory, whatever is renamed or linked meanwhile.
+    ///
+    /// The agent may change folders the user mounted into its sandbox, and it does so as the
+    /// user. So every directory whose parent the user can change is opened from the handle of its
+    /// parent, refusing links. The ones above, such as `/` and `/home`, are passed by path: the
+    /// user, and so the agent, cannot replace anything in them, and they need not be readable.
+    ///
+    /// @param create whether to make directories that are missing. A directory is made by path,
+    ///               as Java has no other way. Should the agent swap its parent for a link at that very
+    ///               moment, an empty directory could appear where the link points, and nothing more
+    /// @return the open directory, which the caller closes; empty when one was missing and not made
+    /// @throws DirectorySwapped      when a directory on the way is a link by now, or one that leads nowhere
+    /// @throws NotDirectoryException when a part of the path is something else than a directory
+    static Optional<SecureDirectoryStream<Path>> openCheckedDirectory(Path real, boolean create) throws IOException {
+        int depth = namesNobodyCanSwap(real);
+        Path where = depth == 0 ? real.getRoot() : real.getRoot().resolve(real.subpath(0, depth));
+        SecureDirectoryStream<Path> directory;
+        try {
+            directory = secure(Files.newDirectoryStream(where), where);
+        } catch (NoSuchFileException missing) {
+            // Its parent is not this user's to change, so it could not be made either.
+            if (create) throw missing;
+            return Optional.empty();
+        }
+        try {
+            for (; depth < real.getNameCount(); depth++) {
+                Path name = real.getName(depth);
+                where = where.resolve(name);
+                Optional<BasicFileAttributes> found = attributesOf(directory, name);
+                if (found.isEmpty()) {
+                    if (!create) {
+                        directory.close();
+                        return Optional.empty();
+                    }
+                    try {
+                        Files.createDirectory(where);
+                    } catch (FileAlreadyExistsException madeMeanwhile) {
+                        // By another request for the same folder, usually. Whatever it is, it is
+                        // opened below as anything else on the way.
+                        LOG.debug("{} was made by somebody else", where, madeMeanwhile);
+                    }
+                } else if (found.get().isSymbolicLink()) {
+                    throw new DirectorySwapped(where);
+                } else if (!found.get().isDirectory()) {
+                    throw new NotDirectoryException(where.toString());
+                }
+                SecureDirectoryStream<Path> next;
+                try {
+                    // Opened with O_NOFOLLOW: had it become a link since the look above, this fails.
+                    next = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS);
+                } catch (AccessDeniedException unreadable) {
+                    throw unreadable;
+                } catch (FileSystemException swapped) {
+                    LOG.debug("Could not open {} without following links", where, swapped);
+                    throw new DirectorySwapped(where);
+                }
+                directory.close();
+                directory = next;
+            }
+            return Optional.of(directory);
+        } catch (IOException | RuntimeException failed) {
+            directory.close();
+            throw failed;
+        }
+    }
+
+    /// The attributes of the file, directory or link at `real` itself, found as
+    /// [#openCheckedDirectory] finds a directory; empty when there is none.
+    static Optional<PosixFileAttributes> attributesOfChecked(Path real) throws IOException {
+        try {
+            if (namesNobodyCanSwap(real) == real.getNameCount())
+                return Optional.of(Files.readAttributes(real, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+            Path parent = java.util.Objects.requireNonNull(real.getParent());
+            Path name = java.util.Objects.requireNonNull(real.getFileName());
+            try (SecureDirectoryStream<Path> directory = openCheckedDirectory(parent, false).orElse(null)) {
+                return directory == null ? Optional.empty() : Optional.of(directory.getFileAttributeView(name,
+                        PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS).readAttributes());
+            }
+        } catch (NoSuchFileException | NotDirectoryException missing) {
+            return Optional.empty();
+        }
+    }
+
+    /// How many names of `real`, from the root down, stand in directories this user cannot change.
+    /// Nobody acting as this user can swap those for a link. It has to be found from the root down:
+    /// of a directory further down, only its path is known, and that may lead elsewhere by now.
+    private static int namesNobodyCanSwap(Path real) throws IOException {
+        Path where = real.getRoot();
+        int names = 0;
+        while (names < real.getNameCount() && Files.isDirectory(where) && !changeableByThisUser(where))
+            where = where.resolve(real.getName(names++));
+        return names;
+    }
+
+    private static SecureDirectoryStream<Path> secure(DirectoryStream<Path> opened, Path where) throws IOException {
+        if (opened instanceof SecureDirectoryStream<Path> secure) return secure;
+        opened.close();
+        throw new IOException("this system cannot open " + where + " without following links");
+    }
+
+    /// Whether this user could rename or replace something in `directory`: it may write there, or
+    /// owns it and so could give itself that right. The agent acts as this user in what the user
+    /// mounted for it.
+    private static boolean changeableByThisUser(Path directory) throws IOException {
+        return Files.isWritable(directory)
+            || Files.getAttribute(directory, "unix:uid").equals(Files.getAttribute(Path.of("/proc/self"), "unix:uid"));
     }
 
     static void createDirectory(Path path, PosixMode mode) throws IOException {

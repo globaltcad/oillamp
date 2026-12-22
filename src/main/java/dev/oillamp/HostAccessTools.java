@@ -1,22 +1,30 @@
 package dev.oillamp;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import sprouts.Association;
@@ -154,38 +162,94 @@ final class HostAccessTools {
     private static final int LISTED = 500;
 
     private static String list(HostPaths.ResolvedPath dir) throws IOException {
-        Path path = dir.hostPath();
-        if (!Files.isDirectory(path)) return dir.asked() + " is not a directory.";
-        StringBuilder out = new StringBuilder(path + "\n");
-        try (var entries = Files.list(path)) {
-            List<Path> sorted = entries.sorted().limit(LISTED).toList();
-            for (Path entry : sorted) {
+        StringBuilder out = new StringBuilder(dir.hostPath() + "\n");
+        try (SecureDirectoryStream<Path> directory = FilesystemUtil.openCheckedDirectory(dir.hostPath(), false).orElse(null)) {
+            if (directory == null) return dir.asked() + " is not a directory.";
+            List<Path> names = new ArrayList<>();
+            for (Path entry : directory) names.add(entry.getFileName());
+            for (Path name : names.stream().sorted().limit(LISTED).toList()) {
                 // A link is described as itself: its target may be outside the allowlists, and a
                 // broken one must not fail the whole listing.
-                BasicFileAttributes attributes;
+                Optional<BasicFileAttributes> found;
                 try {
-                    attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                } catch (IOException gone) {
-                    continue;   // removed while it was listed
+                    found = FilesystemUtil.attributesOf(directory, name);
+                } catch (IOException unreadable) {
+                    continue;   // such as a mounted folder whose server is gone
                 }
+                if (found.isEmpty()) continue;   // removed while it was listed
+                BasicFileAttributes attributes = found.get();
                 String kind = attributes.isDirectory() ? "dir " : attributes.isSymbolicLink() ? "link" : "file";
                 String size = attributes.isRegularFile() ? String.valueOf(attributes.size()) : "";
-                out.append(String.format("%-4s %12s  %s%n", kind, size, entry.getFileName()));
+                out.append(String.format("%-4s %12s  %s%n", kind, size, name));
             }
+        } catch (NotDirectoryException file) {
+            return dir.asked() + " is not a directory.";
         }
         return out.toString();
     }
 
     private static String stat(HostPaths.ResolvedPath path) throws IOException {
-        Path file = path.hostPath();
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return path.asked() + " does not exist.";
-        var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        return path.hostPath() + "\n"
+        return FilesystemUtil.attributesOfChecked(path.hostPath())
+                .map(attributes -> described(path.hostPath(), attributes))
+                .orElse(path.asked() + " does not exist.");
+    }
+
+    private static String described(Path file, PosixFileAttributes attributes) {
+        return file + "\n"
              + "kind        " + (attributes.isDirectory() ? "dir" : attributes.isSymbolicLink() ? "link" : "file") + "\n"
              + "size        " + attributes.size() + " bytes\n"
              + "modified    " + attributes.lastModifiedTime() + "\n"
-             + "permissions " + PosixFilePermissions.toString(
-                     Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS));
+             + "permissions " + PosixFilePermissions.toString(attributes.permissions());
+    }
+
+    /// What [#inDirectoryOf] does in the directory of a file.
+    @FunctionalInterface
+    private interface InDirectory<T> {
+        /// @param directory the file's directory, open
+        /// @param name      the file's name in it
+        T apply(SecureDirectoryStream<Path> directory, Path name) throws IOException;
+    }
+
+    /// Does `action` in the directory of a file whose path was checked, through an open handle on
+    /// exactly that directory. The agent may swap a folder in its workspace for a link at any
+    /// moment, also between the check and this, so a file on the host is never opened by its path:
+    /// the kernel would follow the link. See [FilesystemUtil#openCheckedDirectory].
+    ///
+    /// @param create whether to make the directories that are missing
+    /// @return what `action` returned; empty when the directory is not there
+    private static <T> Optional<T> inDirectoryOf(HostPaths.ResolvedPath path, boolean create, InDirectory<T> action)
+            throws IOException {
+        Path file = path.hostPath();
+        Path name = file.getFileName();
+        Path parent = file.getParent();
+        if (name == null || parent == null) throw new IOException(path.asked() + " is a directory");
+        try (SecureDirectoryStream<Path> directory = FilesystemUtil.openCheckedDirectory(parent, create).orElse(null)) {
+            return directory == null ? Optional.empty() : Optional.of(action.apply(directory, name));
+        }
+    }
+
+    private static boolean isRegularFile(SecureDirectoryStream<Path> directory, Path name) throws IOException {
+        return FilesystemUtil.attributesOf(directory, name).filter(BasicFileAttributes::isRegularFile).isPresent();
+    }
+
+    /// Opens a file for reading. Should it have become a link by now, this fails.
+    private static SeekableByteChannel openToRead(SecureDirectoryStream<Path> directory, Path name) throws IOException {
+        return directory.newByteChannel(name, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /// A whole file, or why it is not one this tool can take.
+    private static Result<byte[]> readWhole(String tool, HostPaths.ResolvedPath path, SecureDirectoryStream<Path> directory,
+                                            Path name, int largest) throws IOException {
+        if (!isRegularFile(directory, name))
+            return Result.err(HostAccessProblems.failed(tool, path.asked() + " is not a file"));
+        // To the end of the file, not to the size it says it has: that is 0 for a file in `/proc`.
+        try (InputStream in = Channels.newInputStream(openToRead(directory, name))) {
+            byte[] bytes = in.readNBytes(largest + 1);
+            if (bytes.length > largest)
+                return Result.err(HostAccessProblems.failed(tool, path.asked() + " is larger than "
+                        + largest / (1024 * 1024) + " MiB"));
+            return Result.ok(bytes);
+        }
     }
 
     /// How far into a file the binary check looks.
@@ -194,23 +258,35 @@ final class HostAccessTools {
     /// Reads at most `limit` bytes from `offset`, and never more of the file than that: a file of
     /// gigabytes costs what the agent is handed, not what the file holds.
     private static String read(HostPaths.ResolvedPath path, long offset, int limit) throws IOException {
-        Path file = path.hostPath();
-        if (!Files.isRegularFile(file)) return path.asked() + " is not a file.";
-        try (SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ)) {
-            long size = channel.size();
-            if (isBinary(readAt(channel, 0, (int) Math.min(size, SNIFFED))))
-                return path.asked() + " is not text, so it is not returned. Use it through a program instead.";
-            long from = Math.min(Math.max(0, offset), size);
-            byte[] bytes = readAt(channel, from, (int) Math.min(limit, size - from));
-            // Cut where a character ends, so the agent never gets half of one; the next read
-            // starts where this one stopped.
-            int kept = bytes.length;
-            if (from + kept < size) kept = characterBoundary(bytes);
-            String text = new String(bytes, 0, kept, StandardCharsets.UTF_8);
-            long rest = size - from - kept;
-            return "from " + path.hostPath() + ", byte " + from + " of " + size + ":\n\n" + text
-                 + (rest > 0 ? "\n\n[… " + rest + " bytes more; read on with offset=" + (from + kept) + "]" : "");
+        String notAFile = path.asked() + " is not a file.";
+        if (path.hostPath().getFileName() == null) return notAFile;
+        try {
+            return inDirectoryOf(path, false, (directory, name) -> {
+                if (!isRegularFile(directory, name)) return notAFile;
+                try (SeekableByteChannel channel = openToRead(directory, name)) {
+                    return read(path, channel, offset, limit);
+                }
+            }).orElse(notAFile);
+        } catch (NotDirectoryException file) {
+            return notAFile;
         }
+    }
+
+    private static String read(HostPaths.ResolvedPath path, SeekableByteChannel channel, long offset, int limit)
+            throws IOException {
+        long size = channel.size();
+        if (isBinary(readAt(channel, 0, (int) Math.min(size, SNIFFED))))
+            return path.asked() + " is not text, so it is not returned. Use it through a program instead.";
+        long from = Math.min(Math.max(0, offset), size);
+        byte[] bytes = readAt(channel, from, (int) Math.min(limit, size - from));
+        // Cut where a character ends, so the agent never gets half of one; the next read
+        // starts where this one stopped.
+        int kept = bytes.length;
+        if (from + kept < size) kept = characterBoundary(bytes);
+        String text = new String(bytes, 0, kept, StandardCharsets.UTF_8);
+        long rest = size - from - kept;
+        return "from " + path.hostPath() + ", byte " + from + " of " + size + ":\n\n" + text
+             + (rest > 0 ? "\n\n[… " + rest + " bytes more; read on with offset=" + (from + kept) + "]" : "");
     }
 
     private static byte[] readAt(SeekableByteChannel channel, long position, int length) throws IOException {
@@ -245,34 +321,50 @@ final class HostAccessTools {
     // ─── writing ──────────────────────────────────────────────────────────────────────────
 
     private static Result<String> write(String tool, HostPaths.ResolvedPath path, byte[] content) throws IOException {
-        Path file = path.hostPath();
-        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS))
+        return inDirectoryOf(path, true, (directory, name) -> write(tool, path, directory, name, content)).orElseThrow();
+    }
+
+    /// Writes the file `name` in its open directory: to a temporary file there, which then takes
+    /// the name. Both happen through the handle, so the file cannot land anywhere else.
+    private static Result<String> write(String tool, HostPaths.ResolvedPath path, SecureDirectoryStream<Path> directory,
+                                        Path name, byte[] content) throws IOException {
+        if (FilesystemUtil.attributesOf(directory, name).filter(BasicFileAttributes::isDirectory).isPresent())
             return Result.err(HostAccessProblems.failed(tool, path.asked() + " is a directory"));
         // A file that is a link is replaced, not written through: the target was never part of
         // what the checker was shown, so there is no verdict about it. What is written is never
         // executable, whatever was there before.
-        Set<PosixFilePermission> permissions = permissionsToWriteWith(file);
-        Path parent = file.getParent();
-        if (parent != null) Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, ".oillamp-write-", ".tmp",
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        Set<PosixFilePermission> permissions = permissionsToWriteWith(directory, name);
+        Path temporary = Path.of(".oillamp-write-" + UUID.randomUUID() + ".tmp");
         try {
-            Files.write(temporary, content);
-            Files.setPosixFilePermissions(temporary, permissions);
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            try (SeekableByteChannel out = directory.newByteChannel(temporary,
+                    Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
+                ByteBuffer buffer = ByteBuffer.wrap(content);
+                while (buffer.hasRemaining()) out.write(buffer);
+            }
+            directory.getFileAttributeView(temporary, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                     .setPermissions(permissions);
+            directory.move(temporary, directory, name);
         } finally {
-            Files.deleteIfExists(temporary);
+            try {
+                directory.deleteFile(temporary);
+            } catch (NoSuchFileException renamed) {
+                // The usual case: the temporary file has its final name now.
+            }
         }
-        return Result.ok("wrote " + content.length + " bytes to " + file);
+        return Result.ok("wrote " + content.length + " bytes to " + path.hostPath());
     }
 
     /// The permissions a file is written with: those of the file it replaces, without the ones to
     /// execute it, or `rw-r--r--` where there is no file yet. A write replaces the file by a new
     /// one, which must not be readable by anyone the old one was not: a file of secrets that only
     /// its owner could read stays that.
-    private static Set<PosixFilePermission> permissionsToWriteWith(Path file) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return PosixFilePermissions.fromString("rw-r--r--");
-        Set<PosixFilePermission> kept = EnumSet.copyOf(Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS));
+    private static Set<PosixFilePermission> permissionsToWriteWith(SecureDirectoryStream<Path> directory, Path name)
+            throws IOException {
+        if (!isRegularFile(directory, name)) return PosixFilePermissions.fromString("rw-r--r--");
+        Set<PosixFilePermission> kept = EnumSet.noneOf(PosixFilePermission.class);
+        kept.addAll(directory.getFileAttributeView(name, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                             .readAttributes().permissions());
         kept.removeAll(Set.of(PosixFilePermission.OWNER_EXECUTE, PosixFilePermission.GROUP_EXECUTE,
                               PosixFilePermission.OTHERS_EXECUTE));
         return kept;
@@ -284,14 +376,19 @@ final class HostAccessTools {
     /// Replaces the one place `oldText` occurs in a text file with `newText`, and writes the file
     /// as [#write] does. No match, or more than one, changes nothing: a replacement in the wrong
     /// one of two places is worse than none, and the agent can give more of the text around it.
+    ///
+    /// The file is read and written through one handle on its directory, so what is written is an
+    /// edit of the file that was read.
     private static Result<String> edit(HostPaths.ResolvedPath path, String oldText, String newText) throws IOException {
-        Path file = path.hostPath();
-        if (!Files.isRegularFile(file))
-            return Result.err(HostAccessProblems.failed("host_edit_file", path.asked() + " is not a file"));
-        if (Files.size(file) > LARGEST_EDIT)
-            return Result.err(HostAccessProblems.failed("host_edit_file", path.asked() + " is larger than "
-                    + LARGEST_EDIT / (1024 * 1024) + " MiB"));
-        byte[] bytes = Files.readAllBytes(file);
+        return inDirectoryOf(path, false, (directory, name) -> edit(path, directory, name, oldText, newText))
+                .orElseGet(() -> Result.err(HostAccessProblems.failed("host_edit_file", path.asked() + " is not a file")));
+    }
+
+    private static Result<String> edit(HostPaths.ResolvedPath path, SecureDirectoryStream<Path> directory, Path name,
+                                       String oldText, String newText) throws IOException {
+        Result<byte[]> whole = readWhole("host_edit_file", path, directory, name, LARGEST_EDIT);
+        if (!(whole instanceof Result.Ok<byte[]>(byte[] bytes, var ignored)))
+            return Result.err(whole.problems().first());
         if (isBinary(java.util.Arrays.copyOf(bytes, Math.min(bytes.length, SNIFFED))))
             return Result.err(HostAccessProblems.failed("host_edit_file", path.asked() + " is not text"));
         String text = new String(bytes, StandardCharsets.UTF_8);
@@ -303,10 +400,10 @@ final class HostAccessTools {
             return Result.err(HostAccessProblems.failed("host_edit_file",
                     "old_text occurs more than once in " + path.asked() + "; include more of the lines around it"));
         String edited = text.substring(0, first) + newText + text.substring(first + oldText.length());
-        Result<String> written = write("host_edit_file", path, edited.getBytes(StandardCharsets.UTF_8));
+        Result<String> written = write("host_edit_file", path, directory, name, edited.getBytes(StandardCharsets.UTF_8));
         return written instanceof Result.Ok<String>
                 ? Result.ok("replaced " + oldText.length() + " characters with " + newText.length()
-                            + " in " + file + ", at character " + first)
+                            + " in " + path.hostPath() + ", at character " + first)
                 : written;
     }
 
@@ -331,7 +428,7 @@ final class HostAccessTools {
     /// Copies a file from the host into the agent's home, as data: `rw-r--r--`, never
     /// executable.
     ///
-    /// The host file is read where it was resolved and checked. The agent's home is the agent's
+    /// The host file is read where it was resolved and checked, through [#inDirectoryOf]. The agent's home is the agent's
     /// to change, so the copy is written as [FilesystemUtil#replaceInAgentHome] writes: one
     /// directory at a time, never through a link. A link the agent planted at the destination is
     /// replaced by the copy; a link at a directory on the way refuses the copy. The write stays in
@@ -341,12 +438,11 @@ final class HostAccessTools {
         if (!(destination instanceof Result.Ok<Path>(Path relative, var ignored)))
             return Result.err(HostAccessProblems.failed("host_copy_in", to + " is not a file in the sandbox's home"));
         Path file = from.hostPath();
-        if (!Files.isRegularFile(file))
-            return Result.err(HostAccessProblems.failed("host_copy_in", from.asked() + " is not a file"));
-        if (Files.size(file) > LARGEST_COPY)
-            return Result.err(HostAccessProblems.failed("host_copy_in", from.asked() + " is larger than "
-                    + LARGEST_COPY / (1024 * 1024) + " MiB"));
-        byte[] bytes = Files.readAllBytes(file);
+        Result<byte[]> whole = inDirectoryOf(from, false, (directory, name) ->
+                readWhole("host_copy_in", from, directory, name, LARGEST_COPY))
+                .orElseGet(() -> Result.err(HostAccessProblems.failed("host_copy_in", from.asked() + " is not a file")));
+        if (!(whole instanceof Result.Ok<byte[]>(byte[] bytes, var unused)))
+            return Result.err(whole.problems().first());
         try {
             SandboxFile target = sandboxFile(relative);
             FilesystemUtil.replaceInAgentHome(target.root(), target.relative(), bytes, PosixMode.PUBLIC_FILE);

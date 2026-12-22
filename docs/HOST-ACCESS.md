@@ -266,10 +266,12 @@ and the tools do not exist. A model that tries to call one gets pi's own "no suc
    after the checker, and the request plus the run's activity as its message. The agent's conversation text never enters it. Without a checker, a request that
    passed the deterministic checks goes straight on.
 5. **Verdict handling.** Deny ends the request. Allow goes to the person when the guards end with
-   the user and the request is a command or lies outside the allowlists. Then it runs, after a
-   second deterministic pass
-   for the write/open tools: the path is re-resolved immediately before the effect, so that a
-   symlink swapped in while the model was thinking does not redirect it.
+   the user and the request is a command or lies outside the allowlists. The person is shown the whole command,
+   the text of a write or an edit, and the real path where a link leads elsewhere than the path
+   reads. Then it runs, after a second deterministic pass: the path is re-resolved immediately
+   before the effect, so that a symlink swapped in while the model was thinking is refused. One
+   swapped in after that pass does not redirect a read or a write either: the file is reached
+   from `/` down, one directory at a time, and a link on the way fails the request.
 6. The result, or the refusal with the checker's reason, goes back to the agent as the tool
    result. It is written to the log, and reported as an event.
 

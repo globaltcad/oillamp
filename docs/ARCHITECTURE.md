@@ -1396,11 +1396,21 @@ A rule matches when every criterion it lists matches. A rule with no criteria ma
 
 How a connection is decided:
 
-1. The host name is resolved **on the host** into addresses (or used as is, if it is an address).
-2. For each address, in the resolver's order, the rules are checked top to bottom. The first
+1. For a host name, the rules are first read with the host and port alone
+   (`NetworkPolicyUtil.refusalWithoutLookup`). When no address could make the policy allow the
+   connection, it is denied here, and the name is never looked up. A lookup tells the DNS server of
+   whoever owns the name what was asked, so an agent could otherwise send data out in the names it
+   asks for, even from a lamp with `default = "deny"`.
+2. The host name is resolved **on the host** into addresses (or used as is, if it is an address).
+3. For each address, in the resolver's order, the rules are checked top to bottom. The first
    matching rule decides; if none matches, the default decides.
-3. The proxy connects to the first allowed address. If none is allowed, the connection is denied,
+4. The proxy connects to the first allowed address. If none is allowed, the connection is denied,
    and the reported rule is the one that decided the first address.
+
+An `allow` rule with `cidrs` and no `hosts` could match any name, so every name is looked up in a
+lamp that has one. So is one with `default = "allow"`, except for the names a rule denies by
+`hosts`, or where a rule denies `0.0.0.0/0` and `::/0`. Allow by `hosts` where the agent must not be able to cause lookups of names it
+makes up.
 
 Deciding per address, not per name, is what makes "allow the web" safe: a public name that points
 at `127.0.0.1` or a private address is refused because of where it points.
@@ -2130,7 +2140,15 @@ returns an `Answer`: `Done`, `Refused` or `Failed`. `HostMcp` writes each as a t
    or unreachable is a refusal. With `"allowlists"` no model is asked at all.
 6. When the guards are `"allowlists_checker_user"`, a command, and an allowed request outside the
    allowlists, goes to the person as a `Question.HostRequest` (see "Asking the person" below).
-7. `HostAccessTools.perform` does the work, after the paths are resolved once more.
+7. `HostAccessTools.perform` does the work, after the paths are resolved once more. The agent can
+   swap a folder in a mounted workspace for a link at any moment, also after that, so the tools
+   that read or write a file on the host never open it by its path: `FilesystemUtil.openCheckedDirectory`
+   opens the resolved path one directory at a time and refuses a link at each, and the file is
+   read, or written and renamed, through the handle on its directory. Two things still go by path:
+   making a missing directory (an empty one could appear elsewhere), and what another program is
+   given, the file `host_show` opens and the directory `host_bash` starts in. Opening a directory
+   this way needs permission to read it, so a file in one that may only be passed through (`--x`)
+   is not reached.
    `host_copy_in` writes into the agent's home with `FilesystemUtil.replaceInAgentHome`, one
    directory at a time through handles that refuse links, as oillamp writes its own files
    there; a link at the file itself is replaced, not written through. A command runs
@@ -2187,7 +2205,10 @@ remove.
 Some decisions belong to the person at the session. Each is a `Question`, a sealed type with two
 cases: `Question.HostRequest` (a host request the checker allowed) and `Question.PublishPort` (a
 port the agent opened, with `web.publish = "ask"`). A question's `text()` is
-what the person sees and answers by, and also its key while it waits.
+what the person sees and answers by, and also its key while it waits. For a host request
+it is all of what they would allow: the whole command, the text of a write or an edit, and the real
+path where the one the agent wrote leads through a link. The terminal prints it whole, each line
+behind a `│` and wrapped behind a `┆`, with invisible characters written as codes such as `\x1b`.
 
 1. Whoever needs the answer calls `Supervisor.awaitAnswered(question)`, which keeps one future per
    question text and posts `SessionEvent.QuestionAsked`.

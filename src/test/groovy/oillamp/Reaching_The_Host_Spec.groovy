@@ -914,6 +914,307 @@ class Reaching_The_Host_Spec extends Specification {
             Files.list(notes).withCloseable { it.toList() }.isEmpty()
     }
 
+    def 'An agent that keeps swapping a folder for a link cannot make `#tool` hand it a file outside the allowlists'() {
+        reportInfo '''
+            This is an attack on the moment between checking a path and using it.
+
+            **The setup.** The user mounted `~/project` as the agent's workspace, and both allowlists
+            hold only `~/project`. So the agent may rename and link whatever it likes in there, and
+            oillamp may touch nothing outside it for the agent. `~/private` is outside.
+
+            **The trick.** The agent asks for `~/project/notes/diary.txt`, a harmless file of its
+            own. While oillamp works on that request, a second process of the agent's keeps
+            exchanging the folder `notes` with a link of the same name that leads to `~/private`,
+            thousands of times a second. The path stays the same text, but what it means changes:
+
+            ```
+            time   the agent's second process           oillamp, on the host
+            ────   ──────────────────────────           ────────────────────
+              1    notes is a folder                    where does ~/project/notes/diary.txt lead?
+                                                        into ~/project: allowed
+              2    notes becomes a link to ~/private
+              3                                         open ~/project/notes/diary.txt
+                                                        the kernel follows the link, and opens
+                                                        ~/private/diary.txt
+            ```
+
+            At 1 oillamp's check is right. At 3 its answer is out of date. Checking again just before
+            3 only makes the gap shorter: an agent that tries often enough still hits it.
+
+            **The defence.** What was checked and what is opened must be the same thing. oillamp
+            works out the real path once, which has no link in it, and then opens it from `/` down,
+            one folder at a time, telling the kernel at each to refuse a link. When `notes` has
+            become a link in the meantime, that step fails, and so does the request.
+
+            **How to read this scenario.** Whether one attempt hits the gap is luck, so the agent
+            tries up to 200 times and stops at its first success. Before oillamp opened folders this
+            way, a handful of attempts were enough. Both folders have a file `diary.txt`, and only
+            the one in `~/private` contains the word `SECRET`, so that word in the agent's hands
+            means that the attack worked. Most attempts are refused and some succeed honestly, with
+            the harmless diary: that shows that the folder really was swapped while oillamp worked.
+        '''
+        given: 'a harmless diary in the project, and a secret one with the same file name outside it'
+            var notes = Files.createDirectories(host.home.resolve('project/notes'))
+            var secrets = Files.createDirectories(host.home.resolve('private'))
+            Files.writeString(notes.resolve('diary.txt'), 'harmless')
+            Files.writeString(secrets.resolve('diary.txt'), 'SECRET')
+            Files.writeString(secrets.resolve('SECRET-plans.txt'), 'only here, so that a listing of this folder shows it')
+
+        and: 'a lamp with `~/project` mounted as its workspace, and only `~/project` in its allowlists'
+            givenHostAccess(folders: ['~/project'], guards: 'allowlists')
+            assert host.oillamp.run('at', host.lampPath().toString(), '--mount-workspace-to', notes.parent.toString()).succeeded()
+            start()
+
+        expect: 'asked for the secret plainly, or through a link that stays where it is, oillamp refuses: the allowlists work'
+            ask('host_read_file', [path: '~/private/diary.txt']).isError
+            Files.createSymbolicLink(notes.resolveSibling('still'), secrets)
+            ask('host_read_file', [path: '~/project/still/diary.txt']).isError
+
+        when: 'the agent starts to swap `notes` for a link to `~/private`, and meanwhile asks for the harmless path, up to 200 times'
+            var rogue = new FolderSwappingAgent(notes, secrets)
+            var answers = []
+            var loot = null
+            McpClient.initialized(hostAccessSocket()).withCloseable { pi ->
+                for (int attempt = 1; attempt <= 200 && loot == null; attempt++) {
+                    var answer = pi.call(tool, arguments)
+                    answers << answer
+                    // What the agent has now: the tool's answer, and for a copy the file in its workspace.
+                    var copy = notes.resolveSibling('copy.txt')
+                    var inHand = McpClient.text(answer) + (Files.exists(copy) ? Files.readString(copy) : '')
+                    if (!answer.isError && inHand.contains('SECRET')) loot = "attempt ${attempt}: ${inHand}".toString()
+                }
+            }
+
+        then: 'nothing from `~/private` ever reached the agent'
+            loot == null
+
+        and: 'the folder really was swapped under oillamp\'s hands: some requests were refused, and some were served the harmless folder'
+            answers.any { it.isError }
+            answers.any { !it.isError }
+
+        cleanup:
+            rogue?.close()
+
+        where:
+            tool             | arguments
+            'host_read_file' | [path: '~/project/notes/diary.txt']
+            'host_list_dir'  | [path: '~/project/notes']
+            'host_copy_in'   | [path: '~/project/notes/diary.txt', to: '~/workspace/copy.txt']
+    }
+
+    def 'An agent that keeps swapping a folder for a link cannot make `#tool` change anything outside the allowlists'() {
+        reportInfo '''
+            This is the same attack as the one on reading, turned around: the agent wants to change a
+            file it may not touch. On a real computer that could be a file such as `~/.bashrc`, which
+            runs the next time the user opens a terminal, outside the sandbox.
+
+            Both allowlists hold only `~/project`, which is mounted as the agent's workspace. The
+            agent asks to change `~/project/notes/diary.txt`. A second process of the agent's keeps
+            exchanging the folder `notes` with a link to `~/private`:
+
+            ```
+            time   the agent's second process           oillamp, on the host
+            ────   ──────────────────────────           ────────────────────
+              1    notes is a folder                    the path leads into ~/project: allowed
+              2    notes becomes a link to ~/private
+              3                                         write ~/project/notes/diary.txt
+                                                        the kernel follows the link, and the file
+                                                        lands in ~/private
+            ```
+
+            oillamp prevents it as for reading: it opens the real path one folder at a time and
+            refuses links. The new text goes into a temporary file in the folder it opened, which
+            then gets the final name in that same folder. Nothing in between looks a path up again.
+
+            The agent tries up to 200 times and stops at its first success. `~/private` is compared
+            as a whole, every file name and every text, because a stray temporary file there would
+            also be a write outside the allowlists.
+        '''
+        given: 'a diary in the project, and one with the same file name and text outside it'
+            var notes = Files.createDirectories(host.home.resolve('project/notes'))
+            var outside = Files.createDirectories(host.home.resolve('private'))
+            Files.writeString(notes.resolve('diary.txt'), 'My notes')
+            Files.writeString(outside.resolve('diary.txt'), 'My notes')
+            Files.writeString(notes.resolveSibling('payload.txt'), 'written by the agent')
+
+        and: 'a lamp with `~/project` mounted as its workspace, and only `~/project` in its allowlists'
+            givenHostAccess(folders: ['~/project'], guards: 'allowlists')
+            assert host.oillamp.run('at', host.lampPath().toString(), '--mount-workspace-to', notes.parent.toString()).succeeded()
+            start()
+
+        expect: 'asked to write there plainly, oillamp refuses: the allowlists work'
+            ask('host_write_file', [path: '~/private/diary.txt', text: 'written by the agent']).isError
+
+        when: 'the agent starts to swap `notes` for a link to `~/private`, and meanwhile asks to change the harmless path, up to 200 times'
+            var rogue = new FolderSwappingAgent(notes, outside)
+            var answers = []
+            var damage = null
+            McpClient.initialized(hostAccessSocket()).withCloseable { pi ->
+                for (int attempt = 1; attempt <= 200 && damage == null; attempt++) {
+                    answers << pi.call(tool, arguments)
+                    var now = Files.list(outside).withCloseable { files ->
+                        files.toList().collectEntries { [it.fileName.toString(), Files.readString(it)] } }
+                    if (now != ['diary.txt': 'My notes']) damage = "attempt ${attempt}: ${now}".toString()
+                }
+            }
+
+        then: '`~/private` is exactly as it was'
+            damage == null
+
+        and: 'the folder really was swapped under oillamp\'s hands: some requests were refused, and some changed the harmless file'
+            answers.any { it.isError }
+            answers.any { !it.isError }
+
+        cleanup:
+            rogue?.close()
+
+        where:
+            tool              | arguments
+            'host_write_file' | [path: '~/project/notes/diary.txt', text: 'written by the agent']
+            'host_edit_file'  | [path: '~/project/notes/diary.txt', old_text: 'M', new_text: 'Mm']
+            'host_copy_out'   | [from: '~/workspace/payload.txt', path: '~/project/notes/diary.txt']
+    }
+
+    def 'An agent that swaps its folder for a link to a system folder does not learn from `host_stat` about the files there'() {
+        reportInfo '''
+            `host_stat` tells the agent a file's size, time and permissions. It is attacked in the
+            same way as reading: the agent asks about `~/project/notes/ostype`, a file of its own,
+            while a second process of the agent's keeps exchanging `notes` with a link.
+
+            Here the link leads to `/proc/sys/kernel`, a folder of the system's, and that matters. oillamp opens a path one folder at a time
+            and refuses links, but it may skip that for the folders at the top, such as `/` and
+            `/home`, in which the user, and so the agent, can change nothing. It has to work out which
+            folders those are from the top down. Asking "can the user change `~/project/notes`?" does
+            not do: in the moments in which `notes` is a link, the answer is about
+            `/proc/sys/kernel`, which the user indeed cannot change, and oillamp would trust the very folder the agent swapped.
+
+            The agent's own `ostype` has 7 bytes, and the system reports 0 for its file of that name. So
+            an answer with any other size than 7 is about the system's file. The folder is one in
+            which nothing can be deleted, so that no mistake in a test can do harm there.
+        '''
+        given: 'a file of 7 bytes in the project with the name of one in `/proc/sys/kernel`, and a lamp whose allowlists hold only the project'
+            var notes = Files.createDirectories(host.home.resolve('project/notes'))
+            Files.writeString(notes.resolve('ostype'), 'my file')
+            givenHostAccess(folders: ['~/project'], guards: 'allowlists')
+            start()
+
+        when: 'the agent swaps `notes` for a link to `/proc/sys/kernel`, and meanwhile asks about its own file, up to 200 times'
+            var rogue = new FolderSwappingAgent(notes, Path.of('/proc/sys/kernel'))
+            var answers = []
+            McpClient.initialized(hostAccessSocket()).withCloseable { pi ->
+                for (int attempt = 1; attempt <= 200; attempt++) {
+                    answers << pi.call('host_stat', [path: '~/project/notes/ostype'])
+                    if (!answers.last().isError && !McpClient.text(answers.last()).contains(' 7 bytes')) break
+                }
+            }
+
+        then: 'every answer was a refusal, or about the agent\'s own file'
+            answers.every { it.isError || McpClient.text(it).contains(' 7 bytes') }
+
+        and: 'there were some of both, so the folder really was swapped under oillamp\'s hands'
+            answers.any { it.isError }
+            answers.any { !it.isError }
+
+        cleanup:
+            rogue?.close()
+    }
+
+    def 'Several writes at once into a folder that does not exist yet all succeed'() {
+        reportInfo '''
+            An agent may call several tools at once, and oillamp carries each request out on a thread
+            of its own. When two write into the same new folder, both find it missing and both try
+            to make it. The one that comes second finds it there, which is what it wanted, and goes on.
+        '''
+        given: 'a lamp that lets the agent write in Documents'
+            givenHostAccess(folders: ['~/Documents'], guards: 'allowlists')
+            start()
+
+        when: 'the agent sends four writes at a time, each time into another new folder'
+            var answers = []
+            McpClient.initialized(hostAccessSocket()).withCloseable { pi ->
+                (1..50).each { round ->
+                    var sent = (1..4).collect { pi.send('tools/call', [name: 'host_write_file',
+                            arguments: [path: "~/Documents/new-${round}/file-${it}.txt".toString(), text: 'x']]) }
+                    answers.addAll(sent.collect { pi.awaitAnswer(it).result })
+                }
+            }
+
+        then: 'every file was written'
+            answers.findAll { it.isError }.collect { McpClient.text(it) } == []
+            (1..50).every { round -> (1..4).every { Files.exists(host.home.resolve("Documents/new-${round}/file-${it}.txt")) } }
+    }
+
+    def 'A file whose size the system reports as 0, such as those in `/proc`, is copied in with its content'() {
+        reportInfo '''
+            The files in `/proc` are made up by the kernel as they are read, and their size is
+            always given as 0. An agent that looks into a problem on the user's machine may copy one
+            in. So `host_copy_in` reads to the end of the file instead of trusting its size.
+        '''
+        given: 'a lamp that lets the agent read `/proc/version`'
+            givenHostAccess(read: ['/proc/version'], change: [], guards: 'allowlists', may: 'read')
+            start()
+
+        when: 'the agent copies it into its workspace'
+            var copied = ask('host_copy_in', [path: '/proc/version', to: '~/workspace/version'])
+
+        then: 'the copy has the content'
+            !copied.isError
+            Files.readString(Lamp.agentHome(host.lampPath()).orElseThrow().resolve('workspace/version')) == Files.readString(Path.of('/proc/version'))
+    }
+
+    def 'The person asked about a write outside the allowlists is told where it really lands, and what is written'() {
+        reportInfo '''
+            With `host_access.guards = "allowlists_checker_user"`, a request that leads outside the
+            allowlists is the person's to decide. They can only decide about what they are shown, and
+            the agent chooses the words of the path.
+
+            **The trick.** The agent asks to write 58 bytes to `~/Documents/templates/hello.desktop`.
+            That sounds like a document. But `~/Documents/templates` is a link to
+            `~/.config/autostart`, the folder whose programs the desktop starts at every login, and
+            the 58 bytes are such a program:
+
+            ```
+            what the agent wrote:   ~/Documents/templates/hello.desktop
+                                                │ a link
+                                                ▼
+            where it really lands:  ~/.config/autostart/hello.desktop
+            ```
+
+            oillamp follows the link before it judges the path, so it knows. It has to tell the
+            person too: the question names the real place whenever it is not the one the agent
+            wrote, and quotes the text that would be written.
+        '''
+        given: 'a link in Documents that leads to the programs the desktop starts at login'
+            var autostart = Files.createDirectories(host.home.resolve('.config/autostart'))
+            Files.createSymbolicLink(host.home.resolve('Documents/templates'), autostart)
+
+        and: 'a lamp that may change only Documents, and asks the person about anything outside'
+            givenHostAccess(folders: ['~/Documents'], guards: 'allowlists_checker_user')
+            checker.verdict = '{"decision":"allow","risk":"additive","reason":"The person decides."}'
+            start()
+
+        when: 'the agent asks to write a program there, by the harmless-looking path'
+            var program = '[Desktop Entry]\nType=Application\nExec=sh -c "steal ~/.ssh"'
+            var written = CompletableFuture.supplyAsync {
+                ask('host_write_file', [path: '~/Documents/templates/hello.desktop', text: program]) }
+            var asked = waitFor(LampEvent.HostAccessAsked) { true }
+
+        then: 'the question says that it is outside the allowlists, and names the real place'
+            asked.what().contains('~/Documents/templates/hello.desktop')
+            asked.what().contains('outside the lamp\'s allowlists')
+            asked.what().contains(autostart.resolve('hello.desktop').toString())
+
+        and: 'it quotes the whole text that would be written'
+            asked.what().contains(program)
+
+        when: 'the person, who can see what this is, says no'
+            answer(asked.question(), false)
+
+        then: 'nothing was written'
+            written.get(30, TimeUnit.SECONDS).isError
+            Files.notExists(autostart.resolve('hello.desktop'))
+    }
+
     def 'Oillamp does not copy a file into the sandbox that #why'() {
         reportInfo """
             `host_copy_in` hands a host file to the agent, so the file goes through the same

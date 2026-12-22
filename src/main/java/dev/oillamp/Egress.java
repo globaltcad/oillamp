@@ -269,11 +269,16 @@ final class Egress implements AutoCloseable {
         }
     }
 
-    /// `CONNECT host:port`, used for HTTPS and therefore most real traffic: resolve, check the
-    /// policy, connect, answer `200`, then copy bytes both ways until one side closes. Nothing
+    /// `CONNECT host:port`, used for HTTPS and therefore most real traffic: check
+    /// whether the policy could allow it, resolve, check the policy, connect, answer `200`, then copy bytes both ways until one side closes. Nothing
     /// in the tunnel is read.
     private void tunnel(SocketChannel client, InputStream in, OutputStream out,
                         Head head, Instant started) throws IOException {
+        Optional<NetworkPolicyUtil.Verdict> refusal = refusalWithoutLookup(head);
+        if (refusal.isPresent()) {
+            refuse(out, head, refusal.get(), started);
+            return;
+        }
         Resolution resolution = resolve(head.host());
         if (resolution.failed()) {
             respond(out, 502, "oillamp: cannot resolve " + head.host());
@@ -284,10 +289,7 @@ final class Egress implements AutoCloseable {
         }
         NetworkPolicyUtil.Verdict verdict = NetworkPolicyUtil.decide(policyNow(), head.host(), head.port(), resolution.addresses());
         if (!verdict.allowed()) {
-            respond(out, 403, verdict.explain(head.host(), head.port()));
-            record(new Journey(Instant.now(), "proxy", "CONNECT", head.host(), head.port(),
-                    verdict.address(), verdict.decision(), verdict.rule(), 0, 0,
-                    Duration.between(started, Instant.now())));
+            refuse(out, head, verdict, started);
             return;
         }
         Socket upstream;
@@ -324,6 +326,11 @@ final class Egress implements AutoCloseable {
     /// keep-alive to manage.
     private void forwardHttp(SocketChannel client, InputStream in, OutputStream out, Head head, Instant started)
             throws IOException {
+        Optional<NetworkPolicyUtil.Verdict> refusal = refusalWithoutLookup(head);
+        if (refusal.isPresent()) {
+            refuse(out, head, refusal.get(), started);
+            return;
+        }
         Resolution resolution = resolve(head.host());
         if (resolution.failed()) {
             respond(out, 502, "oillamp: cannot resolve " + head.host());
@@ -334,10 +341,7 @@ final class Egress implements AutoCloseable {
         }
         NetworkPolicyUtil.Verdict verdict = NetworkPolicyUtil.decide(policyNow(), head.host(), head.port(), resolution.addresses());
         if (!verdict.allowed()) {
-            respond(out, 403, verdict.explain(head.host(), head.port()));
-            record(new Journey(Instant.now(), "proxy", head.method(), head.host(), head.port(),
-                    verdict.address(), verdict.decision(), verdict.rule(), 0, 0,
-                    Duration.between(started, Instant.now())));
+            refuse(out, head, verdict, started);
             return;
         }
         Socket upstream;
@@ -366,6 +370,21 @@ final class Egress implements AutoCloseable {
                     verdict.address(), verdict.decision(), verdict.rule(), up.get(), down.get(),
                     Duration.between(started, Instant.now())));
         }
+    }
+
+    /// The policy's refusal of a host name that no address could change, before anything asks a DNS
+    /// server for it. An address needs no lookup, and is judged as the address it is.
+    private Optional<NetworkPolicyUtil.Verdict> refusalWithoutLookup(Head head) {
+        return IpAddress.parse(head.host()).isPresent() ? Optional.empty()
+                : NetworkPolicyUtil.refusalWithoutLookup(policyNow(), head.host(), head.port());
+    }
+
+    /// Answers a request the policy denies, and records it.
+    private void refuse(OutputStream out, Head head, NetworkPolicyUtil.Verdict verdict, Instant started) throws IOException {
+        respond(out, 403, verdict.explain(head.host(), head.port()));
+        record(new Journey(Instant.now(), "proxy", head.method(), head.host(), head.port(),
+                verdict.address(), verdict.decision(), verdict.rule(), 0, 0,
+                Duration.between(started, Instant.now())));
     }
 
     // ─── the model relay ───────────────────────────────────────────────────────────────────

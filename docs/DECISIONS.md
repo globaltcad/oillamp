@@ -56,6 +56,14 @@ IPv6 local ranges, and the networks the host is on. Each host name is resolved o
 refused by where it points, not trusted by what it is called. That is what makes "allow the web"
 safe for the host. *(part of D-12)*
 
+A name is looked up only when some address could make the policy allow the connection. A lookup
+is a message to whoever owns the name, so one made for a connection that is refused anyway would be
+a way out of a lamp without a network. *(added on 2026-12-22)*
+
+*Given up:* a name refused this way is reported by the rule that refuses its host and port, or
+`(default)`, also when its address would have matched a more telling rule, and a name that does not
+exist is reported as denied rather than unresolved, also on the terminal.
+
 ### Forwards are an explicit exception to the policy
 
 A forward connects one fixed port inside the sandbox to one target you configured, such as a

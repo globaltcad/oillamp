@@ -476,13 +476,15 @@ final class ConsoleRenderer {
                     + colour(YELLOW, "✗ refused ") + refused.tool() + ": "
                     + shortened(refused.why(), 120)
                 );
-            // Each question says how to answer it, by its id.
-            case LampEvent.HostAccessAsked asked ->
-                printLine(
-                    area("host access")
-                    + colour(YELLOW, "◉ ") + "the agent asks you to allow " + asked.tool() + ": "
-                    + shortened(asked.what(), 120) + " `oillamp agent <dir> allow|deny " + asked.question() + "`"
-                );
+            // Each question says how to answer it, by its id. What the person is asked to allow is
+            // never shortened: an agent would put what it is after where the text is cut.
+            case LampEvent.HostAccessAsked asked -> {
+                printLine(area("host access") + colour(YELLOW, "◉ ") + "the agent asks you to allow " + asked.tool() + ":");
+                Tuple<String> rows = quoted(asked.what());
+                for (String row : rows) printLine(row);
+                printLine("    " + (rows.size() > 20 ? "all " + rows.size() + " lines above are what you would allow; " : "")
+                        + "answer with `oillamp agent <dir> allow|deny " + asked.question() + "`");
+            }
             case LampEvent.WebPortAsked asked ->
                 printLine(
                     area("web")
@@ -552,6 +554,32 @@ final class ConsoleRenderer {
     /// without control characters, and at most `most` characters long.
     private static String shortened(String text, int most) {
         return UntrustedTextUtil.oneLine(text, most);
+    }
+
+    /// Text the agent wrote and the person decides about, in rows that fit the terminal, with
+    /// nothing left out. A line starts behind `│`, and goes on behind `┆` where the terminal is too
+    /// narrow for it, so that none of it starts at the edge, where oillamp's own lines do. Only `\n`
+    /// ends a line, as in bash.
+    private Tuple<String> quoted(String text) {
+        int room = Math.max(20, width - 7);
+        Tuple<String> rows = Tuple.of(String.class);
+        for (String line : text.split("\n", -1)) {
+            StringBuilder row = new StringBuilder("    │ ");
+            int used = 0;
+            for (int character : UntrustedTextUtil.withCodes(line).codePoints().toArray()) {
+                // Beyond the Latin, Greek and Cyrillic letters, a character may be two columns wide.
+                int columns = character < 0x1100 ? 1 : 2;
+                if (used + columns > room) {
+                    rows = rows.add(row.toString());
+                    row = new StringBuilder("    ┆ ");
+                    used = 0;
+                }
+                row.appendCodePoint(character);
+                used += columns;
+            }
+            rows = rows.add(row.toString());
+        }
+        return rows;
     }
 
     private static String seconds(Duration took) {

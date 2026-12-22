@@ -47,8 +47,8 @@ sealed interface SessionAction {
             case BeginShutdown shutdown -> "shut the session down — " + shutdown.reason().describe();
             case Announce announce -> "tell the user: " + announce.event().getClass().getSimpleName();
             case Exit exit -> "exit " + exit.status().code();
-            case AskTheUser asked -> "ask the user: " + asked.question().text();
-            case DeclineQuestion declined -> "decline, unasked: " + declined.question().text() + " — " + declined.why();
+            case AskTheUser asked -> "ask the user: " + asked.question().recalled();
+            case DeclineQuestion declined -> "decline, unasked: " + declined.question().recalled() + " — " + declined.why();
         };
     }
 }

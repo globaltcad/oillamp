@@ -17,6 +17,11 @@ sealed interface Question {
     /// What the person is shown.
     String text();
 
+    /// The question on one line, cut to a length, for a remark or a log line that only recalls it.
+    /// [#text()] is the agent's words, as it wrote them: it can have many lines, and characters
+    /// that steer a terminal.
+    default String recalled() { return UntrustedTextUtil.oneLine(text(), 120); }
+
     /// Where the session's remark about the answer belongs, such as `host access`.
     default String area() {
         return switch (this) {

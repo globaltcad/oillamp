@@ -327,7 +327,9 @@ public sealed interface LampEvent {
     /// `oillamp agent <dir> allow|deny <question>`.
     ///
     /// @param question the question's id, which the answer names
-    /// @param what     what is about to happen, in words, and where, to show the person
+    /// @param what     what is about to happen, in words, and where, to show the person: whole, as the
+    ///                 agent would put what it is after where a program cuts it. It can have many
+    ///                 lines, such as those of a command or of the text to be written
     record HostAccessAsked(LampId.Question question, Optional<LampId.Run> run, String tool, String what) implements LampEvent {}
 
     /// The configuration a lamp has, which `oillamp config <dir> show-effective` and `config apply`

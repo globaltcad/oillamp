@@ -300,13 +300,14 @@ final class HostAccess implements AutoCloseable {
 
         // 5. The person's permission next, when they decide after the checker.
         if (personDecides) {
-            Optional<String> no = askTheUser(new Question.HostRequest(run, attempt.tool(), HostTool.describe(tool)
-                    + (outside ? " (outside the lamp's allowlists)" : "")), withdrawn);
+            Optional<String> no = askTheUser(new Question.HostRequest(run, attempt.tool(),
+                    question(tool, resolved, outside)), withdrawn);
             if (no.isPresent()) return refuse(attempt, resolved, no.get());
         }
 
         // 6. The work. Paths are resolved once more here, so a link swapped in while the model
-        // thought cannot move the effect to another file.
+        // thought is noticed and refused. One swapped in after this look is refused by the tools,
+        // which open the resolved path without following any link.
         Optional<LampProblem> moved = recheckPaths(tool, resolved);
         if (moved.isPresent()) return refuse(attempt, resolved, moved.get().whatHappened());
         if (withdrawn.isDone()) return refuse(attempt, resolved, CANCELLED);
@@ -416,6 +417,27 @@ final class HostAccess implements AutoCloseable {
         sink.accept(new LampEvent.HostAccessRefused(runIdOf(attempt.run()), attempt.tool(), why));
         log(attempt, resolved, "refused", "", why, 0);
         return new Answer.Refused(why);
+    }
+
+    /// What the person is shown when they decide about a request: all of what they would allow. The
+    /// agent chose the path, which may lead through a link to somewhere else than it reads, so the
+    /// real one is named where it differs. The text of a write or an edit is quoted whole, as the
+    /// checker was shown it.
+    private String question(HostTool tool, Tuple<HostPaths.ResolvedPath> resolved, boolean outside) {
+        StringBuilder text = new StringBuilder(HostTool.describe(tool));
+        if (outside) text.append(" (outside the lamp's allowlists)");
+        for (HostPaths.ResolvedPath path : resolved)
+            if (!path.hostPath().equals(HostPaths.expand(path.asked(), HostPaths.real(home))))
+                text.append("\n").append(path.asked()).append(" leads through a link to ").append(path.hostPath());
+        switch (tool) {
+            case HostTool.WriteFile write -> text.append("\nthe text to write:\n").append(write.text());
+            case HostTool.EditFile edit -> text.append("\nthe text to replace:\n").append(edit.oldText())
+                                               .append("\nthe text to put there:\n").append(edit.newText());
+            case HostTool.ListDir _, HostTool.Stat _, HostTool.ReadFile _, HostTool.ClipboardRead _, HostTool.OpenUrl _,
+                 HostTool.Show _, HostTool.ClipboardWrite _, HostTool.Notify _, HostTool.CopyOut _, HostTool.CopyIn _,
+                 HostTool.Bash _ -> { }
+        }
+        return text.toString();
     }
 
     // ─── the user's turn ──────────────────────────────────────────────────────────────────
