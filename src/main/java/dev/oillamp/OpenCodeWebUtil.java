@@ -25,7 +25,7 @@ final class OpenCodeWebUtil {
                 .put("OPENCODE_PASSWORD", machine.randomToken(40));
         Machine.Outcome version = machine.run(command(container, false, "--version").withEnvironment(credentials));
         if (!version.succeeded() || !VERSION.matcher(version.output().strip()).find())
-            return failed("--spawn-opencode-web needs OpenCode 2 installed inside the lamp");
+            return failed("the web interface needs OpenCode 2 installed inside the lamp");
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
 
         String sandboxPort = Integer.toString(port.sandboxPort());

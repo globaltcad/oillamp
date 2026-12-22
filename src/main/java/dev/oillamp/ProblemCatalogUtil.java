@@ -132,12 +132,16 @@ final class ProblemCatalogUtil {
 
     // ─── network ───────────────────────────────────────────────────────────────────────────
 
-    static LampProblem openCodeWebNotPublished() {
+    static LampProblem openCodeWebNotPublished(boolean typed) {
         return error(OPENCODE_WEB_NOT_PUBLISHED, "OpenCode's web port is not published",
-                "--spawn-opencode-web requires an 'opencode' entry in web.ports with web.publish enabled",
+                (typed ? "--spawn-opencode-web" : "opencode_web = true under [open_on_start]")
+                        + " requires an 'opencode' entry in web.ports with web.publish enabled",
                 "the browser needs a published port to reach OpenCode inside the lamp")
                 .withFix(Fix.of("list the 'opencode' port, for example [web] with ports = { opencode = 4096 }, "
-                        + "and set web.publish to 'listed', 'ask' or 'any'"));
+                        + "and set web.publish to 'listed', 'ask' or 'any'"))
+                .withFix(Fix.of(typed ? "or start with --no-opencode-web in place of --spawn-opencode-web"
+                        : "or start with --no-opencode-web, or set opencode_web = false under [open_on_start] "
+                        + "in the lamp's oillamp.toml"));
     }
 
     static LampProblem openCodeWebNotStarted(String reason) {

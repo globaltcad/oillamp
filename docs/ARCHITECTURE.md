@@ -100,7 +100,7 @@ table lists every part that runs, what it is written in, where it runs and as wh
 | `lamp-dock` (`rootfs/usr/local/lib/oillamp/`) | Python 3, GTK 3, gtk-layer-shell | container, agent user | The dock at the bottom of the desktop: a terminal, Firefox where installed, and the agent's buttons from `~/.config/lamp/dock.json`. |
 | `keep-windows-on-screen` (`rootfs/usr/local/lib/oillamp/`) | Python 3, standard library | container, infra user | With floating windows, moves windows back onto the desktop when it gets smaller, and back where they were when it grows. |
 | `install-*.sh`, `write-opencode-config.mjs` (`build/`) | bash, Node.js | container, root, **while the image is built** | Install Node.js, SDKMAN, SearXNG, pi, opencode, and write opencode's config. |
-| pi, opencode, Firefox, the JDK, … | third-party | container, agent user | What the agent uses. oillamp never starts these itself. |
+| pi, opencode, Firefox, the JDK, … | third-party | container, agent user | What the agent uses. oillamp starts only two of them itself: pi, to answer a prompt or a job, and opencode's web interface, when `open_on_start.opencode_web` or `--spawn-opencode-web` asks for it. |
 
 And the whole picture, while a session runs:
 
@@ -977,6 +977,11 @@ container is removed if one came up, and `at` exits with `INTERRUPTED`. If a lin
 comes first, before the session runs or after, reading stops and nothing is posted: the session
 then runs on its own, `status` says "running on its own", and it ends with `oillamp stop`.
 
+**What opens at the start** is `[open_on_start]`, with the typed options in its place
+(`LampTomlConfig.OpenOnStart.forSession`). `CommandExecutionUtil.startLamp` decides it once, after
+the configuration is read, and hands it to the host check and the `Supervisor`. An embedded session
+ignores the settings and opens nothing.
+
 **A session without windows** (`oillamp at <dir> --no-windows`) is for a person who wants to attach
 on their own terms, for example one who starts oillamp under tmux so that it outlives their
 desktop. Like an embedded session it opens no windows, goes straight to `Running` and does not
@@ -1552,7 +1557,8 @@ lamp's file, or replaces the one of the same name, and a person removes one by d
 
 A published web server is a forward the other way round: the host's browser opens a web server
 that runs inside the sandbox, such as opencode's web interface, `opencode serve --port 4096`,
-which you start in the sandbox's shell. oillamp never starts a server itself.
+which you start in the sandbox's shell. The only one oillamp starts itself is opencode's, when
+`open_on_start.opencode_web` or `--spawn-opencode-web` asks for it.
 
 ```toml
 [web]
@@ -2053,7 +2059,7 @@ instead, explaining that it may take a while.
 | Image and container | `SandboxPhase`, `SandboxImageFilesUtil`, `ImageTag`, `ContainerName`, `RuntimeEnvFileUtil`, `ReadyInfo`, `AgentGuideUtil`, `DesktopRendererUtil` |
 | Session | `Supervisor`, `SessionMachine`, `SessionState`, `SessionEvent`, `SessionAction`, `Relay`, `Control`, `SandboxSshUtil`, `TerminalEmulatorUtil`, `VncViewerUtil` |
 | Network | `Egress`, `NetworkPolicyUtil`, `NetworkPolicy`, `Rule`, `Decision`, `HostPattern`, `Cidr`, `IpAddress`, `PortRange`, `HostAndPort`, `Forward` |
-| Host access | `HostAccess` (the socket and the order of a request), `HostTool` (the tools, their tiers, and how a request and a verdict are read), `HostPaths` (resolving a path against the allowlists), `HostAccessChecker` (the model call), `HostAccessTools` (the effects on the host), `HostAccessProblems`, `HostAccessUpgradeUtil` (the keys of older lamp files) |
+| Host access | `HostAccess` (the socket and the order of a request), `HostTool` (the tools, their tiers, and how a request and a verdict are read), `HostPaths` (resolving a path against the allowlists), `HostAccessChecker` (the model call), `HostAccessTools` (the effects on the host), `HostAccessProblems`, `OldConfigUpgradeUtil` (the keys of older lamp files; to be removed) |
 
 ---
 
@@ -2147,17 +2153,19 @@ with a checker among its guards and neither is refused as it starts (`LampPhase.
 
 A lamp whose `oillamp.toml` still has the `[host_access]` keys of an older oillamp (`enabled`,
 `requirements`, `roots`, `commands`, `allow_additive`, `ask_the_user`, `executables`) is
-converted as it is read: `HostAccessUpgradeUtil.upgraded` turns the parsed table of every
+converted as it is read: `OldConfigUpgradeUtil.upgraded` turns the parsed table of every
 configuration file into the new keys inside `ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults`, and
-`LampPhase.upgradeLampFile` rewrites the lamp's own file once with
-`HostAccessUpgradeUtil.upgradedText`, which changes only those lines, except in a dry run, and
+`LampDirSetupUtil.upgradeLampFile` rewrites the lamp's own file once with
+`OldConfigUpgradeUtil.upgradedText`, which changes only those lines, except in a dry run, and
 only while it holds the lamp's lock (`.oillamp/lock`): a rewrite of the old settings must not land
 after a change `oillamp config <dir> apply` made, and a running session holds the lock anyway. A file
 with nothing to convert is left without taking the lock, because every command that reads the
 configuration comes there, and an application such as Genies runs those while it starts the lamp,
 whose start the lock would then refuse as busy. The
 user's `~/.config/oillamp/config.toml` is never rewritten. The mapping is in the class's comment
-and in [HOST-ACCESS.md](HOST-ACCESS.md#configuration).
+and in [HOST-ACCESS.md](HOST-ACCESS.md#configuration). The same class moves the old
+`viewer.open_on_start` to `open_on_start.viewer`. All of it is a retrofit that a future version will
+remove.
 
 ### Asking the person
 
@@ -2273,7 +2281,9 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `display.windows` | `"floating"` | `floating` or `tiling` | yes |
 | `display.wallpaper` | `"waves-dark"` | `lamp`, `waves`, `waves-light` or `waves-dark` | yes |
 | `display.background` | `""` | the colour the wallpaper is drawn on, `#rrggbb`; empty for the wallpaper's own | yes |
-| `viewer.open_on_start` | true | open the viewer when the session starts | yes |
+| `open_on_start.shell` | true | open the shell window when the session starts; `--spawn-shell` and `--no-shell` win over it | yes |
+| `open_on_start.viewer` | true | open the viewer when the session starts; `--spawn-viewer` and `--no-viewer` win over it | yes |
+| `open_on_start.opencode_web` | false | start OpenCode's web interface and open it in the browser; `--spawn-opencode-web` and `--no-opencode-web` win over it | yes |
 | `viewer.clipboard` | `"to-agent"` | `to-agent`, `both`, `none` | yes |
 | `viewer.view_only` | false | the viewer shows but sends no input | yes |
 | `viewer.max_fps` | 30 | wayvnc frame rate limit (1–120) | yes |

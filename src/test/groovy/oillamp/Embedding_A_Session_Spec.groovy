@@ -120,6 +120,34 @@ class Embedding_A_Session_Spec extends Specification {
             !outcome.reported('OIL-TERM-002')
     }
 
+    def 'An embedded session opens nothing, whatever `[open_on_start]` says'() {
+        reportInfo """
+            `[open_on_start]` is what a person wants to see when they type `oillamp at <dir>`. A
+            program that starts the same lamp with `--embedded` shows it in its own way. So the
+            settings do not apply there: no window opens, OpenCode is not started, and a lamp that
+            publishes no port for OpenCode is no mistake either.
+        """
+        given: 'a lamp that asks for the shell, the viewer and OpenCode, and publishes no port'
+            host.givenConfig(host.lampPath(), """
+                schema_version = 1
+                [open_on_start]
+                shell = true
+                viewer = true
+                opencode_web = true
+                [web]
+                publish = "off"
+            """.stripIndent())
+
+        when: '`oillamp at --embedded` runs a session'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--embedded')
+
+        then: 'it runs and ends well, and opened nothing'
+            outcome.status() == LampExitStatus.SUCCESS
+            !outcome.events().any { it instanceof LampEvent.WindowOpened }
+            !outcome.reported('OIL-WEB-001')
+            !outcome.reported('OIL-WEB-002')
+    }
+
     def 'An embedded session needs no graphical session on the host'() {
         reportInfo """
             An embedded session, started by a program built on oillamp with

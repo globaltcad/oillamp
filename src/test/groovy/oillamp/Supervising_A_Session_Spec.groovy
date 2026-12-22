@@ -605,6 +605,93 @@ class Supervising_A_Session_Spec extends Specification {
             }
     }
 
+    def '`[open_on_start]` says what `oillamp at` opens, and an option decides otherwise for one session: #settings with #options'() {
+        reportInfo '''
+            A user who works with OpenCode in the browser does not want to type the same options at
+            every start, so `[open_on_start]` in `oillamp.toml` says whether the shell window, the
+            desktop viewer and OpenCode open. An option typed with `oillamp at` wins over the
+            setting for its own part and leaves the other parts as the file says.
+
+            `--no-windows` closes all of them for one session. OpenCode is still started when the
+            file asks for it, and its link printed, but no browser opens. The simulated browser
+            opener fails, so `OIL-WEB-003` shows which starts tried to open the browser.
+        '''
+        given: 'a lamp with the settings, and a simulated OpenCode that returns a sign-in code'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, "schema_version = 1\nopen_on_start = { ${settings} }\n")
+            var shell = "--user agent --workdir /home/agent/workspace --env HOME=/home/agent --env OPENCODE_PASSWORD oillamp-${AGENT_ID} " +
+                    'bash -c . /etc/profile.d/oillamp.sh; exec opencode "$@" opencode '
+            host.machine {
+                it.generatedAgentId(AGENT_ID).windowsStayOpenFor(Duration.ofSeconds(60))
+                  .commandSucceeding("podman exec ${shell}--version", 'opencode v2.4.3')
+                  .commandSucceeding("podman exec --detach ${shell}serve --hostname 127.0.0.1 --port 4096", '')
+                  .commandSucceeding("podman exec ${shell}api --server http://127.0.0.1:4096 POST /api/pair", '{"code":"sample-code"}')
+                  .windowRefusing('xdg-open')
+            }
+            var reported = new java.util.concurrent.CopyOnWriteArrayList<LampEvent>()
+            var result = new java.util.concurrent.CompletableFuture<OilLamp.Outcome>()
+            var oillamp = host.oillamp.observedBy { reported.add(it) }
+
+        when: 'the user runs `oillamp at <dir>` with the options, and stops the session once everything has opened'
+            var args = ['at', lamp.toString()] + options
+            var session = Thread.start { result.complete(oillamp.run(args as String[])) }
+            waitUntil { result.isDone() || reported.any { it instanceof LampEvent.Summary && it.title() == 'your session is up' } }
+            if (link) waitUntil { result.isDone() || reported.any { it instanceof LampEvent.Ok && it.text().startsWith('OpenCode is ready') } }
+            if (browser) waitUntil { result.isDone() || reported.any { it instanceof LampEvent.Warning && it.problem().code().value() == 'OIL-WEB-003' } }
+            host.oillamp.run('stop', lamp.toString())
+            var outcome = result.get(20, TimeUnit.SECONDS)
+
+        then: 'exactly the expected windows opened'
+            outcome.succeeded()
+            reported.count { it instanceof LampEvent.WindowOpened && it.what() == 'the desktop viewer' } == (viewer ? 1 : 0)
+            reported.count { it instanceof LampEvent.WindowOpened } == windows
+
+        and: 'OpenCode\'s link was printed, and a browser tried, only where expected'
+            outcome.console().contains('/auth/connect/sample-code') == link
+            outcome.reported('OIL-WEB-003') == browser
+
+        cleanup:
+            if (session?.alive) {
+                host.oillamp.run('stop', lamp.toString())
+                session.join(20_000)
+            }
+
+        where:
+            settings                                           | options                                   || windows | viewer | link  | browser
+            'shell = false, viewer = false, opencode_web = true' | []                                        || 0       | false  | true  | true
+            'shell = false, viewer = false, opencode_web = true' | ['--spawn-viewer']                        || 1       | true   | true  | true
+            'shell = false, viewer = false, opencode_web = true' | ['--spawn-shell', '--no-opencode-web']    || 1       | false  | false | false
+            'shell = false, viewer = false, opencode_web = true' | ['--no-windows']                          || 0       | false  | true  | false
+            'viewer = false'                                    | []                                        || 1       | false  | false | false
+            'opencode_web = true'                               | ['--no-shell']                            || 1       | true   | true  | true
+    }
+
+    def 'A lamp whose `[open_on_start]` asks for OpenCode without publishing its port is refused, and `--no-opencode-web` starts it'() {
+        reportInfo '''
+            Nobody typed `--spawn-opencode-web` here, so a message about that option would puzzle
+            the user. Oillamp names the setting that asks for OpenCode, and the option that starts
+            the lamp without it.
+        '''
+        given: 'a lamp that asks for OpenCode at its start and publishes no web ports'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n[open_on_start]\nopencode_web = true\n[web]\npublish = "off"\n')
+
+        when: 'the user runs `oillamp at <dir> --no-windows`'
+            var outcome = host.oillamp.run('at', lamp.toString(), '--no-windows')
+
+        then: 'Oillamp fails with `OIL-WEB-001`, and names the setting and the way out'
+            !outcome.succeeded()
+            outcome.reported('OIL-WEB-001')
+            outcome.console().contains('opencode_web = true under [open_on_start]')
+            outcome.console().contains('--no-opencode-web')
+
+        when: 'the user previews the lamp with `--no-opencode-web`'
+            var without = host.oillamp.run('at', lamp.toString(), '--no-windows', '--no-opencode-web', '--dry-run')
+
+        then: 'nothing stands in its way'
+            without.succeeded()
+    }
+
     def '`oillamp at <dir> --spawn-opencode-web` fails when web publishing is off'() {
         reportInfo '''
             The browser reaches OpenCode inside the lamp through a published port. When the

@@ -443,7 +443,8 @@ final class AgentGuideUtil {
     }
 
     /// Which web servers in the sandbox the human can open in their browser, and how opencode's
-    /// web interface gets there. oillamp never starts a server itself.
+    /// web interface gets there. The only server oillamp starts itself is
+    /// opencode's, when `open_on_start.opencode_web` or `--spawn-opencode-web` asks for it.
     private static String webSection(LampTomlConfig.Web web) {
         Tuple<LampTomlConfig.Web.Port> ports = web.published();
         StringBuilder out = new StringBuilder("## Web servers the human can open\n\n");
@@ -484,8 +485,9 @@ final class AgentGuideUtil {
         for (LampTomlConfig.Web.Port opencode : ports.retainIf(port -> port.name().equals("opencode")))
             out.append("\nopencode's web interface is reached by running `opencode serve --port ")
                .append(opencode.port())
-               .append("`\nin the shell. The human starts it themselves when they want it; oillamp never\n")
-               .append("starts it. It prints a password, which the web interface asks for.\n");
+               .append("`\nin the shell. The human starts it themselves when they want it, and it prints a\n")
+               .append("password, which the web interface asks for. Or they have oillamp start it with the\n")
+               .append("session; then a server listens on that port already.\n");
         return out.append(later).append('\n').toString();
     }
 

@@ -331,9 +331,6 @@ final class CommandExecutionUtil {
     ) {
         Path lampPath = start.lamp();
         Optional<Path> workspaceSource = start.workspaceSource();
-        // A pairing link grants access. Print it in the starting terminal only, not to followers.
-        Optional<Consumer<String>> openCodeLink = start.flags().contains(CliCommand.At.Flag.SPAWN_OPENCODE_WEB)
-                ? Optional.of(console::printPlain) : Optional.empty();
         // Read now, before anything changes on the machine, so that a missing variable stops
         // the session before it starts rather than leave the agent without its instructions.
         Result<Optional<String>> instructions = instructions(machine, start.instructionsEnv(), "at");
@@ -354,9 +351,6 @@ final class CommandExecutionUtil {
                                                         ? Optional.of(ApplicationWatch.start(machine))
                                                         : Optional.empty();
 
-        // Only a session that opens windows needs the host's display.
-        boolean opensWindows = !context.embedded() && !start.flags().contains(CliCommand.At.Flag.NO_WINDOWS);
-        boolean openShell = opensWindows && !start.flags().contains(CliCommand.At.Flag.NO_SHELL);
         HostFacts facts = HostProbeUtil.probe(machine, lampPath);
         Result<Path> location = LampLocationUtil.validate(LampDirSetupUtil.resolve(machine, lampPath), facts.user());
         if (location instanceof Result.Err<Path>(Tuple<LampProblem> problems)) {
@@ -364,8 +358,8 @@ final class CommandExecutionUtil {
             return exitStatusFor(problems);
         }
         Path root = ((Result.Ok<Path>) location).value();
-        if (context.dryRun()) return startLamp(machine, context, start, root, facts, opensWindows, overlay,
-                workspaceSource, agentInstructions, application, openCodeLink, openShell);
+        if (context.dryRun()) return startLamp(machine, context, start, root, facts, overlay,
+                workspaceSource, agentInstructions, application, console);
 
         // The lock also serializes preparation, including the read, merge and write of the TOML.
         Path stateDir = LampLayout.stateDirOf(root);
@@ -410,8 +404,8 @@ final class CommandExecutionUtil {
             }
             try (LampLock _ = lock.get()) {
                 FilesystemUtil.setMode(stateDir, PosixMode.PRIVATE_DIR);
-                return startLamp(machine, context, start, root, facts, opensWindows, overlay, workspaceSource,
-                        agentInstructions, application, openCodeLink, openShell);
+                return startLamp(machine, context, start, root, facts, overlay, workspaceSource,
+                        agentInstructions, application, console);
             }
         } catch (IOException e) {
             context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.lampNotWritable(root, ProblemCatalogUtil.reason(e))));
@@ -428,9 +422,9 @@ final class CommandExecutionUtil {
     }
 
     private static LampExitStatus startLamp(Machine machine, Context context, CliCommand.At start, Path lampPath, HostFacts facts,
-                                            boolean opensWindows, Optional<StartupOverlay> overlay, Optional<Path> workspaceSource,
+                                            Optional<StartupOverlay> overlay, Optional<Path> workspaceSource,
                                             Optional<String> instructions, Optional<ApplicationWatch> application,
-                                            Optional<Consumer<String>> openCodeLink, boolean openShell) {
+                                            ConsoleRenderer console) {
         Result<LampState> setup = LampDirSetupUtil.checkSetup(lampPath, facts, start.flags().contains(CliCommand.At.Flag.INIT));
         if (setup instanceof Result.Err<LampState>(Tuple<LampProblem> problems)) {
             context.sink().acceptProblems(problems);
@@ -461,15 +455,19 @@ final class CommandExecutionUtil {
         }
         var loaded = ((Result.Ok<LampDirSetupUtil.AppliedConfiguration>) config).value();
         context.sink().acceptProblems(config.warnings());
+        LampTomlConfig.OpenOnStart opening = loaded.config().openOnStart().forSession(start.flags(), context.embedded());
+        // A pairing link grants access. Print it in the starting terminal only, not to followers.
+        Optional<Consumer<String>> openCodeLink = opening.opencodeWeb() ? Optional.of(console::printPlain) : Optional.empty();
         if (openCodeLink.isPresent() && !loaded.config().web().published().any(port -> port.name().equals("opencode"))) {
-            context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.openCodeWebNotPublished()));
+            context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.openCodeWebNotPublished(
+                    start.flags().contains(CliCommand.At.Flag.SPAWN_OPENCODE_WEB))));
             return LampExitStatus.ERROR;
         }
         Installing install = start.flags().contains(CliCommand.At.Flag.NO_INSTALL) ? Installing.DECLINED
                 : loaded.config().host().autoInstall() ? Installing.ALLOWED : Installing.DECLINED_IN_CONFIG;
-        boolean openViewer = opensWindows && !start.flags().contains(CliCommand.At.Flag.NO_VIEWER) && loaded.config().viewer().openOnStart();
+        // Only a session that opens windows needs the host's display.
         HostCheckupOutcome checkup = performHostCompatibilityCheckup(machine, context, lampPath,
-                openShell || openViewer, install, facts, openShell, openViewer);
+                opening.shell() || opening.viewer(), install, facts, opening.shell(), opening.viewer());
         context.sink().acceptProblems(checkup.result().problems());
 
         if (!checkup.succeeded())
@@ -500,7 +498,7 @@ final class CommandExecutionUtil {
             context.sink().acceptProblems(saveWorkspace(machine, context, layout, workspace));
             if (openCodeLink.isPresent())
                 context.sink().accept(new LampEvent.Info("web", "would start OpenCode 2, print a one-time sign-in link"
-                        + (opensWindows ? ", and open it in the default browser" : "")));
+                        + (!start.flags().contains(CliCommand.At.Flag.NO_WINDOWS) ? ", and open it in the default browser" : "")));
             context.sink().accept(new LampEvent.Info("lamp", "dry run — nothing above was actually done"));
             return LampExitStatus.SUCCESS;
         }
@@ -586,7 +584,7 @@ final class CommandExecutionUtil {
             // A sandbox that started although the application went away is handed to the
             // supervisor all the same, which hears that it is gone and shuts the session down.
             return new Supervisor(machine, context.sink(), start, context.embedded(), host, prepared, running, instructions, application,
-                    openCodeLink, openShell, openViewer).run();
+                    openCodeLink, opening.shell(), opening.viewer()).run();
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
             // started must not outlive it.
@@ -2239,7 +2237,7 @@ final class CommandExecutionUtil {
     }
 
     /// The lamp's configuration merged over the global one, exactly as `at` reads it. A lamp
-    /// file in the `[host_access]` keys of an older oillamp is rewritten in the new ones first,
+    /// file with keys of an older oillamp is rewritten in the new ones first,
     /// as `at` does, except in a dry run, which changes nothing.
     private static Result<LampTomlConfig> loadConfig(Machine machine, Context context, Path lampPath) {
         Path lampConfig = lampPath.resolve("oillamp.toml");
@@ -2256,6 +2254,7 @@ final class CommandExecutionUtil {
                 + ", " + config.display().windows().configName() + " windows"
                 + ", wallpaper " + config.display().wallpaper().configName()
                 + " on " + config.display().backgroundShown() + "\n"
+             + "at start     " + describeOpenOnStart(config.openOnStart()) + "\n"
              + "viewer       clipboard " + config.viewer().clipboard().configName()
                 + ", " + config.viewer().maxFps() + " fps"
                 + (config.viewer().viewOnly() ? ", view only" : "") + "\n"
@@ -2282,6 +2281,12 @@ final class CommandExecutionUtil {
              + "\nhost access  " + describeHostAccess(config.hostAccess())
              + "\nautosave     " + describeAutosave(config.autosave())
              + "\nhistory      " + describeHistory(config.history());
+    }
+
+    /// What a session opens without flags that say otherwise, as `show-effective` prints it.
+    private static String describeOpenOnStart(LampTomlConfig.OpenOnStart opening) {
+        return "shell " + onOff(opening.shell()) + ", viewer " + onOff(opening.viewer())
+               + ", opencode web " + onOff(opening.opencodeWeb());
     }
 
     /// What the agent's shells get from `[environment]`, as `show-effective` prints it: the

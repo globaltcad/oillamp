@@ -500,11 +500,13 @@ public sealed interface CliCommand {
         /// text may change a lamp that has its file: `0` when it may, `1` when it may not.
         static final String IF_ABSENT_VARIABLE = "OILLAMP_APPLY_CONFIG_TOML_IF_ABSENT";
 
-        /// Checks the `instructions`.
+        /// Checks the `instructions` and the `flags`.
         ///
         /// @throws IllegalArgumentException for instructions that are blank or longer than 64 KiB,
-        ///         or both `instructions` and the name of the variable that holds them
+        ///         both `instructions` and the name of the variable that holds them, or flags that
+        ///         contradict each other, as [Flag#contradictionIn] says
         public At {
+            Flag.contradictionIn(flags).ifPresent(problem -> { throw new IllegalArgumentException(problem); });
             instructions.ifPresent(CliCommand::checkInstructions);
             if (instructions.isPresent() && instructionsEnv.isPresent())
                 throw new IllegalArgumentException("give the instructions or the name of the variable that holds them, not both");
@@ -573,6 +575,9 @@ public sealed interface CliCommand {
         }
 
         /// This command with `flag` switched on.
+        ///
+        /// @throws IllegalArgumentException when `flag` contradicts one that is on already, as
+        ///         [Flag#contradictionIn] says
         public At with(At.Flag flag) {
             return new At(lamp, configInput, workspaceSource, model, instructionsEnv, instructions, hostAccess, mcpTokens, flags.add(flag));
         }
@@ -588,6 +593,10 @@ public sealed interface CliCommand {
             NO_VIEWER,
             /// `--no-shell`: open no shell window.
             NO_SHELL,
+            /// `--spawn-viewer`: open the viewer, whatever `open_on_start.viewer` says.
+            SPAWN_VIEWER,
+            /// `--spawn-shell`: open the shell window, whatever `open_on_start.shell` says.
+            SPAWN_SHELL,
             /// `--no-windows`: neither the shell window nor the viewer opens, so no display is
             /// needed; the user attaches with `oillamp shell` and `oillamp view`, or forwards the
             /// desktop's socket over ssh.
@@ -596,7 +605,27 @@ public sealed interface CliCommand {
             /// oillamp.toml says.
             ENABLE_SCHEDULING,
             /// `--spawn-opencode-web`: start OpenCode's web interface and print a sign-in link.
-            SPAWN_OPENCODE_WEB
+            SPAWN_OPENCODE_WEB,
+            /// `--no-opencode-web`: leave OpenCode's web interface alone, whatever
+            /// `open_on_start.opencode_web` says.
+            NO_OPENCODE_WEB;
+
+            /// What is wrong with giving all of `flags` at once, such as `--spawn-shell` with
+            /// `--no-shell`, or empty when they go together. `--no-windows` goes with
+            /// `--spawn-opencode-web`, which then prints its link without opening a browser.
+            public static Optional<String> contradictionIn(ValueSet<Flag> flags) {
+                if (flags.contains(SPAWN_SHELL) && flags.contains(NO_SHELL))
+                    return Optional.of("choose either --spawn-shell or --no-shell");
+                if (flags.contains(SPAWN_VIEWER) && flags.contains(NO_VIEWER))
+                    return Optional.of("choose either --spawn-viewer or --no-viewer");
+                if (flags.contains(SPAWN_OPENCODE_WEB) && flags.contains(NO_OPENCODE_WEB))
+                    return Optional.of("choose either --spawn-opencode-web or --no-opencode-web");
+                if (flags.contains(NO_WINDOWS) && flags.contains(SPAWN_SHELL))
+                    return Optional.of("--no-windows opens no windows, so it does not go with --spawn-shell");
+                if (flags.contains(NO_WINDOWS) && flags.contains(SPAWN_VIEWER))
+                    return Optional.of("--no-windows opens no windows, so it does not go with --spawn-viewer");
+                return Optional.empty();
+            }
         }
 
         /// Where an MCP server's token comes from: the variable of the engine's environment that

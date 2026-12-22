@@ -94,7 +94,9 @@ class Reading_A_Command_Line_Spec extends Specification {
                                 Optional.of('MY_KEY'), Optional.of('azure/gpt-6.1-sol')),
                         Optional.of('MY_INSTRUCTIONS'), Optional.empty(), Optional.of(new CliCommand.At.HostAccessGrant('MY_RULES')),
                         TOKEN_VARIABLES,
-                        flags(CliCommand.At.Flag, CliCommand.At.Flag.values())),
+                        // Every switch that goes with the others; the rest contradict one of these.
+                        flags(CliCommand.At.Flag, CliCommand.At.Flag.values() - [CliCommand.At.Flag.NO_WINDOWS,
+                                CliCommand.At.Flag.NO_VIEWER, CliCommand.At.Flag.SPAWN_SHELL, CliCommand.At.Flag.NO_OPENCODE_WEB])),
                 new CliCommand.At(LAMP, Optional.of(new CliCommand.ConfigInput.Inline('[display]\nwallpaper = "waves"\n')),
                         Optional.empty(), CliCommand.ModelOverride.NONE, Optional.empty(), Optional.empty(), Optional.empty(),
                         NO_TOKENS, ValueSet.of(CliCommand.At.Flag)),
@@ -155,6 +157,27 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Agent.Schedule.Pause(LAMP),
                 new CliCommand.Agent.Schedule.Resume(LAMP),
             ]
+    }
+
+    def 'An `At` command cannot hold two switches that contradict each other: #first and #second'() {
+        reportInfo """
+            An application builds the command itself, so the check of a typed command line does not
+            protect it. The record refuses the pair as it is made, with the words a person who
+            typed both options would read.
+        """
+        when: 'an application switches on both'
+            CliCommand.At.of(LAMP).with(first).with(second)
+
+        then: 'it gets an exception that says which options clash'
+            var refused = thrown(IllegalArgumentException)
+            refused.message.contains(option)
+
+        where:
+            first                                | second                              || option
+            CliCommand.At.Flag.SPAWN_SHELL        | CliCommand.At.Flag.NO_SHELL          || '--no-shell'
+            CliCommand.At.Flag.NO_VIEWER          | CliCommand.At.Flag.SPAWN_VIEWER      || '--spawn-viewer'
+            CliCommand.At.Flag.SPAWN_OPENCODE_WEB | CliCommand.At.Flag.NO_OPENCODE_WEB   || '--no-opencode-web'
+            CliCommand.At.Flag.NO_WINDOWS         | CliCommand.At.Flag.SPAWN_SHELL       || '--no-windows'
     }
 
     def 'Each switch of each command, written alone, is read back as that switch and no other'() {

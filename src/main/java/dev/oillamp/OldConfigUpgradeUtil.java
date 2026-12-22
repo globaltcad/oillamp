@@ -15,15 +15,30 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import sprouts.Tuple;
 
-/// Turns a `[host_access]` table written before `may`, `guards` and the two allowlists existed
-/// into those keys, so that it does what it did before.
+/// RETROFIT, TO BE REMOVED: reads settings that an older oillamp wrote in keys that no longer exist.
 ///
-/// The old table said the same things with other keys: `enabled`, `requirements`, `roots`,
+/// Everything in this class exists only so that older configuration files keep working, and a
+/// future version will drop it. Then delete this class, and what the compiler reports missing with
+/// it: `LampDirSetupUtil.upgradeLampFile` and the calls in [ConfigLoadingUtil]. An old key is then
+/// refused as any unknown key is. Until then, any further conversion of old keys belongs here.
+///
+/// There are two conversions:
+///
+/// - the old keys of `[host_access]`, described below;
+/// - `viewer.open_on_start`, which became `open_on_start.viewer`. When a file has both keys, the old
+///   one stays where it is, and the loader refuses it.
+///
+/// [ConfigLoadingUtil] converts every file it reads with [#upgraded], before the files are merged,
+/// and the lamp's own file is rewritten once with [#upgradedText]; see
+/// `LampDirSetupUtil.upgradeLampFile`. The user's global file is only ever converted as it is read.
+///
+/// ## `[host_access]`
+///
+/// The table written before `may`, `guards` and the two allowlists existed is turned into those
+/// keys, so that it does what it did before. The old table said the same things with other keys: `enabled`, `requirements`, `roots`,
 /// `commands`, `allow_additive` and `ask_the_user`, and in the oldest lamps `executables`. Every
 /// lamp made by an older template, Genies' among them, has them in its `oillamp.toml`, and the
-/// loader refuses a key it does not know. So [ConfigLoadingUtil] converts every file it reads with
-/// [#upgraded], and the lamp's own file is rewritten once with [#upgradedText]; see
-/// `LampPhase.upgradeLampFile`. The user's global file is only ever converted as it is read.
+/// loader refuses a key it does not know.
 ///
 /// The old keys map onto the new ones like this:
 ///
@@ -40,11 +55,120 @@ import sprouts.Tuple;
 /// `executables` is dropped: it could only be empty in a lamp that started, and empty meant no
 /// commands, which `commands` already says. A key of the new kind that the table has already
 /// wins over the one worked out from the old keys.
-final class HostAccessUpgradeUtil {
+final class OldConfigUpgradeUtil {
 
-    private HostAccessUpgradeUtil() {}
+    private OldConfigUpgradeUtil() {}
 
     private static final TomlMapper TOML = TomlMapper.builder().build();
+
+    /// The parsed configuration `root` with every old key in its new form, or `root` itself when
+    /// there is nothing to convert.
+    static JsonNode upgraded(JsonNode root) {
+        return withOpenOnStartUpgraded(withHostAccessUpgraded(root));
+    }
+
+    /// The text of a configuration file with its old keys in their new form and every other line as
+    /// it was, or empty when there is nothing to convert, or nothing this can rewrite line by line.
+    ///
+    /// A file whose lines all end in CRLF, as an editor on Windows writes them, keeps those endings.
+    static Optional<String> upgradedText(String file) {
+        String unixLines = file.replace("\r\n", "\n");
+        boolean windowsLines = !unixLines.equals(file) && unixLines.replace("\n", "\r\n").equals(file);
+        String text = windowsLines ? unixLines : file;
+        Optional<String> hostAccess = hostAccessUpgradedText(text);
+        Optional<String> upgraded = openOnStartUpgradedText(hostAccess.orElse(text)).or(() -> hostAccess);
+        return windowsLines ? upgraded.map(lines -> lines.replace("\n", "\r\n")) : upgraded;
+    }
+
+    // ─── viewer.open_on_start ──────────────────────────────────────────────────────────────
+
+    /// Whether `root` sets `viewer.open_on_start` in a way that can become `open_on_start.viewer`.
+    private static boolean hasOldOpenOnStart(JsonNode root) {
+        JsonNode table = root.path("open_on_start");
+        return root.path("viewer").path("open_on_start").isBoolean()
+                && (table.isMissingNode() || table.isObject()) && !table.has("viewer");
+    }
+
+    private static JsonNode withOpenOnStartUpgraded(JsonNode root) {
+        if (!hasOldOpenOnStart(root)) return root;
+        ObjectNode copy = root.deepCopy();
+        JsonNode value = ((ObjectNode) copy.get("viewer")).remove("open_on_start");
+        copy.withObject("/open_on_start").set("viewer", value);
+        return copy;
+    }
+
+    /// Moves the line `open_on_start = …` of `[viewer]` to `[open_on_start]`, as `viewer = …`, with
+    /// its comments: the one beside it, the lines below that carry it on in the same column, and the
+    /// lines directly above it, up to a commented-out setting, which is not about this one. A missing `[open_on_start]` table is added at the end of the file.
+    private static Optional<String> openOnStartUpgradedText(String file) {
+        JsonNode parsed;
+        try {
+            parsed = TOML.readTree(file);
+        } catch (JacksonException unparseable) {
+            return Optional.empty();
+        }
+        if (!hasOldOpenOnStart(parsed)) return Optional.empty();
+
+        List<String> out = new ArrayList<>();
+        List<String> moved = new ArrayList<>();
+        int newTable = -1;
+        String table = "";
+        String open = "";
+        List<String> lines = file.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (open.isEmpty() && TomlConfigFileTextUtil.TABLE.matcher(line).matches()) {
+                table = line.replaceFirst("#.*", "").strip();
+                if (table.equals("[open_on_start]")) newTable = out.size();
+            } else if (open.isEmpty() && table.equals("[viewer]")
+                    && TomlConfigFileTextUtil.keyOf(line).filter("open_on_start"::equals).isPresent()) {
+                while (!out.isEmpty() && out.getLast().strip().startsWith("#")
+                        && !out.getLast().matches("\\s*#\\s*[A-Za-z0-9_-]+\\s*=.*"))
+                    moved.addFirst(out.removeLast().strip());
+                String setting = line.replaceFirst("open_on_start", "viewer").strip();
+                moved.add(setting);
+                int column = commentAt(line);
+                while (column > 0 && i + 1 < lines.size() && lines.get(i + 1).strip().startsWith("#")
+                        && lines.get(i + 1).indexOf('#') == column)
+                    moved.add(" ".repeat(commentAt(setting)) + lines.get(++i).strip());
+                continue;
+            }
+            out.add(line);
+            open = TomlConfigFileTextUtil.stillOpen(line, open);
+        }
+        if (moved.isEmpty()) return Optional.empty();
+        if (newTable >= 0) out.addAll(newTable + 1, moved);
+        else {
+            out.addAll(List.of("", "[open_on_start]"));
+            out.addAll(moved);
+        }
+
+        String upgraded = String.join("\n", out) + "\n";
+        try {
+            return TOML.readTree(upgraded).equals(withOpenOnStartUpgraded(parsed)) ? Optional.of(upgraded) : Optional.empty();
+        } catch (JacksonException unparseable) {
+            return Optional.empty();
+        }
+    }
+
+    /// `file` as the text whose comments [TomlConfigFileWriterUtil] keeps when it writes the file
+    /// anew: upgraded, and without the line `# open_on_start = true` with which older oillamps
+    /// showed the default in `[viewer]`. The writer would keep it as a note of the user's.
+    static String textToRewrite(String file) {
+        List<String> out = new ArrayList<>();
+        boolean viewer = false;
+        String open = "";
+        for (String line : upgradedText(file).orElse(file).lines().toList()) {
+            if (open.isEmpty() && TomlConfigFileTextUtil.TABLE.matcher(line).matches())
+                viewer = line.strip().startsWith("[viewer]");
+            if (open.isEmpty() && viewer && line.matches("\\s*#\\s*open_on_start\\s*=\\s*true\\s*")) continue;
+            out.add(line);
+            open = TomlConfigFileTextUtil.stillOpen(line, open);
+        }
+        return String.join("\n", out) + "\n";
+    }
+
+    // ─── [host_access] ─────────────────────────────────────────────────────────────────────
 
     /// The keys of `[host_access]` that no longer exist.
     static final Tuple<String> OLD_KEYS = Tuple.of(String.class,
@@ -98,7 +222,7 @@ final class HostAccessUpgradeUtil {
 
     /// The parsed configuration `root` with its `[host_access]` table in the new keys, or `root`
     /// itself when there is nothing to convert.
-    static JsonNode upgraded(JsonNode root) {
+    private static JsonNode withHostAccessUpgraded(JsonNode root) {
         Optional<NewKeys> keys = newKeysOf(root.path("host_access"));
         if (keys.isEmpty() || !(root instanceof ObjectNode object)) return root;
         ObjectNode copy = object.deepCopy();
@@ -126,9 +250,9 @@ final class HostAccessUpgradeUtil {
     /// `requirements` is renamed to `checker_instructions` where it is, and its value is left as
     /// it was written. Every other line, other tables and the user's own comments, stays as it was.
     ///
-    /// The result is read back, and given only when it reads exactly as [#upgraded] converts the
-    /// original: a file this cannot rewrite is then converted as it is read, every time.
-    static Optional<String> upgradedText(String file) {
+    /// The result is read back, and given only when it reads exactly as [#withHostAccessUpgraded]
+    /// converts the original: a file this cannot rewrite is then converted as it is read, every time.
+    private static Optional<String> hostAccessUpgradedText(String file) {
         JsonNode parsed;
         try {
             parsed = TOML.readTree(file);
@@ -190,7 +314,7 @@ final class HostAccessUpgradeUtil {
 
         String upgraded = String.join("\n", out) + "\n";
         try {
-            return TOML.readTree(upgraded).equals(upgraded(parsed)) ? Optional.of(upgraded) : Optional.empty();
+            return TOML.readTree(upgraded).equals(withHostAccessUpgraded(parsed)) ? Optional.of(upgraded) : Optional.empty();
         } catch (JacksonException unparseable) {
             return Optional.empty();
         }

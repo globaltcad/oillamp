@@ -167,7 +167,7 @@ final class LampDirSetupUtil {
             Optional<ConfigSource> overlay
     ) {
         if (overlay.isEmpty()) {
-            if (!context.dryRun()) rewriteOldHostAccessKeys(lampConfig);
+            if (!context.dryRun()) rewriteOldKeys(lampConfig);
             return ConfigLoadingUtil.loadAndParseTomlFromDiskAndDefaults(configurationFiles(home, lampConfig))
                     .map(config -> new AppliedConfiguration(config, Optional.empty()));
         }
@@ -365,9 +365,9 @@ final class LampDirSetupUtil {
 
     // ─── configuration ─────────────────────────────────────────────────────────────────────
 
-    /// Rewrites a lamp's `oillamp.toml` whose `[host_access]` table still has the keys an older
-    /// oillamp wrote, such as `enabled` and `roots`, in the keys that replaced them, and changes
-    /// nothing else in it; see [HostAccessUpgradeUtil#upgradedText]. Silent, because the lamp
+    /// Retrofit, to be removed together with [OldConfigUpgradeUtil]: rewrites a lamp's
+    /// `oillamp.toml` that still has keys an older oillamp wrote, such as `host_access.enabled` and
+    /// `viewer.open_on_start`, in the keys that replaced them, and changes nothing else in it; see [OldConfigUpgradeUtil#upgradedText]. Silent, because the lamp
     /// does what it did before. A file that cannot be written is left as it is: it is converted
     /// as it is read, every time. Only the lamp's own file is rewritten, never the user's global
     /// `~/.config/oillamp/config.toml`, which other programs and the user's own notes may share.
@@ -385,14 +385,14 @@ final class LampDirSetupUtil {
     static void upgradeLampFile(Path lampConfig) {
         Path root = lampConfig.toAbsolutePath().getParent();
         if (root == null) return;
-        if (FilesystemUtil.readString(lampConfig).flatMap(HostAccessUpgradeUtil::upgradedText).isEmpty()) return;
+        if (FilesystemUtil.readString(lampConfig).flatMap(OldConfigUpgradeUtil::upgradedText).isEmpty()) return;
         Optional<LampLock> lock = Optional.empty();
         try {
             if (FilesystemUtil.exists(LampLayout.stateDirOf(root))) {
                 lock = LampLock.tryAcquire(LampLayout.lockFileOf(root));
                 if (lock.isEmpty()) return;
             }
-            rewriteOldHostAccessKeys(lampConfig);
+            rewriteOldKeys(lampConfig);
         } catch (IOException unwritable) {
             // Converted as it is read instead; see ConfigLoadingUtil.load.
         } finally {
@@ -406,9 +406,12 @@ final class LampDirSetupUtil {
         }
     }
 
-    private static void rewriteOldHostAccessKeys(Path lampConfig) {
+    /// Leaves a symbolic link alone: writing would replace the link with a file of the lamp's own,
+    /// and later changes to the file it points to would no longer reach the lamp.
+    private static void rewriteOldKeys(Path lampConfig) {
+        if (Files.isSymbolicLink(lampConfig)) return;
         try {
-            Optional<String> upgraded = FilesystemUtil.readString(lampConfig).flatMap(HostAccessUpgradeUtil::upgradedText);
+            Optional<String> upgraded = FilesystemUtil.readString(lampConfig).flatMap(OldConfigUpgradeUtil::upgradedText);
             if (upgraded.isPresent())
                 FilesystemUtil.writeFile(lampConfig, upgraded.get(), PosixMode.PRIVATE_FILE);
         } catch (IOException unwritable) {

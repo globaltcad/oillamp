@@ -30,7 +30,7 @@ record SessionMachine(Settings settings) {
     ///
     /// @param terminalTimeout how long the terminal window has to connect before the session is
     ///                        given up (`timeouts.terminal_connect_seconds`, 60 by default)
-    /// @param openViewer      `viewer.open_on_start`, unless `--no-viewer` was given
+    /// @param openViewer      whether to open the viewer
     /// @param viewOnly        `viewer.view_only`: the user watches but cannot type
     /// @param lamp            the lamp directory, for the commands the messages suggest
     /// @param openShell       whether to open and wait for the shell window

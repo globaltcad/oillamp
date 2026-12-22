@@ -7,8 +7,8 @@ import sprouts.Tuple;
 
 /// Pieces of the text of a TOML configuration file, read as lines rather than parsed: a table's
 /// header, the key a line sets, a multi-line string still open at the end of a line, and values
-/// written as TOML. [TomlConfigFileWriterUtil] writes values with them, and [HostAccessUpgradeUtil]
-/// finds the old `[host_access]` keys of a lamp's file with them.
+/// written as TOML. [TomlConfigFileWriterUtil] writes values with them, and [OldConfigUpgradeUtil]
+/// finds the old keys of a lamp's file with them.
 final class TomlConfigFileTextUtil {
 
     private TomlConfigFileTextUtil() {}

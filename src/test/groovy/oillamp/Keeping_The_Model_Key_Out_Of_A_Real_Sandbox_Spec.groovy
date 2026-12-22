@@ -78,8 +78,8 @@ class Keeping_The_Model_Key_Out_Of_A_Real_Sandbox_Spec extends Specification {
             Files.createDirectories(directory)
             Files.writeString(directory.resolve('oillamp.toml'), '''
                 schema_version = 1
-                [viewer]
-                open_on_start = false
+                [open_on_start]
+                viewer = false
                 [terminal]
                 command = ["{cmd}"]
             '''.stripIndent())

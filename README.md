@@ -308,6 +308,7 @@ oillamp update <dir> --system    # the whole image again, with Debian's updates
 oillamp at <dir> --dry-run       # print every step it would take, and do nothing
 oillamp at <dir> --mount-workspace-to <host-dir>  # share a host directory as ~/workspace on every start
 oillamp at <dir> --spawn-opencode-web  # start OpenCode 2 and open it in your default browser
+oillamp at <dir> --no-shell --no-viewer  # leave the shell window and the desktop viewer closed
 oillamp at <dir> --apply-config-toml 'display.wallpaper = "waves-light"'  # save the light waves and start
 oillamp at <dir> --apply-config-toml 'display = { wallpaper = "waves", background = "#1b2a44" }'
 oillamp at <dir> --model <id>    # answer every run with this model, old conversations too
@@ -349,6 +350,20 @@ oillamp about                    # why oillamp exists and what it is built from
 terminal and opens it in your default browser. The link expires after five minutes. Use
 `--no-windows` to print the link without opening a browser, shell or viewer window.
 To open only the browser, run `oillamp at <dir> --spawn-opencode-web --no-shell --no-viewer`.
+
+To have a plain `oillamp at <dir>` do that every time, say so in the lamp's `oillamp.toml`, or in
+`~/.config/oillamp/config.toml` for all your lamps:
+
+```toml
+[open_on_start]
+shell        = false          # default: true
+viewer       = false          # default: true
+opencode_web = true           # default: false
+```
+
+An option you type wins over the setting for that session: `--spawn-shell` or `--no-shell`,
+`--spawn-viewer` or `--no-viewer`, `--spawn-opencode-web` or `--no-opencode-web`. With the settings
+above, `oillamp at <dir> --spawn-shell` opens the browser and the shell window.
 
 `--mount-workspace-to` shares an existing directory with the agent as `~/workspace`, using its
 existing permissions. A plain `oillamp at <dir>` reuses the saved directory. To switch away from a

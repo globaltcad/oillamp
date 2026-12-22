@@ -98,7 +98,7 @@ final class CliCommandParserUtil {
                 case "--embedded"      -> presentation = presentation.add(Presentation.EMBEDDED);
                 // A command's `Flag`, read from commandOptions.
                 case "--dry-run", "--no-install", "--init", "--no-viewer", "--no-windows", "--no-shell",
-                     "--spawn-opencode-web", "--enable-scheduling", "--system", "--prune",
+                     "--spawn-viewer", "--spawn-shell", "--spawn-opencode-web", "--no-opencode-web", "--enable-scheduling", "--system", "--prune",
                      "--view-only", "--window", "--failed", "--patch" -> { }
                 case "--yes"           -> confirmed = true;
                 case "--no-wait"       -> wait = false;
@@ -285,10 +285,14 @@ final class CliCommandParserUtil {
             }
             case "at" -> {
                 ValueSet<At.Flag> flags = switchesOf(At.Flag.class, commandOptions);
-                if (flags.contains(At.Flag.SPAWN_OPENCODE_WEB) && presentation.contains(Presentation.EMBEDDED))
-                    yield Result.err(ProblemCatalogUtil.usage(
-                            "--spawn-opencode-web needs a terminal start, without --embedded", usageOf("at")
-                        ));
+                Optional<String> contradiction = At.Flag.contradictionIn(flags);
+                if (contradiction.isPresent())
+                    yield Result.err(ProblemCatalogUtil.usage(contradiction.get(), usageOf("at")));
+                if (presentation.contains(Presentation.EMBEDDED))
+                    for (String spawning : Tuple.of(String.class, "--spawn-opencode-web", "--spawn-shell", "--spawn-viewer"))
+                        if (commandOptions.contains(spawning))
+                            yield Result.err(ProblemCatalogUtil.usage(
+                                    spawning + " needs a terminal start, without --embedded", usageOf("at")));
                 Optional<String> file = values.get("--apply-config");
                 Optional<String> inline = values.get("--apply-config-toml");
                 if (file.isPresent() && inline.isPresent())
@@ -578,7 +582,8 @@ final class CliCommandParserUtil {
                                                "--embedded", "--model-service", "--model-key-env",
                                                "--model", "--instructions-env", "--enable-scheduling",
                                                 "--checker-instructions-env", "--mcp-token-env", "--apply-config", "--apply-config-toml",
-                                                "--mount-workspace-to", "--spawn-opencode-web"))
+                                                "--mount-workspace-to", "--spawn-viewer", "--spawn-shell",
+                                                "--spawn-opencode-web", "--no-opencode-web"))
                 .put("view",       ValueSet.of("--view-only", "--embedded"))
                 .put("update",     ValueSet.of("--system", "--dry-run", "--no-install"))
                 .put("remove",     ValueSet.of("--yes", "--dry-run", "--embedded"))
@@ -717,21 +722,27 @@ final class CliCommandParserUtil {
             New here? `oillamp guide` walks through a first session; `oillamp about` says what
             oillamp is for and what it is built from.
 
-              at <dir> [--init] [--dry-run] [--no-install] [--no-viewer] [--no-shell] [--no-windows]
+              at <dir> [--init] [--dry-run] [--no-install] [--no-windows]
+                       [--spawn-shell | --no-shell] [--spawn-viewer | --no-viewer]
+                       [--spawn-opencode-web | --no-opencode-web]
                        [--embedded] [--model-service <url>] [--model-key-env <name>]
                        [--model <id>] [--instructions-env <name>] [--enable-scheduling]
                        [--checker-instructions-env <name>] [--mcp-token-env <server>=<name>[,...]]
                        [--apply-config <file> | --apply-config-toml <text>]
-                       [--mount-workspace-to <host-dir>] [--spawn-opencode-web]
+                       [--mount-workspace-to <host-dir>]
                     Set up (if needed) and run a session. Opens a shell window and a viewer
                     onto the sandbox's desktop, and stays in the foreground until the session
                     ends: Ctrl-C here, closing this terminal, or `oillamp stop <dir>`.
+                    What opens is set under [open_on_start] in oillamp.toml; the --spawn-...
+                    and --no-... options below decide otherwise for this session.
                       --init          accept a directory that is not empty as a new lamp
                       --dry-run       show every step and change nothing; with --verbose, also
                                       the full podman command
                       --no-install    report missing host packages instead of installing them
-                      --no-viewer     do not open the viewer
-                      --no-shell      do not open the shell window; attach later with `shell`
+                      --spawn-shell, --no-shell
+                                      open the shell window, or do not; attach later with `shell`
+                      --spawn-viewer, --no-viewer
+                                      open the viewer, or do not; open one later with `view`
                       --no-windows    open no windows at all, so no display is needed (under
                                       tmux, or over ssh); get in with `shell` and `view`
                       --spawn-opencode-web
@@ -739,6 +750,8 @@ final class CliCommandParserUtil {
                                       a one-time sign-in link, and open it in the default browser.
                                       With --no-windows, print the link without opening it.
                                       Cannot be combined with --embedded.
+                      --no-opencode-web
+                                      do not start OpenCode's web interface
                       --embedded      for applications that start oillamp themselves: no
                                       windows, events as JSON lines, ends when stdin closes
                       --model-service <url>, --model-key-env <name>

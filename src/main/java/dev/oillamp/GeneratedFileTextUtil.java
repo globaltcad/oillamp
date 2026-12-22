@@ -50,8 +50,16 @@ final class GeneratedFileTextUtil {
             background = ""           # the colour the wallpaper is drawn on, such as "#15121c";
                                       # "": the wallpaper's own
 
+            # What `oillamp at` opens when the session starts. A flag decides otherwise for one session:
+            # --spawn-shell or --no-shell, --spawn-viewer or --no-viewer, --spawn-opencode-web or
+            # --no-opencode-web.
+            [open_on_start]
+            shell        = true       # a terminal window with a shell in the sandbox
+            viewer       = true       # a window that shows the sandbox's desktop
+            opencode_web = false      # opencode's web interface, in your browser; needs
+                                      # `opencode` in web.ports
+
             [viewer]
-            open_on_start = true
             clipboard     = "to-agent" # "to-agent" | "both" | "none"
             view_only     = false
             max_fps       = 30
@@ -413,7 +421,7 @@ final class GeneratedFileTextUtil {
                     -*)
                         local options='--verbose --debug --no-color'
                         case "$command" in
-                            at)            options="$options --init --dry-run --no-install --no-viewer --no-shell --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml --mount-workspace-to --spawn-opencode-web" ;;
+                            at)            options="$options --init --dry-run --no-install --spawn-shell --no-shell --spawn-viewer --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml --mount-workspace-to --spawn-opencode-web --no-opencode-web" ;;
                             view)          options="$options --view-only" ;;
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;

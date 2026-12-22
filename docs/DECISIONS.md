@@ -116,7 +116,8 @@ without `[web]` publishes `opencode = 4096`, opencode's web interface.
   that locks its lamps down wants `off`.
 - **The default is `listed` with opencode.** Opening opencode's web interface is the main use, and
   it needs nothing else to work. You start it yourself, with `opencode serve --port 4096` in the
-  sandbox's shell; oillamp never starts it, so a published port answers only when you want it to.
+  sandbox's shell; oillamp starts it only when `open_on_start.opencode_web` or
+  `--spawn-opencode-web` asks for it, so a published port answers only when you want it to.
 - **A new loopback port per supervisor, picked by the kernel.** Each session binds port 0 on
   127.0.0.1 and tells you the port it got. No process is shared between lamps, there is no port to
   configure or to collide on, and nothing listens on another address.
@@ -1182,3 +1183,19 @@ person never saw. Now the supervisor gives each waiting question an id, `questio
 <question>` and `Lamp.decidePermission(LampId.Question, boolean)` name it, and an id that no longer
 waits is refused. The text still keeps the same question from being asked twice at once.
 
+## What a session opens is a setting, and an option wins over it (2026-12-22)
+
+`[open_on_start]` says whether `oillamp at` opens the shell window, the viewer and OpenCode's web
+interface. Each has a pair of options that decides otherwise for one session: `--spawn-shell` and
+`--no-shell`, `--spawn-viewer` and `--no-viewer`, `--spawn-opencode-web` and `--no-opencode-web`.
+Both options of a pair in one command are refused, and so is `--no-windows` with `--spawn-shell` or
+`--spawn-viewer`. `--no-windows` with OpenCode starts it and prints the link without a browser. An
+embedded session ignores the settings.
+
+*Why:* a list of options in the file, such as `flags = ["--no-viewer"]`, would say a second time what
+settings say, could hold options that make no sense there, such as `--dry-run`, and would replace the
+user-wide list as a whole, as arrays do. Settings merge key by key. An option against a setting is no
+contradiction, because the option wins; two options against each other are a mistake in one line.
+
+`viewer.open_on_start` became `open_on_start.viewer`. `OldConfigUpgradeUtil` converts the old key, as
+it does the old `[host_access]` keys. The class is a retrofit, and a future version will remove it.

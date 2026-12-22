@@ -205,6 +205,30 @@ class Using_The_Command_Line_Spec extends Specification {
                      'agent LAMP deny question-1 --embedded', 'agent LAMP tool-result call-1 --failed --run run-1 --embedded']
     }
 
+    def 'oillamp refuses options of `oillamp at` that contradict each other: #options'() {
+        reportInfo """
+            `--spawn-shell`, `--spawn-viewer` and `--spawn-opencode-web` open something for one
+            session, whatever `[open_on_start]` in `oillamp.toml` says, and `--no-shell`,
+            `--no-viewer` and `--no-opencode-web` leave it closed. Asking for both in one command
+            is a mistake, and so is asking for a window together with `--no-windows`, or in an
+            `--embedded` session. oillamp says which options clash instead of picking one, and
+            sets nothing up.
+        """
+        when: 'the user runs `oillamp at <dir>` with the options'
+            var outcome = host.oillamp.run(*(['at', host.lampPath().toString()] + options.tokenize(' ')))
+
+        then: 'it is a usage mistake that names both options, and there is no lamp'
+            outcome.status() == LampExitStatus.USAGE
+            options.tokenize(' ').every { outcome.console().contains(it) }
+            !Files.exists(host.lampPath().resolve('oillamp.toml'))
+
+        where:
+            options << ['--spawn-shell --no-shell', '--no-viewer --spawn-viewer',
+                        '--spawn-opencode-web --no-opencode-web', '--no-windows --spawn-shell',
+                        '--no-windows --spawn-viewer', '--embedded --spawn-shell',
+                        '--embedded --spawn-viewer', '--embedded --spawn-opencode-web']
+    }
+
     def '`oillamp at` without a directory is a usage error, not a crash'() {
         reportInfo """
             `oillamp at` needs the directory of the lamp to set up. Without one, oillamp exits with
@@ -419,7 +443,7 @@ class Using_The_Command_Line_Spec extends Specification {
 
             The scenario loads the script into Bash and checks the suggestions for the last word
             of several command lines. After `oillamp at <dir>`, Bash offers only
-            `--spawn-opencode-web` for `--spawn` and only `--no-shell` for `--no-sh`.
+            the three `--spawn-...` options for `--spawn` and only `--no-shell` for `--no-sh`.
         """
         when: '`oillamp completion bash` runs'
             var outcome = host.oillamp.run('completion', 'bash')
@@ -436,7 +460,7 @@ class Using_The_Command_Line_Spec extends Specification {
             complete(script, 'oillamp', 'at', '/x', '--dry').containsAll(['--dry-run'])
             complete(script, 'oillamp', 'at', '/x', '--model').containsAll(['--model', '--model-service', '--model-key-env'])
             complete(script, 'oillamp', 'at', '/x', '--apply') == ['--apply-config', '--apply-config-toml']
-            complete(script, 'oillamp', 'at', '/x', '--spawn') == ['--spawn-opencode-web']
+            complete(script, 'oillamp', 'at', '/x', '--spawn') as Set == ['--spawn-shell', '--spawn-viewer', '--spawn-opencode-web'] as Set
             complete(script, 'oillamp', 'at', '/x', '--no-sh') == ['--no-shell']
             complete(script, 'oillamp', 'at', '/x', '--wall').isEmpty()
             complete(script, 'oillamp', 'at', '/x', '--back').isEmpty()

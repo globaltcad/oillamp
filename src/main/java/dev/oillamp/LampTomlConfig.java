@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 
+import dev.cli.CliCommand;
 import dev.cli.LampAguiToken;
 import dev.cli.LampHostAccess;
 import dev.cli.LampHostAccessGuards;
@@ -13,6 +14,7 @@ import dev.cli.LampWebPublishing;
 
 import sprouts.Association;
 import sprouts.Tuple;
+import sprouts.ValueSet;
 
 /// A lamp's complete, validated configuration.
 ///
@@ -29,6 +31,7 @@ import sprouts.Tuple;
 /// `docs/ARCHITECTURE.md`.
 record LampTomlConfig(
     Display display,
+    OpenOnStart openOnStart,
     Viewer viewer,
     Terminal terminal,
     Recording recording,
@@ -63,44 +66,44 @@ record LampTomlConfig(
     /// The same configuration with other `[model]` settings, such as those an application gave
     /// on the command line for one session.
     public LampTomlConfig withModel(Model changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               changed, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[schedule]` settings.
     public LampTomlConfig withSchedule(Schedule changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, changed, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
     public LampTomlConfig withHostAccess(HostAccess changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, changed, autosave, history, web, agui);
     }
 
     /// The same configuration with other `[autosave]` settings.
     public LampTomlConfig withAutosave(Autosave changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, changed, history, web, agui);
     }
 
     /// The same configuration with other `[web]` settings.
     public LampTomlConfig withWeb(Web changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, changed, agui);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
     public LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, changed, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, changed, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
     }
 
     /// The same configuration with another `[history]` setting.
     public LampTomlConfig withHistory(History changed) {
-        return new LampTomlConfig(display, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, changed, web, agui);
     }
 
@@ -345,7 +348,34 @@ record LampTomlConfig(
         public String backgroundShown() { return background.isEmpty() ? wallpaper.background() : background; }
     }
 
-    public record Viewer(boolean openOnStart, ClipboardMode clipboard, boolean viewOnly, int maxFps) {
+    /// `[open_on_start]`: what `oillamp at` opens once the sandbox is up.
+    ///
+    /// @param shell       the shell window
+    /// @param viewer      the viewer onto the sandbox's desktop
+    /// @param opencodeWeb OpenCode's web interface, in the user's browser
+    public record OpenOnStart(boolean shell, boolean viewer, boolean opencodeWeb) {
+
+        /// What one session opens: these settings, with what `flags` say in their place.
+        ///
+        /// An `embedded` session opens nothing, because its application shows it. With
+        /// `NO_WINDOWS`, `opencodeWeb` stays as it is: OpenCode is started and its link printed,
+        /// and only the browser is left closed.
+        public OpenOnStart forSession(ValueSet<CliCommand.At.Flag> flags, boolean embedded) {
+            if (embedded) return new OpenOnStart(false, false, false);
+            boolean windows = !flags.contains(CliCommand.At.Flag.NO_WINDOWS);
+            return new OpenOnStart(
+                    windows && chosen(flags, CliCommand.At.Flag.SPAWN_SHELL, CliCommand.At.Flag.NO_SHELL, shell),
+                    windows && chosen(flags, CliCommand.At.Flag.SPAWN_VIEWER, CliCommand.At.Flag.NO_VIEWER, viewer),
+                    chosen(flags, CliCommand.At.Flag.SPAWN_OPENCODE_WEB, CliCommand.At.Flag.NO_OPENCODE_WEB, opencodeWeb));
+        }
+
+        private static boolean chosen(ValueSet<CliCommand.At.Flag> flags, CliCommand.At.Flag on,
+                                      CliCommand.At.Flag off, boolean setting) {
+            return flags.contains(on) || (setting && !flags.contains(off));
+        }
+    }
+
+    public record Viewer(ClipboardMode clipboard, boolean viewOnly, int maxFps) {
         public Viewer {
             if (maxFps < 1 || maxFps > 120) throw new IllegalArgumentException("viewer.max_fps out of range: " + maxFps);
         }

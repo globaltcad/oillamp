@@ -197,8 +197,11 @@ final class IntroductionTextUtil {
               point a VNC viewer there at localhost:5901. The machine running oillamp needs
               an ssh server for this.
 
-              --no-viewer is not the same: it still opens the shell window, so it still
-              needs a display.
+              --no-viewer is not the same: it leaves out only the viewer. The shell window
+              still opens, and needs a display, unless you turn that off too.
+
+              To choose what opens at every start, edit [open_on_start] in the lamp's
+              oillamp.toml: the shell window, the viewer, and opencode in your browser.
 
             WHEN SOMETHING GOES WRONG
 

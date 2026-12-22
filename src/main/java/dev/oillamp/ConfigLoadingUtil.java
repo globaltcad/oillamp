@@ -52,9 +52,9 @@ final class ConfigLoadingUtil {
                 continue;
             }
             JsonNode parsed = ((Result.Ok<JsonNode>) tree).value();
-            // A [host_access] table in the keys it had before `may` and `guards` is read as the
-            // same settings in those keys, so that an older lamp keeps starting.
-            parsed = HostAccessUpgradeUtil.upgraded(parsed);
+            // Retrofit, to be removed: keys of an older oillamp are read as those that replaced
+            // them, so that an older lamp keeps starting.
+            parsed = OldConfigUpgradeUtil.upgraded(parsed);
             if (source.kind() == ConfigSource.Kind.LAMP)
                 parseProblems = parseProblems.addAll(checkSchemaVersion(source, parsed));
             merged = Optional.of(merged.isEmpty()
@@ -94,11 +94,12 @@ final class ConfigLoadingUtil {
 
     private static LampTomlConfig read(ConfigSection root) {
         LampTomlConfig defaults = ConfigDefaultsUtil.lampConfig();
-        root.allowOnly("schema_version", "display", "viewer", "terminal", "recording",
+        root.allowOnly("schema_version", "display", "open_on_start", "viewer", "terminal", "recording",
                        "limits", "network", "llm", "model", "git", "agent_tools", "image", "environment", "host", "timeouts",
                         "schedule", "host_access", "autosave", "history", "web", "agui");
 
         LampTomlConfig.Display display   = readDisplay(root.table("display"), defaults.display());
+        LampTomlConfig.OpenOnStart openOnStart = readOpenOnStart(root.table("open_on_start"), defaults.openOnStart());
         LampTomlConfig.Viewer viewer     = readViewer(root.table("viewer"), defaults.viewer());
         LampTomlConfig.Terminal terminal = readTerminal(root.table("terminal"), defaults.terminal());
         LampTomlConfig.Recording recording = readRecording(root.table("recording"), defaults.recording());
@@ -132,7 +133,7 @@ final class ConfigLoadingUtil {
         LampTomlConfig.Web web = readWeb(root.table("web"), defaults.web(), forwards);
         LampTomlConfig.AgUi agui = readAgUi(root.table("agui"));
 
-        return new LampTomlConfig(display, viewer, terminal, recording, limits,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits,
                               network, forwards, mcpServers, llm, model, git, tools, image, environment, host, timeouts, schedule,
                                hostAccess, autosave, new LampTomlConfig.History(historyGb), web, agui);
     }
@@ -158,10 +159,22 @@ final class ConfigLoadingUtil {
         return new LampTomlConfig.Display(width, height, scale, gpu, windows, wallpaper, background);
     }
 
+    private static LampTomlConfig.OpenOnStart readOpenOnStart(ConfigSection s, LampTomlConfig.OpenOnStart fallback) {
+        s.allowOnly("shell", "viewer", "opencode_web");
+        return new LampTomlConfig.OpenOnStart(
+                s.bool("shell", fallback.shell()),
+                s.bool("viewer", fallback.viewer()),
+                s.bool("opencode_web", fallback.opencodeWeb()));
+    }
+
     private static LampTomlConfig.Viewer readViewer(ConfigSection s, LampTomlConfig.Viewer fallback) {
+        // Retrofit, to be removed with OldConfigUpgradeUtil, which takes this key out of every file
+        // it can convert. It is left when the file has the new key too, or a value that is no boolean.
+        if (s.has("open_on_start"))
+            s.invalid("open_on_start", "(an old key)", "this setting is now `viewer` under [open_on_start], "
+                    + "as true or false; remove open_on_start from [viewer]");
         s.allowOnly("open_on_start", "clipboard", "view_only", "max_fps");
         return new LampTomlConfig.Viewer(
-                s.bool("open_on_start", fallback.openOnStart()),
                 s.oneOf("clipboard", fallback.clipboard(), ConfigLoadingUtil::parseClipboard,
                         "\"to-agent\", \"both\" or \"none\""),
                 s.bool("view_only", fallback.viewOnly()),
@@ -883,11 +896,11 @@ final class ConfigLoadingUtil {
                     Tuple<LampProblem> overlayProblems = checkSchemaVersion(overlay, supplied);
                     if (!overlayProblems.isEmpty()) return Result.err(overlayProblems);
                 }
-                JsonNode merged = ConfigTree.of(HostAccessUpgradeUtil.upgraded(original), base.origin())
-                        .mergedWith(HostAccessUpgradeUtil.upgraded(supplied), overlay.origin(), listsReplaced).root();
+                JsonNode merged = ConfigTree.of(OldConfigUpgradeUtil.upgraded(original), base.origin())
+                        .mergedWith(OldConfigUpgradeUtil.upgraded(supplied), overlay.origin(), listsReplaced).root();
                 try {
                     if (merged.equals(original)) return Result.ok(base.text());
-                    String text = TomlConfigFileWriterUtil.written(base.text(), (ObjectNode) merged);
+                    String text = TomlConfigFileWriterUtil.written(OldConfigUpgradeUtil.textToRewrite(base.text()), (ObjectNode) merged);
                     if (!withoutEmptyTables(TOML.readTree(text)).equals(withoutEmptyTables(merged)))
                         return Result.err(ProblemCatalogUtil.configUnparseable(overlay.origin(),
                                 "the merged settings cannot be written back as equivalent TOML"));

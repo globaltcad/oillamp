@@ -1712,6 +1712,174 @@ class Configuring_A_Lamp_Spec extends Specification {
             running?.close()
     }
 
+    def 'oillamp moves `viewer.open_on_start` of an older lamp to `[open_on_start]`, and keeps the rest of the file: #where'() {
+        reportInfo """
+            Whether the desktop viewer opens used to be `open_on_start` under `[viewer]`. It is now
+            `viewer` under `[open_on_start]`, beside the shell window and OpenCode. oillamp refuses
+            keys it does not know, so without help a lamp with the old key would no longer start.
+            So oillamp moves the setting the first time it reads the lamp's file, with its comment,
+            and leaves every other line as it was. A future version will no longer do this.
+        """
+        given: 'a lamp whose file has the old key'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n# my note\n[viewer]\nopen_on_start = false  # no viewer\nmax_fps = 20\n' + before)
+
+        when: '`oillamp config <dir> show-effective` reads the lamp'
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
+
+        then: 'the viewer stays closed at the start, and nothing is said about the move'
+            shown.status() == LampExitStatus.SUCCESS
+            shown.console().contains("at start     shell ${shell}, viewer off, opencode web off")
+            shown.problems().isEmpty()
+
+        and: 'the file has the setting in its new place'
+            Files.readString(lamp.resolve('oillamp.toml')) == 'schema_version = 1\n# my note\n[viewer]\nmax_fps = 20\n' + after
+
+        where:
+            where                     | before                             || shell | after
+            'without the new table'   | ''                                 || 'on'  | '\n[open_on_start]\nviewer = false  # no viewer\n'
+            'with the new table'      | '[open_on_start]\nshell = false\n' || 'off' | '[open_on_start]\nviewer = false  # no viewer\nshell = false\n'
+    }
+
+    def 'oillamp moves the comments of an old `viewer.open_on_start` with it, and keeps the line endings of the file: #endings'() {
+        reportInfo """
+            A comment directly above the old key, and one beside it that goes on in the lines below,
+            are about that key. Left behind under `[viewer]`, they would seem to describe the next
+            setting there. So they move along. A commented-out setting above the key is about
+            something else, and stays. A file with the line endings of Windows keeps them.
+        """
+        given: 'a lamp whose old key has comments above and beside it'
+            var lamp = host.lampPath()
+            var old = """\
+                schema_version = 1
+                [viewer]
+                # clipboard = "both"
+                # I watch over ssh,
+                # so keep it closed.
+                open_on_start = false  # not on
+                                       # this machine
+                max_fps = 20
+                """.stripIndent()
+            host.givenConfig(lamp, old.replace('\n', newline))
+
+        when: '`oillamp config <dir> check` reads the lamp'
+            var checked = host.oillamp.run('config', lamp.toString(), 'check')
+
+        then: 'the setting moved with its comments, and the rest is as it was'
+            checked.status() == LampExitStatus.SUCCESS
+            Files.readString(lamp.resolve('oillamp.toml')) == """\
+                schema_version = 1
+                [viewer]
+                # clipboard = "both"
+                max_fps = 20
+
+                [open_on_start]
+                # I watch over ssh,
+                # so keep it closed.
+                viewer = false  # not on
+                                # this machine
+                """.stripIndent().replace('\n', newline)
+
+        where:
+            endings   | newline
+            'Unix'    | '\n'
+            'Windows' | '\r\n'
+    }
+
+    def 'oillamp does not replace an `oillamp.toml` that is a symbolic link to rewrite an old key in it'() {
+        reportInfo """
+            A user may keep the settings of several lamps in one place, and link to them. Writing
+            the file anew would put a file in the place of the link, and later changes to the shared
+            file would no longer reach the lamp. So oillamp reads the old key as the new one each
+            time, and leaves both the link and the file as they are.
+        """
+        given: 'a lamp whose `oillamp.toml` links to a file with the old key'
+            var lamp = host.lampPath()
+            Files.createDirectories(lamp)
+            var shared = tmp.resolve('shared.toml')
+            var old = 'schema_version = 1\n[viewer]\nopen_on_start = false\n'
+            Files.writeString(shared, old)
+            Files.createSymbolicLink(lamp.resolve('oillamp.toml'), shared)
+
+        when: '`oillamp config <dir> show-effective` reads the lamp'
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
+
+        then: 'the viewer stays closed, and the link and its file are as they were'
+            shown.console().contains('viewer off')
+            Files.isSymbolicLink(lamp.resolve('oillamp.toml'))
+            Files.readString(shared) == old
+    }
+
+    def 'A lamp\'s `open_on_start.viewer` wins over an old `viewer.open_on_start` in `~/.config/oillamp/config.toml`, which stays as it is'() {
+        reportInfo """
+            The user-wide file may still have the old key. oillamp reads it as the new one before
+            it lays the lamp's own file over it, so the lamp's setting wins as it always does, and
+            a lamp that says nothing gets the user-wide one. The user-wide file is never rewritten.
+        """
+        given: 'a user-wide file that keeps the viewer closed, in the old key'
+            var global = '[viewer]\nopen_on_start = false\n'
+            host.givenGlobalConfig(global)
+
+        and: 'a lamp with the setting, or without it'
+            var lamp = host.lampPath()
+            host.givenConfig(lamp, 'schema_version = 1\n' + own)
+
+        when: '`oillamp config <dir> show-effective` reads the settings'
+            var shown = host.oillamp.run('config', lamp.toString(), 'show-effective')
+
+        then: 'the viewer is as expected, and the user-wide file as it was'
+            shown.console().contains("viewer ${viewer}, opencode web off")
+            Files.readString(host.home.resolve('.config/oillamp/config.toml')) == global
+
+        where:
+            own                                || viewer
+            ''                                 || 'off'
+            '[open_on_start]\nviewer = true\n' || 'on'
+    }
+
+    def 'oillamp refuses a file with both `viewer.open_on_start` and `open_on_start.viewer`, and names both'() {
+        reportInfo """
+            The two keys may say different things, and oillamp cannot know which one the user
+            means. It leaves the file as it is and says which key to remove.
+        """
+        given: 'a lamp whose file has both keys'
+            var lamp = host.lampPath()
+            var both = 'schema_version = 1\n[viewer]\nopen_on_start = true\n[open_on_start]\nviewer = false\n'
+            host.givenConfig(lamp, both)
+
+        when: '`oillamp config <dir> check` reads the lamp'
+            var checked = host.oillamp.run('config', lamp.toString(), 'check')
+
+        then: 'it is a mistake that names both, and the file is as it was'
+            checked.status() == LampExitStatus.USAGE
+            checked.reported('OIL-CONFIG-004')
+            checked.console().contains('viewer.open_on_start')
+            checked.console().contains('`viewer` under [open_on_start]')
+            Files.readString(lamp.resolve('oillamp.toml')) == both
+    }
+
+    def 'Applied settings drop the commented-out `open_on_start` default that an older oillamp wrote under `[viewer]`'() {
+        reportInfo """
+            A lamp file shows each default as a commented-out line, and oillamp keeps comments it
+            does not know when it writes the file anew. The old line `# open_on_start = true` would
+            stay as a note about a key that no longer exists, so it goes.
+        """
+        given: 'a lamp whose file shows the old default'
+            var lamp = host.lampPath()
+            assert host.oillamp.run('at', lamp.toString()).succeeded()
+            host.givenConfig(lamp, 'schema_version = 1\n\n[viewer]\n# open_on_start = true\nmax_fps = 20\n')
+
+        when: 'the user applies a wallpaper'
+            var applied = host.oillamp.run('config', lamp.toString(), 'apply-toml', 'display.wallpaper = "waves"')
+
+        then: 'the new file has the setting, the user\'s own, and not the old default'
+            applied.status() == LampExitStatus.SUCCESS
+            var file = Files.readString(lamp.resolve('oillamp.toml'))
+            file.contains('max_fps       = 20')
+            file.contains('[open_on_start]')
+            !file.contains('open_on_start = true')
+    }
+
     def '`oillamp config check` #verdict `schedule.max_delay_minutes = #value`'() {
         reportInfo """
             `schedule.max_delay_minutes` says how late a job's run may start. A running session
@@ -1763,7 +1931,7 @@ class Configuring_A_Lamp_Spec extends Specification {
 
             So such a lamp behaves as `publish = "listed"` with `ports = { opencode = 4096 }`.
             `oillamp config <dir> show-effective` says so, and `runtime.env` tells the sandbox, in
-            `OILLAMP_WEB`, to serve that one port. oillamp never starts opencode itself: a published
+            `OILLAMP_WEB`, to serve that one port. oillamp starts opencode itself only when asked to: a published
             port is only a way in, which answers once something in the sandbox listens there.
         """
         given: 'a lamp whose `oillamp.toml` says nothing about `[web]`'
@@ -2130,8 +2298,8 @@ class Configuring_A_Lamp_Spec extends Specification {
             guide.contains('## Web servers the human can open')
             guide.contains('- `4096` → opencode')
             guide.contains('`opencode serve --port 4096`')
-            guide.contains('oillamp never\nstarts it')
-            guide.contains('It prints a password, which the web interface asks for.')
+            guide.contains('Or they have oillamp start it with the\nsession')
+            guide.contains('it prints a\npassword, which the web interface asks for.')
 
         when: 'the lamp sets `web.publish = "off"`, and `oillamp at <dir>` starts the session again'
             host.givenConfig(lamp, 'schema_version = 1\n\n[web]\npublish = "off"\n')
