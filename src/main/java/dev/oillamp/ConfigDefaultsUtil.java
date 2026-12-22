@@ -42,7 +42,10 @@ final class ConfigDefaultsUtil {
                     4
             ),
             new LampTomlConfig.Image("docker.io/library/debian:trixie", "24", "temurin-25-jdk", Tuple.of(String.class), ""),
-            new LampTomlConfig.Environment(Association.betweenSorted(String.class, String.class),
+            // Without this, opencode offers its own free models beside the configured model service, and
+            // picks one of them by default: code would go to opencode.ai without anyone choosing that.
+            new LampTomlConfig.Environment(Association.betweenSorted(String.class, String.class)
+                    .put("OPENCODE_DISABLE_FREE_MODELS", "1"),
                     Tuple.of(String.class)),
             new LampTomlConfig.Host(true),
             new LampTomlConfig.Timeouts(60, 60, 15),

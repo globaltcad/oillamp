@@ -499,9 +499,9 @@ class Adding_Tools_To_The_Sandbox_Spec extends Specification {
         when: '`oillamp config <dir> show-effective` runs'
             var shown = host.oillamp.run('config', lamp.toString(), 'show-effective').console()
 
-        then: 'it names the packages and the setup script, and the variables without their values'
+        then: 'it names the packages and the setup script, and the variables without their values, oillamp\'s default one among them'
             shown.contains('packages golang-go rustc, with a setup script')
-            shown.contains('environment  variables GOFLAGS RUSTUP_HOME, in front of PATH /usr/local/go/bin')
+            shown.contains('environment  variables GOFLAGS OPENCODE_DISABLE_FREE_MODELS RUSTUP_HOME, in front of PATH /usr/local/go/bin')
             !shown.contains('/opt/rustup')
 
         when: 'the lamp drops all of it, and the next session starts'
@@ -551,6 +551,46 @@ class Adding_Tools_To_The_Sandbox_Spec extends Specification {
 
         and: 'only the lamp\'s directory goes in front of `PATH`'
             runtimeEnv.contains("OILLAMP_PREPEND_TO_PATH='/opt/cargo/bin'")
+    }
+
+    def 'opencode\'s own free models are hidden by default, also in a lamp with variables of its own, until `OPENCODE_DISABLE_FREE_MODELS` is set to `"0"`'() {
+        reportInfo """
+            opencode comes with free models of its own. They need no key, and they send what the
+            agent reads to `opencode.ai`, not to the model service the user configured. opencode
+            even picks one of them when nobody chose a model. In a company, code could leave
+            that way without anyone deciding it.
+
+            opencode hides these models when the variable `OPENCODE_DISABLE_FREE_MODELS` is `1`.
+            So oillamp sets it by default in `environment.variables`. A lamp's own variables add
+            to the default, and a user who wants the free models sets the variable to `"0"`, in
+            one lamp or, in `~/.config/oillamp/config.toml`, for all of them.
+        """
+        given: 'a lamp that sets nothing under `[environment]`'
+            var lamp = host.lampPath()
+            var environment = { Files.readString(lamp.resolve('.oillamp/session/environment.env')) }
+            host.givenConfig(lamp, 'schema_version = 1\n')
+
+        when: 'a session starts'
+            assert host.oillamp.run('at', lamp.toString()).status() == LampExitStatus.SUCCESS
+
+        then: 'the agent\'s shells hide the free models'
+            environment().contains("OPENCODE_DISABLE_FREE_MODELS='1'")
+
+        when: 'the lamp sets a variable of its own, and the next session starts'
+            host.givenConfig(lamp, 'schema_version = 1\n[environment]\nvariables = { GOFLAGS = "-mod=mod" }\n')
+            assert host.oillamp.run('at', lamp.toString()).status() == LampExitStatus.SUCCESS
+
+        then: 'the shells get that variable, and still hide the free models'
+            environment().contains("GOFLAGS='-mod=mod'")
+            environment().contains("OPENCODE_DISABLE_FREE_MODELS='1'")
+
+        when: 'the user-wide file sets the variable to `"0"`, and the next session starts'
+            host.givenGlobalConfig('[environment]\nvariables = { OPENCODE_DISABLE_FREE_MODELS = "0" }\n')
+            assert host.oillamp.run('at', lamp.toString()).status() == LampExitStatus.SUCCESS
+
+        then: 'opencode offers its free models again, and the lamp\'s own variable is still set'
+            environment().contains("OPENCODE_DISABLE_FREE_MODELS='0'")
+            environment().contains("GOFLAGS='-mod=mod'")
     }
 
     // ─── helpers ───────────────────────────────────────────────────────────────────────────

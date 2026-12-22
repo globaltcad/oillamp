@@ -246,7 +246,9 @@ final class GeneratedFileTextUtil {
             #   prepend_to_path = ["/usr/local/go/bin"]
             # Environment variables. Those the sandbox sets itself, such as PATH and the proxy, are refused.
             # Values are taken as they are: "$HOME/go" stays that text, so write /home/agent/go.
-            variables = {}
+            # Yours add to the default one, which hides opencode's own free models: they send what the agent
+            # reads to opencode.ai, not to the service under [model]. "0" offers them again.
+            variables = { OPENCODE_DISABLE_FREE_MODELS = "1" }
             #   variables = { GOTOOLCHAIN = "local" }
 
             [host]

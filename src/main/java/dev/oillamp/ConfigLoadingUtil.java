@@ -710,11 +710,12 @@ final class ConfigLoadingUtil {
     }
 
     /// `[environment]`. A refused variable or directory is reported and left out, so that one
-    /// check names every mistake.
+    /// check names every mistake. The files' variables add to the default ones, and win over a
+    /// default of the same name.
     private static LampTomlConfig.Environment readEnvironment(ConfigSection s, LampTomlConfig.Environment fallback) {
         s.allowOnly("variables", "prepend_to_path");
-        var variables = Association.betweenSorted(String.class, String.class);
-        for (var variable : s.has("variables") ? s.stringTable("variables") : fallback.variables()) {
+        var variables = fallback.variables();
+        if (s.has("variables")) for (var variable : s.stringTable("variables")) {
             String name = variable.first(), value = variable.second(), key = "variables." + name;
             if (!name.matches(LampTomlConfig.Environment.NAME_PATTERN))
                 s.invalid(key, value, "expected a name of letters, digits and `_` that does not start with a digit");

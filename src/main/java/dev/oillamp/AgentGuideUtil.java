@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import dev.cli.LampWebPublishing;
 
@@ -697,8 +698,9 @@ final class AgentGuideUtil {
     private static void appendLampsOwnTools(StringBuilder out, LampTomlConfig config) {
         LampTomlConfig.Image image = config.image();
         LampTomlConfig.Environment environment = config.environment();
+        Tuple<String> variables = variablesOfTheHuman(environment);
         if (image.extraAptPackages().isEmpty() && image.extraSetupScript().isBlank()
-                && environment.variables().isEmpty() && environment.prependToPath().isEmpty())
+                && variables.isEmpty() && environment.prependToPath().isEmpty())
             return;
         out.append("## Added for this lamp\n\n")
            .append("The human set this sandbox up for their own work, beyond what every lamp has:\n\n");
@@ -710,11 +712,18 @@ final class AgentGuideUtil {
         if (!environment.prependToPath().isEmpty())
             out.append("- On your `PATH`, in front of the system's directories: `")
                .append(String.join("`, `", environment.prependToPath())).append("`.\n");
-        if (!environment.variables().isEmpty()) {
-            Tuple<String> names = Tuple.of(String.class);
-            for (var variable : environment.variables()) names = names.add(variable.first());
-            out.append("- Set in your shells: `").append(String.join("`, `", names)).append("`.\n");
-        }
+        if (!variables.isEmpty())
+            out.append("- Set in your shells: `").append(String.join("`, `", variables)).append("`.\n");
         out.append("\n");
+    }
+
+    /// The names of the variables the human set: all but those that have oillamp's default value.
+    private static Tuple<String> variablesOfTheHuman(LampTomlConfig.Environment environment) {
+        var defaults = ConfigDefaultsUtil.lampConfig().environment().variables();
+        Tuple<String> names = Tuple.of(String.class);
+        for (var variable : environment.variables())
+            if (!defaults.get(variable.first()).equals(Optional.of(variable.second())))
+                names = names.add(variable.first());
+        return names;
     }
 }

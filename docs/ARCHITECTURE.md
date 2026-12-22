@@ -2330,7 +2330,7 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `image.extra_apt_packages` | `[]` | extra apt packages in the image | yes |
 | `image.extra_setup_script` | `""` | a bash script run as root while the image is built, after the harnesses and before oillamp's last steps; part of the image hash; a failure fails the build. See "A lamp's own tools" above | yes |
 | `environment.prepend_to_path` | `[]` | absolute directories put in front of the agent's `PATH`, the first first, behind `~/.local/bin`; applied at each start, not part of the image hash | yes |
-| `environment.variables` | `{}` | environment variables of the agent's shells, merged by name with the user's file; names the sandbox sets itself are refused | yes |
+| `environment.variables` | `{ OPENCODE_DISABLE_FREE_MODELS = "1" }` | environment variables of the agent's shells, merged by name with the user's file and the default, which hides opencode's own free models (`"0"` offers them again); names the sandbox sets itself are refused | yes |
 | `host.auto_install` | true | allow installing host packages (`false` works like `--no-install`) | yes |
 | `timeouts.container_ready_seconds` | 60 | wait for `ready.json`; twice as long straight after an image build | yes |
 | `timeouts.terminal_connect_seconds` | 60 | wait for the terminal to connect | yes |

@@ -516,7 +516,9 @@ extra_setup_script = ""      # a bash script, run as root while the image is bui
 
 [environment]                # what the agent's shells find set; applied at each start
 prepend_to_path = []         # directories put in front of PATH, such as "/usr/local/go/bin"
-variables       = {}         # environment variables, such as { GOTOOLCHAIN = "local" }
+                             # environment variables; yours, such as GOTOOLCHAIN = "local", add to this
+                             # one, which hides opencode's own free models ("0" offers them again)
+variables       = { OPENCODE_DISABLE_FREE_MODELS = "1" }
 
 [schedule]
 enabled = false              # true lets jobs wake the agent while a session runs

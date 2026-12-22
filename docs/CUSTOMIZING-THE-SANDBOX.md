@@ -145,6 +145,10 @@ These are set in every shell of the agent: the terminal, ssh, and the runs of th
   `EDENAI_…`, `XDG_…`, the display, and bash's own variables such as `UID`, `IFS` and `BASH_ENV`.
 - **Only the agent's shells read them.** The sandbox's own processes, which run the desktop and
   the recorder, never do.
+- **One is set by default:** `OPENCODE_DISABLE_FREE_MODELS = "1"`. opencode comes with free models
+  of its own, which need no key and send what the agent reads to `opencode.ai`, not to the
+  service under `[model]`. The variable hides them. Your variables add to it; to offer the free
+  models again, set it to `"0"`. It is a default, not a barrier: the agent can unset it.
 
 ## Recipes
 
