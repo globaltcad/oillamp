@@ -563,7 +563,7 @@ final class AguiPart {
     ///                                    [  Connected, with the token 3f9a…                                       ]
     private UIForPanel<JPanel> clientRow(ClientRow row) {
         return
-            panel().withLayout(page.state.viewAs(Layout.class, it -> it.area().width() >= CLIENT_IN_ONE_LINE_FROM ? CLIENT_IN_ONE_LINE : CLIENT_IN_TWO_LINES))
+            panel().withLayout(page.state.viewAs(Layout.class, it -> Headroom.pageWidth(it) >= CLIENT_IN_ONE_LINE_FROM ? CLIENT_IN_ONE_LINE : CLIENT_IN_TWO_LINES))
             .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add(ViewPartsUtil.dot(page.palette.viewAs(Color.class, p -> row.served() ? p.FLAME() : p.TROUBLE()), 7))
             .add(
@@ -622,7 +622,7 @@ final class AguiPart {
                     .add(ViewPartsUtil.oneOf(theme, List.of(
                             ViewPartsUtil.Choice.of(HostAccess.AguiWay.TOKEN, words.viewAsString(Lang.HostAccessPage::TOKEN)),
                             ViewPartsUtil.Choice.of(HostAccess.AguiWay.LOGIN, words.viewAsString(Lang.HostAccessPage::FROM_USERNAME_AND_PASSWORD))),
-                        way, page.changeable, page.state.viewAs(Boolean.class, it -> HostAccessPage.wideColumnWidth(it.area().width()) >= WAYS_IN_A_ROW_FROM),
+                        way, page.changeable, page.state.viewAs(Boolean.class, it -> HostAccessPage.wideColumnWidth(Headroom.pageWidth(it)) >= WAYS_IN_A_ROW_FROM),
                         chosen -> way.set(From.VIEW, chosen)))
                     .add("right, aligny top",
                         button(words.viewAsString(Lang.HostAccessPage::NEW_TOKEN)).group(Skin.QUIET_BUTTON)
@@ -650,7 +650,7 @@ final class AguiPart {
         return
             box("ins 4 12 6 8, fillx, wrap 1, gap 0 8, hidemode 3", "[grow]")
             .add("growx, wmin 0",
-                box().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.wideColumnWidth(it.area().width()) >= LOGIN_FIELDS_SIDE_BY_SIDE_FROM
+                box().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.wideColumnWidth(Headroom.pageWidth(it)) >= LOGIN_FIELDS_SIDE_BY_SIDE_FROM
                     ? LOGIN_FIELDS_SIDE_BY_SIDE : LOGIN_FIELDS_ONE_UNDER_THE_OTHER))
                 .add(loginField(Lang.HostAccessPage::USERNAME, textField(username).group(Skin.INPUT).isEnabledIf(canType)))
                 .add(loginField(Lang.HostAccessPage::PASSWORD, passwordField(password).group(Skin.INPUT).isEnabledIf(canType)))
@@ -737,7 +737,7 @@ final class AguiPart {
     private UIForPanel<JPanel> newOne() {
         Val<Boolean> hasALink = waitsForItsAddress.viewAs(Boolean.class, it -> !it);
         Val<Layout> layout = Viewable.of(Layout.class, page.state, codeShown, (it, on) -> {
-            int width = HostAccessPage.wideColumnWidth(it.area().width());
+            int width = HostAccessPage.wideColumnWidth(Headroom.pageWidth(it));
             if (on && width >= QR_LEFT_OF_THE_LINK_FROM) return QR_LEFT_OF_THE_LINK;
             return width >= QR_BESIDE_ITS_WORDS_FROM ? QR_BESIDE_WHAT_IT_HOLDS : QR_ABOVE_WHAT_IT_HOLDS;
         });
@@ -827,7 +827,7 @@ final class AguiPart {
     /// The two texts stand side by side, as the allowlists do, from [#TEXTS_SIDE_BY_SIDE_FROM];
     /// the web pages alone are as wide as the page.
     UIForBox<JBox> advanced() {
-        Val<Boolean> sideBySide = page.state.viewAs(Boolean.class, it -> it.area().width() >= TEXTS_SIDE_BY_SIDE_FROM);
+        Val<Boolean> sideBySide = page.state.viewAs(Boolean.class, it -> Headroom.pageWidth(it) >= TEXTS_SIDE_BY_SIDE_FROM);
         return
             box("fillx, wrap 1, ins 0, gap 0, hidemode 3", "[grow]")
             .add("growx, wmin 0",

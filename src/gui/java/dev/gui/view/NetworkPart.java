@@ -309,7 +309,7 @@ final class NetworkPart {
     private UIForPanel<JPanel> ruleRow(RuleRow row) {
         HostAccess.Rule rule = row.rule();
         return
-            panel().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(it.area().width()) < 510 ? CLOSED_NARROW : CLOSED_WIDE))
+            panel().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(Headroom.pageWidth(it)) < 510 ? CLOSED_NARROW : CLOSED_WIDE))
             .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).cursor(UI.Cursor.HAND))
             .withTooltip(words.viewAsString(it -> summary(rule, it)))
             .onMouseClick(_ -> open.set(From.VIEW, row.index()))
@@ -393,11 +393,11 @@ final class NetworkPart {
     /// close it; then its three lists, and what an empty one means.
     private UIForPanel<JPanel> editor() {
         Val<Layout> head = page.state.viewAs(Layout.class, it -> {
-            int width = HostAccessPage.columnWidth(it.area().width());
+            int width = HostAccessPage.columnWidth(Headroom.pageWidth(it));
             if (width >= RULE_HEAD_IN_ONE_ROW_FROM) return HEAD_IN_ONE_ROW;
             return width >= RULE_HEAD_IN_TWO_ROWS_FROM ? HEAD_IN_TWO_ROWS : HEAD_IN_THREE_ROWS;
         });
-        Val<Layout> lists = page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(it.area().width()) >= LISTS_SIDE_BY_SIDE_FROM ? LISTS_SIDE_BY_SIDE : LISTS_ONE_UNDER_THE_OTHER);
+        Val<Layout> lists = page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(Headroom.pageWidth(it)) >= LISTS_SIDE_BY_SIDE_FROM ? LISTS_SIDE_BY_SIDE : LISTS_ONE_UNDER_THE_OTHER);
         Val<Integer> count = network.viewAs(Integer.class, it -> it.rules().size());
         Val<Moves> moves = Viewable.of(Moves.class, open, count, Moves::new);
         return
@@ -582,7 +582,7 @@ final class NetworkPart {
     /// The network log's two switches, small: whether it records allowed connections too, and
     /// whether a refused one is reported as it happens.
     UIForBox<JBox> log() {
-        Val<Layout> layout = page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(it.area().width()) >= LOG_SWITCH_BESIDE_FROM ? LOG_SWITCH_BESIDE : LOG_SWITCH_UNDER);
+        Val<Layout> layout = page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(Headroom.pageWidth(it)) >= LOG_SWITCH_BESIDE_FROM ? LOG_SWITCH_BESIDE : LOG_SWITCH_UNDER);
         Val<Lang.Parts> parts = Theme.langOf(page.state).viewAs(Lang.Parts.class, Lang::PARTS);
         return
             box("fillx, wrap 1, ins 0, gap 8", "[grow]")

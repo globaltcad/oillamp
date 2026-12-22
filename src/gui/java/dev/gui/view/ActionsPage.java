@@ -138,7 +138,7 @@ final class ActionsPage {
         newName = Var.of(name.get());
         folders = new HomeFolders(state, app);
         referenceOfTheLastTwo = state.viewAs(Size.class, it ->
-            Size.of(it.area().width() >= REFERENCE ? NEVER_REACHED : REFERENCE, 0)
+            Size.of(Headroom.pageWidth(it) >= REFERENCE ? NEVER_REACHED : REFERENCE, 0)
         );
         // Renamed elsewhere, the field follows, unless the user is typing in it.
         Viewable.cast(name).onChange(From.ALL, it -> { if (!renaming.get()) newName.set(name.get()); });
@@ -156,7 +156,7 @@ final class ActionsPage {
             .withHorizontalScrollBarPolicy(UI.Active.NEVER)
             .withVerticalScrollIncrement(24)
             .onResize(it -> state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight())))
-            .add(
+            .add(Headroom.around(
                 panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 18, 18)
                 .withMinSize(0, 0).withPrefSize(REFERENCE, 0)
                 .withStyle(palette, (p, it) -> it
@@ -170,7 +170,7 @@ final class ActionsPage {
                 .add(TILE, sleepingOrWaking())
                 .add(FOLDERS, folders())
                 .add(LAST_TWO, lastTwo())
-            );
+            ));
     }
 
     /// Looking behind the scenes and deleting, in a grid of their own.
@@ -188,7 +188,7 @@ final class ActionsPage {
     private UIForAnySwing<?, ?> top() {
         return
             box("fill, wrap 1, ins 0, gap 8", "[grow]")
-            .add(label(words.viewAsString(Lang.ActionsPage::ACTIONS)).group(Skin.EMPTY_TITLE))
+            .add(Headroom.title(label(words.viewAsString(Lang.ActionsPage::ACTIONS)), state))
             .add("growx, wmin 0",
                 ViewPartsUtil.wrapped(
                     theme,
