@@ -230,7 +230,7 @@ final class McpPart {
         HostAccess.McpServer server = row.server();
         Val<Boolean> lit = opens ? page.changeable : Val.of(false);
         UIForPanel<JPanel> panel =
-            panel().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(it.area().width()) < 480 ? SERVER_NARROW : SERVER_WIDE))
+            panel().withLayout(page.state.viewAs(Layout.class, it -> HostAccessPage.columnWidth(Headroom.pageWidth(it)) < 480 ? SERVER_NARROW : SERVER_WIDE))
             .withStyle(page.palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).cursor(opens ? UI.Cursor.HAND : UI.Cursor.DEFAULT))
             .withTooltip(server.description().isBlank() ? server.url() : server.description())
             .add(

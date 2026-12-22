@@ -83,7 +83,7 @@ final class OwnModelPart {
         );
         advanced = state.zoomTo(GeniesState::advanced, GeniesState::withAdvanced);
         isOwn = state.viewAs(Boolean.class, it -> it.genie().ownModel().isPresent());
-        beside = state.viewAs(Boolean.class, it -> it.area().width() - PAGE_MARGINS > ModelPart.CARD_REFERENCE);
+        beside = state.viewAs(Boolean.class, it -> Headroom.pageWidth(it) - PAGE_MARGINS > ModelPart.CARD_REFERENCE);
         genieName = page.genieName;
     }
 

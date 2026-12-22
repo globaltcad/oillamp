@@ -162,7 +162,7 @@ final class SchedulePage {
             .withHorizontalScrollBarPolicy(UI.Active.NEVER)
             .withVerticalScrollIncrement(24)
             .onResize(it -> state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight())))
-            .add(
+            .add(Headroom.around(
                 panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 18)
                 .withMinSize(0, 0).withPrefSize(REFERENCE, 0)
                 .withStyle(palette, (p, it) -> it
@@ -173,7 +173,7 @@ final class SchedulePage {
                 .add(WIDE_SIDE, timelineColumn())
                 .add(NARROW_SIDE, jobsColumn())
                 .add(WHOLE, editor())
-            );
+            ));
     }
 
     // ─── on top: whether jobs run, and what can be done ────────────────────────────────────
@@ -208,7 +208,7 @@ final class SchedulePage {
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add(SAYING,
                 box("fill, wrap 1, ins 0, gap 6, hidemode 3", "[grow]")
-                .add(label(words.viewAsString(Lang.SchedulePage::SCHEDULE)).group(Skin.EMPTY_TITLE))
+                .add(Headroom.title(label(words.viewAsString(Lang.SchedulePage::SCHEDULE)), state))
                 .add("growx, wmin 0",
                     box("fill, ins 0, gap 8", "[10!][grow]")
                     .add("top, gaptop 5", ViewPartsUtil.dot(status.viewAs(Color.class, Status::colour), 8))
@@ -642,10 +642,13 @@ final class SchedulePage {
                 .add("growx, wmin 0",
                     box("fill, wrap 1, ins 0, gap 4")
                     .add("growx, wmin 0",
-                        label(Viewable.of(String.class, changing, state, (isChange, it) ->
-                            isChange ? it.lang().SCHEDULE_PAGE().CHANGE_A_JOB() : it.lang().SCHEDULE_PAGE().A_NEW_JOB_FOR(it.genie().name())
-                        ))
-                        .group(Skin.EMPTY_TITLE)
+                        // In place of the page's own title while a job is written, so as large.
+                        Headroom.title(
+                            label(Viewable.of(String.class, changing, state, (isChange, it) ->
+                                isChange ? it.lang().SCHEDULE_PAGE().CHANGE_A_JOB() : it.lang().SCHEDULE_PAGE().A_NEW_JOB_FOR(it.genie().name())
+                            )),
+                            state
+                        )
                     )
                     .add("growx, wmin 0",
                         ViewPartsUtil.note(

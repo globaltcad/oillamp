@@ -181,7 +181,8 @@ final class HostAccessPage {
      *  asks a flow layout in it how tall it is at the width it gets: in a MigLayout box, the row
      *  would be measured before it has a width, as one line, and what wraps would be cut off.
      *
-     *  The widths are the page's, as the state has them: [GeniesState#area].
+     *  The widths are the page's, as the state has them: [Headroom#pageWidth], the part of the
+     *  area the page takes.
      */
     private static final int REFERENCE = 1100;
 
@@ -276,7 +277,7 @@ final class HostAccessPage {
         static HeaderFit at(GeniesState state) {
             var words = state.lang().HOST_ACCESS_PAGE();
             String family = state.fonts().FONT();
-            Font heading = new Font(family, Font.BOLD, Look.PAGE_TITLE_FONT_SIZE);
+            Font heading = new Font(family, Font.BOLD, Headroom.titleSize(state));
             int title = 0;
             for (Part part : Part.ALL) {
                 int help = part.tab() == GeniesState.AccessTab.HOST ? TITLE_HELP_GAP + Explanation.SIZE : 0;
@@ -285,7 +286,7 @@ final class HostAccessPage {
             List<String> labels = Part.ALL.stream().map(part -> part.name().apply(words)).toList();
             // The flow grid leaves an outside gap on each side.
             int gutters = Look.CANAL + PAGE_LEFT + PAGE_RIGHT + 2 * PAGE_GAP + SCROLLBAR_ALLOWANCE;
-            int spare = state.area().width() - gutters - title - HEADER_GAP;
+            int spare = Headroom.pageWidth(state) - gutters - title - HEADER_GAP;
             if (spare >= ViewPartsUtil.pageSwitchWidth(family, labels, true)) return LABELLED;
             if (spare >= ViewPartsUtil.pageSwitchWidth(family, labels, false)) return ICONS;
             return STACKED;
@@ -419,7 +420,7 @@ final class HostAccessPage {
         openedRows = hostAccess.viewAs(Tuple.classTyped(PortRow.class), it ->
             it.openedThisSession().mapTo(PortRow.class, port -> new PortRow("", port.sandboxPort(), port.program(), Optional.of(port.link()), true))
         );
-        portInOneLine = state.viewAs(Boolean.class, it -> columnWidth(it.area().width()) >= PORT_IN_ONE_LINE_FROM);
+        portInOneLine = state.viewAs(Boolean.class, it -> columnWidth(Headroom.pageWidth(it)) >= PORT_IN_ONE_LINE_FROM);
         // A lamp from elsewhere has no model part, and shows the first part where the user's last one was it.
         tab = state.viewAs(GeniesState.AccessTab.class, it ->
             it.accessTab() == GeniesState.AccessTab.MODEL && it.genie().fromElsewhere() ? GeniesState.AccessTab.HOST : it.accessTab()
@@ -485,7 +486,7 @@ final class HostAccessPage {
             .onResize(it ->
                 state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight()))
             )
-            .add(page);
+            .add(Headroom.around(page));
     }
 
     /// Whether the page shows the part `tab`.
@@ -501,7 +502,7 @@ final class HostAccessPage {
             page
             .add(WHOLE,
                 box().withLayout(state.viewAs(Layout.class, it ->
-                    it.area().width() >= TIERS_SIDE_BY_SIDE_FROM
+                    Headroom.pageWidth(it) >= TIERS_SIDE_BY_SIDE_FROM
                             ? TIERS_SIDE_BY_SIDE
                             : TIERS_ONE_UNDER_THE_OTHER
                 ))
@@ -657,7 +658,7 @@ final class HostAccessPage {
                     ))
                     .add(
                         box("ins 0, gap " + TITLE_HELP_GAP + ", hidemode 3")
-                        .add(label(Viewable.of(String.class, tab, pageWords, (it, page) -> Part.of(it).title().apply(page))).group(Skin.EMPTY_TITLE))
+                        .add(Headroom.title(label(Viewable.of(String.class, tab, pageWords, (it, page) -> Part.of(it).title().apply(page))), state))
                         .add("aligny center", howHostAccessWorks.button().isVisibleIf(onHost))
                     )
                     .add(tabs(headerFit.viewAs(Boolean.class, fit -> fit == HeaderFit.LABELLED)))
@@ -748,7 +749,7 @@ final class HostAccessPage {
         Val<Boolean> asleepNow = shown.viewAs(Boolean.class, it -> it != Unsaved.AWAKE);
         Val<Boolean> busy = hostAccess.viewAs(Boolean.class, HostAccess::busy);
         Val<Layout> layout = state.viewAs(Layout.class, it -> {
-            int width = it.area().width();
+            int width = Headroom.pageWidth(it);
             if (width >= NOT_SAVED_IN_ONE_ROW_FROM) return NOT_SAVED_IN_ONE_ROW;
             if (width >= BUTTONS_SIDE_BY_SIDE_FROM) return NOT_SAVED_BUTTONS_UNDER;
             return NOT_SAVED_ONE_UNDER_THE_OTHER;
@@ -986,7 +987,7 @@ final class HostAccessPage {
     /// A choice as [#choice(UIForAnySwing, List, Var, int, Val)], its parts in a row from the
     /// width `widthOf` gives for the page's: the page's own, or that of the column it stands in.
     <T> UIForBox<JBox> choice(UIForAnySwing<?, ?> heading, List<ViewPartsUtil.Choice<T>> choices, Var<T> chosen, int inARowFrom, Val<String> meaning, IntUnaryOperator widthOf) {
-        Val<Boolean> inARow = state.viewAs(Boolean.class, it -> widthOf.applyAsInt(it.area().width()) >= inARowFrom);
+        Val<Boolean> inARow = state.viewAs(Boolean.class, it -> widthOf.applyAsInt(Headroom.pageWidth(it)) >= inARowFrom);
         return
             box().withLayout(inARow.viewAs(Layout.class, it -> it ? PARTS_IN_A_ROW : PARTS_ONE_UNDER_THE_OTHER))
             .add(heading)
@@ -1259,7 +1260,7 @@ final class HostAccessPage {
         Val<Boolean> canSave = Viewable.of(Boolean.class, canUndo, mistake, (can, wrong) -> can && wrong.isEmpty());
         Val<Boolean> busy = hostAccess.viewAs(Boolean.class, HostAccess::busy);
         Val<Layout> layout = state.viewAs(Layout.class, it -> {
-            int width = widthOf.applyAsInt(it.area().width());
+            int width = widthOf.applyAsInt(Headroom.pageWidth(it));
             if (width >= SAVING_IN_ONE_ROW_FROM) return SAVING_IN_ONE_ROW;
             if (width >= BUTTONS_SIDE_BY_SIDE_FROM) return SAVING_UNDER_THE_MISTAKE;
             return SAVING_ONE_UNDER_THE_OTHER;
