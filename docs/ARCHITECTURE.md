@@ -1687,6 +1687,15 @@ so a login it leaves out is removed. The key's name is `LampConfig.Agui.LOGINS_K
 The server holds back an address that sent 10 unknown tokens within a minute
 (`dev.agui.RefusedTokens`, timed by the machine's clock), answering `429` before it looks at a token.
 
+### The ACP server
+
+`oillamp acp <dir>` serves the agent of a running lamp to the editor that started it, over standard
+input and output; the design is in `docs/ACP.md`. It is a process of the editor's, not part of the
+session, and joins the session as any other program does. `AcpServerStartUtil` loads the server,
+`dev.acp.AcpServer`, by name. The console prints to standard error meanwhile
+(`ConsoleRenderer.printToStandardError`). When the editor closes standard input, or ends the process
+with a signal it can handle, the server stops the runs the editor started.
+
 ### The network log
 
 `.oillamp/logs/network-<session>.jsonl`, one JSON object per connection:
@@ -2350,6 +2359,12 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `host_access.checker_instructions` | `""` | the user's own words, the only thing the checker judges by; required when the guards include the checker and `may` is not `"nothing"` | yes |
 | `host_access.checker_model` | `""` | the model that judges, as the service names it; empty means the model the agent answers with | yes |
 | `host_access.max_read_bytes` | 65536 | how much of one host file the agent may be handed (1–16777216) | yes |
+| `acp.client_may_connect` | true | whether `oillamp acp` serves this lamp; read with each request of a client, as the other `acp` keys are | yes |
+| `acp.client_may_see_conversations` | `"begun_over_acp"` | the conversations a client lists, opens, renames and deletes; or `"all"` | yes |
+| `acp.client_may_send_pictures` | true | whether a client's prompt may have pictures | yes |
+| `acp.client_may_send_file_contents` | true | whether a client's prompt may have the contents of files, and not only links | yes |
+| `acp.client_may_approve_host_access` | true | whether the person is asked about host access in the client, for the runs it started | yes |
+| `acp.client_may_provide_mcp_servers` | `[]` | the names of the client's MCP servers the agent may use; they run on the host, outside the sandbox and `[host_access]` | yes |
 | `autosave.startup` | false | save the lamp as a session starts, before the sandbox runs | yes |
 | `autosave.shutdown` | false | save the lamp as a session ends, after the sandbox has stopped | yes |
 | `autosave.before_run` | true | save the lamp just before a run wakes the agent | yes |
@@ -2424,6 +2439,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-SCHEDULE-002` | The schedule file could not be read or written. |
 | `OIL-SCHEDULE-003` | No job has that name. |
 | `OIL-SCHEDULE-004` | Warning: the schedule is changed, but `schedule.enabled` is off, so no job runs. |
+| `OIL-ACP-001` | The ACP server could not run. |
 | `OIL-CONVERSATION-001` | No conversation, or no entry in one, has that name. |
 | `OIL-CONVERSATION-002` | A question continues from a conversation head that is out of date: a message was added after it, or the lamp's history was restored, reset or switched since it was read. |
 | `OIL-CONVERSATION-003` | A question's message id is already used in its conversation. |

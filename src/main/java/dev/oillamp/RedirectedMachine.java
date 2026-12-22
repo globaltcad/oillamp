@@ -2,6 +2,7 @@ package dev.oillamp;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -37,6 +38,8 @@ record RedirectedMachine(Machine machine, InputStream standardInput, Map<String,
     @Override public String randomToken(int length) { return machine.randomToken(length); }
     /// Never: no person types into a command that a program runs on a thread.
     @Override public boolean isInteractive() { return false; }
+    /// Nowhere: the process's own standard output is not the command's to write to.
+    @Override public OutputStream standardOutput() { return OutputStream.nullOutputStream(); }
     @Override public Outcome run(Command command) { return machine.run(command); }
     @Override public Outcome run(Command command, Consumer<String> eachLine) { return machine.run(command, eachLine); }
     @Override public Window launch(Command command, Window.Stdio stdio) { return machine.launch(command, stdio); }

@@ -3,6 +3,8 @@ package dev.oillamp;
 import java.net.URI;
 import java.util.Optional;
 
+import dev.cli.LampAcpConversations;
+import dev.cli.LampConfig;
 import dev.cli.LampHostAccess;
 import dev.cli.LampHostAccessGuards;
 import dev.cli.LampWallpaper;
@@ -57,6 +59,7 @@ final class ConfigDefaultsUtil {
              // opencode's web interface, `opencode serve --port 4096`, which the user starts.
              new LampTomlConfig.Web(LampWebPublishing.LISTED,
                      Tuple.of(LampTomlConfig.Web.Port.class, new LampTomlConfig.Web.Port("opencode", 4096))),
-             LampTomlConfig.AgUi.Off.nothing());
+             LampTomlConfig.AgUi.Off.nothing(),
+             new LampConfig.Acp(true, LampAcpConversations.BEGUN_OVER_ACP, true, true, true, Tuple.of(String.class)));
     }
 }

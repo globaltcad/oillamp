@@ -110,6 +110,7 @@ final class ProblemCatalogUtil {
     static final Code NET_MCP_TOKEN_UNUSED  = new Code("OIL-NET-015");
     static final Code AGUI_NOT_STARTED      = new Code("OIL-AGUI-001");
     static final Code AGUI_KEY_UNUSABLE     = new Code("OIL-AGUI-002");
+    static final Code ACP_NOT_STARTED       = new Code("OIL-ACP-001");
     static final Code OPENCODE_WEB_NOT_PUBLISHED = new Code("OIL-WEB-001");
     static final Code OPENCODE_WEB_NOT_STARTED = new Code("OIL-WEB-002");
     static final Code OPENCODE_BROWSER_NOT_OPENED = new Code("OIL-WEB-003");
@@ -177,6 +178,14 @@ final class ProblemCatalogUtil {
                 "`[agui]` in oillamp.toml asks for the server, and a session without it would leave its clients unanswered")
             .withFix(Fix.of("choose another `port` in `[agui]`, or stop the program that listens on " + port))
             .withFix(Fix.of("or set `serve = \"off\"` in `[agui]` to start the session without the server"));
+    }
+
+    /// `oillamp acp` could not start its server, or lost it. The editor sees its agent end; its log
+    /// has this, since it goes to standard error.
+    static LampProblem acpNotStarted(String why) {
+        return error(ACP_NOT_STARTED, "The ACP server could not run",
+                "oillamp could not serve the agent over ACP: " + why,
+                "the editor that started `oillamp acp` cannot talk to the agent without it");
     }
 
     /// The lamp's AG-UI identity key, which `serve = "anywhere"` needs, cannot be used. The session

@@ -1,6 +1,7 @@
 package oillamp
 
 import com.fasterxml.jackson.dataformat.toml.TomlMapper
+import dev.cli.LampAcpConversations
 import dev.cli.CliCommand
 import dev.cli.LampAguiServing
 import dev.cli.LampAguiToken
@@ -70,6 +71,24 @@ class Changing_A_Lamps_Configuration_With_A_Patch_Spec extends Specification {
 
         and: 'the patch that changes nothing writes nothing'
             LampConfig.Patch.none().toToml() == ''
+    }
+
+    def 'An application reads and changes what ACP clients may do, under `[acp]`'() {
+        given: 'a lamp whose file only has its `schema_version`'
+            var lamp = aLampThatHasRun('schema_version = 1\n')
+            var read = new CliCommand.Config.ShowEffective(lamp, sprouts.ValueSet.of(CliCommand.Config.Flag))
+
+        expect: 'clients may connect, and see only the conversations begun over ACP'
+            host.client.run(read).acp() == new LampConfig.Acp(true, LampAcpConversations.BEGUN_OVER_ACP, true, true, true, Tuple.of(String))
+
+        when: 'the application lets them see all, and takes away pictures, file contents and approving host access'
+            var changed = host.client.run(new CliCommand.Config.Apply(lamp, new CliCommand.ConfigText.Patch(LampConfig.Patch.none()
+                    .withAcp(new LampConfig.AcpPatch(Optional.empty(), Optional.of(LampAcpConversations.ALL), Optional.of(false), Optional.of(false), Optional.of(false), Optional.of(Tuple.of('ide'))))),
+                    sprouts.ValueSet.of(CliCommand.Config.Flag)))
+
+        then: 'the answer and the lamp have the change, and the value that was not in it is as before'
+            changed.acp() == new LampConfig.Acp(true, LampAcpConversations.ALL, false, false, false, Tuple.of('ide'))
+            host.client.run(read).acp() == changed.acp()
     }
 
     def 'An application reads the configuration of a lamp that has no settings of its own, with every default filled in'() {

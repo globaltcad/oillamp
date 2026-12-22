@@ -72,8 +72,17 @@ public sealed interface LampEvent {
     ///                the desktop another size for a while, such as the size of a panel it shows
     ///                it in; this is the size to give it back
     /// @param desktopHeight the desktop's own height in pixels, `display.height`
-    record SessionOpened(String session, Tuple<String> command, Path desktop, int desktopWidth, int desktopHeight)
-            implements LampEvent {}
+    /// @param mountedWorkspace the directory of this machine that the sandbox has as
+    ///                `/home/agent/workspace`, given with `--mount-workspace-to`; empty when the
+    ///                workspace is in the agent's home, which `Lamp#agentHome` finds
+    record SessionOpened(String session, Tuple<String> command, Path desktop, int desktopWidth, int desktopHeight,
+                         Optional<Path> mountedWorkspace)
+            implements LampEvent {
+        /// A session whose workspace is in the agent's home.
+        public SessionOpened(String session, Tuple<String> command, Path desktop, int desktopWidth, int desktopHeight) {
+            this(session, command, desktop, desktopWidth, desktopHeight, Optional.empty());
+        }
+    }
 
     /// A port inside the sandbox can be reached from this machine's browser, at `port.link()`.
     /// Reported once per published port: for the ports `web.ports` lists, when the session is up;
@@ -103,6 +112,13 @@ public sealed interface LampEvent {
     ///                    `python3 -m http.server 5173`, as [LampWebPort#program()] says it; empty
     ///                    when it is not known
     record WebPortAsked(LampId.Question question, int sandboxPort, String what, String program) implements LampEvent {}
+
+    /// A question the person was asked, with a [HostAccessAsked] or a [WebPortAsked], no longer waits
+    /// for an answer: someone answered it, nobody did within its minute, the agent took its request
+    /// back, or the session is ending. A program that shows the question can take it away.
+    ///
+    /// @param question the id the question was asked with
+    record QuestionClosed(LampId.Question question) implements LampEvent {}
 
     /// The agent asks the user to look at its desktop, because it shows them something there.
     /// An application that shows the desktop can open it now.

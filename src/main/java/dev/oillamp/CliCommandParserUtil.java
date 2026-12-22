@@ -16,6 +16,7 @@ import dev.cli.CliCommand.Config;
 import dev.cli.CliCommand.ConfigInput;
 import dev.cli.CliCommand.ConfigText;
 import dev.cli.CliCommand.Doctor;
+import dev.cli.CliCommand.Acp;
 import dev.cli.CliCommand.Follow;
 import dev.cli.CliCommand.Guide;
 import dev.cli.CliCommand.Help;
@@ -138,7 +139,8 @@ final class CliCommandParserUtil {
             case "--model-key-env" -> ProblemCatalogUtil.usage(
                     "--model-key-env needs a value, for example --model-key-env MY_MODEL_KEY", usageOf("at"));
             case "--model" -> ProblemCatalogUtil.usage(
-                    "--model needs a value, for example --model azure/gpt-6.1-sol", usageOf("at"));
+                    "--model needs a value, for example --model azure/gpt-6.1-sol",
+                    usageOf(positional.isEmpty() ? "at" : positional.first()));
             case "--instructions-env" -> ProblemCatalogUtil.usage(
                     "--instructions-env needs a value, for example --instructions-env MY_INSTRUCTIONS", usageOf("at"));
             case "--checker-instructions-env" -> ProblemCatalogUtil.usage(
@@ -173,7 +175,7 @@ final class CliCommandParserUtil {
             Optional<String> wrong = ModelOverride.idProblem(model.get());
             if (wrong.isPresent())
                 return Result.err(ProblemCatalogUtil.usage(
-                        "--model \"" + model.get() + "\": " + wrong.get(), usageOf("at")));
+                        "--model \"" + model.get() + "\": " + wrong.get(), usageOf(positional.isEmpty() ? "at" : positional.first())));
         }
         ModelOverride modelOverride = new ModelOverride(modelService.map(URI::create), modelKeyEnv, model);
         Optional<String> instructionsEnv = values.get("--instructions-env");
@@ -330,6 +332,7 @@ final class CliCommandParserUtil {
             case "stop"   -> Result.ok(new Stop(Path.of(rest.first())));
             case "status" -> Result.ok(new Status(Path.of(rest.first())));
             case "follow" -> Result.ok(new Follow(Path.of(rest.first()), switchesOf(Follow.Flag.class, commandOptions)));
+            case "acp"    -> Result.ok(new Acp(Path.of(rest.first()), model));
             case "list"   -> Result.ok(new CliCommand.List());
             // The one command that takes several lamps, since a pattern like `test*` is the
             // natural way to clean up after experiments.
@@ -609,6 +612,7 @@ final class CliCommandParserUtil {
                 .put("stop",       ValueSet.of("--embedded"))
                 .put("status",     ValueSet.of("--embedded"))
                 .put("follow",     ValueSet.of("--embedded", "--window"))
+                .put("acp",        ValueSet.of("--model"))
                 .put("list",       ValueSet.of("--embedded"))
                 .put("completion", ValueSet.of(String.class))
                 .put("version",    ValueSet.of(String.class))
@@ -637,12 +641,12 @@ final class CliCommandParserUtil {
 
     /// The commands that take a lamp directory and cannot do without it.
     private static final ValueSet<String> NEEDS_A_LAMP = ValueSet.of(
-            "at", "view", "shell", "stop", "status", "follow", "recordings", "config", "remove",
+            "at", "view", "shell", "stop", "status", "follow", "acp", "recordings", "config", "remove",
             "history", "agent", "update");
 
     /// The commands that work on one lamp. `remove` takes several.
     private static final ValueSet<String> ONE_LAMP_ONLY = ValueSet.of(
-            "at", "view", "shell", "stop", "status", "follow", "recordings", "doctor", "update");
+            "at", "view", "shell", "stop", "status", "follow", "acp", "recordings", "doctor", "update");
 
     /// How many arguments may follow the other commands.
     private static final Association<String, Integer> MOST_ARGUMENTS =
@@ -816,6 +820,13 @@ final class CliCommandParserUtil {
                     first what it is doing now, then everything after. Ctrl-C stops
                     following, not the session.
                     --window follows in a new terminal window instead of this one.
+              acp <dir> [--model <id>]
+                    For an editor that speaks the Agent Client Protocol (ACP), which starts this
+                    command itself: lets it talk to the agent of a running session, over standard
+                    input and output. The editor's project must be the lamp's workspace, as `at
+                    --mount-workspace-to` sets it, or a folder in it.
+                    --model gives the session this model before each prompt from the editor, as
+                    `agent <dir> model` does. It stays the session's model for everything else.
               list
                     Every oillamp sandbox running on this host.
               remove <dir>... --yes

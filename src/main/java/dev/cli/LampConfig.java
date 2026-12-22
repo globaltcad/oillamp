@@ -22,11 +22,12 @@ import sprouts.Tuple;
 /// @param network   where the sandbox may connect to, and the MCP servers its harnesses use
 /// @param web       which web servers inside the sandbox the host's browser may open
 /// @param agui      whether the session serves its agent over AG-UI, and to whom
+/// @param acp       what a program that connects over ACP, such as an editor, may do
 /// @param history   how far the history may grow
 /// @param autosave  when oillamp saves the lamp by itself
 /// @param schedule  whether jobs may wake the agent, and the limits on the jobs the agent adds
 public record LampConfig(Model model, HostAccess hostAccess, Network network, Web web, Agui agui,
-                         History history, Autosave autosave, Schedule schedule) {
+                         Acp acp, History history, Autosave autosave, Schedule schedule) {
 
     /// The `[model]` table: where oillamp sends the sandbox's model requests, and where it finds
     /// the key. Both stay on the host.
@@ -216,6 +217,22 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
         public static final String LOGINS_KEY = "logins_as_sha256";
     }
 
+    /// What a program that connects over the Agent Client Protocol with `oillamp acp`, such as an
+    /// editor, may do: the `[acp]` table. A change holds from the program's next request on, also
+    /// while the lamp runs.
+    ///
+    /// @param clientMayConnect           whether `oillamp acp` serves this lamp at all
+    /// @param clientMaySeeConversations  the conversations it may see, open, rename and delete
+    /// @param clientMaySendPictures      whether a prompt may have pictures
+    /// @param clientMaySendFileContents  whether a prompt may have the contents of files, and not only links to them
+    /// @param clientMayApproveHostAccess whether the person is asked there about the agent's requests
+    ///                                   to the host. Otherwise they answer elsewhere, as at a terminal
+    /// @param clientMayProvideMcpServers the names of the program's MCP servers the agent may use. They run
+    ///                                   on the host, outside the sandbox and the checks of `[host_access]`
+    public record Acp(boolean clientMayConnect, LampAcpConversations clientMaySeeConversations,
+                      boolean clientMaySendPictures, boolean clientMaySendFileContents, boolean clientMayApproveHostAccess,
+                      Tuple<String> clientMayProvideMcpServers) {}
+
     /// How far a lamp's history may grow beyond its first snapshot: `[history].max_growth_gb`.
     ///
     /// @param maxGrowthGb in GB of 1024³ bytes, on all branches together; past it each save
@@ -278,6 +295,11 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
                        Optional<Tuple<String>> tokensAsSha256, Optional<Tuple<LampAguiToken.Login>> logins,
                        Optional<Tuple<String>> allowedWebOrigins, Optional<Tuple<String>> hosts) {}
 
+    /// `[acp]`.
+    public record AcpPatch(Optional<Boolean> clientMayConnect, Optional<LampAcpConversations> clientMaySeeConversations,
+                      Optional<Boolean> clientMaySendPictures, Optional<Boolean> clientMaySendFileContents,
+                      Optional<Boolean> clientMayApproveHostAccess, Optional<Tuple<String>> clientMayProvideMcpServers) {}
+
     /// `[history]`.
     public record HistoryPatch(Optional<Double> maxGrowthGb) {}
 
@@ -305,57 +327,63 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
     /// @param network    `[network]`, with the lamp's own `[[network.mcp]]`
     /// @param web        `[web]`
     /// @param agui       `[agui]`
+    /// @param acp        `[acp]`
     /// @param history    `[history]`
     /// @param autosave   `[autosave]`
     /// @param schedule   `[schedule]`
     public record Patch(Optional<ModelPatch> model, Optional<HostAccessPatch> hostAccess, Optional<NetworkPatch> network,
-                        Optional<WebPatch> web, Optional<AguiPatch> agui, Optional<HistoryPatch> history,
+                        Optional<WebPatch> web, Optional<AguiPatch> agui, Optional<AcpPatch> acp, Optional<HistoryPatch> history,
                         Optional<AutosavePatch> autosave, Optional<SchedulePatch> schedule) {
 
         /// The patch that changes nothing.
         public static Patch none() {
             return new Patch(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         }
 
         /// This patch with `changed` for `[model]`.
         public Patch withModel(ModelPatch changed) {
-            return new Patch(Optional.of(changed), hostAccess, network, web, agui, history, autosave, schedule);
+            return new Patch(Optional.of(changed), hostAccess, network, web, agui, acp, history, autosave, schedule);
         }
 
         /// This patch with `changed` for `[host_access]`.
         public Patch withHostAccess(HostAccessPatch changed) {
-            return new Patch(model, Optional.of(changed), network, web, agui, history, autosave, schedule);
+            return new Patch(model, Optional.of(changed), network, web, agui, acp, history, autosave, schedule);
         }
 
         /// This patch with `changed` for `[network]`.
         public Patch withNetwork(NetworkPatch changed) {
-            return new Patch(model, hostAccess, Optional.of(changed), web, agui, history, autosave, schedule);
+            return new Patch(model, hostAccess, Optional.of(changed), web, agui, acp, history, autosave, schedule);
         }
 
         /// This patch with `changed` for `[web]`.
         public Patch withWeb(WebPatch changed) {
-            return new Patch(model, hostAccess, network, Optional.of(changed), agui, history, autosave, schedule);
+            return new Patch(model, hostAccess, network, Optional.of(changed), agui, acp, history, autosave, schedule);
         }
 
         /// This patch with `changed` for `[agui]`.
         public Patch withAgui(AguiPatch changed) {
-            return new Patch(model, hostAccess, network, web, Optional.of(changed), history, autosave, schedule);
+            return new Patch(model, hostAccess, network, web, Optional.of(changed), acp, history, autosave, schedule);
+        }
+
+        /// This patch with `changed` for `[acp]`.
+        public Patch withAcp(AcpPatch changed) {
+            return new Patch(model, hostAccess, network, web, agui, Optional.of(changed), history, autosave, schedule);
         }
 
         /// This patch with `changed` for `[history]`.
         public Patch withHistory(HistoryPatch changed) {
-            return new Patch(model, hostAccess, network, web, agui, Optional.of(changed), autosave, schedule);
+            return new Patch(model, hostAccess, network, web, agui, acp, Optional.of(changed), autosave, schedule);
         }
 
         /// This patch with `changed` for `[autosave]`.
         public Patch withAutosave(AutosavePatch changed) {
-            return new Patch(model, hostAccess, network, web, agui, history, Optional.of(changed), schedule);
+            return new Patch(model, hostAccess, network, web, agui, acp, history, Optional.of(changed), schedule);
         }
 
         /// This patch with `changed` for `[schedule]`.
         public Patch withSchedule(SchedulePatch changed) {
-            return new Patch(model, hostAccess, network, web, agui, history, autosave, Optional.of(changed));
+            return new Patch(model, hostAccess, network, web, agui, acp, history, autosave, Optional.of(changed));
         }
 
         /// The patch as TOML, as `oillamp.toml` is written: a table for each part that is present,
@@ -385,6 +413,13 @@ public record LampConfig(Model model, HostAccess hostAccess, Network network, We
                             .map(login -> quote(login.username()) + " = " + quote(login.sha256())).toList()) + " }"),
                     list("allowed_web_origins", table.allowedWebOrigins()),
                     list("hosts", table.hosts())));
+            acp.ifPresent(table -> table(toml, "acp",
+                    number("client_may_connect", table.clientMayConnect()),
+                    entry("client_may_see_conversations", table.clientMaySeeConversations().map(LampAcpConversations::configName)),
+                    number("client_may_send_pictures", table.clientMaySendPictures()),
+                    number("client_may_send_file_contents", table.clientMaySendFileContents()),
+                    number("client_may_approve_host_access", table.clientMayApproveHostAccess()),
+                    list("client_may_provide_mcp_servers", table.clientMayProvideMcpServers())));
             history.ifPresent(table -> table(toml, "history",
                     table.maxGrowthGb().map(gb -> "max_growth_gb = "
                             + BigDecimal.valueOf(gb).stripTrailingZeros().toPlainString())));

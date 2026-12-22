@@ -8,6 +8,7 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
@@ -99,6 +100,8 @@ final class RealMachine implements Machine {
     }
 
     @Override public InputStream standardInput() { return System.in; }
+
+    @Override public OutputStream standardOutput() { return System.out; }
 
     @Override public Outcome run(Command command) {
         return run(command, line -> { });

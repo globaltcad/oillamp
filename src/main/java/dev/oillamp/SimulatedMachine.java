@@ -8,6 +8,7 @@ import java.io.DataOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.net.StandardProtocolFamily;
@@ -86,6 +87,7 @@ final class SimulatedMachine implements Machine {
     private final CountDownLatch sandboxRan = new CountDownLatch(1);
     private final Optional<Duration> imageBuildTakes;
     private final Optional<InputStream> standardInput;
+    private final OutputStream standardOutput;
     private final RealMachine realMachine = new RealMachine();
     private final Optional<SimulatedAgentAtWork> agent;
     private final Optional<Tuple<String>> modelsOffered;
@@ -114,6 +116,7 @@ final class SimulatedMachine implements Machine {
         this.applicationLeavesAfter = builder.applicationLeavesAfter;
         this.imageBuildTakes = builder.imageBuildTakes;
         this.standardInput = builder.standardInput;
+        this.standardOutput = builder.standardOutput;
         this.operatingSystemName = builder.operatingSystemName;
         this.systemFiles = Map.copyOf(builder.systemFiles);
         this.environment = Map.copyOf(builder.environment);
@@ -162,6 +165,8 @@ final class SimulatedMachine implements Machine {
     }
 
     @Override public boolean isInteractive() { return interactive; }
+
+    @Override public OutputStream standardOutput() { return standardOutput; }
 
     /// A standard input that stays open for a while and then closes, the way an application that
     /// started an embedded session closes it when it is done. The time counts from when this
@@ -1798,6 +1803,7 @@ final class SimulatedMachine implements Machine {
         private Duration applicationLeavesAfter = Duration.ofMillis(500);
         private Optional<Duration> imageBuildTakes = Optional.empty();
         private Optional<InputStream> standardInput = Optional.empty();
+        private OutputStream standardOutput = OutputStream.nullOutputStream();
         private Optional<SimulatedAgentAtWork> agent = Optional.empty();
         private Optional<Tuple<String>> modelsOffered = Optional.empty();
 
@@ -1917,6 +1923,7 @@ final class SimulatedMachine implements Machine {
         void applicationLeavesAfter(Duration duration) { this.applicationLeavesAfter = duration; }
         void imageBuildTakes(Duration duration) { this.imageBuildTakes = Optional.of(duration); }
         void standardInput(InputStream input) { this.standardInput = Optional.of(input); }
+        void standardOutput(OutputStream output) { this.standardOutput = output; }
 
         void passThrough(Tuple<String> executables) {
             for (String executable : executables) {

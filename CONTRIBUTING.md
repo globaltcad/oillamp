@@ -40,7 +40,7 @@ clear them now and then with `podman images localhost/oillamp/sandbox` and `podm
 ### Measuring the tests
 
 `./gradlew coverage` runs `test` with JaCoCo and reports which lines and branches of the engine
-and the AG-UI server the scenarios reach, in build/reports/jacoco/coverage/index.html. `build`
+and the AG-UI and ACP servers the scenarios reach, in build/reports/jacoco/coverage/index.html. `build`
 and `test` never run it. With `--tests` it reports what some specs reach:
 
 ```sh
@@ -168,6 +168,10 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Extending_Pi_With_Oillamps_Own_Extension_Spec` | the real `oillamp-conversations.js` under Node.js, in a stand-in for pi: `send_file`, its limits, and what is saved with the messages; skipped without `node` |
 | `Exchanging_Files_Over_AG_UI_Spec` | the same files over the AG-UI server: the parts of messages, the addresses each device gets, the headers they are served with, and the size limit |
 | `Working_With_Any_AG_UI_Client_Spec` | the AG-UI server with clients of other versions, with content the agent cannot use, and with histories that differ from the agent's conversation |
+| `Working_From_An_Editor_Spec` | `oillamp acp`: an editor's prompts, stopping them, refusals, and paths in the sandbox and on the computer |
+| `Reopening_An_Editors_Sessions_Spec` | `oillamp acp`: listing, loading, resuming, renaming, deleting and closing sessions |
+| `Restricting_What_Acp_Clients_May_Do_Spec` | `[acp]`, and what no setting allows: a client's MCP servers, requests for its files and terminal, images in answers |
+| `Allowing_Host_Access_In_An_Editor_Spec` | `oillamp acp`: the person allowing or rejecting a host request in the editor, and questions closed elsewhere |
 | `Reaching_A_Lamp_From_Anywhere_Spec` | `[agui] serve = "anywhere"`: the lamp's identity key, made once (by `config apply` or the session) and never replaced, its address in the configuration, and the server on loopback only |
 | `Giving_The_Harnesses_Mcp_Servers_Spec` | `[[network.mcp]]`: the files that give pi and opencode the servers, the MCP relay with its tokens, the merge by name, and adding servers with `--apply-config-toml` |
 | `Showing_The_User_The_Desktop_Spec` | `lamp show` telling the host there is something to look at |

@@ -106,6 +106,8 @@ class Reading_A_Command_Line_Spec extends Specification {
                 new CliCommand.Stop(LAMP),
                 new CliCommand.Status(LAMP),
                 new CliCommand.Follow(LAMP, ValueSet.of(CliCommand.Follow.Flag)),
+                new CliCommand.Acp(LAMP, Optional.empty()),
+                new CliCommand.Acp(LAMP, Optional.of('azure/gpt-6.1-sol')),
                 new CliCommand.List(),
                 new CliCommand.Remove(Tuple.of(Path, [LAMP, Path.of("/lamps/south")])),
                 new CliCommand.Remove.Yes(Tuple.of(Path, [LAMP, Path.of("/lamps/south")])),

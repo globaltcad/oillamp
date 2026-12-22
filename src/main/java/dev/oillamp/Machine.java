@@ -2,6 +2,7 @@ package dev.oillamp;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -87,6 +88,10 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
     /// is done, and the operating system closes it when that application dies. Either way the
     /// session ends.
     InputStream standardInput();
+
+    /// This process's standard output, for `oillamp acp`, which writes a protocol's messages to it.
+    /// Everything oillamp says to a person goes through [ConsoleRenderer] instead.
+    OutputStream standardOutput();
 
     /// Runs an external command to completion, or until its timeout expires.
     Outcome run(Command command);
@@ -655,6 +660,13 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         /// application holds it, as `dev.lamp.Lamp` does.
         public SimulationBuilder standardInput(InputStream input) {
             builder.standardInput(input);
+            return this;
+        }
+
+        /// A real stream as the simulated machine's standard output, for a scenario in which an
+        /// editor reads what `oillamp acp` writes. Without one, what is written there is lost.
+        public SimulationBuilder standardOutput(OutputStream output) {
+            builder.standardOutput(output);
             return this;
         }
 

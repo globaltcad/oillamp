@@ -85,6 +85,7 @@ public sealed interface CliCommand {
             case Stop stop     -> line("stop", stop.lamp().toString());
             case Status status -> line("status", status.lamp().toString());
             case Follow follow -> line("follow", follow.lamp().toString()).addAll(switches(follow.flags()));
+            case Acp acp       -> line("acp", acp.lamp().toString()).addAll(option("--model", acp.model()));
             case List _        -> line("list");
             case Remove remove        -> line("remove").addAll(paths(remove.lamps()));
             case Remove.Yes remove    -> line("remove").addAll(paths(remove.lamps())).addAll("--yes");
@@ -165,7 +166,7 @@ public sealed interface CliCommand {
             case Agent.ToolResult result    -> result.answer();
             case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
                  Config.Check _, Config.ShowEffective _, Config.ShowPath _, At _, Update _, View _, Shell _, Stop _,
-                 Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
+                 Status _, Follow _, Acp _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History.List _, History.List.All _, History.Save _, History.Restore _, History.Branches _,
                  History.Branch _, History.Branch.Delete _, History.Branch.Delete.Yes _, History.Switch _,
                  History.Reset _, History.Reset.Yes _, History.Prune _, History.Prune.Yes _,
@@ -207,7 +208,7 @@ public sealed interface CliCommand {
                 model.key().ifPresent(key -> variables.put(ModelOverride.KEY_VARIABLE, key.value()));
             case NoCommand _, Version _, Help _, About _, Guide _, Completion _, Image _, Doctor _,
                  Config _, Update _, View _, Shell _, Stop _,
-                 Status _, Follow _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
+                 Status _, Follow _, Acp _, List _, Remove _, Remove.Yes _, Remove.DryRun _, Recordings _,
                  History<?> _, Agent.Prompt _, Agent.Prompt.NoWait _, Agent.Cancel _, Agent.Conversations _,
                  Agent.Allow _, Agent.Deny _, Agent.ToolResult _, Agent.Schedule<?> _ -> {}
         }
@@ -375,9 +376,9 @@ public sealed interface CliCommand {
 
         /// Why `id` cannot be a model's id, or empty if it can. Services name their models with
         /// letters, digits and punctuation, such as `azure/gpt-6.1-sol` or `llama3.2:3b`, never
-        /// with spaces.
+        /// with spaces. One that begins with `-` is an option in the place of a forgotten id.
         public static Optional<String> idProblem(String id) {
-            if (id.matches("[\\x21-\\x7E]{1,200}")) return Optional.empty();
+            if (id.matches("(?!-)[\\x21-\\x7E]{1,200}")) return Optional.empty();
             return Optional.of("expected a model as the service names it, such as azure/gpt-6.1-sol, "
                     + "without spaces");
         }
@@ -767,6 +768,20 @@ public sealed interface CliCommand {
     }
     /// `oillamp list`: every oillamp sandbox running on this host.
     record List() implements Answered<Tuple<LampSandbox>> {}
+    /// `oillamp acp <dir> [--model <id>]`: an ACP agent on standard input and output, for the editor that started
+    /// it (`docs/ACP.md`), which talks to the agent of the running lamp.
+    ///
+    /// @param model `--model`: what [Agent.Model] gives the lamp before each prompt of the editor's.
+    ///              Empty to leave the lamp's model as it is
+    record Acp(Path lamp, Optional<String> model) implements CliCommand {
+        /// Checks the model.
+        ///
+        /// @throws IllegalArgumentException for a `model` that no service names a model by
+        public Acp {
+            Optional<String> wrong = model.flatMap(ModelOverride::idProblem);
+            if (wrong.isPresent()) throw new IllegalArgumentException("model \"" + model.get() + "\": " + wrong.get());
+        }
+    }
     /// `remove <dir>...`: only says what would be deleted.
     record Remove(Tuple<Path> lamps) implements CliCommand {
         /// `remove <dir>... --yes`: the answer to the one question `remove` asks before it deletes

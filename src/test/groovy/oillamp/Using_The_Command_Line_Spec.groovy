@@ -540,6 +540,7 @@ class Using_The_Command_Line_Spec extends Specification {
             'at LAMP --model-key-env=not-a-name'                   | '--model-key-env "not-a-name": expected the name of an environment variable'
             'at LAMP --model azure/gpt‑6.1'                        | '--model "azure/gpt‑6.1": expected a model as the service names it'
             'at LAMP --model=azure/gpt‑6.1'                        | '--model "azure/gpt‑6.1": expected a model as the service names it'
+            'acp LAMP --model=--verbose'                        | '--model "--verbose": expected a model as the service names it'
             'agent LAMP prompt --after e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
             'agent LAMP prompt --after=e1 hello'                            | '--after and --instead-of name a message of the conversation that --in names'
             'agent LAMP prompt --instead-of e1 hello'                       | '--after and --instead-of name a message of the conversation that --in names'

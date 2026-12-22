@@ -141,7 +141,7 @@ final class CommandExecutionUtil {
                 console.printBrandedBanner(version, update.lamp().toString());
                 yield update(machine, context, update.lamp(), update.flags());
             }
-            // These five talk to a running session through its control socket. None of them
+            // These six talk to a running session through its control socket. None of them
             // sets anything up.
             case CliCommand.View view     -> view(machine, context, view.lamp(), view.flags().contains(CliCommand.View.Flag.VIEW_ONLY));
             case CliCommand.Shell shell   -> shell.flags().contains(CliCommand.Shell.Flag.WINDOW)
@@ -152,6 +152,10 @@ final class CommandExecutionUtil {
             case CliCommand.Follow follow -> follow.flags().contains(CliCommand.Follow.Flag.WINDOW)
                     ? inAWindow(machine, context, follow.lamp(), "follow", "a new terminal window is opening, which follows the session")
                     : follow(machine, context, follow.lamp());
+            case CliCommand.Acp acp       -> {
+                console.printToStandardError();
+                yield acp(machine, context, acp);
+            }
             case CliCommand.List _        -> list(machine, context);
             // Talks to no session, and refuses if one answers.
             case CliCommand.Remove remove -> {
@@ -791,7 +795,7 @@ final class CommandExecutionUtil {
         try {
             Runtime.getRuntime().removeShutdownHook(hook);
         } catch (IllegalStateException alreadyShuttingDown) {
-            // The JVM is already running the hook; it removes the container itself.
+            // The JVM is already running the hook, which cleans up itself.
         }
     }
 
@@ -1887,6 +1891,32 @@ final class CommandExecutionUtil {
         return LampExitStatus.SUCCESS;
     }
 
+    /// `oillamp acp <dir> [--model <id>]`: serve the editor that started this process, until it closes standard
+    /// input. An editor may also end the process; what it asked of the agent is stopped then too,
+    /// unless it kills the process outright.
+    private static LampExitStatus acp(Machine machine, Context context, CliCommand.Acp acp) {
+        Result<AcpServerStartUtil.Server> made = AcpServerStartUtil.on(machine, acp, context.version());
+        if (made instanceof Result.Err<AcpServerStartUtil.Server>(Tuple<LampProblem> problems)) {
+            context.sink().acceptProblems(problems);
+            return exitStatusFor(problems);
+        }
+        AcpServerStartUtil.Server server = ((Result.Ok<AcpServerStartUtil.Server>) made).value();
+        Thread close = new Thread(() -> {
+            try {
+                server.closing().close();
+            } catch (Exception failed) {
+                context.sink().accept(new LampEvent.Failure(ProblemCatalogUtil.acpNotStarted(ProblemCatalogUtil.reason(failed))));
+            }
+        }, "oillamp-acp-close");
+        Runtime.getRuntime().addShutdownHook(close);
+        try {
+            server.serving().run();
+        } finally {
+            stopWatching(close);
+        }
+        return LampExitStatus.SUCCESS;
+    }
+
     private static void release(LampLock lock) {
         try {
             lock.close();
@@ -2173,6 +2203,7 @@ final class CommandExecutionUtil {
                         config.web().ports().mapTo(LampConfig.Web.ListedPort.class,
                                 port -> new LampConfig.Web.ListedPort(port.name(), port.port()))),
                 aguiOf(config.agui(), identity),
+                config.acp(),
                 new LampConfig.History(config.history().maxGrowthGb()),
                 new LampConfig.Autosave(config.autosave().startup(), config.autosave().shutdown(),
                         config.autosave().beforeRun(), config.autosave().afterRun(), config.autosave().chatQuietMinutes()),
@@ -2272,6 +2303,7 @@ final class CommandExecutionUtil {
              + "mcp          " + describeMcp(config.mcpServers()) + "\n"
              + "web          " + describeWeb(config.web()) + "\n"
              + "agui         " + describeAgUi(config.agui()) + "\n"
+             + "acp          " + describeAcp(config.acp()) + "\n"
              + "image        " + config.image().base() + ", " + config.image().jdkPackage()
                 + ", node " + config.image().nodeVersion()
                 + (config.image().extraAptPackages().isEmpty() ? ""
@@ -2339,6 +2371,18 @@ final class CommandExecutionUtil {
             case ANY -> "any: " + listed + ", and every port the agent opens";
             case ASK -> "ask: " + listed + ", and each port the agent opens that you allow";
         };
+    }
+
+    /// What a program that connects with `oillamp acp` may do, as `show-effective` prints it.
+    private static String describeAcp(LampConfig.Acp acp) {
+        if (!acp.clientMayConnect()) return "off";
+        return "clients see " + switch (acp.clientMaySeeConversations()) {
+                    case BEGUN_OVER_ACP -> "conversations begun over ACP";
+                    case ALL -> "all conversations";
+               }
+               + ", pictures " + onOff(acp.clientMaySendPictures())
+               + ", file contents " + onOff(acp.clientMaySendFileContents()) + ", approving host access " + onOff(acp.clientMayApproveHostAccess())
+               + ", their MCP servers " + (acp.clientMayProvideMcpServers().isEmpty() ? "off" : String.join(", ", acp.clientMayProvideMcpServers()));
     }
 
     /// Whether the session serves the agent over AG-UI, and to whom: `off`, or the reach, the port,

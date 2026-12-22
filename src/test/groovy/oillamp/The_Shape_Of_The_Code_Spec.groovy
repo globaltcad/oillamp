@@ -71,7 +71,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSubagent',
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
-            'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing',
+            'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing', 'LampAcpConversations',
             'LampTranscript', 'LampMessage', 'LampToolCall', 'LampClientTool', 'LampContext', 'LampConfig', 'LampNetworkDecision', 'LampAguiServing', 'LampAguiServer', 'LampAguiClient', 'LampAguiToken',
             'LampAttachment', 'LampFile'
     ] as Set
@@ -230,24 +230,24 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             exposed.sort() == VALUE_API.sort()
     }
 
-    def 'The AG-UI server, `dev.agui`, exposes one type, and uses nothing of the engine but the client API in `dev.lamp`'() {
+    def 'The #protocol server, `#name`, exposes one type, and uses nothing of the engine but the client API in `dev.lamp`'() {
         reportInfo """
-            The AG-UI server lets chat clients talk to a lamp's agent. It runs inside the lamp's
-            session, but it is a client of the session like any other program: it reaches the agent
+            The AG-UI server lets chat clients talk to a lamp's agent, and the ACP server lets
+            editors do so. Each is a client of the lamp's session like any other program: it reaches the agent
             through `dev.lamp`, the API that other programs use too. Were it to import the engine,
             `dev.oillamp`, it could bypass that API, and the API would no longer be proven
             sufficient for a chat protocol.
 
-            The engine, in turn, does not compile against the server: the session loads its one
-            public class, `AgUiServer`, by name. So neither side can come to depend on the other's
-            internals by accident. Everything else in `dev.agui` is package-private, so nothing
+            The engine, in turn, does not compile against the server: it loads the server's one
+            public class, `${only}`, by name. So neither side can come to depend on the other's
+            internals by accident. Everything else in the package is package-private, so nothing
             outside it can rely on it either.
         """
-        given: 'the classes of the AG-UI server'
-            var server = new ClassFileImporter().importPackages('dev.agui').findAll { it.packageName == 'dev.agui' }
+        given: 'the classes of the server'
+            var server = new ClassFileImporter().importPackages(name).findAll { it.packageName == name }
             assert !server.isEmpty()
 
-        when: 'every dependency of a class in `dev.agui` on the engine, and of the engine on `dev.agui`, is collected'
+        when: 'every dependency of a class in `#name` on the engine, and of the engine on `#name`, is collected'
             var reaching = [] as Set
             server.each { type ->
                 type.directDependenciesFromSelf.each { dependency ->
@@ -257,17 +257,22 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             }
             code.findAll { it.packageName == 'dev.oillamp' }.each { type ->
                 type.directDependenciesFromSelf.each { dependency ->
-                    if (dependency.targetClass.packageName == 'dev.agui')
+                    if (dependency.targetClass.packageName == name)
                         reaching << "\${type.simpleName} -> \${dependency.targetClass.simpleName}"
                 }
             }
 
-        and: 'the public top-level types of `dev.agui` are listed'
+        and: 'the public top-level types of `#name` are listed'
             var exposed = server.findAll { it.enclosingClass.empty && it.modifiers.contains(JavaModifier.PUBLIC) }*.simpleName
 
-        then: 'there is no such dependency either way, and the only public type is `AgUiServer`'
+        then: 'there is no such dependency either way, and the only public type is `#only`'
             reaching.isEmpty()
-            exposed == ['AgUiServer']
+            exposed == [only]
+
+        where:
+            protocol | name       | only
+            'AG-UI'  | 'dev.agui' | 'AgUiServer'
+            'ACP'    | 'dev.acp'  | 'AcpServer'
     }
 
     def 'No public method takes or returns a type that is not public'() {
@@ -313,12 +318,13 @@ class The_Shape_Of_The_Code_Spec extends Specification {
             in an interface, together with the constructors of the records nested there.
         """
         given: 'every type that is neither public API nor nested in a type that is'
-            var server = new ClassFileImporter().importPackages('dev.agui')
+            var server = new ClassFileImporter().importPackages('dev.agui', 'dev.acp')
             var internal = (code.toList() + server.toList()).findAll {
-                !(outermostNameOf(it) in PUBLIC_API + 'AgUiServer') && it.simpleName != 'package-info'
+                !(outermostNameOf(it) in PUBLIC_API + ['AgUiServer', 'AcpServer']) && it.simpleName != 'package-info'
             }
             assert internal.any { it.packageName == 'dev.oillamp' }
             assert internal.any { it.packageName == 'dev.agui' }
+            assert internal.any { it.packageName == 'dev.acp' }
 
         when: 'what each of them declares `public` of its own accord is collected'
             var needless = internal.collectMany { type ->

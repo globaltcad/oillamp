@@ -509,6 +509,9 @@ made when it is saved or at the session's start, and reports its address in `Lam
 transport is a stand-in (`docs/AGUI.md`, "Reaching a lamp from anywhere"). Its known limits are
 listed in `docs/AGUI.md`.
 
+The ACP server (`src/acp`, `docs/ACP.md`) lets an editor use the agent of a running lamp with
+`oillamp acp <dir>`. It is tested with a scripted client; chatting with the agent was also tried in IntelliJ IDEA.
+
 ### Settings that are accepted but have no effect
 
 - `llm.api_key_env` and `llm.api_key_file` are never read. No API key reaches the sandbox.

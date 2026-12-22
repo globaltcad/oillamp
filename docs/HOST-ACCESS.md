@@ -381,7 +381,8 @@ session. The answer comes back on the session's control socket, as `{"op":"answe
 "question":"question-3","yes":"true"}`; an application sends it with
 `CliCommand.Agent.Allow` and `Deny`, sent with `LampClient.run`, and a person with `oillamp agent <dir> allow|deny <question>`.
 An answer to a question that no longer waits is refused, so it never decides a later question with
-the same words. The session asks one question at a time, and
+the same words. Once a question no longer waits, answered or not, the session reports
+`LampEvent.QuestionClosed` with its id, so that an application can take it away. The session asks one question at a time, and
 only while it is running; a question that cannot be asked now is declined at once, with the
 reason, rather than left hanging. No answer within 60 s is a denial, and so is a session ending.
 Each question is its own: a yes once is not a yes for the next one.

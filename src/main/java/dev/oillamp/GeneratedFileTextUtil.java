@@ -186,6 +186,22 @@ final class GeneratedFileTextUtil {
             hosts = []                    # with "open": the names it answers to besides localhost,
                                           # such as "agent.example.com"
 
+            # What a program that talks to the agent over ACP with `oillamp acp`, such as an editor, may
+            # do. A change holds from its next request on. docs/ACP.md explains each setting.
+            [acp]
+            client_may_connect             = true   # false: `oillamp acp` refuses every program
+            client_may_see_conversations   = "begun_over_acp"   # and open, rename and delete them; or
+                                                    # "all": also those of the terminal and chat apps
+            client_may_send_pictures       = true   # they go to the agent's model service
+            client_may_send_file_contents  = true   # with a prompt, also of files outside the workspace
+            client_may_approve_host_access = true   # false: you are asked elsewhere, as in the terminal
+                                                    # of `oillamp at`, about the agent's requests to
+                                                    # this machine
+            client_may_provide_mcp_servers = []     # names of the program's own MCP servers the agent may
+                                                    # use, such as "jetbrains_air_ide". Their tools run on
+                                                    # this machine, outside the sandbox and the checks of
+                                                    # [host_access]: list only what you trust the agent with
+
             [llm]
             forward       = ""        # e.g. "llm" — enables preconfiguration of the agent tools
             base_path     = "/v1"
@@ -383,7 +399,7 @@ final class GeneratedFileTextUtil {
             # For this shell only:      eval "$(oillamp completion bash)"
             # For every future shell:   echo 'eval "$(oillamp completion bash)"' >> ~/.bashrc
             _oillamp() {
-                local commands='at update view shell stop status follow list remove history agent recordings doctor config completion guide about version help'
+                local commands='at update view shell stop status follow acp list remove history agent recordings doctor config completion guide about version help'
                 local current="${COMP_WORDS[COMP_CWORD]}"
                 local before=""
                 [ "$COMP_CWORD" -ge 2 ] && before="${COMP_WORDS[COMP_CWORD-2]}"
@@ -425,6 +441,7 @@ final class GeneratedFileTextUtil {
                         case "$command" in
                             at)            options="$options --init --dry-run --no-install --spawn-shell --no-shell --spawn-viewer --no-viewer --no-windows --model-service --model-key-env --model --instructions-env --enable-scheduling --apply-config --apply-config-toml --mount-workspace-to --spawn-opencode-web --no-opencode-web" ;;
                             view)          options="$options --view-only" ;;
+                            acp)           options="$options --model" ;;
                             shell|follow)  options="$options --window" ;;
                             remove)        options="$options --yes --dry-run" ;;
                             history)       options="$options --message --all --delete --yes" ;;

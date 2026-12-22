@@ -1,5 +1,6 @@
 package oillamp
 
+import dev.cli.LampAcpConversations
 import dev.cli.LampConfig;
 import dev.cli.LampNetworkDecision;
 import dev.cli.LampAguiServing;
@@ -132,6 +133,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampConfig.Agui(LampAguiServing.OPEN, 7700, Tuple.of(String, 'a' * 64),
                     Tuple.of(LampAguiToken.Login, new LampAguiToken.Login('Zo\u00eb', 'b' * 64)),
                     Tuple.of(String, 'https://chat.example.com'), Tuple.of(String, 'agent.example.com'), Optional.empty()),
+            new LampConfig.Acp(true, LampAcpConversations.ALL, false, true, true, Tuple.of('ide')),
             new LampConfig.History(2),
             new LampConfig.Autosave(false, true, true, false, 10),
             new LampConfig.Schedule(true, 10, 15, 14, 48, 30, 8, 30))
@@ -173,6 +175,7 @@ class The_Event_Wire_Format_Spec extends Specification {
             new LampEvent.WebPortAsked(new LampId.Question('question-2'), 5174, 'publish port 5174 from the sandbox to this machine\'s browser', ''),
             new LampEvent.SessionOpened('20260928-120000', Tuple.of(String, 'ssh', '-T', 'lamp-k3v7x2ab'),
                                         Path.of('/run/user/1000/oillamp/k3v7x2ab/sockets/infra/vnc.sock'), 1920, 1080),
+            new LampEvent.SessionOpened('20260928-120000', Tuple.of(String, 'ssh'), Path.of('/run/x.sock'), 1920, 1080, Optional.of(Path.of('/home/dev/project'))),
             new LampEvent.LookAtDesktop('the chart you asked for'),
             new LampEvent.WindowOpened('the desktop viewer', Tuple.of(String, 'vncviewer', '/run/x.sock')),
             new LampEvent.Summary('session 20260928-120000', Tuple.of(String)),
@@ -253,6 +256,7 @@ class The_Event_Wire_Format_Spec extends Specification {
                     Duration.ofSeconds(2)),
             new LampEvent.HostAccessRefused(Optional.of(new LampId.Run('run-12')), 'host_read_file', 'that path is outside the lamp\'s allowlists'),
             new LampEvent.HostAccessAsked(new LampId.Question('question-3'), Optional.of(new LampId.Run('run-12')), 'host_run', 'run `inkscape report.svg`, in ~/Documents'),
+            new LampEvent.QuestionClosed(new LampId.Question('question-3')),
             new LampEvent.ConfigReported(CONFIG),
             new LampEvent.ConfigReported(new LampConfig(CONFIG.model(), CONFIG.hostAccess(),
                     new LampConfig.Network(LampNetworkDecision.DENY, false, false, Tuple.of(LampConfig.Network.Rule),
@@ -260,6 +264,7 @@ class The_Event_Wire_Format_Spec extends Specification {
                             Tuple.of(LampConfig.Network.McpServer)),
                     new LampConfig.Web(LampWebPublishing.OFF, Tuple.of(LampConfig.Web.ListedPort)),
                     new LampConfig.Agui(LampAguiServing.OFF, 7700, Tuple.of(String), Tuple.of(LampAguiToken.Login), Tuple.of(String), Tuple.of(String), Optional.empty()),
+                    new LampConfig.Acp(false, LampAcpConversations.BEGUN_OVER_ACP, true, false, false, Tuple.of(String)),
                     new LampConfig.History(0.00003), CONFIG.autosave(), CONFIG.schedule())),
             new LampEvent.Warning(PROBLEM.withFix(LampProblem.Fix.of('another'))),
             new LampEvent.Failure(new LampProblem(new LampProblem.Code('OIL-LOCK-001'), LampProblem.Severity.ERROR,
@@ -276,6 +281,22 @@ class The_Event_Wire_Format_Spec extends Specification {
         """
         expect: 'every example event, written and read back, equals itself'
             EXAMPLES.every { event -> LampEvent.fromJson(event.toJson()) == Optional.of(event) }
+    }
+
+    def 'A `SessionOpened` event from before `mountedWorkspace` existed is read as one without a mounted workspace'() {
+        reportInfo """
+            `SessionOpened` says which directory of the host is mounted as the workspace, in
+            `mountedWorkspace`. An event written by an older engine does not have that field. A
+            program with a newer API still reads it, and sees no mounted workspace.
+        """
+        given: 'the JSON of a `SessionOpened`, without the field `mountedWorkspace`'
+            var opened = new LampEvent.SessionOpened('20260928-120000', Tuple.of(String, 'ssh'), Path.of('/run/x.sock'), 1920, 1080)
+            var json = new groovy.json.JsonSlurper().parseText(opened.toJson()) as Map
+            json.remove('mountedWorkspace')
+
+        expect: '`LampEvent.fromJson` reads it as the same event'
+            !json.containsKey('mountedWorkspace')
+            LampEvent.fromJson(groovy.json.JsonOutput.toJson(json)) == Optional.of(opened)
     }
 
     def 'Each event is written as one line of JSON, so that a program can split the engine\'s output on line breaks'() {

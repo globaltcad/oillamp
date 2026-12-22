@@ -319,6 +319,7 @@ oillamp view <dir>               # open another desktop viewer
 oillamp shell <dir>              # open another shell, in this terminal
 oillamp status <dir>             # what a running session is doing
 oillamp stop <dir>               # end a session from anywhere
+oillamp acp <dir> [--model <id>] # for an editor that speaks ACP, which starts this itself
 oillamp list                     # every oillamp sandbox running on this machine
 oillamp remove <dir>... [--yes]  # delete one or more lamps
 oillamp history <dir> [--all]    # list the snapshots of the branch you are on, or of every branch
@@ -576,6 +577,16 @@ rule, and you see the refusal in your terminal.
 Edit, check with `oillamp config <dir> check`, and restart the session to apply. An optional
 `~/.config/oillamp/config.toml` sets defaults for all your lamps.
 
+### Your editor 📝
+
+An editor that speaks the [Agent Client Protocol](https://agentclientprotocol.com) can work with the
+agent of a running lamp. Start the lamp with your project as its workspace (`oillamp at <dir>
+--mount-workspace-to <project>`), and give the editor `oillamp acp <dir>` as an agent's command. The
+agent works in the sandbox, and the editor shows its answers, its tool calls and its changes with
+your own paths. `[acp]` in `oillamp.toml` restricts what an editor may do, and names the
+MCP servers of the editor the agent may use: none, unless you add one. `docs/ACP.md` explains every setting,
+and how to set up IntelliJ IDEA and make a list of models to choose from.
+
 ### MCP servers for the agent 🧰
 
 MCP servers give an agent tools it does not have built in, such as a search in your company's
@@ -643,6 +654,10 @@ from talking to the internet.
 - **The agent runs as you**, inside the container. What keeps it away from your files is what
   the container can see, not file permissions. A kernel flaw, or a wrongly attached directory,
   would give it your rights (never root's).
+- **A mounted workspace leads out of the sandbox.** With `--mount-workspace-to`, the agent can change
+  files that other programs then run on your computer: `build.gradle`, `package.json` scripts, Git
+  hooks, your IDE's run configurations. Look at its changes before you build, commit, or let an IDE
+  import the project.
 - **It is a container, not a virtual machine.** Your kernel is shared with the sandbox.
 - **The internet is open by default.** Data the agent can read, it can send. That is why the model
   key is not in the sandbox: oillamp adds it to model requests on their way out.

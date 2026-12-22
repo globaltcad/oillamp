@@ -93,6 +93,7 @@ final class ConsoleRenderer {
 
     /// Whether the activity line may be drawn at all: only when standard output is a terminal.
     private final boolean live;
+    private volatile boolean toStandardError;
     /// The terminal's width, so that a long activity line ends with "…" instead of being cut off.
     private final int width;
     /// Everything written to the terminal goes through this lock.
@@ -150,6 +151,10 @@ final class ConsoleRenderer {
         echoToTerminal = false;
         return this;
     }
+
+    /// `oillamp acp`: from now on, everything is printed to standard error, because standard output
+    /// carries the protocol's messages and nothing else.
+    void printToStandardError() { toStandardError = true; }
 
     String text() { return captured.toString(); }
 
@@ -484,6 +489,8 @@ final class ConsoleRenderer {
                     + colour(YELLOW, "◉ ") + "the agent listens on port " + asked.sandboxPort() + ": "
                     + asked.what() + "? `oillamp agent <dir> allow|deny " + asked.question() + "`"
                 );
+            // The answer, or that there was none, is printed on its own.
+            case LampEvent.QuestionClosed _ -> { }
             // Only an application is told, and it shows the configuration itself.
             case LampEvent.ConfigReported _ -> { }
             case LampEvent.Warning warning -> printProblem(warning.problem());
@@ -737,14 +744,14 @@ final class ConsoleRenderer {
             if (!echoToTerminal)
                 return;
             clearActivityLine();
-            System.out.println(text);
+            (toStandardError ? System.err : System.out).println(text);
         }
     }
 
     // ─── the live activity line ─────────────────────────────────────────────────────────────
 
     private void startActivity(LampStep step) {
-        if (!live || !echoToTerminal || STEPS_THAT_PROMPT.contains(step.kind())) {
+        if (!live || !echoToTerminal || toStandardError || STEPS_THAT_PROMPT.contains(step.kind())) {
             stopActivity();
             return;
         }

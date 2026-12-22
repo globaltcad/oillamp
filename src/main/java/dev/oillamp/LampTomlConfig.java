@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 
+import dev.cli.LampConfig;
 import dev.cli.CliCommand;
 import dev.cli.LampAguiToken;
 import dev.cli.LampHostAccess;
@@ -52,7 +53,8 @@ record LampTomlConfig(
     Autosave autosave,
     History history,
     Web web,
-    AgUi agui
+    AgUi agui,
+    LampConfig.Acp acp
 ) {
     LampTomlConfig {
         // A published forward port would give the host's browser the forward's target, which the
@@ -67,44 +69,44 @@ record LampTomlConfig(
     /// on the command line for one session.
     LampTomlConfig withModel(Model changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              changed, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
+                              changed, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with other `[schedule]` settings.
     LampTomlConfig withSchedule(Schedule changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, environment, host, timeouts, changed, hostAccess, autosave, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, changed, hostAccess, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
     LampTomlConfig withHostAccess(HostAccess changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, environment, host, timeouts, schedule, changed, autosave, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, changed, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with other `[autosave]` settings.
     LampTomlConfig withAutosave(Autosave changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, changed, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, changed, history, web, agui, acp);
     }
 
     /// The same configuration with other `[web]` settings.
     LampTomlConfig withWeb(Web changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, changed, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, changed, agui, acp);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
     LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, changed, llm,
-                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with another `[history]` setting.
     LampTomlConfig withHistory(History changed) {
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
-                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, changed, web, agui);
+                              model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, changed, web, agui, acp);
     }
 
     /// `[web]`: which web servers inside the sandbox the host's browser may open.

@@ -689,7 +689,7 @@ class Writing_The_Lamp_File_Spec extends Specification {
 
     /** The tables a lamp's `oillamp.toml` documents, in the order it has them. */
     static final List<String> TABLES = ['display', 'viewer', 'terminal', 'recording', 'history', 'limits', 'network',
-                                        'web', 'agui', 'llm', 'model', 'git', 'agent_tools', 'image', 'host',
+                                        'web', 'agui', 'acp', 'llm', 'model', 'git', 'agent_tools', 'image', 'host',
                                         'timeouts', 'schedule', 'autosave', 'host_access']
 
     static String ruleTable(String label, String action) {

@@ -1,5 +1,6 @@
 package dev.oillamp;
 
+import dev.cli.LampAcpConversations;
 import dev.cli.CliCommand;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -96,7 +97,7 @@ final class ConfigLoadingUtil {
         LampTomlConfig defaults = ConfigDefaultsUtil.lampConfig();
         root.allowOnly("schema_version", "display", "open_on_start", "viewer", "terminal", "recording",
                        "limits", "network", "llm", "model", "git", "agent_tools", "image", "environment", "host", "timeouts",
-                        "schedule", "host_access", "autosave", "history", "web", "agui");
+                        "schedule", "host_access", "autosave", "history", "web", "agui", "acp");
 
         LampTomlConfig.Display display   = readDisplay(root.table("display"), defaults.display());
         LampTomlConfig.OpenOnStart openOnStart = readOpenOnStart(root.table("open_on_start"), defaults.openOnStart());
@@ -132,10 +133,11 @@ final class ConfigLoadingUtil {
 
         LampTomlConfig.Web web = readWeb(root.table("web"), defaults.web(), forwards);
         LampTomlConfig.AgUi agui = readAgUi(root.table("agui"));
+        LampConfig.Acp acp = readAcp(root.table("acp"), defaults.acp());
 
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits,
                               network, forwards, mcpServers, llm, model, git, tools, image, environment, host, timeouts, schedule,
-                               hostAccess, autosave, new LampTomlConfig.History(historyGb), web, agui);
+                               hostAccess, autosave, new LampTomlConfig.History(historyGb), web, agui, acp);
     }
 
     private static LampTomlConfig.Display readDisplay(ConfigSection s, LampTomlConfig.Display fallback) {
@@ -767,6 +769,21 @@ final class ConfigLoadingUtil {
                 bounded(s, "notes_max_kb", fallback.notesMaxKb(), 1, 1024, "a size in kilobytes from 1 to 1024"),
                 bounded(s, "max_delay_minutes", fallback.maxDelayMinutes(), 0, 7 * 24 * 60,
                         "a number of minutes from 0 to 10080, 0 for no limit"));
+    }
+
+    /// `[acp]`. A mistake is reported, and `oillamp acp` serves nobody until it is put right, so a
+    /// misspelt restriction is never taken for none.
+    private static LampConfig.Acp readAcp(ConfigSection s, LampConfig.Acp fallback) {
+        s.allowOnly("client_may_connect", "client_may_see_conversations", "client_may_send_pictures",
+                "client_may_send_file_contents", "client_may_approve_host_access", "client_may_provide_mcp_servers");
+        return new LampConfig.Acp(
+                s.bool("client_may_connect", fallback.clientMayConnect()),
+                s.oneOf("client_may_see_conversations", fallback.clientMaySeeConversations(), LampAcpConversations::named,
+                        "\"begun_over_acp\" or \"all\""),
+                s.bool("client_may_send_pictures", fallback.clientMaySendPictures()),
+                s.bool("client_may_send_file_contents", fallback.clientMaySendFileContents()),
+                s.bool("client_may_approve_host_access", fallback.clientMayApproveHostAccess()),
+                s.strings("client_may_provide_mcp_servers", fallback.clientMayProvideMcpServers()));
     }
 
     private static LampTomlConfig.Autosave readAutosave(ConfigSection s, LampTomlConfig.Autosave fallback) {

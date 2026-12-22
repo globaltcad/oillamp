@@ -59,7 +59,17 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output
     }
 }
+// The ACP server (package dev.acp, docs/ACP.md), which `oillamp acp` runs for an editor. Built and
+// loaded as the AG-UI server is, and under the same rule: the public API only.
+sourceSets {
+    acp {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
 configurations {
+    acpImplementation.extendsFrom(implementation)
+    acpRuntimeOnly.extendsFrom(runtimeOnly)
     aguiImplementation.extendsFrom(implementation)
     aguiRuntimeOnly.extendsFrom(runtimeOnly)
 }
@@ -68,6 +78,12 @@ def aguiJar = tasks.register('aguiJar', Jar) {
     description = "Packs the AG-UI server's classes into a jar, which oillamp loads at run time."
     archiveBaseName = 'oillamp-agui'
     from(sourceSets.agui.output)
+}
+def acpJar = tasks.register('acpJar', Jar) {
+    group = 'build'
+    description = "Packs the ACP server's classes into a jar, which oillamp loads at run time."
+    archiveBaseName = 'oillamp-acp'
+    from(sourceSets.acp.output)
 }
 tasks.named('processResources') { dependsOn(imageManifest) }
 
@@ -119,8 +135,9 @@ dependencies {
     // Used by The_Shape_Of_The_Code_Spec to check the public types and which classes may do I/O.
     testImplementation group: 'com.tngtech.archunit', name: 'archunit', version: '1.5.1'
 
-    // The AG-UI server, on the engine's classpath at run time only; see `sourceSets.agui`.
+    // The AG-UI and ACP servers, on the engine's classpath at run time only; see `sourceSets`.
     runtimeOnly files(aguiJar)
+    runtimeOnly files(acpJar)
 }
 
 // The license goes inside every jar, so it goes along wherever the jar does.
@@ -131,7 +148,7 @@ tasks.withType(Jar).configureEach {
 tasks.withType(JavaCompile) {
     options.errorprone { // list of bug patterns https://errorprone.info/bugpatterns
         check("NullAway", name.toLowerCase(Locale.ROOT).contains("test") ? net.ltgt.gradle.errorprone.CheckSeverity.WARN : net.ltgt.gradle.errorprone.CheckSeverity.ERROR)  // remove the if condition if you want to run NullAway on test code
-        option("NullAway:AnnotatedPackages", "dev.oillamp,dev.lamp,dev.agui")
+        option("NullAway:AnnotatedPackages", "dev.oillamp,dev.lamp,dev.agui,dev.acp")
         // Ids have types of their own (dev.lamp.LampId), and an id compared with the text of
         // one is never equal: an error, not a warning.
         check("EqualsIncompatibleType", net.ltgt.gradle.errorprone.CheckSeverity.ERROR)
@@ -171,15 +188,15 @@ jacoco {
 test {
     jacoco {
         enabled = false
-        includes = ['dev.oillamp.*', 'dev.lamp.*', 'dev.cli.*', 'dev.agui.*']
+        includes = ['dev.oillamp.*', 'dev.lamp.*', 'dev.cli.*', 'dev.agui.*', 'dev.acp.*']
     }
 }
 def coverage = tasks.register('coverage', JacocoReport) {
     group = 'verification'
-    description = 'Runs the scenarios with JaCoCo and reports the coverage of the engine and the AG-UI server.'
+    description = 'Runs the scenarios with JaCoCo and reports the coverage of the engine and the AG-UI and ACP servers.'
     dependsOn(tasks.named('test'))
     executionData(layout.buildDirectory.file('jacoco/test.exec'))
-    sourceSets(sourceSets.main, sourceSets.agui)
+    sourceSets(sourceSets.main, sourceSets.agui, sourceSets.acp)
     reports {
         html.required = true
         xml.required = true

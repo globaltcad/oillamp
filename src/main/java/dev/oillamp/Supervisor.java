@@ -497,7 +497,13 @@ final class Supervisor {
             // The state machine decided the person should be asked; here it is turned into the
             // event the terminal shows (and `oillamp follow` relays, and an application renders).
             case SessionAction.AskTheUser asked -> Optional.ofNullable(questions.get(asked.question().text()))
-                    .ifPresent(waiting -> sink.accept(shown(waiting)));
+                    .ifPresent(waiting -> {
+                        sink.accept(shown(waiting));
+                        // However it ends. Only here, so that a question nobody was shown is not
+                        // reported closed, and one that was is reported asked first.
+                        var unused = waiting.answer().whenComplete((yes, failed) ->
+                                sink.accept(new LampEvent.QuestionClosed(waiting.id())));
+                    });
             case SessionAction.DeclineQuestion declined -> Optional.ofNullable(questions.get(declined.question().text()))
                     .ifPresent(waiting -> waiting.answer().completeExceptionally(new IllegalStateException(declined.why())));
             // Handled by the loop, which records the exit code. Listed so that a new kind of action
@@ -1258,7 +1264,8 @@ final class Supervisor {
                 .map(source -> "the agent sees " + layout.agentDir() + " with " + source + " at ~/workspace")
                 .orElseGet(() -> "the agent sees " + layout.agentDir() + " and nothing else of this lamp");
         sink.accept(new LampEvent.SessionOpened(lampStartupSnapshot.session().value(), SandboxSshUtil.commandArgv(layout),
-                layout.vncSocket(), config.display().width(), config.display().height()));
+                layout.vncSocket(), config.display().width(), config.display().height(),
+                lampStartupSnapshot.workspaceSource()));
         for (LampWebPort port : webPorts()) sink.accept(new LampEvent.WebPublished(port, false));
         openCodeLink.ifPresent(this::startOpenCodeWeb);
         // The sandbox is up, so the agent can be woken from now on. Only now, so that an

@@ -1200,3 +1200,30 @@ contradiction, because the option wins; two options against each other are a mis
 
 `viewer.open_on_start` became `open_on_start.viewer`. `OldConfigUpgradeUtil` converts the old key, as
 it does the old `[host_access]` keys. The class is a retrofit, and a future version will remove it.
+
+## Editors reach the agent through `oillamp acp`, a program of their own (2026-12-22)
+
+An editor starts its ACP agents itself, so the ACP server is a command, `oillamp acp <dir>`, and not a
+part of the session as the AG-UI server is. It joins a session that runs already, and does not start
+one. It uses only the public API, in a package of its own (`docs/ACP.md`).
+
+Paths ACP has fields for are translated. For paths in plain text, the agent is told which directory
+of the person's computer its workspace is.
+
+*Why:* replacing paths in text would also change code, logs and quoted text that only look like
+paths, and an agent that knows the difference can work out what the person means.
+
+## What an ACP client may do is a few switches, and its MCP servers have to be named (2026-12-22)
+
+`[acp]` restricts whether a program may connect over ACP, which conversations it sees, whether it may
+send pictures and the contents of files, and whether host access may be approved there. MCP servers a client
+brings are ignored, with a note to the person, unless `client_may_provide_mcp_servers` names them.
+`oillamp acp` runs those itself and offers their tools through the public API's client tools.
+
+*Why:* a filter for tool calls would come too late, since a client hears of a call after the agent made
+it. The switches are where something crosses the sandbox's border. The client's MCP servers were first always
+ignored, as they run on the person's computer, around the sandbox and `[host_access]`. But an IDE's own server is
+how an agent learns what is open there, so a person who trusts one can say so. It is a list of names and not a
+switch, so that allowing the IDE's server does not allow every other one set up in it, now or later.
+They are not started in the workspace, where the agent could plant a file they load. The section says "client" as ACP does, because not only
+editors speak it.
