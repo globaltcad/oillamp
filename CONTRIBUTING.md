@@ -94,6 +94,8 @@ behaviour, that a person or a client would notice, does no scenario describe?
   [docs/SproutsCheatSheet.md](docs/SproutsCheatSheet.md).
 - Alternatives are `sealed interface`s with record cases, handled with exhaustive `switch`
   statements without `default`, so adding a case forces every `switch` to be updated.
+- Classes in `dev.oillamp` and their members are package-private by default, or `private`. `public`
+  is for the API, and for what Java demands, such as a method that implements an interface's.
 - No `null`. Absence is `Optional`. NullAway checks this during compilation.
 - Time comes from `Machine.now()`, never `Instant.now()`.
 - Only final Java 27 features; no preview features.
@@ -105,6 +107,7 @@ behaviour, that a person or a client would notice, does no scenario describe?
 - a third type in `dev.oillamp`, or an unlisted one in `dev.lamp`, becomes `public`;
 - `dev.lamp` imports anything from `dev.oillamp`;
 - a public method uses a package-private type in its signature;
+- a type that is not public declares a `public` member that Java does not demand;
 - a class outside the allowlist uses files, processes, threads, `System` or `SecureRandom`.
 
 If you need to change one of these rules, change the test deliberately and say why in the commit.
