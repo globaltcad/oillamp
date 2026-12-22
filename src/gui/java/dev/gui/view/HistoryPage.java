@@ -225,7 +225,7 @@ final class HistoryPage {
             .withHorizontalScrollBarPolicy(UI.Active.NEVER)
             .withVerticalScrollIncrement(24)
             .onResize(it -> state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight())))
-            .add(
+            .add(Headroom.around(
                 panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 0, 18)
                 .withMinSize(0, 0)
                 .withPrefSize(REFERENCE, 0)
@@ -238,7 +238,7 @@ final class HistoryPage {
                 .add(WHOLE, planBanner())
                 .add(WIDE_SIDE, momentsColumn())
                 .add(NARROW_SIDE, sideColumn())
-            );
+            ));
     }
 
     // ─── on top: what is saved when, and saving now ────────────────────────────────────────
@@ -282,7 +282,7 @@ final class HistoryPage {
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()))
             .add(SAYING,
                 box("fill, wrap 1, ins 0, gap 6, hidemode 3", "[grow]")
-                .add(label(words.viewAsString(Lang.HistoryPage::HISTORY)).group(Skin.EMPTY_TITLE))
+                .add(Headroom.title(label(words.viewAsString(Lang.HistoryPage::HISTORY)), state))
                 .add("growx, wmin 0",
                     box("fill, ins 0, gap 8", "[10!][grow]")
                     .add("top, gaptop 5", ViewPartsUtil.dot(status.viewAs(Color.class, Status::colour), 8))

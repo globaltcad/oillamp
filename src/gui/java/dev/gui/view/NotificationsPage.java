@@ -154,7 +154,7 @@ final class NotificationsPage {
             .withHorizontalScrollBarPolicy(UI.Active.NEVER)
             .withVerticalScrollIncrement(24)
             .onResize(it -> state.update(From.VIEW, s -> s.withArea(it.getWidth(), it.getHeight())))
-            .add(
+            .add(Headroom.around(
                 panel().withFlowLayout(UI.HorizontalAlignment.LEFT, 18, 18)
                 .withMinSize(0, 0).withPrefSize(REFERENCE, 0)
                 .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).padding(10 - Look.SEA_ABOVE, 4 - Look.CANAL, 28, 4))
@@ -163,7 +163,7 @@ final class NotificationsPage {
                 .add(TIER, fromTheLamp())
                 .add(INSIDE, insideGenies())
                 .add(WHOLE, theLog())
-            );
+            ));
     }
 
     // ─── on top: what this is ──────────────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ final class NotificationsPage {
     private UIForAnySwing<?, ?> top() {
         return
             box("fill, wrap 1, ins 0, gap 6", "[grow]")
-            .add(label(words.viewAsString(Lang.NotificationsPage::NOTIFICATIONS)).group(Skin.EMPTY_TITLE))
+            .add(Headroom.title(label(words.viewAsString(Lang.NotificationsPage::NOTIFICATIONS)), state))
             .add("growx, wmin 0",
                 ViewPartsUtil.wrapped(
                     theme,
@@ -493,7 +493,7 @@ final class NotificationsPage {
      */
     private UIForAnySwing<?, ?> theLog() {
         // The area is in SwingTree's unscaled pixels, as the threshold is.
-        Val<Boolean> inARow = state.viewAs(Boolean.class, it -> it.area().width() >= LEVELS_IN_A_ROW_FROM);
+        Val<Boolean> inARow = state.viewAs(Boolean.class, it -> Headroom.pageWidth(it) >= LEVELS_IN_A_ROW_FROM);
         Val<Boolean> stacked = inARow.viewAs(Boolean.class, it -> !it);
         Val<String> whatWasLogged = words.viewAsString(page -> page.WHAT_WAS_LOGGED_THE_LAST_LINES(AppLog.MOST));
         List<ViewPartsUtil.Choice<AppLog.Level>> levels = new ArrayList<>();
