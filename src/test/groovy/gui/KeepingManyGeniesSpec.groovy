@@ -280,6 +280,52 @@ class KeepingManyGeniesSpec extends Specification {
             two.select(Genie.named('Gone').id()) == two
     }
 
+    def 'Hiding the settings or the notifications shows the page they were opened over'() {
+        reportInfo """
+            The settings button and the bell of the notifications each show a page over the one the
+            user is on, and pressed again, they hide it. `GeniesState.withSettingsShown(false)` and
+            `GeniesState.withNotificationsShown(false)` then show the page the user came from, such
+            as a genie's history, rather than always the chat. The user can also open the settings
+            over the notifications, or the notifications over the settings, by clicking on what
+            went wrong in the list of genies.
+        """
+        given: 'a genie with its history page on show'
+            var history = state.add(Genie.named('Jafar')).withPage(GeniesState.Page.HISTORY)
+
+        when: 'the user opens the settings, and hides them again'
+            var settings = history.withSettingsShown(true)
+        then: 'the history page is back'
+            settings.page() == GeniesState.Page.SETTINGS
+            settings.withSettingsShown(false).page() == GeniesState.Page.HISTORY
+
+        when: 'the user opens the notifications, and the settings over them'
+            var notifications = history.withNotificationsShown(true)
+            var settingsOverNotifications = notifications.withSettingsShown(true)
+        then: 'hiding the settings shows the notifications, and hiding those shows the history page'
+            notifications.page() == GeniesState.Page.NOTIFICATIONS
+            settingsOverNotifications.page() == GeniesState.Page.SETTINGS
+            settingsOverNotifications.withSettingsShown(false).page() == GeniesState.Page.NOTIFICATIONS
+            settingsOverNotifications.withSettingsShown(false).withNotificationsShown(false).page() == GeniesState.Page.HISTORY
+
+        when: 'the user opens the notifications over the settings instead'
+            var notificationsOverSettings = settings.withNotificationsShown(true)
+        then: 'hiding the notifications shows the history page, from before both'
+            notificationsOverSettings.page() == GeniesState.Page.NOTIFICATIONS
+            notificationsOverSettings.withNotificationsShown(false).page() == GeniesState.Page.HISTORY
+
+        when: 'the user leaves the settings for the schedule page, and opens them from there'
+            var again = settings.withPage(GeniesState.Page.SCHEDULE).withSettingsShown(true)
+        then: 'hiding the settings shows the schedule page, and no longer the history page'
+            again.withSettingsShown(false).page() == GeniesState.Page.SCHEDULE
+
+        and: 'showing the settings a second time does not lose the page they were opened over'
+            again.withSettingsShown(true).withSettingsShown(false).page() == GeniesState.Page.SCHEDULE
+
+        and: 'on a page that is neither, hiding the settings or the notifications changes nothing'
+            history.withSettingsShown(false) == history
+            history.withNotificationsShown(false) == history
+    }
+
     def 'Out of the box, genies use Eden AI\'s EU endpoint with the key from the environment'() {
         reportInfo """
             A user who has EDENAI_API_KEY set needs to set nothing: the settings default to Eden

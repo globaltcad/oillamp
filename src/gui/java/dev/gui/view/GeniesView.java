@@ -24,6 +24,7 @@ import swingtree.input.Keyboard;
 import swingtree.layout.LayoutConstraint;
 import swingtree.layout.MigAddConstraint;
 import swingtree.layout.Size;
+import swingtree.style.ComponentStyleDelegate;
 import swingtree.style.SvgIcon;
 
 import javax.swing.*;
@@ -140,9 +141,7 @@ public final class GeniesView extends JPanel {
     private final HostAccessPage hostAccessPage;
     private final ActionsPage actionsPage;
     private final NotificationsPage notificationsPage;
-    /// The page the user was on before the bell showed the notifications, which the bell goes
-    /// back to; and the page and genie shown last, to know what the user leaves.
-    private GeniesState.Page beforeNotifications = GeniesState.Page.CHAT;
+    /// The page and genie shown last, to know what the user leaves.
     private GeniesState.Page lastPage;
     private UUID lastSelected;
     private final WakePicture wakePicture;
@@ -176,14 +175,8 @@ public final class GeniesView extends JPanel {
         desktopShown = genie.zoomTo(Genie::desktopShown, Genie::withDesktopShown);
         page         = state.zoomTo(GeniesState::page, GeniesState::withPage);
         genieList    = state.zoomTo(GeniesState::genieList, GeniesState::withGenieList);
-        // Leaving the settings goes back to the chat, as their Done does.
-        settingsShown = page.zoomTo(
-            it -> it == GeniesState.Page.SETTINGS,
-            (it, shown) ->
-                shown
-                    ? GeniesState.Page.SETTINGS
-                    : it == GeniesState.Page.SETTINGS ? GeniesState.Page.CHAT : it
-        );
+        // Leaving the settings goes back to the page they were opened over, as their Done does.
+        settingsShown = state.zoomTo(it -> it.page() == GeniesState.Page.SETTINGS, GeniesState::withSettingsShown);
         // Genies and entries keep their id while they change, so their rows are bound through a
         // lens onto each one: a row built from a plain value would never be redrawn.
         genies       = state.zoomTo(GeniesState::genies, GeniesState::withGenies);
@@ -365,7 +358,7 @@ public final class GeniesView extends JPanel {
             .add(
                 toggleButton(Viewable.of(String.class, narrow, windowWords, (it, words) -> it ? "" : words.SETTINGS()), settingsShown)
                 .group(Skin.QUIET_BUTTON).withIconTextGap(6)
-                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.SETTINGS, p.TEXT(), p)))
+                .withStyle(Themed.of(settingsShown, theme), (themed, it) -> keptPressed(themed, SignSvgUtil.SETTINGS, themed.palette().TEXT(), it))
                 .withTooltip(windowWords.viewAsString(Lang.Window::SETTINGS_THE_MODEL_EVERY_GENIE_USES))
             )
             .add(label(windowWords.viewAsString(Lang.Window::YOUR_GENIES)).group(Skin.SECTION).isVisibleIf(wide))
@@ -1070,7 +1063,7 @@ public final class GeniesView extends JPanel {
                 )
                 .add(
                     toggleButton(worded(Lang.Header::DESKTOP), desktopShown).group(Skin.QUIET_BUTTON).isVisibleIf(awake)
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.DESKTOP, p.TEXT(), p)))
+                    .withStyle(Themed.of(desktopShown, theme), (themed, it) -> keptPressed(themed, SignSvgUtil.DESKTOP, themed.palette().TEXT(), it))
                     .withTooltip(headerWords.viewAsString(Lang.Header::DESKTOP_WATCH_THE_GENIES_DESKTOP_AND_USE_IT))
                 )
                 .add(
@@ -1098,7 +1091,7 @@ public final class GeniesView extends JPanel {
      *
      *      [💬 Chat | ⚡ Actions | 📅 Schedule | 🕘 History | 🏠 Access]  (🔔)
      *
-     *  Round, as the `?` of the host access page, and lit with brass while it shows the
+     *  Round, as the `?` of the host access page, and pressed in while it shows the
      *  notifications. While something worth a look came since the user last looked, or a
      *  question waits on them, or something went wrong in Genies, a dot of flame sits on it.
      */
@@ -1118,14 +1111,14 @@ public final class GeniesView extends JPanel {
             .withStyle(Themed.of(looks, theme), (themed, it) -> {
                 Bell bell = themed.item();
                 Palette p = themed.palette();
-                Color pen = bell.open() ? p.BRASS() : bell.needsALook() ? p.TEXT() : p.SUBTEXT();
-                return it
+                Color pen = Look.ink(bell.open(), p, bell.needsALook() ? p.TEXT() : p.SUBTEXT());
+                return Look.pressedIn(bell.open(), p, it
                     .prefSize(30, 30).minSize(30, 30).maxSize(30, 30)
                     .padding(0)
                     .borderRadius(15)
-                    .border(1, bell.open() ? p.BRASS() : p.BORDER())
-                    .backgroundColor(bell.open() ? p.RAISED() : p.TRANSPARENT())
-                    .icon(SignSvgUtil.sign(SignSvgUtil.bell(bell.needsALook() && !bell.open() ? Optional.of(p.FLAME()) : Optional.empty()), pen, p));
+                    .border(1, p.BORDER())
+                    .backgroundColor(p.TRANSPARENT())
+                    .icon(SignSvgUtil.sign(SignSvgUtil.bell(bell.needsALook() && !bell.open() ? Optional.of(p.FLAME()) : Optional.empty()), pen, p)));
             })
             .onClick(_ -> toggleNotifications());
     }
@@ -1135,12 +1128,7 @@ public final class GeniesView extends JPanel {
 
     /// Shows the selected genie's notifications, or goes back to the page the user was on before.
     private void toggleNotifications() {
-        if (page.get() == GeniesState.Page.NOTIFICATIONS) {
-            page.set(From.VIEW, beforeNotifications == GeniesState.Page.SETTINGS ? GeniesState.Page.CHAT : beforeNotifications);
-            return;
-        }
-        beforeNotifications = page.get();
-        page.set(From.VIEW, GeniesState.Page.NOTIFICATIONS);
+        state.update(From.VIEW, it -> it.withNotificationsShown(it.page() != GeniesState.Page.NOTIFICATIONS));
     }
 
     /// The user looked at genie `id`'s notifications. Later, not while the state tells its views
@@ -1157,7 +1145,7 @@ public final class GeniesView extends JPanel {
             showTroubles();
             return;
         }
-        if (page.get() != GeniesState.Page.NOTIFICATIONS) toggleNotifications();
+        state.update(From.VIEW, it -> it.withNotificationsShown(true));
     }
 
     /*
@@ -1557,6 +1545,7 @@ public final class GeniesView extends JPanel {
     /// what the genie said it shows there.
     private UIForAnySwing<?, ?> desktopPane(Val<Boolean> shown) {
         Val<Boolean> showing = genie.viewAs(Boolean.class, it -> !it.showing().isEmpty());
+        Var<Boolean> keysOpen = Var.of(false);
         // A recorded desktop keeps its size; at the panel's size, that needs saying, and it is
         // drawn fitted, as with Fit.
         Val<Boolean> keeps = Viewable.of(Boolean.class, zoom, desktop.keepsItsSize(), (it, kept) -> it.isFit() && kept);
@@ -1626,13 +1615,12 @@ public final class GeniesView extends JPanel {
                 .add("wmin 0, pushx, alignx right", label(hint).group(Skin.META))
                 .add(
                     button(state.viewAsString(it -> it.narrow() ? "" : it.lang().DESKTOP().KEYS())).group(Skin.ICON_BUTTON).withIconTextGap(6)
-                    .withStyle(theme, (now, it) -> it
-                        .icon(SignSvgUtil.sign(SignSvgUtil.KEYS, now.palette().SUBTEXT(), now.palette()))
+                    .withStyle(Themed.of(keysOpen, theme), (now, it) -> keptPressed(now, SignSvgUtil.KEYS, now.palette().SUBTEXT(), it)
                         .componentFont(f -> f.family(now.fonts().FONT()).size(12).color(now.palette().SUBTEXT()))
                     )
                     .withTooltip(desktopWords.viewAsString(Lang.Desktop::THE_KEYS_THAT_MAKE_A_WINDOW_ON_THE_DESKTOP_FULLSCREEN))
-                    .onMousePress(it -> ViewPartsUtil.toggleBelow(it.getEvent(), this::desktopKeys))
-                    .onPressed(Keyboard.Key.SPACE, it -> ViewPartsUtil.toggleBelow(it.getEvent(), this::desktopKeys))
+                    .onMousePress(it -> ViewPartsUtil.toggleBelow(it.getEvent(), keysOpen, this::desktopKeys))
+                    .onPressed(Keyboard.Key.SPACE, it -> ViewPartsUtil.toggleBelow(it.getEvent(), keysOpen, this::desktopKeys))
                 )
             )
             .add("grow, push, wmin 0, hmin 0",
@@ -2213,7 +2201,7 @@ public final class GeniesView extends JPanel {
             .add(
                 button("").group(Skin.ICON_BUTTON)
                 .isVisibleIf(state.viewAs(Boolean.class, GeniesState::hasGenies))
-                .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.GENIES, p.SUBTEXT(), p)))
+                .withStyle(Themed.of(genieList.viewAs(Boolean.class, Fold::shown), theme), (themed, it) -> keptPressed(themed, SignSvgUtil.GENIES, themed.palette().SUBTEXT(), it))
                 .withTooltip(Viewable.of(String.class, genieList, windowWords, (it, words) -> it.shown() ? words.HIDE_YOUR_GENIES() : words.SHOW_YOUR_GENIES()))
                 .onClick(_ -> genieList.update(From.VIEW, Fold::toggled))
             )
@@ -2231,6 +2219,15 @@ public final class GeniesView extends JPanel {
             case TECHNICAL -> "/dev/gui/oillamp.svg";
         };
         return SvgIcon.at(icon).withIconSize(128, 128).getImage();
+    }
+
+    /// `it`, a button with `sign` that shows something and hides it again, pressed in while the
+    /// item of `themed` holds, which is whether that something is shown. Otherwise its sign is
+    /// drawn in `ink`.
+    private static <B extends AbstractButton> ComponentStyleDelegate<B> keptPressed(Themed<Boolean> themed, String sign, Color ink, ComponentStyleDelegate<B> it) {
+        boolean on = themed.item();
+        Palette p = themed.palette();
+        return Look.pressedIn(on, p, it).icon(SignSvgUtil.sign(sign, Look.ink(on, p, ink), p));
     }
 
     /// One of the ways to show the desktop, lit while it is the one in use.

@@ -35,7 +35,7 @@ Ollama, LM Studio or llama.cpp's server, which needs no key. There, the Model fi
 models the service lists, from `Lamp.models`: asked when the settings open, when another place is
 chosen, and on Look up. For Eden AI these are the models served in the EU. The Settings button
 stays pressed in while the page is open; pressed again, like Done, it keeps the settings and goes
-back to the genie's chat.
+back to the page they were opened over, such as the genie's chat or its history.
 
 Under Personalization the user picks the palette, the language and the tone: *Playful*, the
 genie's voice, or *Technical*, which speaks of sandboxes, agents, starting and stopping. In the
