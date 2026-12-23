@@ -2451,14 +2451,24 @@ public final class GeniesView extends JPanel {
         if (answer == ConfirmAnswer.YES) app.removeOutboxFile(shown.id(), file);
     }
 
+    /// Asks where to save the outbox file `file`, and before it replaces a file that is there.
     private void saveHandout(String file) {
-        JFileChooser chooser = new JFileChooser();
+        JFileChooser chooser = new SaveFileChooser(this::confirmReplace);
         chooser.setDialogTitle(state.get().lang().DIALOGS().SAVE(file));
         chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), file));
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
             Path target = chooser.getSelectedFile().toPath();
             app.saveOutboxFile(genie.get().id(), file, target);
         }
+    }
+
+    private boolean confirmReplace(SaveFileChooser chooser, File existing) {
+        Lang.Dialogs words = state.get().lang().DIALOGS();
+        return UI.confirmation(words.IS_THERE_ALREADY_REPLACE_IT(existing.getName()))
+            .titled(words.REPLACE_A_FILE())
+            .yesOption(words.REPLACE()).noOption(words.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
+            .parent(chooser)
+            .show() == ConfirmAnswer.YES;
     }
 
     /// Loops the pulse for as long as any genie works, wakes or falls asleep.
