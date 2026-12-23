@@ -980,7 +980,7 @@ public final class GeniesView extends JPanel {
             ConfirmAnswer answer =
                 UI.confirmation(words.DELETE_THE_CONVERSATION_FOR_GOOD_WITH_ALL_ITS_BRANCHES(doomed.title(state.get().lang())))
                 .titled(words.DELETE_A_CONVERSATION())
-                .yesOption(words.DELETE()).noOption(words.KEEP()).cancelOption("")
+                .yesOption(words.DELETE()).noOption(words.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
                 .show();
             if (answer == ConfirmAnswer.YES) app.forget(id, doomed.file());
         });
@@ -2381,11 +2381,11 @@ public final class GeniesView extends JPanel {
             ConfirmAnswer answer = doomed.fromElsewhere()
                 ? UI.confirmation(words.REMOVE_FROM_GENIES_ITS_LAMP_STAYS_WHERE_IT_IS(doomed.name(), whereFrom(doomed)))
                   .titled(words.REMOVE_A_LAMP_FROM_GENIES())
-                  .yesOption(words.REMOVE()).noOption(words.KEEP()).cancelOption("")
+                  .yesOption(words.REMOVE()).noOption(words.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
                   .show()
                 : UI.confirmation(words.DELETE_FOR_GOOD_ITS_HOME_AND_YOUR_CONVERSATIONS_WITH_IT(doomed.name()))
                   .titled(words.DELETE_A_GENIE())
-                  .yesOption(words.DELETE()).noOption(words.KEEP()).cancelOption("")
+                  .yesOption(words.DELETE()).noOption(words.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
                   .show();
             if (answer == ConfirmAnswer.YES) app.delete(id);
         });
@@ -2446,7 +2446,7 @@ public final class GeniesView extends JPanel {
         ConfirmAnswer answer =
             UI.confirmation(words.DELETE_FROM_GENIES_OUTBOX_FOR_GOOD_SAVED_COPIES_STAY(file, shown.name()))
             .titled(words.DELETE_A_FILE())
-            .yesOption(words.DELETE()).noOption(words.KEEP()).cancelOption("")
+            .yesOption(words.DELETE()).noOption(words.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
             .show();
         if (answer == ConfirmAnswer.YES) app.removeOutboxFile(shown.id(), file);
     }

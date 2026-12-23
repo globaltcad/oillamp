@@ -616,7 +616,7 @@ final class SchedulePage {
         ConfirmAnswer answer =
             UI.confirmation(page.TAKE_IT_OFF_THE_SCHEDULE_WHAT_ITS_RUNS_DID_STAYS_IN_THE_HISTORY(job.title()))
             .titled(page.REMOVE_A_JOB())
-            .yesOption(page.REMOVE()).noOption(page.KEEP()).cancelOption("")
+            .yesOption(page.REMOVE()).noOption(page.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
             .show();
         if (answer == ConfirmAnswer.YES) app.removeJob(selected(), job.id());
     }
