@@ -356,6 +356,90 @@ class The_Sandbox_Image_Spec extends Specification {
             script.contains('WARNING: could not install')
     }
 
+    def 'Installing opencode leaves npm\'s cache empty, and removes the opencode builds only when the `opencode` command works without them'() {
+        reportInfo """
+            opencode 2 is one executable of about 270 MB. npm installs four builds of it on an x64
+            Linux: with and without AVX2, for glibc and for musl. opencode's own install script
+            then makes the build that runs on this machine the `opencode` command. After that, the
+            four builds are never read again. They and npm's download cache once made the sandbox
+            image 1.5 GB larger than it had to be.
+
+            So `install-agent-tools.sh` empties npm's cache, and removes the builds if the
+            `opencode` command is identical to one of them. If it is not, the command may be a
+            launcher that looks for a build each time it starts, and the builds have to stay.
+
+            The scenario runs the script with a stand-in for npm, which installs small files in
+            place of the four builds.
+        """
+        given: 'a stand-in for npm that installs an `opencode` command and four builds, and keeps a cache'
+            var modules = temp.resolve('node_modules')
+            var cache = temp.resolve('npm-cache')
+            var bin = Files.createDirectory(temp.resolve('bin'))
+            [npm: """
+                case "\$1" in
+                    root) echo '$modules' ;;
+                    cache) [ "\$2 \$3" = 'clean --force' ] && rm -rf '$cache' ;;
+                    install)
+                        mkdir -p '$cache' '$modules/@opencode/cli/bin'
+                        for build in x64 x64-baseline x64-musl x64-baseline-musl; do
+                            mkdir -p "$modules/@opencode/cli/node_modules/@opencode/cli-linux-\$build/bin"
+                            echo "build \$build" > "$modules/@opencode/cli/node_modules/@opencode/cli-linux-\$build/bin/opencode"
+                        done
+                        echo '$command' > '$modules/@opencode/cli/bin/opencode.exe' ;;
+                esac
+            """, opencode: 'echo "opencode v2.6.7"', node: 'exit 0'].each { name, script ->
+                Files.writeString(bin.resolve(name), '#!/bin/sh\n' + script).toFile().setExecutable(true)
+            }
+
+        and: 'a `PATH` with these and a few basic tools only, so that a harness installed on this machine is not found'
+            ['dirname', 'grep', 'head', 'cut', 'cmp', 'rm', 'mkdir', 'chmod'].each { tool ->
+                var real = ['/usr/bin', '/bin'].collect { Path.of(it, tool) }.find { Files.exists(it) }
+                Files.createSymbolicLink(bin.resolve(tool), real)
+            }
+
+        when: '`install-agent-tools.sh` installs opencode'
+            var install = new ProcessBuilder('bash', IMAGE.resolve('build/install-agent-tools.sh').toString(), 'opencode')
+            install.environment().put('PATH', bin.toString())
+            var process = install.redirectErrorStream(true).start()
+            var output = process.inputStream.text
+            process.waitFor()
+
+        then: 'opencode is installed, and npm\'s cache is gone'
+            output.contains('opencode version: 2.6.7')
+            Files.readString(modules.resolve('@opencode/cli/bin/opencode.exe')).trim() == command
+            !Files.exists(cache)
+
+        and: 'the four builds are gone if the command is a copy of one, and all still there if it is not'
+            (modules.resolve('@opencode/cli/node_modules/@opencode').toFile().list() as List).size() == buildsLeft
+
+        where:
+            command                            | buildsLeft
+            'build x64'                        | 0
+            'build x64-baseline'               | 0
+            'a launcher that looks for builds' | 4
+    }
+
+    def 'Translations and package documentation are excluded before the image installs its first package'() {
+        reportInfo """
+            Debian's packages bring translations into every language and documentation, about
+            180 MB that nothing in the sandbox reads: it runs in English. dpkg, which unpacks
+            the packages, leaves out the paths its configuration excludes. It only does so for
+            packages installed after the rules are written, so the Containerfile writes them first.
+            Copyright files are kept, because licences ask for them to come with the software.
+        """
+        when: 'the Containerfile is read, without its comments'
+            var steps = Files.readString(IMAGE.resolve('Containerfile')).readLines()
+                    .findAll { !it.startsWith('#') }.join('\n')
+            var firstInstall = steps.indexOf('apt-get install')
+
+        then: 'the rules that exclude both come before the first `apt-get install`'
+            steps.indexOf('path-exclude=/usr/share/locale/*') in 0..<firstInstall
+            steps.indexOf('path-exclude=/usr/share/doc/*') in 0..<firstInstall
+
+        and: 'the rule that keeps copyright files comes after the one it makes an exception to, as dpkg applies the last match'
+            steps.indexOf('path-include=/usr/share/doc/*/copyright') > steps.indexOf('path-exclude=/usr/share/doc/*')
+    }
+
     def 'The image puts the pi extension where a bind-mounted home cannot hide it'() {
         reportInfo """
             pi reads its extensions from its agent directory, which is in the agent's home, and

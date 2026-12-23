@@ -1103,7 +1103,7 @@ oillamp removes only the image an `oillamp update` replaces. Every other build l
 before it on disk, and warns (`OIL-IMAGE-003`) with the podman commands that list and remove them.
 
 *Why:* which old images are still needed depends on which lamps the user still means to use, and
-an image may be shared by several lamps. Guessing wrong would cost a 3.5 GB rebuild, or remove an
+an image may be shared by several lamps. Guessing wrong would cost a 2.8 GB rebuild, or remove an
 image another lamp needs. Saying nothing let the disk fill up on the development machine in two
 days. *(added 2026-10-15)*
 

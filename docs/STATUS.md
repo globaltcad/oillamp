@@ -597,7 +597,7 @@ The ACP server (`src/acp`, `docs/ACP.md`) lets an editor use the agent of a runn
   is out of scope; instead every build that makes a new image warns (`OIL-IMAGE-003`) and lists
   the podman commands below. Every change to anything that goes into the image (a
   new oillamp build, `image.extra_apt_packages`, `agent_tools.install`) creates a new image of
-  about 3.5 GB, and the old one stays. On the development machine this reached about 25 GB in two
+  about 2.8 GB, and the old one stays. On the development machine this reached about 25 GB in two
   days and filled the disk, so a build failed. Until this is fixed, remove old images by hand:
   `podman images localhost/oillamp/sandbox`, then `podman rmi <image>` for the ones no running
   sandbox uses, and `podman image prune` for untagged leftovers.

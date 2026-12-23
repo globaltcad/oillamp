@@ -76,6 +76,24 @@ Which one to use:
 A list of Debian package names. They are installed together with the image's own developer
 tools. A misspelt name fails the build, and `apt` names the package.
 
+To keep the image small, packages are installed without their translations (`/usr/share/locale`,
+except English) and without their documentation in `/usr/share/doc`, except copyright files. Manual
+pages are installed.
+
+So a documentation package such as `python3-doc` installs almost empty here, without an error. If
+you need one, install it in `extra_setup_script` instead, after removing the rule that leaves the
+files out:
+
+```toml
+[image]
+extra_setup_script = """
+rm /etc/dpkg/dpkg.cfg.d/oillamp-smaller-image
+apt-get update
+apt-get install -y --no-install-recommends python3-doc
+rm -rf /var/lib/apt/lists/*
+"""
+```
+
 ### `image.extra_setup_script`
 
 A bash script. While the image is built, oillamp runs it:
@@ -292,7 +310,7 @@ How settings from several places combine:
 - **Texts replace.** A lamp's `extra_setup_script` replaces the one in your user-wide file.
 
 Lamps with the same image settings share one image, so ten Go lamps cost one build. Every
-different combination is an image of its own, about 3.5 GB, and old images are not removed by
+different combination is an image of its own, about 2.8 GB, and old images are not removed by
 themselves. `podman images localhost/oillamp/sandbox` lists them, and `podman rmi` removes one.
 
 ## Checking what you set

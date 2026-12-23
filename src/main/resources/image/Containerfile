@@ -20,6 +20,19 @@ ARG WITH_TOOLCHAIN=true
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
+# ── what no package installs ────────────────────────────────────────────────────────────────
+# Translations and package documentation, about 180 MB that nothing here reads: the sandbox
+# runs in English. Manual pages stay, and so do the copyright files, which licences ask for. dpkg
+# reads these rules at every install, so they come before the first one. They also hold for
+# `image.extra_apt_packages`.
+RUN printf '%s\n' \
+      'path-exclude=/usr/share/locale/*' \
+      'path-include=/usr/share/locale/locale.alias' \
+      'path-include=/usr/share/locale/en*' \
+      'path-exclude=/usr/share/doc/*' \
+      'path-include=/usr/share/doc/*/copyright' \
+      > /etc/dpkg/dpkg.cfg.d/oillamp-smaller-image
+
 # ── base and locale ─────────────────────────────────────────────────────────────────────────
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg locales \
@@ -114,7 +127,7 @@ RUN if [ "${WITH_TOOLCHAIN}" = "true" ]; then \
       AGENT_TOOLS_REVISION="${AGENT_TOOLS_REVISION}" AGENT_TOOLS_STRICT="${AGENT_TOOLS_STRICT}" \
       PI_EXTENSIONS="${PI_EXTENSIONS}" /tmp/oillamp-build/install-agent-tools.sh ${AGENT_TOOLS} ; \
     fi \
-  && rm -rf /tmp/oillamp-build
+  && rm -rf /tmp/oillamp-build /tmp/node-compile-cache
 
 # The lamp's own setup, `image.extra_setup_script` in oillamp.toml: a bash script, run as root, for
 # what Debian's packages do not offer, such as a newer Go or Rust. Declared here, after the

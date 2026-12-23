@@ -81,11 +81,39 @@ write_opencode_config() {
     fi
 }
 
+# opencode 2 is one executable of about 270 MB. npm installs it once for each kind of x64 Linux:
+# with and without AVX2, for glibc and for musl. opencode's own install script then makes the one
+# that runs on this machine the `opencode` command, as a hard link or a copy, and nothing reads the
+# packages again. They are removed only when the command is identical to one of them: if it is
+# something else, such as a launcher that looks for them when it starts, they are still needed.
+remove_unused_opencode_builds() {
+    local package command build
+    package="$(npm root -g)/@opencode/cli"
+    command="$package/bin/opencode.exe"
+    [ -f "$command" ] || return 0
+    for build in "$package"/node_modules/@opencode/cli-*/bin/opencode; do
+        if cmp -s "$command" "$build"; then
+            rm -rf "$package"/node_modules/@opencode/cli-*
+            echo "removed the opencode builds that the opencode command does not need"
+            return 0
+        fi
+    done
+}
+
+# What npm downloaded, about 680 MB. It is root's, so the agent could not use it. This has to happen
+# in this script: files that a later step of the Containerfile deletes stay in this step's layer.
+remove_npm_cache() {
+    npm cache clean --force || echo "WARNING: could not empty npm's cache — the image is larger than it needs to be" >&2
+}
+
 main() {
     [ $# -gt 0 ] || { echo "no agent tools requested"; return 0; }
     install_tools "$@"
     # shellcheck disable=SC2086
     install_pi_extensions ${PI_EXTENSIONS:-$PI_EXTENSIONS_DEFAULT}
+    # Before the harnesses are run below, so that a removal that broke one is noticed.
+    remove_unused_opencode_builds
+    remove_npm_cache
     write_opencode_config
     check_versions "$@"
     [ "$failed" = 0 ]

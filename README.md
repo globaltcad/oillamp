@@ -84,7 +84,7 @@ oillamp at ~/lamps/first
 `~/lamps/first` is a directory you pick. oillamp creates it and keeps **everything** about this
 sandbox inside it. oillamp calls such a directory a **lamp**.
 
-⏳ The first start builds the sandbox image (about 3.5 GB: Debian, a JDK, Node.js, Python,
+⏳ The first start builds the sandbox image (about 2.8 GB: Debian, a JDK, Node.js, Python,
 Firefox, a desktop and two agent harnesses) and takes several minutes. After that, starting takes
 a few seconds, because the image is reused: by later sessions, and by any lamp with the same
 settings. Its agent tools do not update by themselves; see
@@ -438,7 +438,7 @@ or openssh.
 
 ### Old images fill the disk
 
-Each image takes about 3.5 GB. A new one is made by every update, and by every start after a
+Each image takes about 2.8 GB. A new one is made by every update, and by every start after a
 change to the image's settings or to oillamp itself. oillamp removes only the image an update
 replaces. The others stay, and every build that makes a new image warns about them. Removing
 them is up to you, because only you know which lamps you still need:

@@ -1284,7 +1284,7 @@ final class ProblemCatalogUtil {
     static LampProblem imageLeftovers(String image) {
         return warning(IMAGE_LEFTOVERS, "Old sandbox images stay on disk",
                 "oillamp built " + image + "; the images built before it are not removed",
-                "each image takes about 3.5 GB, and a new one is made by every update and by every "
+                "each image takes about 2.8 GB, and a new one is made by every update and by every "
               + "change to the image's settings or to oillamp, so old ones can fill the disk")
             .withFix(Fix.run("see how much space images take", "podman system df"))
             .withFix(Fix.run("list oillamp's images, newest first",

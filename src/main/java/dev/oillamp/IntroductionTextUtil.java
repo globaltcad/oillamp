@@ -36,7 +36,7 @@ final class IntroductionTextUtil {
                             nothing of yours.
               Two users     `agent` is you and the AI. `lamp` runs the desktop, the screen
                             recorder and the connections out, where `agent` cannot touch them.
-              The image     Debian 13, built on your machine the first time (about 3.5 GB):
+              The image     Debian 13, built on your machine the first time (about 2.8 GB):
                             a JDK and SDKMAN, Node.js, Python, git, Firefox and the harnesses
                             `pi` and `opencode`.
               Desktop       sway (a Wayland desktop), with Xwayland so X11 and Java Swing
@@ -157,7 +157,7 @@ final class IntroductionTextUtil {
               again, with all their updates. It takes as long as a first build. A session
               started from an image older than 30 days reminds you.
 
-              Old images stay on disk, about 3.5 GB each. After each build, oillamp lists the
+              Old images stay on disk, about 2.8 GB each. After each build, oillamp lists the
               podman commands that remove them: podman images localhost/oillamp/sandbox,
               podman rmi <image>, podman image prune.
 

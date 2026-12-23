@@ -147,8 +147,8 @@ class Updating_The_Agent_Tools_Spec extends Specification {
 
     def 'An update removes the image the lamp no longer uses'() {
         reportInfo """
-            The sandbox image is about 3.5 GB. Every update builds a new one, and the lamp never
-            uses the old one again, so without cleaning up, each update would leave 3.5 GB behind.
+            The sandbox image is about 2.8 GB. Every update builds a new one, and the lamp never
+            uses the old one again, so without cleaning up, each update would leave 2.8 GB behind.
             (Most of it is layers shared with the new image, but podman cannot free those either
             while the old image still exists.)
 
@@ -510,7 +510,7 @@ class Updating_The_Agent_Tools_Spec extends Specification {
 
     def 'Every build that makes a new image says that old images pile up, and how to remove them'() {
         reportInfo """
-            Each sandbox image is about 3.5 GB. A new one is made by every update, and by every
+            Each sandbox image is about 2.8 GB. A new one is made by every update, and by every
             start after a change to the image's settings or to oillamp itself. The old images
             stay on disk: oillamp removes only the image an update replaces. On the development
             machine this filled the disk within two days.
