@@ -713,9 +713,9 @@ class KeepingAGenieAliveSpec extends Specification {
             SwingUtilities.invokeAndWait { app.giveFile(jafar, gift) }
 
         then:
-            waitUntil { Files.exists(tmp.resolve('saved-poem.txt')) && Files.exists(home().resolve('inbox/recipe.md')) }
-            Files.readString(tmp.resolve('saved-poem.txt')) == 'roses are red'
-            Files.readString(home().resolve('inbox/recipe.md')) == '# soup'
+            // A file is there, still empty, before its content is.
+            waitUntil { Files.exists(tmp.resolve('saved-poem.txt')) && Files.readString(tmp.resolve('saved-poem.txt')) == 'roses are red' }
+            waitUntil { Files.exists(home().resolve('inbox/recipe.md')) && Files.readString(home().resolve('inbox/recipe.md')) == '# soup' }
             waitUntil { genie.transcript().entries().any { it.kind() == Entry.Kind.FILE && it.title() == 'recipe.md' } }
     }
 
