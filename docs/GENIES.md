@@ -326,7 +326,7 @@ Files travel through the lamp's ssh command, as the bytes of a command's input o
 
 | Direction | Command in the sandbox | On the host |
 |---|---|---|
-| genie → user | `cat -- "$HOME/outbox/<name>"` | written where the user chose in a file dialog, first under a temporary name |
+| genie → user | `cat -- "$HOME/outbox/<name>"` | written where the user chose in a file dialog, which asks before it replaces a file (`SaveFileChooser`), first under a temporary name |
 | user → genie | `cat > "$HOME/inbox/<name>"` | read from the file the user picked |
 
 Nothing of the host is mounted into the sandbox for this, and a genie cannot write anywhere on the
