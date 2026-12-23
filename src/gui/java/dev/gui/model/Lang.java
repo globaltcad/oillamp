@@ -3715,6 +3715,36 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String REPLACE_A_FILE() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Replace a file";
+                case GERMAN -> "Eine Datei ersetzen";
+                case SPANISH -> "Reemplazar un archivo";
+                case JAPANESE -> "ファイルを置き換える";
+                case CHINESE -> "替换文件";
+            };
+        }
+
+        public String IS_THERE_ALREADY_REPLACE_IT(String file) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "There is already a file " + file + " in this folder. Replace it?\nWhat is in it now is lost for good.";
+                case GERMAN -> "In diesem Ordner gibt es schon eine Datei " + file + ". Ersetzen?\nIhr jetziger Inhalt geht endgültig verloren.";
+                case SPANISH -> "Ya hay un archivo " + file + " en esta carpeta. ¿Reemplazarlo?\nSu contenido actual se perderá para siempre.";
+                case JAPANESE -> "このフォルダーには " + file + " がすでにあります。置き換えますか？\n今の内容は完全に失われます。";
+                case CHINESE -> "此文件夹中已有文件 " + file + "。要替换它吗？\n其当前内容将永久丢失。";
+            };
+        }
+
+        public String REPLACE() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Replace";
+                case GERMAN -> "Ersetzen";
+                case SPANISH -> "Reemplazar";
+                case JAPANESE -> "置き換える";
+                case CHINESE -> "替换";
+            };
+        }
+
         public String SAVE(String file) {
             return switch (lang.spoken()) {
                 case ENGLISH -> "Save " + file;
