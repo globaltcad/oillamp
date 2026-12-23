@@ -688,7 +688,7 @@ final class SchedulePage {
                         Palette p = themed.palette();
                         return can
                             ? it
-                            : it.backgroundColor(p.RAISED())
+                            : Look.level(p, it).backgroundColor(p.RAISED())
                               .foregroundColor(p.SUBTEXT())
                               .componentFont(f -> f.color(p.SUBTEXT()))
                               .cursor(UI.Cursor.DEFAULT);
@@ -708,7 +708,7 @@ final class SchedulePage {
             .add("grow, push, wmin 0, hmin 220",
                 scrollPane().withEmptyBorder(0).withMinSize(0, 220).withPrefSize(520, 380)
                 .withHorizontalScrollBarPolicy(UI.Active.NEVER)
-                .withStyle(palette, (p, it) -> it.backgroundColor(p.RAISED()).border(1, p.BORDER()).borderRadius(12))
+                .withStyle(palette, (p, it) -> Look.stamped(p, it.backgroundColor(p.RAISED()).border(1, p.BORDER()).borderRadius(12)))
                 .add(
                     textArea(prompt).group(Skin.INPUT).peek(ViewPartsUtil::softWrap)
                     .withStyle(theme, (now, it) -> it
@@ -964,8 +964,9 @@ final class SchedulePage {
                 .withStyle(Themed.of(on, theme), (themed, it) -> {
                     var isOn = themed.item();
                     Palette p = themed.palette();
-                    return it
-                        .borderRadius(18)
+                    var round = it.borderRadius(18).border(1, p.BORDER());
+                    if (p.ETCHED()) return Look.chip(isOn, p, Look.outlined(p, round));
+                    return round
                         .backgroundColor(isOn ? p.FLAME() : p.TRANSPARENT())
                         .border(1, isOn ? p.FLAME() : p.BORDER())
                         .componentFont(f -> f.color(isOn ? p.ON_FLAME() : p.TEXT()).weight(isOn ? 2f : 1f));
@@ -984,11 +985,7 @@ final class SchedulePage {
     private UIForButton<JButton> chip(Val<String> text, Val<Boolean> chosen, Runnable choose) {
         return
             button(text).group(Skin.CHIP)
-            .withStyle(Themed.of(chosen, theme), (themed, it) -> {
-                var on = themed.item();
-                Palette p = themed.palette();
-                return on ? it.backgroundColor(p.YOURS()).border(1, p.FLAME()).componentFont(f -> f.color(p.TEXT()).weight(2f)) : it;
-            })
+            .withStyle(Themed.of(chosen, theme), (themed, it) -> Look.chip(themed.item(), themed.palette(), it))
             .onClick(_ -> choose.run());
     }
 

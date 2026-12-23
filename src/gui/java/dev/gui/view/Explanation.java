@@ -85,12 +85,11 @@ final class Explanation {
             .withStyle(Themed.of(fold.open(), theme), (themed, it) -> {
                 boolean open = themed.item();
                 Palette p = themed.palette();
-                return Look.pressedIn(open, p, it
+                return Look.pressedIn(open, p, Look.outlined(p, it)
                     .prefSize(SIZE, SIZE).minSize(SIZE, SIZE).maxSize(SIZE, SIZE)
                     .padding(0)
                     .borderRadius(11)
                     .border(1, p.BORDER())
-                    .backgroundColor(p.TRANSPARENT())
                     .cursor(UI.Cursor.HAND)
                     .componentFont(f -> f.family(themed.fonts().FONT()).size(12).weight(2f).color(Look.ink(open, p, p.SUBTEXT()))));
             })

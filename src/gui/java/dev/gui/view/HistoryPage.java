@@ -1068,9 +1068,8 @@ final class HistoryPage {
             panel("ins 3 10 3 10, gap 6, aligny center")
             .withCursor(UI.Cursor.HAND)
             .withTooltip(tooltip)
-            .withStyle(palette, (p, it) -> it
-                .borderRadius(999)
-                .backgroundColor(chip.shown() ? p.RAISED() : p.TRANSPARENT())
+            .withStyle(palette, (p, it) -> Look.part(chip.shown(), p, it)
+                .borderRadius(Look.chipArc(p))
                 .border(1, chip.lampIsOn() ? p.FLAME() : chip.shown() ? p.BORDER() : p.TRANSPARENT())
             )
             .onMouseClick(_ -> history.update(From.VIEW, it -> it.showLine(chip.branch())))
@@ -1286,9 +1285,7 @@ final class HistoryPage {
             button(words.viewAsString(it -> growth.gb() == 0 ? it.NEVER_DELETE() : gigabytes(growth.gb())))
             .group(Skin.CHIP)
             .isEnabledIf(changeable)
-            .withStyle(palette, (p, it) ->
-                growth.chosen() ? it.backgroundColor(p.YOURS()).border(1, p.FLAME()).componentFont(f -> f.color(p.TEXT()).weight(2f)) : it
-            )
+            .withStyle(palette, (p, it) -> Look.chip(growth.chosen(), p, it))
             .onClick(_ -> app.maxGrowth(selected(), growth.gb()));
     }
 
@@ -1325,9 +1322,7 @@ final class HistoryPage {
             button(words.viewAsString(it -> quiet.minutes() == 0 ? it.AFTER_EVERY_QUESTION() : it.SPAN_OF_MINUTES(quiet.minutes())))
             .group(Skin.CHIP)
             .isEnabledIf(changeable)
-            .withStyle(palette, (p, it) ->
-                quiet.chosen() ? it.backgroundColor(p.YOURS()).border(1, p.FLAME()).componentFont(f -> f.color(p.TEXT()).weight(2f)) : it
-            )
+            .withStyle(palette, (p, it) -> Look.chip(quiet.chosen(), p, it))
             .onClick(_ -> app.autosave(selected(), autosave.get().withChatQuietMinutes(quiet.minutes())));
     }
 
