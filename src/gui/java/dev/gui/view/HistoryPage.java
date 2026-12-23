@@ -1188,7 +1188,7 @@ final class HistoryPage {
                 .add("growx, wmin 0",
                     ViewPartsUtil.wrapped(
                         theme,
-                        words.viewAsString(Lang.HistoryPage::ITS_SCHEDULE_STAYS_AS_IT_IS),
+                        words.viewAsString(Lang.HistoryPage::ITS_SCHEDULE_COMES_BACK_TOO),
                         Palette::SUBTEXT,
                         Val.of(true)
                     )
