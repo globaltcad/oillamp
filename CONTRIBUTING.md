@@ -174,6 +174,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Allowing_Host_Access_In_An_Editor_Spec` | `oillamp acp`: the person allowing or rejecting a host request in the editor, and questions closed elsewhere |
 | `Reaching_A_Lamp_From_Anywhere_Spec` | `[agui] serve = "anywhere"`: the lamp's identity key, made once (by `config apply` or the session) and never replaced, its address in the configuration, and the server on loopback only |
 | `Giving_The_Harnesses_Mcp_Servers_Spec` | `[[network.mcp]]`: the files that give pi and opencode the servers, the MCP relay with its tokens, the merge by name, and adding servers with `--apply-config-toml` |
+| `Pulling_Skills_Into_A_Lamp_Spec` | `[[skills]]`: pulling skills from git repositories at each start, `ref` and `include`, a repository that cannot be reached, and the merge by `pull_from` |
 | `Showing_The_User_The_Desktop_Spec` | `lamp show` telling the host there is something to look at |
 | `Keeping_Windows_On_The_Desktop_Spec` | floating windows kept in reach when the desktop changes size |
 | `Giving_The_Agent_A_Git_Identity_Spec` | the name and email on the agent's commits |

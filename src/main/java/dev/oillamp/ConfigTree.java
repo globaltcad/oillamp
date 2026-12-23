@@ -22,10 +22,11 @@ import sprouts.Tuple;
 /// arrays: [#WHOLE_TABLES]. A lamp that lists `web.ports` publishes exactly those ports, and can
 /// list fewer than the global file, rather than only add to them.
 ///
-/// A few arrays of tables are lists of things by name, and are **merged by name**:
-/// [#BY_NAME_ARRAYS]. The global file can name a company's MCP servers for every lamp, and a lamp
+/// A few arrays of tables are lists of things with a name, and are **merged by it**:
+/// [#KEYED_ARRAYS]. The global file can name a company's MCP servers for every lamp, and a lamp
 /// adds its own beside them; an entry of the later file with the same `name` replaces the earlier
 /// entry as a whole, so that no key of one server, such as its token variable, sticks to another.
+/// The repositories of `[[skills]]` merge the same way, by their `pull_from`.
 ///
 /// The file of origin is kept for every key path, so a problem can name the file the bad value
 /// came from.
@@ -34,8 +35,10 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
     /// Tables that a later file replaces as a whole, by key path.
     static final Tuple<String> WHOLE_TABLES = Tuple.of(String.class, "web.ports", "agui." + dev.cli.LampConfig.Agui.LOGINS_KEY);
 
-    /// Arrays of tables that a later file merges into by each table's `name`, by key path.
-    static final Tuple<String> BY_NAME_ARRAYS = Tuple.of(String.class, "network.mcp");
+    /// Arrays of tables that a later file merges into, by key path, each with the key that tells
+    /// its tables apart.
+    static final Association<String, String> KEYED_ARRAYS = Association.between(String.class, String.class)
+            .put("network.mcp", "name").put("skills", "pull_from");
 
     static ConfigTree of(JsonNode root, Path origin) {
         return new ConfigTree(root, recordOrigins(Association.between(String.class, Path.class), "", root, origin));
@@ -53,7 +56,7 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         JsonNode merged = merge(root, later, "", listsReplaced);
         Association<String, Path> recorded = recordOrigins(origins, "", later, origin);
         if (!listsReplaced)
-            for (String keyPath : BY_NAME_ARRAYS)
+            for (String keyPath : KEYED_ARRAYS.keySet())
                 recorded = originsByName(recorded, keyPath, at(root, keyPath), at(later, keyPath), origin);
         return new ConfigTree(merged, recorded);
     }
@@ -71,7 +74,7 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         int index = 0;
         for (int i = 0; i < earlier.get().size(); i++) {
             JsonNode element = earlier.get().get(i);
-            if (replacedBy(later.get(), element)) continue;
+            if (replacedBy(later.get(), element, KEYED_ARRAYS.get(keyPath).orElseThrow())) continue;
             Path from = originOf(keyPath + "[" + i + "]").orElse(origin);
             kept = recordOrigins(kept, keyPath + "[" + index++ + "]", element, from);
         }
@@ -90,28 +93,28 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
         return Optional.of(current);
     }
 
-    /// The `name` of a table in an array merged by name; empty for anything else, which is
+    /// What `key` holds in a table of an array merged by it; empty for anything else, which is
     /// never replaced and is reported by the reader.
-    private static Optional<String> nameOf(JsonNode element) {
-        JsonNode name = element instanceof ObjectNode object ? object.get("name") : null;
+    private static Optional<String> nameOf(JsonNode element, String key) {
+        JsonNode name = element instanceof ObjectNode object ? object.get(key) : null;
         return name != null && name.isTextual() ? Optional.of(name.asText()) : Optional.empty();
     }
 
-    /// Whether the later array has a table with the same `name` as `element`.
-    private static boolean replacedBy(JsonNode later, JsonNode element) {
-        Optional<String> name = nameOf(element);
+    /// Whether the later array has a table with the same value of `key` as `element`.
+    private static boolean replacedBy(JsonNode later, JsonNode element, String key) {
+        Optional<String> name = nameOf(element, key);
         if (name.isEmpty()) return false;
         for (JsonNode other : later)
-            if (nameOf(other).equals(name)) return true;
+            if (nameOf(other, key).equals(name)) return true;
         return false;
     }
 
     /// The earlier array, without the tables the later one names again, followed by the later one.
-    private static JsonNode mergedByName(JsonNode earlier, JsonNode later) {
+    private static JsonNode mergedByName(JsonNode earlier, JsonNode later, String key) {
         if (!earlier.isArray() || !later.isArray()) return later;
         ArrayNode result = ((ArrayNode) earlier).arrayNode();
         for (JsonNode element : earlier)
-            if (!replacedBy(later, element)) result.add(element);
+            if (!replacedBy(later, element, key)) result.add(element);
         for (JsonNode element : later) result.add(element);
         return result;
     }
@@ -132,7 +135,8 @@ record ConfigTree(JsonNode root, Association<String, Path> origins) {
     }
 
     private static JsonNode merge(JsonNode base, JsonNode later, String keyPath, boolean listsReplaced) {
-        if (BY_NAME_ARRAYS.contains(keyPath) && !listsReplaced) return mergedByName(base, later);
+        Optional<String> key = KEYED_ARRAYS.get(keyPath);
+        if (key.isPresent() && !listsReplaced) return mergedByName(base, later, key.get());
         if (!(base instanceof ObjectNode baseObject) || !(later instanceof ObjectNode laterObject)
                 || WHOLE_TABLES.contains(keyPath))
             return later;                                  // scalars, arrays and whole tables replace

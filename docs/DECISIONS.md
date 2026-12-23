@@ -111,6 +111,19 @@ Each entry has a name, so the merge is one anyone can reason about. Replacing an
 rather than key by key, keeps one server's token variable from sticking to another. *Given up:* a
 lamp cannot take away a server that only the user's file lists.
 
+### Skills are pulled on the host at each start, not built into the image
+
+A lamp lists git repositories under `[[skills]]`, and `oillamp at` fetches them with the host's git
+and attaches the skills read-only, in the session directory.
+
+*Why:* the image is built again only when its inputs change, so skills in it would grow old without
+anyone noticing, and a private repository would need the user's credentials in the build. Fetched
+on the host, the user's ssh key works as it is and stays out of the sandbox. They are apart from
+`~/.genie/skills`, because each start replaces them, and the agent must not rewrite its team's
+skills. A failed pull is a warning, with the last copy used: a session without the VPN is still
+worth having. Entries merge by `pull_from`, for the reason `[[network.mcp]]` merges by name: a
+company's skills and a lamp's own belong together.
+
 ### Web servers in the sandbox are published to the browser at a level you choose
 
 `[web]` decides which web servers inside the sandbox your browser may open. `publish` is a level,
@@ -998,7 +1011,7 @@ events. *(D-19, D-20)*
 *Why:* TOML supports comments and has no YAML indentation traps. When a lamp lists network rules,
 it gets exactly those rules, never a merge with the global file's rules, which nobody could reason
 about. Unknown keys are errors, because a misspelled rule key would silently not apply. *(D-20)*
-The one exception is `[[network.mcp]]`, whose entries merge by name; see "`[[network.mcp]]` merges
+The exceptions are `[[skills]]`, whose entries merge by `pull_from`, and `[[network.mcp]]`, whose entries merge by name; see "`[[network.mcp]]` merges
 by name across the configuration files".
 
 ### The configuration file is read by walking the parsed tree, not by binding it to classes

@@ -663,6 +663,10 @@ The ACP server (`src/acp`, `docs/ACP.md`) lets an editor use the agent of a runn
 - Firefox loading a website through the proxy.
 - A forward to a real LLM service, and opencode or pi using it.
 - An MCP server listed under `[[network.mcp]]`, reached by pi or opencode in a real sandbox.
+- Skills pulled from a `[[skills]]` repository over ssh from a real server, and a whole session with
+  them. (`Pulling_Skills_Into_A_Lamp_Spec` pulls with real git from local repositories. On
+  2026-12-23, pi and opencode 2.6.7 of a real sandbox image each listed a skill from
+  `/oillamp/session/skills`, attached read-only, with their settings written by hand.)
 - A lamp copied with `cp -a`. The copy has the original's agent id, and the container name, runtime
   directory and ssh alias are all derived from it. Reading the code, starting the copy while the
   original runs would remove the original's container as "left over from an earlier session".

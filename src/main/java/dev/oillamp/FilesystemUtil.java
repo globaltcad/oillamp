@@ -12,12 +12,14 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributeView;
@@ -26,6 +28,8 @@ import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -551,6 +555,64 @@ final class FilesystemUtil {
 
     static void deleteIfPresent(Path path) throws IOException {
         Files.deleteIfExists(path);
+    }
+
+    /// Moves a directory to `target`, on the same file system, where nothing is yet.
+    static void move(Path source, Path target) throws IOException {
+        Files.move(source, target);
+    }
+
+    /// The real path of a directory, with every link on the way followed. Fails, saying why, when
+    /// there is no directory, or this user cannot list it.
+    static Path realDirectory(Path path) throws IOException {
+        if (!Files.exists(path)) throw new IOException("there is no such folder, or you may not look into the one it is in");
+        Path real = path.toRealPath();
+        if (!Files.isDirectory(real)) throw new IOException("it is not a folder");
+        if (!Files.isReadable(real)) throw new IOException("you may not read it");
+        return real;
+    }
+
+    /// Copies a directory to `target`, where nothing is yet, without the `.git` in it. It follows no
+    /// link: like git without `core.symlinks`, it writes one as a plain file with the link's target as
+    /// text, so that a link in it cannot bring in a file from elsewhere. Sockets and the like stay out.
+    static void copyTree(Path source, Path target) throws IOException {
+        Files.walkFileTree(source, new SimpleFileVisitor<>() {
+            @Override public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+                if (directory.endsWith(".git") && !directory.equals(source)) return FileVisitResult.SKIP_SUBTREE;
+                createDirectory(target.resolve(source.relativize(directory)), PosixMode.PUBLIC_DIR);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                Path copy = target.resolve(source.relativize(file));
+                if (attributes.isSymbolicLink()) Files.writeString(copy, Files.readSymbolicLink(file).toString());
+                else if (attributes.isRegularFile() && !file.endsWith(".git"))
+                    Files.copy(file, copy, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    /// `root` and every directory below it that hold a plain file called `name`, sorted by path. It
+    /// follows no link, and does not look below a directory it found, in a `.git`, or in a directory
+    /// this user cannot read.
+    static Tuple<Path> directoriesHolding(Path root, String name) throws IOException {
+        List<Path> found = new ArrayList<>();
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override public FileVisitResult visitFileFailed(Path file, IOException unreadable) {
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                if (directory.endsWith(".git") && !directory.equals(root)) return FileVisitResult.SKIP_SUBTREE;
+                if (!Files.isRegularFile(directory.resolve(name), LinkOption.NOFOLLOW_LINKS))
+                    return FileVisitResult.CONTINUE;
+                found.add(directory);
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+        });
+        found.sort(null);
+        return Tuple.of(Path.class, found);
     }
 
     /// Deletes a tree as far as this user is allowed to, and reports what survived.

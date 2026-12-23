@@ -35,6 +35,7 @@ final class ConfigDefaultsUtil {
             NetworkPolicy.shippedDefault(),
             Tuple.of(Forward.class),
             Tuple.of(McpServer.class),
+            Tuple.of(SkillSource.class),
             Optional.empty(),
             new LampTomlConfig.Model(URI.create("https://api.eu.edenai.run"), "EDENAI_API_KEY"),
             new LampTomlConfig.Git(GitIdentity.GENIE, "", ""),

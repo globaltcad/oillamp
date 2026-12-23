@@ -40,6 +40,7 @@ record LampTomlConfig(
     NetworkPolicy network,
     Tuple<Forward> forwards,
     Tuple<McpServer> mcpServers,
+    Tuple<SkillSource> skills,
     Optional<Llm> llm,
     Model model,
     Git git,
@@ -68,44 +69,44 @@ record LampTomlConfig(
     /// The same configuration with other `[model]` settings, such as those an application gave
     /// on the command line for one session.
     LampTomlConfig withModel(Model changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, skills, llm,
                               changed, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with other `[schedule]` settings.
     LampTomlConfig withSchedule(Schedule changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, skills, llm,
                               model, git, agentTools, image, environment, host, timeouts, changed, hostAccess, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with other `[host_access]` settings, such as the requirements an
     /// application gave for one session.
     LampTomlConfig withHostAccess(HostAccess changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, skills, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, changed, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with other `[autosave]` settings.
     LampTomlConfig withAutosave(Autosave changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, skills, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, changed, history, web, agui, acp);
     }
 
     /// The same configuration with other `[web]` settings.
     LampTomlConfig withWeb(Web changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, skills, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, changed, agui, acp);
     }
 
     /// The same configuration with other `[[network.mcp]]` servers.
     LampTomlConfig withMcpServers(Tuple<McpServer> changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, changed, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, changed, skills, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, history, web, agui, acp);
     }
 
     /// The same configuration with another `[history]` setting.
     LampTomlConfig withHistory(History changed) {
-        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, llm,
+        return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits, network, forwards, mcpServers, skills, llm,
                               model, git, agentTools, image, environment, host, timeouts, schedule, hostAccess, autosave, changed, web, agui, acp);
     }
 

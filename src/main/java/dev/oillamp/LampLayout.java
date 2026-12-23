@@ -98,6 +98,11 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     Path sshdHostKey()      { return sessionDir().resolve("ssh_host_ed25519_key"); }
     Path agentGuide()       { return sessionDir().resolve("agent-guide.md"); }
     Path gitConfig()        { return sessionDir().resolve("gitconfig"); }
+    /// The skills pulled from the lamp's `[[skills]]` repositories, filled anew at each start. The
+    /// harnesses read them at [SkillPullUtil#IN_SANDBOX].
+    Path pulledSkills()     { return sessionDir().resolve("skills"); }
+    /// The `[[skills]]` repositories as they were last pulled. Never attached to the sandbox.
+    Path skillRepositories() { return stateDir().resolve("skill-repositories"); }
 
     Path imageDir()      { return stateDir().resolve("image"); }
     Path imageContext()  { return imageDir().resolve("context"); }

@@ -452,7 +452,7 @@ class The_Sandbox_Image_Spec extends Specification {
             installer.contains('could not configure opencode')
     }
 
-    def 'opencode\'s configuration has opencode load the skills the agent writes in `~/.genie/skills`'() {
+    def 'opencode\'s configuration has opencode load the skills the agent writes in `~/.genie/skills` and those oillamp pulled into `/oillamp/session/skills`'() {
         reportInfo """
             The agent keeps the skills it writes for itself in `~/.genie/skills`, one directory
             with a `SKILL.md` each. opencode looks for skills in directories of its own, such as
@@ -460,16 +460,18 @@ class The_Sandbox_Image_Spec extends Specification {
             expands a leading `~/` to the home directory: opencode 1 under `skills.paths`, opencode
             2 in `skills` itself. The build writes opencode's configuration into the image with
             `write-opencode-config.mjs`, and the profile names that file in `OPENCODE_CONFIG`. So
-            that file lists `~/.genie/skills`. The file is in the image, not in the agent's home,
+            that file lists `~/.genie/skills`, and `/oillamp/session/skills`, where the sandbox has
+            the skills pulled from the lamp's `[[skills]]` repositories. The file is in the image, not in the agent's home,
             so every lamp has it from its next start on, and the agent cannot change it.
         """
         when: 'the opencode configuration writer is read'
             var writer = Files.readString(IMAGE.resolve('build/write-opencode-config.mjs'))
 
-        then: 'the configuration it writes lists `~/.genie/skills`, under `skills.paths` for opencode 1 and in `skills` for opencode 2'
+        then: 'the configuration it writes lists both directories, under `skills.paths` for opencode 1 and in `skills` for opencode 2'
             writer.contains('const GENIE_SKILLS = "~/.genie/skills";')
-            writer.contains('skills: { paths: [GENIE_SKILLS] },')
-            writer.contains('config.skills = [GENIE_SKILLS];')
+            writer.contains('const PULLED_SKILLS = "/oillamp/session/skills";')
+            writer.contains('skills: { paths: [GENIE_SKILLS, PULLED_SKILLS] },')
+            writer.contains('config.skills = [GENIE_SKILLS, PULLED_SKILLS];')
     }
 
     @Requires({ Spike.run('node', '--version').ok })

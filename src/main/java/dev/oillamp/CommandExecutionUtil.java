@@ -2301,6 +2301,7 @@ final class CommandExecutionUtil {
                 + ", " + config.network().rules().size() + " rule(s), "
                 + config.forwards().size() + " forward(s)\n"
              + "mcp          " + describeMcp(config.mcpServers()) + "\n"
+             + "skills       " + describeSkills(config.skills()) + "\n"
              + "web          " + describeWeb(config.web()) + "\n"
              + "agui         " + describeAgUi(config.agui()) + "\n"
              + "acp          " + describeAcp(config.acp()) + "\n"
@@ -2357,6 +2358,13 @@ final class CommandExecutionUtil {
         if (servers.isEmpty()) return "none";
         return String.join(", ", servers.mapTo(String.class, server -> server.name() + " " + server.url()
                 + (server.hasToken() ? " (token from " + server.bearerTokenEnv() + ")" : "")));
+    }
+
+    /// The repositories the lamp's skills are pulled from, as `show-effective` prints them.
+    private static String describeSkills(Tuple<SkillSource> sources) {
+        if (sources.isEmpty()) return "none pulled";
+        return String.join("; ", sources.mapTo(String.class, source -> String.join(", ", source.include())
+                + " from " + source.pullFrom() + (source.ref().isEmpty() ? "" : " at " + source.ref())));
     }
 
     /// Which web servers in the sandbox the browser may open: `off`, or the level and the listed

@@ -117,6 +117,9 @@ final class ProblemCatalogUtil {
     static final Code SESSION_NOT_RUNNING   = new Code("OIL-SESSION-001");
     static final Code SESSION_UNREACHABLE   = new Code("OIL-SESSION-002");
     static final Code SESSION_REFUSED       = new Code("OIL-SESSION-003");
+    static final Code SKILLS_NOT_PULLED     = new Code("OIL-SKILLS-001");
+    static final Code SKILLS_NOT_FOUND      = new Code("OIL-SKILLS-002");
+    static final Code SKILLS_NOT_WRITTEN    = new Code("OIL-SKILLS-003");
     static final Code IMAGE_BUILD_FAILED    = new Code("OIL-IMAGE-001");
     static final Code IMAGE_OLD             = new Code("OIL-IMAGE-002");
     static final Code IMAGE_LEFTOVERS       = new Code("OIL-IMAGE-003");
@@ -565,6 +568,46 @@ final class ProblemCatalogUtil {
               + "someone wrote there")
             .withEvidence(new Evidence.Value("reason", why))
             .withFix(Fix.of("correct or remove " + file + "; the next session writes it again"));
+    }
+
+    /// A `[[skills]]` repository could not be pulled. A warning: the session goes on.
+    ///
+    /// @param keptCommit the commit of the copy pulled earlier, which is used instead, or `""`
+    static LampProblem skillsNotPulled(SkillSource source, String keptCommit, Evidence evidence) {
+        return warning(SKILLS_NOT_PULLED, "The skills of a repository were not pulled",
+                "git could not pull " + (source.ref().isEmpty() ? "" : "'" + source.ref() + "' from ") + source.pullFrom()
+              + (keptCommit.isEmpty() ? "; the session has no skills from it"
+                 : "; the session uses the skills pulled earlier, at commit " + keptCommit),
+                "a session is worth having without the newest skills, and git is never let ask for a "
+              + "password or passphrase while a session starts")
+            .withEvidence(evidence)
+            .withFix(Fix.run("see whether you can reach the repository", "git ls-remote " + source.pullFrom()))
+            .withFix(Fix.of("if your ssh key has a passphrase, load it with `ssh-add` first"));
+    }
+
+    /// The folder a `[[skills]]` entry names could not be read. A warning: the session goes on.
+    static LampProblem skillsFolderNotRead(Path folder, String why) {
+        return warning(SKILLS_NOT_PULLED, "The skills of a folder were not copied",
+                "oillamp could not read " + folder + ": " + why + "; the session may lack skills from it",
+                "a session is worth having without them")
+            .withEvidence(new Evidence.Value("reason", why))
+            .withFix(Fix.of("correct `pull_from` under `[[skills]]`, or make the folder readable"));
+    }
+
+    /// An `include` of a `[[skills]]` entry chose nothing.
+    static LampProblem skillsNotFound(SkillSource source, Tuple<String> patterns, Tuple<String> found) {
+        return warning(SKILLS_NOT_FOUND, "There is no such skill",
+                source.pullFrom() + " has no skill that matches " + String.join(", ", patterns) + "; it has "
+              + (found.isEmpty() ? "no skills at all" : String.join(", ", found)),
+                "a skill is a directory with a SKILL.md, and goes by the directory's name")
+            .withFix(Fix.of("correct `include` under `[[skills]]` in oillamp.toml"));
+    }
+
+    static LampProblem skillsNotWritten(Path directory, String why) {
+        return warning(SKILLS_NOT_WRITTEN, "Pulled skills could not be stored",
+                "oillamp could not write " + directory + ": " + why + "; the session may lack skills",
+                "the pulled skills are kept in the lamp, where the sandbox reads them")
+            .withEvidence(new Evidence.Value("reason", why));
     }
 
     static LampProblem lockBusy(Path root, long supervisorPid, String startedAt) {

@@ -6,7 +6,8 @@
 // endpoint, and the model list becomes what the EU endpoint actually offers, fetched from it while
 // the image is built (the catalog needs no key). All permissions are allowed by default, so a
 // freshly started sandbox does not pause for opencode approval prompts. And opencode loads the
-// skills the agent writes for itself in ~/.genie/skills, as pi does; opencode expands the ~.
+// skills the agent writes for itself in ~/.genie/skills, as pi does; opencode expands the ~. It
+// also loads those oillamp pulled from the lamp's [[skills]] repositories.
 //
 // opencode 1 and opencode 2 read different shapes, so the major version that was installed
 // decides which one is written:
@@ -33,6 +34,8 @@ const EU_BASE_URL = "https://api.eu.edenai.run/v3";
 const RELAY_BASE_URL = "http://127.0.0.1:3129/v3";
 // Where the agent keeps the skills it writes for itself, in its home.
 const GENIE_SKILLS = "~/.genie/skills";
+// Where the session attaches the pulled skills, read-only. There, if empty, in every session.
+const PULLED_SKILLS = "/oillamp/session/skills";
 // opencode 2's provider for the EU models. Not `edenai`: opencode 2 would add its own catalog's
 // Eden AI models to a provider with that ID.
 const EU_PROVIDER = "edenai-eu";
@@ -118,7 +121,7 @@ function version1(models) {
         $schema: "https://opencode.ai/config.json",
         provider: { edenai: provider },
         permission: "allow",
-        skills: { paths: [GENIE_SKILLS] },
+        skills: { paths: [GENIE_SKILLS, PULLED_SKILLS] },
     };
 }
 
@@ -156,7 +159,7 @@ function version2(models) {
         config.providers = { edenai: { settings: { baseURL: RELAY_BASE_URL } } };
     }
     config.permissions = [{ action: "*", resource: "*", effect: "allow" }];
-    config.skills = [GENIE_SKILLS];
+    config.skills = [GENIE_SKILLS, PULLED_SKILLS];
     config.update = "disable";
     return config;
 }

@@ -31,7 +31,8 @@ final class GeneratedFileTextUtil {
             # oillamp lamp configuration. Edited by you, never visible to the agent.
             # Changes take effect at the next `oillamp at`. A setting commented out with `# ` shows its
             # default: this lamp then takes it from ~/.config/oillamp/config.toml, or else the default.
-            # Arrays, and web.ports, replace (not merge with) values from that file.
+            # Arrays, and web.ports, replace (not merge with) values from that file, except [[network.mcp]]
+            # and [[skills]], which add to it.
             schema_version = 1
 
             [display]
@@ -238,6 +239,18 @@ final class GeneratedFileTextUtil {
             # A model server on this computer, such as Ollama, answers them one by one unless it is
             # set to answer several at once (OLLAMA_NUM_PARALLEL).
             max_parallel_subagents = 4
+
+            # Skills for pi and opencode, pulled from git repositories at every start. This machine's git
+            # pulls them, with your own ssh key, which never enters the sandbox. A skill is any directory
+            # with a SKILL.md; the agent can read the pulled ones, not change them. A repository that
+            # cannot be reached is a warning, and what was pulled last is used. Whoever can push there
+            # instructs your agent. Entries in ~/.config/oillamp/config.toml are added to these; one here
+            # with the same pull_from replaces it. pull_from can also be a folder on this machine, such as
+            # "~/lampskills", which you keep up to date: its skills are copied as they are, without a ref.
+            #   [[skills]]
+            #   pull_from = "git@gitlab.example.com:tools/lampskills.git"
+            #   ref       = "main"               # a branch, a tag or a full commit id; "": the default branch
+            #   include   = ["java-*", "review"] # which skills, by name; left out: every skill
 
             # What the sandbox image is built from. Any change here builds a new image at the next start.
             [image]

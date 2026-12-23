@@ -373,14 +373,14 @@ class Choosing_The_Agents_Model_Spec extends Specification {
         """
         given: 'pi\'s settings with its packages, its skills, a theme, a thinking level and an old default'
             aLampWhosePiDefaultsTo(DEEPSEEK)
-            writePiSettings(packages: ['git:github.com/edenai/pi-edenai'], skills: ['~/.genie/skills'], theme: 'light',
+            writePiSettings(packages: ['git:github.com/edenai/pi-edenai'], skills: ['~/.genie/skills', '/oillamp/session/skills'], theme: 'light',
                             defaultThinkingLevel: 'high', defaultProvider: 'edenai', defaultModel: DEEPSEEK)
 
         when: 'a session given GPT starts'
             startASession('--model', GPT)
 
         then: 'the default model is GPT, and everything else is as it was'
-            piSettings() == [packages: ['git:github.com/edenai/pi-edenai'], skills: ['~/.genie/skills'], theme: 'light',
+            piSettings() == [packages: ['git:github.com/edenai/pi-edenai'], skills: ['~/.genie/skills', '/oillamp/session/skills'], theme: 'light',
                              defaultThinkingLevel: 'high', defaultProvider: 'edenai', defaultModel: GPT]
     }
 

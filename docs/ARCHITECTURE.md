@@ -212,7 +212,9 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
 │   │   ├── authorized_keys      the client public key
 │   │   ├── ssh_host_ed25519_key a copy of the host key for sshd (0600)
 │   │   ├── agent-guide.md       the same text as ~/AGENTS.md
-│   │   └── gitconfig            the name and email on the agent's commits
+│   │   ├── gitconfig            the name and email on the agent's commits
+│   │   └── skills/              the skills pulled from the [[skills]] repositories, one directory each
+│   ├── skill-repositories/      those repositories as last pulled, bare; never attached
 │   ├── image/context/           the image build files, extracted from the jar before a build
 │   ├── sockets/                 not attached itself; each directory below is, on its own
 │   │   ├── host/                you;        proxy.sock, model.sock, fwd-*.sock, schedule.sock, desktop.sock,
@@ -239,7 +241,8 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
     │   │                        settings and packages in from the image, where missing
     │   ├── settings.json        pi's settings; with --model, the session writes its model as
     │   │                        defaultProvider and defaultModel, keeping the rest; each
-    │   │                        session adds ~/.genie/skills to skills, if it is missing
+    │   │                        session adds ~/.genie/skills and /oillamp/session/skills to
+    │   │                        skills, where missing
     │   ├── APPEND_SYSTEM.md     added to pi's system prompt; with instructions, the session
     │   │                        writes them, replacing what was there
     │   └── extensions/
@@ -1534,7 +1537,7 @@ description      = "GTS manuals, templates and API documentation"
 ```
 
 `~/.config/oillamp/config.toml` can list servers too. The two files' entries are **merged by
-name** (`ConfigTree.BY_NAME_ARRAYS`): a lamp gets the user's servers and its own, and its own
+name** (`ConfigTree.KEYED_ARRAYS`): a lamp gets the user's servers and its own, and its own
 entry replaces the user's of the same name as a whole. The name `oillamp` is reserved for the host
 tools' server. `McpServer` says what makes an entry wrong, for the loader.
 
@@ -2277,7 +2280,8 @@ For provisioning, `oillamp at <dir> --apply-config <file>` or
 `oillamp at <dir> --apply-config-toml 'network.default = "deny"'` merges supplied TOML into
 the lamp's file before starting the sandbox. For example, a setup file can supply
 `[[network.mcp]]` entries on the lamp's first start. MCP servers merge by name, with a
-supplied entry replacing the entire entry of the same name; `network.rules` is replaced
+supplied entry replacing the entire entry of the same name, and `[[skills]]` entries the same way
+by `pull_from`; `network.rules` is replaced
 as a whole if supplied. User-wide values that the lamp inherits are not copied into its
 file. Oillamp validates the effective settings before saving. `--dry-run` previews the
 merged settings without saving them.
@@ -2340,6 +2344,7 @@ checked but have no effect yet; they are listed under "Known gaps" in STATUS.md.
 | `[[network.rules]]` | two deny rules | see "The policy" above | yes |
 | `[[network.forwards]]` | none | see "Forwards" above | yes |
 | `[[network.mcp]]` | none | MCP servers for pi and opencode: `name`, `url`, `bearer_token_env` (`""`), `description` (`""`); merged by name with the user's file. See "MCP servers" above | yes |
+| `[[skills]]` | none | git repositories, or folders on the host, whose skills pi and opencode get at each start: `pull_from` (an address, or a path from `/` or `~/`, copied as it is), `ref` (`""`, the default branch), `include` (`["*"]`); merged by `pull_from` with the user's file. `SkillPullUtil` pulls them on the host | yes |
 | `web.publish` | `"listed"` | `off`: none; `listed`: the ports in `web.ports`; `ask`: those, and each port the agent opens once you allow it; `any`: those, and every port the agent opens. See "Published web servers" above | yes |
 | `web.ports` | `{ opencode = 4096 }` | name = port inside the sandbox, published to the host's browser; a later file replaces it as a whole, like an array | yes |
 | `model.service` | `"https://api.eu.edenai.run"` | where oillamp sends the sandbox's model requests, with the key; `https://`, or `http://` only on this machine's loopback; a path, such as `/v1`, replaces the sandbox's `/v3`; harnesses keep only EU models when it is Eden AI | yes |
@@ -2432,6 +2437,9 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-PODMAN-004` | Ubuntu's AppArmor restriction on user namespaces blocks podman. |
 | `OIL-PODMAN-005` | podman is installed but did not answer when asked for its version. |
 | `OIL-PODMAN-006` | podman uses the `vfs` storage driver, which is slow and stores every image layer as a full copy (a warning; oillamp carries on). |
+| `OIL-SKILLS-001` | Warning: a `[[skills]]` repository could not be pulled, and the skills pulled earlier are used, if any; or its folder could not be read. |
+| `OIL-SKILLS-002` | Warning: a name in the `include` of a `[[skills]]` entry matches no skill of the repository. |
+| `OIL-SKILLS-003` | Warning: the pulled skills could not be stored in the lamp. |
 | `OIL-LAMP-001` | The lamp's path cannot be attached by podman (it contains a colon). |
 | `OIL-LAMP-002` | Directory is not empty and not a lamp (use `--init` to proceed anyway). |
 | `OIL-LAMP-003` | Refused path: `/`, your home directory, or a system directory. |

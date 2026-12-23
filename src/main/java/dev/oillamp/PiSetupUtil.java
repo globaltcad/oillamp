@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import sprouts.Tuple;
 
 /// What oillamp writes into pi's own files in the agent's home, so that pi works the way the
 /// session was asked to: the default model in `~/.pi/agent/settings.json`, and the instructions
@@ -56,21 +57,27 @@ final class PiSetupUtil {
     /// look there by itself, only in its own directories, so its settings list it.
     static final String GENIE_SKILLS = "~/.genie/skills";
 
-    /// pi's settings, `settings`, with [#GENIE_SKILLS] among the `skills` pi loads, after those
+    /// Every directory of skills oillamp has pi load: the agent's own, and those pulled from the
+    /// lamp's `[[skills]]` repositories, which is there, if empty, in a lamp that lists none.
+    static final Tuple<String> SKILL_DIRECTORIES = Tuple.of(String.class, GENIE_SKILLS, SkillPullUtil.IN_SANDBOX);
+
+    /// pi's settings, `settings`, with [#SKILL_DIRECTORIES] among the `skills` pi loads, after those
     /// listed already. Every other setting stays as it was.
     ///
-    /// @return the new file's text; empty when the settings list it already, or are something
+    /// @return the new file's text; empty when the settings list them already, or are something
     ///         other than a JSON object, or hold a `skills` that is not a list, all of which are
     ///         left as they are
-    static Optional<String> withGenieSkills(String settings) {
+    static Optional<String> withSkillDirectories(String settings) {
         Optional<JsonNode> read = JsonUtil.parse(settings);
         if (read.isEmpty() || !(read.get() instanceof ObjectNode object)) return Optional.empty();
         JsonNode skills = object.path("skills");
         if (!skills.isMissingNode() && !skills.isArray()) return Optional.empty();
-        for (JsonNode skill : skills) if (skill.asText().equals(GENIE_SKILLS)) return Optional.empty();
+        Tuple<String> missing = SKILL_DIRECTORIES;
+        for (JsonNode skill : skills) missing = missing.removeIf(skill.asText()::equals);
+        if (missing.isEmpty()) return Optional.empty();
         ObjectNode merged = object.deepCopy();
         if (skills.isMissingNode()) merged.putArray("skills");
-        merged.withArray("skills").add(GENIE_SKILLS);
+        for (String directory : missing) merged.withArray("skills").add(directory);
         return Optional.of(JsonUtil.readable(merged));
     }
 

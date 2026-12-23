@@ -387,6 +387,13 @@ final class AgentGuideUtil {
                 .append("`OILLAMP_LLM_BASE_URL` already points at it, and `OILLAMP_LLM_MODELS` lists\n")
                 .append("the model names to use. No API key is configured for you.\n\n"));
 
+        if (!config.skills().isEmpty())
+            out.append("## Skills from the human\n\n")
+               .append("The human has skills pulled for you from their repositories at every start. They are\n")
+               .append("in `").append(SkillPullUtil.IN_SANDBOX).append("`, and `pi` and `opencode` load them. You cannot change\n")
+               .append("them there: if one is wrong or out of date, tell the human. Your own go in\n")
+               .append("`~/.genie/skills`.\n\n");
+
         if (!config.mcpServers().isEmpty()) {
             out.append("## MCP servers\n\n")
                .append("The human set up these MCP servers for this lamp, and `pi` and `opencode` already\n")

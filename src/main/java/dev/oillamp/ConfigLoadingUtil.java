@@ -97,7 +97,7 @@ final class ConfigLoadingUtil {
         LampTomlConfig defaults = ConfigDefaultsUtil.lampConfig();
         root.allowOnly("schema_version", "display", "open_on_start", "viewer", "terminal", "recording",
                        "limits", "network", "llm", "model", "git", "agent_tools", "image", "environment", "host", "timeouts",
-                        "schedule", "host_access", "autosave", "history", "web", "agui", "acp");
+                        "schedule", "host_access", "autosave", "history", "web", "agui", "acp", "skills");
 
         LampTomlConfig.Display display   = readDisplay(root.table("display"), defaults.display());
         LampTomlConfig.OpenOnStart openOnStart = readOpenOnStart(root.table("open_on_start"), defaults.openOnStart());
@@ -136,7 +136,7 @@ final class ConfigLoadingUtil {
         LampConfig.Acp acp = readAcp(root.table("acp"), defaults.acp());
 
         return new LampTomlConfig(display, openOnStart, viewer, terminal, recording, limits,
-                              network, forwards, mcpServers, llm, model, git, tools, image, environment, host, timeouts, schedule,
+                              network, forwards, mcpServers, readSkills(root), llm, model, git, tools, image, environment, host, timeouts, schedule,
                                hostAccess, autosave, new LampTomlConfig.History(historyGb), web, agui, acp);
     }
 
@@ -343,7 +343,7 @@ final class ConfigLoadingUtil {
 
     /// `[[network.mcp]]`: the MCP servers the harnesses use through oillamp. The user-wide
     /// file's entries and the lamp's are merged by name before this reads them; see
-    /// [ConfigTree#BY_NAME_ARRAYS]. What makes an entry wrong is [McpServer]'s to say.
+    /// [ConfigTree#KEYED_ARRAYS]. What makes an entry wrong is [McpServer]'s to say.
     private static Tuple<McpServer> readMcpServers(ConfigSection network) {
         Tuple<McpServer> servers = Tuple.of(McpServer.class);
         for (ConfigSection s : network.tableArray("mcp")) {
@@ -385,6 +385,40 @@ final class ConfigLoadingUtil {
             servers = servers.add(server);
         }
         return servers;
+    }
+
+    /// `[[skills]]`, whose entries the files merge by `pull_from`; see [ConfigTree#KEYED_ARRAYS].
+    /// What makes an entry wrong is [SkillSource]'s to say.
+    private static Tuple<SkillSource> readSkills(ConfigSection root) {
+        Tuple<SkillSource> sources = Tuple.of(SkillSource.class);
+        for (ConfigSection s : root.tableArray("skills")) {
+            s.allowOnly("pull_from", "ref", "include");
+            String pullFrom = s.string("pull_from", "");
+            Optional<String> badAddress = SkillSource.pullFromProblem(pullFrom);
+            if (badAddress.isPresent()) {
+                s.invalid("pull_from", pullFrom.isEmpty() ? "(missing)" : "\"" + pullFrom + "\"", badAddress.get());
+                continue;
+            }
+            String ref = s.string("ref", "");
+            Optional<String> badRef = SkillSource.refProblem(pullFrom, ref);
+            if (badRef.isPresent()) {
+                s.invalid("ref", "\"" + ref + "\"", badRef.get());
+                continue;
+            }
+            Tuple<String> include = s.strings("include", SkillSource.EVERYTHING);
+            Optional<String> badInclude = SkillSource.includeProblem(include);
+            if (badInclude.isPresent()) {
+                s.invalid("include", "[" + String.join(", ", include) + "]", badInclude.get());
+                continue;
+            }
+            if (sources.any(other -> other.pullFrom().equals(pullFrom))) {
+                s.invalid("pull_from", "\"" + pullFrom + "\"", "each repository or folder can be listed once; "
+                        + "name all the skills you want from it in one include");
+                continue;
+            }
+            sources = sources.add(new SkillSource(pullFrom, ref, include));
+        }
+        return sources;
     }
 
     /// The MCP servers that one file lists itself, before any merging, such as the lamp's own

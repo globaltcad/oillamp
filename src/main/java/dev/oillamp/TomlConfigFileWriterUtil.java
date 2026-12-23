@@ -406,12 +406,13 @@ final class TomlConfigFileWriterUtil {
                 if (part instanceof TomlConfigFileLayout.Part.Element element && element.array().equals(array)) shipped.add(element);
             List<TomlConfigFileLayout.Part.Element> file = new ArrayList<>();
             for (var element : fileElements) if (element.array().equals(array)) file.add(element);
+            String key = ConfigTree.KEYED_ARRAYS.get(array).orElse("name");
             for (JsonNode table : tables) {
                 Optional<TomlConfigFileLayout.Part.Element> same = file.stream()
                         .filter(element -> element(array, element.lines()).filter(table::equals).isPresent()).findFirst();
                 Optional<TomlConfigFileLayout.Part.Element> named = same.isPresent() ? same : file.stream()
-                        .filter(element -> table.get("name") != null && element(array, element.lines())
-                                .map(node -> table.get("name").equals(node.get("name"))).orElse(false)).findFirst();
+                        .filter(element -> table.get(key) != null && element(array, element.lines())
+                                .map(node -> table.get(key).equals(node.get(key))).orElse(false)).findFirst();
                 Optional<TomlConfigFileLayout.Part.Element> own = shipped.stream()
                         .filter(element -> element(array, element.lines()).filter(table::equals).isPresent()).findFirst();
                 named.ifPresent(file::remove);

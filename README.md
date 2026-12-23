@@ -610,6 +610,35 @@ the token never enters the sandbox. Servers in `~/.config/oillamp/config.toml` a
 lamp's; a lamp's own server replaces one of the same name. A server the agent sets up itself in
 pi or opencode under the same name is the one that harness uses.
 
+### Skills from your own repositories 📚
+
+A skill is a directory with a `SKILL.md` that pi and opencode offer to the model. If your team
+keeps its skills in a git repository, list it in the lamp's `oillamp.toml`, or in
+`~/.config/oillamp/config.toml` for all your lamps, and every start pulls them anew:
+
+```toml
+[[skills]]
+pull_from = "git@gitlab.example.com:tools/lampskills.git"
+ref       = "main"                 # a branch, a tag or a full commit id; optional
+include   = ["java-*", "review"]   # skills by name; optional, every skill without it
+```
+
+Your machine's git pulls them, with your own ssh key, which never enters the sandbox. git may not ask
+for a passphrase during a start, so load such a key with `ssh-add`. If a repository cannot be
+reached, or takes longer than 30 seconds to pull, oillamp warns and uses what it pulled last. The agent reads the skills in
+`/oillamp/session/skills` and cannot change them; its own are in `~/.genie/skills`.
+
+`pull_from` can also be a folder on your machine, such as `"~/lampskills"`, if you would rather
+update it yourself. Every start copies its skills as they are on disk, committed or not, so there is
+no `ref`. What you change there reaches the lamp at its next start. The folder
+cannot be your whole home directory, or one that holds the lamp or is in it.
+
+A lamp gets the skills of both files; its own entry replaces the user-wide one with the same
+`pull_from`. When two repositories have a skill of the same name, the later entry's is used. A
+symbolic link in a repository arrives as a text file, and submodules and LFS files are not fetched.
+Skills are instructions to your agent: whoever can push to the repository, or to that `ref`, can
+steer it. A commit id as `ref` pins what you have read.
+
 ### Answers cut off ✂️
 
 Each answer of a model is limited in length, thinking included. That is a limit on each answer,

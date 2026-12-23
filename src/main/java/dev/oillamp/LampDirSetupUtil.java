@@ -116,6 +116,8 @@ final class LampDirSetupUtil {
         if (written instanceof Result.Err<Plan>(Tuple<LampProblem> problems))
             return Result.err(problems);
 
+        SkillPullUtil.pull(machine, context, layout, host.user().home(), config.skills());
+
         if (applied.updatedToml().isPresent()) {
             if (context.dryRun()) {
                 context.sink().accept(new LampEvent.Info("config", "would apply TOML to " + layout.config()));
