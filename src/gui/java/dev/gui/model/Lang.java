@@ -4880,16 +4880,6 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
-        public String EXPERIMENTAL_NEVER_ALLOW_ANYTHING_ON_A_COMPUTER_WITH_SENSITIVE_DATA() {
-            return switch (lang.spoken()) {
-                case ENGLISH -> "Experimental. Never allow anything here on a computer with sensitive data.";
-                case GERMAN -> "Experimentell. Erlaube hier nie etwas auf einem Rechner mit sensiblen Daten.";
-                case SPANISH -> "Experimental. Nunca permitas nada aquí en un equipo con datos sensibles.";
-                case JAPANESE -> "試験的な機能です。機密データのあるコンピューターでは、ここで何も許可しないでください。";
-                case CHINESE -> "实验性功能。在存有敏感数据的电脑上，切勿在这里允许任何操作。";
-            };
-        }
-
         // ─── what it may do ────────────────────────────────────────────────────────────────
 
         public String WHAT_MAY_IT_DO_ON_THIS_COMPUTER(String genie) {

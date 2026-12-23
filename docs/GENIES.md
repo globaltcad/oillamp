@@ -621,15 +621,12 @@ three side by side on a wide page, two on a narrower one, and one under the othe
 
 ### Host access
 
-Experimental, like the feature in oillamp ([HOST-ACCESS.md](HOST-ACCESS.md)). Never turn it on on
-a computer with sensitive data.
-
 A genie may be let reach this computer: read a document, write a file, run a command. Genies has
 no permission system of its own: the page only writes down the five settings a person decides on
-in the `[host_access]` table of the genie's lamp, and oillamp enforces them.
+in the `[host_access]` table of the genie's lamp, and oillamp enforces them
+([HOST-ACCESS.md](HOST-ACCESS.md)).
 
-**The Host tab** reads top to bottom in the order of
-the file, under its title and the note that the feature is experimental:
+**The Host tab** reads top to bottom in the order of the file, under its title:
 
 | On the page | In the lamp's file |
 |---|---|

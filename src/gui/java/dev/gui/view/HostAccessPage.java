@@ -722,7 +722,6 @@ final class HostAccessPage {
                 )
                 .add("growx, wmin 0", explanation().isVisibleIf(onHost))
             )
-            .add("growx, wmin 0", experimental().isVisibleIf(onHost))
             // As loud as the banner of a request for permission: the user should not have to
             // find out by typing that nothing they type is kept.
             .add("growx, wmin 0",
@@ -908,21 +907,6 @@ final class HostAccessPage {
         static Part of(GeniesState.AccessTab tab) {
             return ALL.stream().filter(it -> it.tab() == tab).findFirst().orElseThrow();
         }
-    }
-
-    private UIForPanel<JPanel> experimental() {
-        return
-            panel("fill, ins 8 14 8 14, gap 10", "[][grow]")
-            .withStyle(palette, (p, it) -> it.backgroundColor(p.TROUBLE_WASH()).borderRadius(12))
-            .add("top", label("⚠").withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(14).color(now.palette().TROUBLE()))))
-            .add("growx, wmin 0",
-                ViewPartsUtil.wrapped(
-                    theme,
-                    pageWords.viewAsString(Lang.HostAccessPage::EXPERIMENTAL_NEVER_ALLOW_ANYTHING_ON_A_COMPUTER_WITH_SENSITIVE_DATA),
-                    Palette::TEXT,
-                    Val.of(true)
-                )
-            );
     }
 
     // ─── what it all means ─────────────────────────────────────────────────────────────────
