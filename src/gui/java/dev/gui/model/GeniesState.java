@@ -43,6 +43,7 @@ import sprouts.Tuple;
 /// @param lang     the words the window shows
 /// @param accessTab which part of a genie's lamp its access page shows; the same for every genie,
 ///                 as the page is
+/// @param behind   the pages the settings and the notifications go back to
 public record GeniesState(
     Tuple<Genie> genies,
     UUID selected,
@@ -63,7 +64,8 @@ public record GeniesState(
     Palette palette,
     Fonts fonts,
     Lang lang,
-    AccessTab accessTab
+    AccessTab accessTab,
+    Behind behind
 ) {
 
     public GeniesState {
@@ -82,6 +84,33 @@ public record GeniesState(
         /// behind its Manage button.
         public boolean managing() {
             return this == ACTIONS || this == SCHEDULE || this == HISTORY || this == HOST_ACCESS;
+        }
+    }
+
+    /// The pages under the two that a button shows over whichever page the user is on, and that
+    /// the same button takes away again: the settings and the notifications. Each may be opened
+    /// over the other.
+    ///
+    /// @param settings      the page the settings were opened over
+    /// @param notifications the page the notifications were opened over, never the settings: their
+    ///                      bell is on a genie's pages only
+    public record Behind(Page settings, Page notifications) {
+
+        static final Behind THE_CHAT = new Behind(Page.CHAT, Page.CHAT);
+
+        /// As the window goes from the page `from` to the page `to`.
+        Behind going(Page from, Page to) {
+            if (from == to) return this;
+            return switch (to) {
+                case SETTINGS -> new Behind(from, notifications);
+                case NOTIFICATIONS -> {
+                    if (from != Page.SETTINGS) yield new Behind(settings, from);
+                    // Back to the notifications, or on to them from the settings: under them is
+                    // the genie's page that was there before both.
+                    yield settings == Page.NOTIFICATIONS ? this : new Behind(settings, settings);
+                }
+                default -> this;
+            };
         }
     }
 
@@ -133,26 +162,27 @@ public record GeniesState(
             Palette.DARK,
             Fonts.DEFAULT,
             new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL),
-            AccessTab.HOST
+            AccessTab.HOST,
+            Behind.THE_CHAT
         );
     }
 
-    public GeniesState withGenies(Tuple<Genie> genies) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab).withoutUnusedLookUps(); }
-    public GeniesState withSelected(UUID selected)     { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSettings(Settings settings) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab).withoutUnusedLookUps(); }
-    public GeniesState withPage(Page page)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSidebar(Sidebar sidebar)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withGenieList(Fold genieList)   { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withZoom(DesktopZoom zoom)      { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withSplit(Split split)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withLookUps(ModelLookUps lookUps) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withNow(Instant now)            { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withOllama(OllamaSetup ollama)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withAdvanced(boolean advanced)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withPalette(Palette palette)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withFonts(Fonts fonts)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withLang(Lang lang)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
-    public GeniesState withAccessTab(AccessTab accessTab) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab); }
+    public GeniesState withGenies(Tuple<Genie> genies) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind).withoutUnusedLookUps(); }
+    public GeniesState withSelected(UUID selected)     { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withSettings(Settings settings) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind).withoutUnusedLookUps(); }
+    public GeniesState withPage(Page page)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind.going(this.page, page)); }
+    public GeniesState withSidebar(Sidebar sidebar)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withGenieList(Fold genieList)   { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withZoom(DesktopZoom zoom)      { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withSplit(Split split)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withLookUps(ModelLookUps lookUps) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withNow(Instant now)            { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withOllama(OllamaSetup ollama)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withAdvanced(boolean advanced)  { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withPalette(Palette palette)    { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withFonts(Fonts fonts)          { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withLang(Lang lang)             { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
+    public GeniesState withAccessTab(AccessTab accessTab) { return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind); }
 
     /// How many troubles the window keeps.
     public static final int MOST_TROUBLES = 20;
@@ -161,13 +191,13 @@ public record GeniesState(
     public GeniesState withTrouble(Trouble trouble) {
         Tuple<Trouble> more = troubles.add(trouble);
         Tuple<Trouble> kept = more.size() > MOST_TROUBLES ? more.removeFirst(more.size() - MOST_TROUBLES) : more;
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, kept, ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, kept, ollama, advanced, palette, fonts, lang, accessTab, behind);
     }
 
     /// Without the troubles the user has `seen`; the error log still has them. One that came
     /// while they looked stays.
     public GeniesState withoutTroubles(Tuple<Trouble> seen) {
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles.removeAll(seen), ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, area, now, troubles.removeAll(seen), ollama, advanced, palette, fonts, lang, accessTab, behind);
     }
 
     /// Below this width, in developer units and NOT the window's own units, the list of genies and a conversation do not
@@ -181,7 +211,7 @@ public record GeniesState(
     public GeniesState withViewWidth(int width) {
         boolean nowNarrow = narrow ? width < NARROW * 1.1 : width < NARROW / 1.1;
         if (nowNarrow == narrow) return this;
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList.withShown(!nowNarrow), sidebar, nowNarrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList.withShown(!nowNarrow), sidebar, nowNarrow, lookUps, zoom, split, area, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind);
     }
 
     /// The user let go of the grip at the edge of the list of genies beside the genie. With less
@@ -204,7 +234,7 @@ public record GeniesState(
     public GeniesState withArea(int width, int height) {
         Area rounded = new Area(width / 10 * 10, height / 10 * 10);
         if (rounded.equals(area)) return this;
-        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, rounded, now, troubles, ollama, advanced, palette, fonts, lang, accessTab);
+        return new GeniesState(genies, selected, settings, page, environmentKey, genieList, sidebar, narrow, lookUps, zoom, split, rounded, now, troubles, ollama, advanced, palette, fonts, lang, accessTab, behind);
     }
 
     /// Below this width of the conversation's area, the header's buttons do not fit with their
@@ -342,6 +372,18 @@ public record GeniesState(
     public GeniesState select(UUID id) {
         boolean kept = page.managing() || page == Page.NOTIFICATIONS;
         return find(id).isPresent() ? withSelected(id).withPage(kept ? page : Page.CHAT) : this;
+    }
+
+    /// Shows the settings, or goes back to the page they were opened over. Does nothing when they
+    /// are shown, or hidden, already.
+    public GeniesState withSettingsShown(boolean shown) {
+        return shown ? withPage(Page.SETTINGS) : page == Page.SETTINGS ? withPage(behind.settings()) : this;
+    }
+
+    /// Shows the selected genie's notifications, or goes back to the page they were opened over.
+    /// Does nothing when they are shown, or hidden, already.
+    public GeniesState withNotificationsShown(boolean shown) {
+        return shown ? withPage(Page.NOTIFICATIONS) : page == Page.NOTIFICATIONS ? withPage(behind.notifications()) : this;
     }
 
     /// The selected genie's schedule, laid out around [#now].

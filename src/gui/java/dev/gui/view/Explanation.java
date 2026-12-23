@@ -28,7 +28,7 @@ import static swingtree.UI.*;
 /// that the page itself can stay short.
 ///
 /// The panel unfolds in the two acts of [Unfolding]: it opens, then its words fade in; folding
-/// away plays the same backwards. The `?` is lit while the panel is open.
+/// away plays the same backwards. The `?` is pressed in while the panel is open.
 ///
 /// <pre>
 ///   WEB PAGES THAT MAY USE IT (?)          ← [#headed], or [#button] beside a title of its own
@@ -77,7 +77,7 @@ final class Explanation {
         this.tooltip = Viewable.of(String.class, fold.open(), both, (open, said) -> open ? said.foldItAway() : said.unfoldIt());
     }
 
-    /// The `?`, which unfolds the explanation, and folds it away again. Lit while it is unfolded.
+    /// The `?`, which unfolds the explanation, and folds it away again. Pressed in while it is unfolded.
     UIForButton<JButton> button() {
         return
             UI.button("?").group(Skin.ICON_BUTTON)
@@ -85,14 +85,14 @@ final class Explanation {
             .withStyle(Themed.of(fold.open(), theme), (themed, it) -> {
                 boolean open = themed.item();
                 Palette p = themed.palette();
-                return it
+                return Look.pressedIn(open, p, it
                     .prefSize(SIZE, SIZE).minSize(SIZE, SIZE).maxSize(SIZE, SIZE)
                     .padding(0)
                     .borderRadius(11)
-                    .border(1, open ? p.BRASS() : p.BORDER())
-                    .backgroundColor(open ? p.RAISED() : p.TRANSPARENT())
+                    .border(1, p.BORDER())
+                    .backgroundColor(p.TRANSPARENT())
                     .cursor(UI.Cursor.HAND)
-                    .componentFont(f -> f.family(themed.fonts().FONT()).size(12).weight(2f).color(open ? p.BRASS() : p.SUBTEXT()));
+                    .componentFont(f -> f.family(themed.fonts().FONT()).size(12).weight(2f).color(Look.ink(open, p, p.SUBTEXT()))));
             })
             .onClick(_ -> fold.toggle());
     }

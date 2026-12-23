@@ -285,6 +285,34 @@ final class Look extends StyleSheet {
             );
     }
 
+    /// `it`, a button that shows something, or keeps it shown: pressed in while `on`, for as long
+    /// as what it shows is there, and as it is otherwise. Its ground is darker, and its border, if it
+    /// has one, is lit with brass. In an etched palette its ground also lies lower than what is
+    /// around it, with the shadow of its upper left edges on it; elsewhere nothing casts a shadow,
+    /// so it stays flat. Its sign is for the caller to draw in [#ink]. Nothing of this changes its size.
+    static <C extends JComponent> ComponentStyleDelegate<C> pressedIn(boolean on, Palette p, ComponentStyleDelegate<C> it) {
+        if (!on) return it;
+        ComponentStyleDelegate<C> flat = it
+            .backgroundColor(ContrastUtil.mix(p.SMOKE(), Color.BLACK, p.isDark() ? 0.22 : 0.05))
+            .borderColor(p.BRASS());
+        if (!p.ETCHED()) return flat;
+        Color none = p.TRANSPARENT();
+        return flat
+            // What made it stand out does so no longer.
+            .gradient("matt", g -> g.colors(none, none))
+            .shadow("lit edge", s -> s.color(none))
+            .shadow("cut", s -> s
+                .color(new Color(0, 0, 0, p.isDark() ? 130 : 60))
+                .offset(1, 1).blurRadius(3).spreadRadius(0).isInset(true)
+            );
+    }
+
+    /// What the sign of a button that can be [#pressedIn] is drawn in: brass while it is, and
+    /// `otherwise` while it is not.
+    static Color ink(boolean on, Palette p, Color otherwise) {
+        return on ? p.BRASS() : otherwise;
+    }
+
     /// `it`, a field with a border: in an etched palette stamped into the surface, with the shadow of
     /// its upper left edges on its floor; as it is otherwise.
     private static <C extends JComponent> ComponentStyleDelegate<C> stamped(Palette p, ComponentStyleDelegate<C> it) {

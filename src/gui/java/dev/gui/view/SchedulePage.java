@@ -531,6 +531,7 @@ final class SchedulePage {
         Val<Boolean> on = job.viewAs(Boolean.class, Schedule.Job::enabled);
         Val<String> when = Viewable.of(String.class, job, state, (it, s) -> it.when(s.localNow(), s.genie().schedule().zone(), s.lang()));
         Val<String> next = Viewable.of(String.class, job, state, SchedulePage::nextWords);
+        Var<Boolean> menuOpen = Var.of(false);
         return
             panel("fill, wrap 1, gap 6, hidemode 3", "[grow]").group(Skin.TILE)
             .withMinSize(0, 0)
@@ -552,9 +553,13 @@ final class SchedulePage {
                 )
                 .add("top",
                     button("").group(Skin.ICON_BUTTON).withTooltip(words.viewAsString(Lang.SchedulePage::CHANGE_SWITCH_OFF_OR_REMOVE_THIS_JOB))
-                    .withStyle(palette, (p, it) -> it.icon(SignSvgUtil.sign(SignSvgUtil.MORE, p.SUBTEXT(), p)))
-                    .onMousePress(it -> ViewPartsUtil.toggleBelow(it.getEvent(), () -> menu(id)))
-                    .onPressed(Keyboard.Key.SPACE, it -> ViewPartsUtil.toggleBelow(it.getEvent(), () -> menu(id)))
+                    .withStyle(Themed.of(menuOpen, theme), (themed, it) -> {
+                        Palette p = themed.palette();
+                        return Look.pressedIn(themed.item(), p, it)
+                            .icon(SignSvgUtil.sign(SignSvgUtil.MORE, Look.ink(themed.item(), p, p.SUBTEXT()), p));
+                    })
+                    .onMousePress(it -> ViewPartsUtil.toggleBelow(it.getEvent(), menuOpen, () -> menu(id)))
+                    .onPressed(Keyboard.Key.SPACE, it -> ViewPartsUtil.toggleBelow(it.getEvent(), menuOpen, () -> menu(id)))
                 )
             )
             .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, job.viewAsString(it -> shortened(it.prompt(), 280)), Palette::SUBTEXT, Val.of(true)))
