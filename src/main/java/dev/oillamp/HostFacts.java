@@ -3,6 +3,8 @@ package dev.oillamp;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import dev.cli.LampProblem;
+
 import sprouts.Association;
 import sprouts.Tuple;
 import sprouts.ValueSet;
@@ -25,6 +27,8 @@ record HostFacts(
     Optional<Association<String, String>> offeredPackages,
     SubIdFacts subIds,
     Optional<PodmanFacts> podman,
+    // The command podman gave no usable answer to; there whenever `podman` is empty.
+    Optional<LampProblem.Evidence.Command> podmanSilence,
     UserNameSpaceFacts userns,
     boolean selinuxEnabled,
     Tuple<TerminalCandidate> terminals,

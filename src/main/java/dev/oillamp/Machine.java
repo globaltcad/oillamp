@@ -678,6 +678,13 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
             return this;
         }
 
+        /// A command, identified by the start of its command line, that has not answered when
+        /// `after` is over, as podman on a machine too busy to run it. The scenario does not wait.
+        public SimulationBuilder commandTimingOut(String commandPrefix, Duration after) {
+            builder.commandTimingOut(commandPrefix, after);
+            return this;
+        }
+
         /// A command that succeeds with the given output. For example `podman container exists`, which the simulation otherwise answers with "no" for commands it does not model.
         public SimulationBuilder commandSucceeding(String commandPrefix, String stdout) {
             builder.scriptCommand(commandPrefix,

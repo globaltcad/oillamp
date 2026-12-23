@@ -384,14 +384,26 @@ final class ProblemCatalogUtil {
     // ─── podman ────────────────────────────────────────────────────────────────────────────
 
     /// The package is installed but the program did not answer — a broken or shadowed install.
-    static LampProblem podmanUnusable(String detail) {
-        return error(PODMAN_UNUSABLE, "Podman is installed but did not respond",
-                detail,
+    /// @param asked the command podman gave no usable answer to, and what came of it
+    static LampProblem podmanUnusable(Optional<Evidence.Command> asked) {
+        String command = asked.map(it -> String.join(" ", it.argv())).orElse("podman version --format json");
+        LampProblem problem = error(PODMAN_UNUSABLE, "Podman is installed but did not respond",
+                "`" + command + "` did not produce a usable answer"
+              + asked.flatMap(it -> theError(it.stderrTail())).map(it -> ": " + it).orElse(""),
                 "oillamp asks podman for its version and configuration before using it; a podman "
               + "that cannot answer cannot run the sandbox either")
-            .withFix(Fix.run("see what it says", "podman version"))
+            .withFix(Fix.run("see what it says; if it only takes long, the computer may be busy, so try again in a moment",
+                             command))
             .withFix(Fix.of("check that the podman on PATH is the distribution's, not a stale "
                           + "binary in ~/.local/bin or /usr/local/bin"));
+        return asked.map(problem::withEvidence).orElse(problem);
+    }
+
+    /// The line of `stderr` that says what went wrong: podman's `Error:` line, or else the first
+    /// that is not one of the warnings podman logs before it, which are often harmless.
+    private static Optional<String> theError(String stderr) {
+        return stderr.lines().filter(line -> line.startsWith("Error:")).findFirst()
+            .or(() -> stderr.lines().filter(line -> !line.isBlank() && !line.contains("level=warning")).findFirst());
     }
 
     static LampProblem podmanTooOld(String found, String required) {

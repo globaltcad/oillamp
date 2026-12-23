@@ -147,9 +147,14 @@ final class HostPlanUtil {
 
     private static Tuple<LampProblem> podmanProblems(HostFacts facts) {
         Tuple<LampProblem> problems = Tuple.of(LampProblem.class);
+        if (facts.userns() instanceof UserNameSpaceFacts.Fails failure) {
+            problems = problems.add(failure.apparmorRestricted()
+                    ? ProblemCatalogUtil.apparmorBlocked(failure.evidence())
+                    : ProblemCatalogUtil.usernsBroken(failure.evidence()));
+        }
+        // Without user namespaces podman answers nothing, and that is then all there is to say.
         if (facts.podman().isEmpty())
-            return problems.add(ProblemCatalogUtil.podmanUnusable(
-                    "`podman version --format json` did not produce a usable answer"));
+            return problems.isEmpty() ? problems.add(ProblemCatalogUtil.podmanUnusable(facts.podmanSilence())) : problems;
 
         PodmanFacts podman = facts.podman().get();
         if (!podman.isAtLeastMinimum())
@@ -160,11 +165,8 @@ final class HostPlanUtil {
         if (podman.copiesEveryLayer())
             problems = problems.add(ProblemCatalogUtil.podmanStorageSlow());
 
-        if (facts.userns() instanceof UserNameSpaceFacts.Fails failure) {
-            problems = problems.add(failure.apparmorRestricted()
-                    ? ProblemCatalogUtil.apparmorBlocked(failure.evidence())
-                    : ProblemCatalogUtil.usernsBroken(failure.evidence()));
-        }
+        if (facts.userns() instanceof UserNameSpaceFacts.Unanswered(var evidence))
+            problems = problems.add(ProblemCatalogUtil.podmanUnusable(Optional.of(evidence)));
         return problems;
     }
 

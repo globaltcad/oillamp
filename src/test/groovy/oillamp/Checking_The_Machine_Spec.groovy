@@ -10,6 +10,7 @@ import spock.lang.TempDir
 import spock.lang.Title
 
 import java.nio.file.Path
+import java.time.Duration
 
 @Title('Checking the machine')
 @Narrative('''
@@ -352,6 +353,72 @@ class Checking_The_Machine_Spec extends Specification {
             var problem = outcome.errors().find { it.code().value() == 'OIL-PODMAN-005' }
             problem.title().contains('did not respond')
             problem.fixes().any { it.description().contains('PATH') }
+    }
+
+    def '`oillamp doctor` blames nothing else when `#command` gives no answer: #what'() {
+        reportInfo """
+            Oillamp asks podman three things: its version, its configuration, and to try out a user
+            namespace. On a busy machine podman can take long to answer. A `podman info` that took
+            too long was once read as a podman that does not run rootless, `OIL-PODMAN-002`, and a
+            user would look for a fault their podman does not have. A slow `podman unshare true` would
+            likewise be blamed on AppArmor, on every Ubuntu that has its restriction switched on.
+
+            Without an answer, oillamp knows nothing about podman but that. So it reports
+            `OIL-PODMAN-005`, names the command that got no answer, and suggests to try again.
+        """
+        given: 'a healthy podman, but for one command'
+            host.machine { late ? it.commandTimingOut(command, Duration.ofSeconds(30)) : it.commandFailing(command, 125, 'Error: database is locked') }
+
+        when: '`oillamp doctor` is run'
+            var outcome = host.oillamp.run('doctor')
+
+        then: 'it reports only that podman did not respond'
+            outcome.errors()*.code()*.value() == ['OIL-PODMAN-005']
+
+        and: 'it names the command and what came of it, and says to try again'
+            var problem = outcome.errors().first()
+            problem.whatHappened().contains(command)
+            problem.whatHappened().contains(late ? 'no answer within 30 seconds' : 'database is locked')
+            problem.fixes().any { it.description().contains('try again') && it.command().get().startsWith(command) }
+
+        where:
+            command               | late
+            'podman version'      | true
+            'podman info'         | true
+            'podman info'         | false
+            'podman unshare true' | true
+            what = late ? 'it takes too long' : 'it fails'
+    }
+
+    def 'When podman fails at every question, `oillamp doctor` tells #cause from the other causes'() {
+        reportInfo """
+            Without user namespaces, podman 5 fails at everything, even at `podman version`. So does
+            a podman that cannot read its configuration. The remedies have nothing in common, and
+            both can happen on an Ubuntu with its AppArmor restriction switched on, so the setting
+            alone does not tell them apart. What podman says does.
+
+            Podman may log warnings before its error. They are not the cause, so the problem quotes
+            the error.
+        """
+        given: 'an Ubuntu with the AppArmor restriction, whose podman fails at every question'
+            host.machine {
+                it.userNamespacesBlockedByAppArmor()
+                        .commandFailing('podman version', 125, stderr)
+                        .commandFailing('podman info', 125, stderr)
+                        .commandFailing('podman unshare true', 125, stderr)
+            }
+
+        when: '`oillamp doctor` is run'
+            var outcome = host.oillamp.run('doctor')
+
+        then: 'it reports the one cause, and nothing else'
+            outcome.errors()*.code()*.value() == [code]
+            outcome.errors().first().whatHappened().contains(says)
+
+        where:
+            cause                    | stderr                                                                                   || code             | says
+            'AppArmor'               | 'cannot clone: Operation not permitted\nError: cannot re-exec process'                   || 'OIL-PODMAN-004' | 'apparmor_restrict_unprivileged_userns'
+            'a broken configuration' | 'time=now level=warning msg="no systemd session"\nError: cannot parse containers.conf' || 'OIL-PODMAN-005' | 'answer: Error: cannot parse containers.conf'
     }
 
     def 'When podman uses its slow `vfs` storage driver, `oillamp at` warns before it builds the sandbox image, and carries on'() {

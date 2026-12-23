@@ -2435,7 +2435,7 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-PODMAN-002` | podman is not rootless. |
 | `OIL-PODMAN-003` | `podman unshare true` fails. |
 | `OIL-PODMAN-004` | Ubuntu's AppArmor restriction on user namespaces blocks podman. |
-| `OIL-PODMAN-005` | podman is installed but did not answer when asked for its version. |
+| `OIL-PODMAN-005` | podman is installed but gave no usable answer to `podman version` or `podman info`, or did not finish `podman unshare true`, within 30 seconds. |
 | `OIL-PODMAN-006` | podman uses the `vfs` storage driver, which is slow and stores every image layer as a full copy (a warning; oillamp carries on). |
 | `OIL-SKILLS-001` | Warning: a `[[skills]]` repository could not be pulled, and the skills pulled earlier are used, if any; or its folder could not be read. |
 | `OIL-SKILLS-002` | Warning: a name in the `include` of a `[[skills]]` entry matches no skill of the repository. |

@@ -26,11 +26,15 @@ final class HostProbeUtil {
     private HostProbeUtil() {}
 
     private static final Duration QUICK = Duration.ofSeconds(5);
+    /// How long podman gets to answer. It answers in well under a second on an idle machine, but
+    /// can take many on one that is busy, or whose disk is slow; that is no reason to refuse it.
+    private static final Duration PATIENT = Duration.ofSeconds(30);
 
     static HostFacts probe(Machine machine, Path lampPathHint) {
         OsRelease os = probeOsRelease(machine);
         UserInfo user = probeUser(machine);
-        Optional<PodmanFacts> podman = probePodman(machine);
+        PodmanAnswer answer = probePodman(machine);
+        Optional<PodmanFacts> podman = answer.facts();
         GraphicalSession session = probeSession(machine);
         ValueSet<String> installed = probeInstalledPackages(machine, os.family());
 
@@ -43,7 +47,8 @@ final class HostProbeUtil {
                 probeOfferedPackages(machine, os.family(), installed),
                 probeSubIds(machine, user),
                 podman,
-                probeUserNamespaces(machine, podman),
+                answer.silence(),
+                probeUserNamespaces(machine, answer),
                 machine.readSystemFile(Path.of("/sys/fs/selinux/enforce")).isPresent(),
                 probeTerminals(machine),
                 probeGpu(machine),
@@ -186,39 +191,75 @@ final class HostProbeUtil {
         return Optional.empty();
     }
 
-    private static Optional<PodmanFacts> probePodman(Machine machine) {
-        Machine.Outcome version = machine.run(
-                Machine.Command.of("podman", "version", "--format", "json").withTimeout(QUICK));
-        if (!version.succeeded()) return Optional.empty();
-        Machine.Outcome info = machine.run(
-                Machine.Command.of("podman", "info", "--format", "json").withTimeout(QUICK));
+    /// What podman said about itself, or, where a command gave no usable answer, that command and
+    /// what came of it. One of the two is always there.
+    ///
+    /// @param isAbsentOrTooSlow there is no podman, or it did not answer in time, so asking it
+    ///                          more would tell nothing, or only take as long again
+    private record PodmanAnswer(Optional<PodmanFacts> facts, Optional<LampProblem.Evidence.Command> silence,
+                                boolean isAbsentOrTooSlow) {
+        static PodmanAnswer none(Machine.Command command, Machine.Outcome outcome) {
+            return new PodmanAnswer(Optional.empty(), Optional.of(evidence(command, outcome)),
+                    !(outcome instanceof Machine.Outcome.Finished));
+        }
+    }
+
+    /// Only an answer says anything about podman. Without one, nothing is assumed about it, such
+    /// as that it runs as root, because the user would look for a fault that is not there.
+    private static PodmanAnswer probePodman(Machine machine) {
+        Machine.Command askVersion = Machine.Command.of("podman", "version", "--format", "json").withTimeout(PATIENT);
+        Machine.Outcome version = machine.run(askVersion);
+        if (!version.succeeded()) return PodmanAnswer.none(askVersion, version);
+        Machine.Command askInfo = Machine.Command.of("podman", "info", "--format", "json").withTimeout(PATIENT);
+        Machine.Outcome info = machine.run(askInfo);
+        if (!info.succeeded()) return PodmanAnswer.none(askInfo, info);
+        Machine.Command asked = askVersion;
+        Machine.Outcome answered = version;
         try {
             JsonNode versionNode = JsonUtil.READER.readTree(version.output());
             String versionText = versionNode.path("Client").path("Version").asText("0");
-            JsonNode infoNode = info.succeeded() ? JsonUtil.READER.readTree(info.output()) : JsonUtil.object();
+            asked = askInfo;
+            answered = info;
+            JsonNode infoNode = JsonUtil.READER.readTree(info.output());
             JsonNode host = infoNode.path("host");
-            return Optional.of(new PodmanFacts(
+            return new PodmanAnswer(Optional.of(new PodmanFacts(
                     versionText,
                     host.path("security").path("rootless").asBoolean(false),
                     host.path("ociRuntime").path("name").asText("unknown"),
                     infoNode.path("store").path("graphDriverName").asText("unknown"),
-                    host.path("cgroupVersion").asText("v2").equals("v2") ? 2 : 1));
+                    host.path("cgroupVersion").asText("v2").equals("v2") ? 2 : 1)), Optional.empty(), false);
         } catch (com.fasterxml.jackson.core.JacksonException e) {
-            return Optional.empty();
+            return PodmanAnswer.none(asked, answered);
         }
     }
 
-    private static UserNameSpaceFacts probeUserNamespaces(Machine machine, Optional<PodmanFacts> podman) {
-        if (podman.isEmpty()) return new UserNameSpaceFacts.Works();   // nothing to test yet; HostPhase probes again after installing
-        Machine.Outcome outcome = machine.run(
-                Machine.Command.of("podman", "unshare", "true").withTimeout(QUICK));
+    /// What podman and the programs it calls say when they cannot make a user namespace.
+    private static final Tuple<String> NAMESPACE_ERRORS = Tuple.of(String.class,
+            "cannot clone", "user namespace", "cannot set up namespace", "newuidmap", "newgidmap");
+
+    /// Tries a user namespace, also where podman answered its questions with an error: without
+    /// user namespaces podman 5 fails at everything, `podman version` included. But so does a podman
+    /// that cannot read its configuration, so there only an error about namespaces counts.
+    private static UserNameSpaceFacts probeUserNamespaces(Machine machine, PodmanAnswer answer) {
+        if (answer.isAbsentOrTooSlow()) return new UserNameSpaceFacts.Works();   // nothing to test; HostPhase probes again after installing
+        Machine.Command command = Machine.Command.of("podman", "unshare", "true").withTimeout(PATIENT);
+        Machine.Outcome outcome = machine.run(command);
         if (outcome.succeeded()) return new UserNameSpaceFacts.Works();
+        if (outcome instanceof Machine.Outcome.TimedOut)
+            return new UserNameSpaceFacts.Unanswered(evidence(command, outcome));
+        if (answer.facts().isEmpty() && NAMESPACE_ERRORS.none(outcome.errorOutput()::contains))
+            return new UserNameSpaceFacts.Works();   // the same trouble podman's other answers show
         boolean apparmor = machine
                 .readSystemFile(Path.of("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"))
                 .map(String::trim).filter("1"::equals).isPresent();
-        return new UserNameSpaceFacts.Fails(new LampProblem.Evidence.Command(
-                Tuple.of(String.class, "podman", "unshare", "true"),
-                outcome.exitCode(), tail(outcome.errorOutput(), 10), Duration.ZERO), apparmor);
+        return new UserNameSpaceFacts.Fails(evidence(command, outcome), apparmor);
+    }
+
+    private static LampProblem.Evidence.Command evidence(Machine.Command command, Machine.Outcome outcome) {
+        String said = outcome instanceof Machine.Outcome.TimedOut late
+                ? "no answer within " + late.after().toSeconds() + " seconds"
+                : tail(outcome.errorOutput(), 10);
+        return new LampProblem.Evidence.Command(command.argv(), outcome.exitCode(), said, Duration.ZERO);
     }
 
     private static Tuple<TerminalCandidate> probeTerminals(Machine machine) {

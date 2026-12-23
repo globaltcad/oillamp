@@ -1911,6 +1911,9 @@ final class SimulatedMachine implements Machine {
             deadEndpoints.add(socketFileName);
         }
         void windowRefusing(String executable) { refusedWindows.add(executable); }
+        void commandTimingOut(String prefix, Duration after) {
+            scriptedCommands.put(prefix, new Outcome.TimedOut(after, ""));
+        }
         void commandFailing(String prefix, int exitCode, String stderr) {
             scriptedCommands.put(prefix,
                     new Outcome.Finished(exitCode, "", stderr, Duration.ofMillis(5)));
@@ -1984,7 +1987,7 @@ final class SimulatedMachine implements Machine {
                         "cgroupVersion":"v2"},"store":{"graphDriverName":"%s"}}
                         """.formatted(rootless, ociRuntime, storageDriver));
                 if (usernsWorks) script("podman unshare true", "");
-                else scriptedCommands.put("podman unshare true", new Outcome.Finished(1, "",
+                else scriptedCommands.putIfAbsent("podman unshare true", new Outcome.Finished(1, "",
                         apparmorRestricted
                             ? "Error: cannot clone: Operation not permitted\n"
                             + "user namespaces are not enabled in /proc/sys/user/max_user_namespaces\n"
