@@ -838,6 +838,13 @@ public final class GeniesBackend implements Genies {
             saveAccess(id, access, access.saved().withAgui(access.draft().agui()));
     }
 
+    /// As [#saveHostAccess], for the ACP part alone: `[acp]`.
+    @Override public void saveAcp(UUID id) {
+        HostAccess access = state.get().find(id).orElseThrow().hostAccess();
+        if (canSaveAccess(id, access))
+            saveAccess(id, access, access.saved().withAcp(access.draft().acp()));
+    }
+
     @Override public void addAguiLogin(UUID id) {
         HostAccess access = state.get().find(id).orElseThrow().hostAccess();
         HostAccess.AguiLogin form = access.aguiLogin();

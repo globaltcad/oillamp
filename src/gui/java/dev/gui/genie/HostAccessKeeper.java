@@ -104,6 +104,7 @@ public final class HostAccessKeeper {
                     if (!saved.withWebOf(wanted).equals(saved)) clean = clean.withWebOf(saved);
                     if (!saved.mcpServers().equals(wanted.mcpServers())) clean = clean.withMcpServers(saved.mcpServers());
                     if (!saved.agui().equals(wanted.agui())) clean = clean.withAgui(saved.agui());
+                    if (!saved.acp().equals(wanted.acp())) clean = clean.withAcp(saved.acp());
                     return refreshed(it.withDraft(clean), written, kept).withBusy(false);
                 });
                 done.accept(true);
@@ -128,6 +129,7 @@ public final class HostAccessKeeper {
         if (access.webChanged()) draft = draft.withWebOf(access.draft());
         if (access.mcpChanged()) draft = draft.withMcpServers(access.draft().mcpServers());
         if (access.aguiChanged()) draft = draft.withAgui(access.draft().agui());
+        if (access.acpChanged()) draft = draft.withAcp(access.draft().acp());
         return access.readAs(true, saved).withDraft(draft).withBusy(access.busy()).withUserWideMcp(
             LampApiConversionUtil.mcpServers(config.network().userWideMcp(), Map.of()))
             .withAguiIdentity(config.agui().identity());

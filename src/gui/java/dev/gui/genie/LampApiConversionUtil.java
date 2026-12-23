@@ -19,6 +19,7 @@ import dev.gui.model.Schedule;
 import dev.gui.pi.PiEvent;
 import dev.lamp.Lamp;
 import dev.cli.LampEvent;
+import dev.cli.LampAcpConversations;
 import dev.cli.LampConfig;
 import dev.cli.LampAguiClient;
 import dev.cli.LampAguiServer;
@@ -268,7 +269,15 @@ final class LampApiConversionUtil {
                 network.forwards().mapTo(HostAccess.Forward.class, forward ->
                     new HostAccess.Forward(forward.name(), forward.port(), forward.target()))))
             .withMcpServers(mcpServers(network.mcp(), pasted))
-            .withAgui(agui(agui));
+            .withAgui(agui(agui))
+            .withAcp(acp(config.acp()));
+    }
+
+    /// An `[acp]` table, as the page shows it.
+    private static HostAccess.Acp acp(LampConfig.Acp acp) {
+        return new HostAccess.Acp(acp.clientMayConnect(), HostAccess.AcpConversations.valueOf(acp.clientMaySeeConversations().name()),
+            acp.clientMaySendPictures(), acp.clientMaySendFileContents(), acp.clientMayApproveHostAccess(),
+            HostAccess.lines(acp.clientMayProvideMcpServers()));
     }
 
     /// An `[agui]` table, as the page shows it.
@@ -356,6 +365,15 @@ final class LampApiConversionUtil {
                 changed(HostAccess.lines(priorAgui.origins()), HostAccess.lines(agui.origins())),
                 changed(HostAccess.lines(priorAgui.hosts()), hosts)));
         }
+        var priorAcp = saved.acp();
+        var acp = wanted.acp();
+        if (!priorAcp.equals(acp))
+            patch = patch.withAcp(new LampConfig.AcpPatch(
+                changed(priorAcp.connect(), acp.connect()),
+                changed(priorAcp.conversations(), acp.conversations()).map(it -> LampAcpConversations.valueOf(it.name())),
+                changed(priorAcp.pictures(), acp.pictures()), changed(priorAcp.fileContents(), acp.fileContents()),
+                changed(priorAcp.approveHostAccess(), acp.approveHostAccess()),
+                changed(HostAccess.lines(priorAcp.mcpServers()), HostAccess.lines(acp.mcpServers()))));
         return patch;
     }
 

@@ -100,6 +100,8 @@ public record GeniesState(
         MCP,
         /// Whether other chat apps may talk to it while it is awake: `[agui]`.
         AGUI,
+        /// What an editor that works with it over ACP may do: `[acp]`.
+        ACP,
         /// The model it answers with: the one every genie shares, or one of its own. Genies keeps
         /// this itself, and not in the lamp's `oillamp.toml`.
         MODEL

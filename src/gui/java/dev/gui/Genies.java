@@ -222,6 +222,11 @@ public interface Genies {
     /// [dev.gui.model.HostAccess.Rules#aguiMistake()].
     void saveAgui(UUID genie);
 
+    /// Writes the `[acp]` table the ACP part of the genie's access page shows into its lamp: what
+    /// an editor that works with it may do. The other tables stay as the file has them, and on
+    /// the page as the user left them. Only while it sleeps.
+    void saveAcp(UUID genie);
+
     /// Makes a login for a chat app from the genie's [dev.gui.model.HostAccess#aguiLogin()], and
     /// adds it to the AG-UI part's draft, to be saved with the part: the username, and the
     /// SHA-256 of the token a chat app makes from the username and the password. The form
