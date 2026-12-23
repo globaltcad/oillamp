@@ -126,7 +126,7 @@ class GeniesStage {
     /// Opens a page: chat, actions, schedule, history, host access, notifications or settings.
     void page(String name) { state = state.withPage(constant(GeniesState.Page, name)) }
 
-    /// Opens a part of the access page: host, web, mcp, agui or model.
+    /// Opens a part of the access page: host, web, mcp, agui, acp or model.
     void access(String part) {
         page('host access')
         state = state.withAccessTab(constant(GeniesState.AccessTab, part))
@@ -370,6 +370,12 @@ python3 chart.py --by quarter --out ~/outbox/chart.png
     /// Other chat apps may talk to the genie: off, local, anywhere or open, with a token made.
     void otherApps(String serving) {
         changeRules { it.withAgui(it.agui().withServe(constant(HostAccess.Serving, serving)).withToken('9f86d081' * 8).withHosts(serving == 'open' ? 'genie.example.com' : '')) }
+    }
+
+    /// What an editor may do with the genie: all it can be allowed, or none, as it may not connect.
+    void editors(String which) {
+        changeRules { it.withAcp(which == 'none' ? it.acp().withConnect(false)
+            : it.acp().withConversations(HostAccess.AcpConversations.ALL).withMcpServers('jetbrains_air_ide')) }
     }
 
     /// The genie uses a model of its own rather than the shared one.

@@ -139,8 +139,9 @@ public record HostAccess(
     /// @param mcpServers          the lamp's own MCP servers, `[[network.mcp]]`, each with the
     ///                            token the user pasted for it, which Genies keeps apart
     /// @param agui                whether other chat apps may talk to it while it is awake: `[agui]`
+    /// @param acp                 what an editor that works with it over ACP may do: `[acp]`
     public record Rules(May may, Guards guards, String readAllowlist, String changeAllowlist, String checkerInstructions, Web web,
-                        Network network, Tuple<McpServer> mcpServers, Agui agui) {
+                        Network network, Tuple<McpServer> mcpServers, Agui agui, Acp acp) {
 
         /// What oillamp's file says when nobody changed it: off, with the checker among the
         /// guards should it be turned on, and the whole home folder in both allowlists; and
@@ -150,25 +151,26 @@ public record HostAccess(
         /// The host access and the web servers, with the other tables as oillamp's file has them
         /// when nobody changed them.
         public Rules(May may, Guards guards, String readAllowlist, String changeAllowlist, String checkerInstructions, Web web) {
-            this(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, Network.DEFAULTS, Tuple.of(McpServer.class), Agui.DEFAULTS);
+            this(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, Network.DEFAULTS, Tuple.of(McpServer.class), Agui.DEFAULTS, Acp.DEFAULTS);
         }
 
-        public Rules withMay(May may)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withGuards(Guards guards)                        { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withReadAllowlist(String readAllowlist)          { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withChangeAllowlist(String changeAllowlist)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withCheckerInstructions(String checkerInstructions) { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withWeb(Web web)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withNetwork(Network network)                     { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withMcpServers(Tuple<McpServer> mcpServers)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
-        public Rules withAgui(Agui agui)                              { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui); }
+        public Rules withMay(May may)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withGuards(Guards guards)                        { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withReadAllowlist(String readAllowlist)          { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withChangeAllowlist(String changeAllowlist)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withCheckerInstructions(String checkerInstructions) { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withWeb(Web web)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withNetwork(Network network)                     { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withMcpServers(Tuple<McpServer> mcpServers)      { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withAgui(Agui agui)                              { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
+        public Rules withAcp(Acp acp)                                 { return new Rules(may, guards, readAllowlist, changeAllowlist, checkerInstructions, web, network, mcpServers, agui, acp); }
 
         /// With `server` in place of the one at `index`.
         public Rules withMcpServer(int index, McpServer server) { return withMcpServers(mcpServers.setAt(index, server)); }
 
         /// These rules with the `[host_access]` table of `other`.
         public Rules withHostAccessOf(Rules other) {
-            return new Rules(other.may, other.guards, other.readAllowlist, other.changeAllowlist, other.checkerInstructions, web, network, mcpServers, agui);
+            return new Rules(other.may, other.guards, other.readAllowlist, other.changeAllowlist, other.checkerInstructions, web, network, mcpServers, agui, acp);
         }
 
         /// These rules with the tables of the Web part, `[web]` and `[network]`, of `other`.
@@ -377,14 +379,15 @@ public record HostAccess(
     }
 
     /// The parts of the page whose changes are not saved yet, in the order of their buttons:
-    /// [GeniesState.AccessTab#HOST], [GeniesState.AccessTab#WEB], [GeniesState.AccessTab#MCP] and
-    /// [GeniesState.AccessTab#AGUI]. Empty when the page shows what the lamp has.
+    /// [GeniesState.AccessTab#HOST], [GeniesState.AccessTab#WEB], [GeniesState.AccessTab#MCP],
+    /// [GeniesState.AccessTab#AGUI] and [GeniesState.AccessTab#ACP]. Empty when the page shows what the lamp has.
     public Tuple<GeniesState.AccessTab> unsaved() {
         var parts = Tuple.of(GeniesState.AccessTab.class);
         if (hostAccessChanged()) parts = parts.add(GeniesState.AccessTab.HOST);
         if (webChanged()) parts = parts.add(GeniesState.AccessTab.WEB);
         if (mcpChanged()) parts = parts.add(GeniesState.AccessTab.MCP);
         if (aguiChanged()) parts = parts.add(GeniesState.AccessTab.AGUI);
+        if (acpChanged()) parts = parts.add(GeniesState.AccessTab.ACP);
         return parts;
     }
 
@@ -415,6 +418,13 @@ public record HostAccess(
     /// With the `[agui]` table on the page as the lamp's file has it, and the others as the user
     /// left them.
     public HostAccess withoutAguiChanges() { return withDraft(draft.withAgui(saved.agui())); }
+
+    /// Whether the page shows an `[acp]` table the lamp's file does not have yet: the ACP part.
+    public boolean acpChanged() { return !draft.acp().equals(saved.acp()); }
+
+    /// With the `[acp]` table on the page as the lamp's file has it, and the others as the user
+    /// left them.
+    public HostAccess withoutAcpChanges() { return withDraft(draft.withAcp(saved.acp())); }
 
     /// With `servers` as the user-wide MCP servers, which every lamp of the user gets.
     public HostAccess withUserWideMcp(Tuple<McpServer> servers) { return new HostAccess(read, lamp, saved, draft, busy, problem, webPorts, servers, aguiServer, wakeWaits, aguiWay, aguiLogin, aguiIdentity); }
@@ -969,6 +979,50 @@ public record HostAccess(
         }
 
         @Override public String toString() { return "AguiToken[sha256=" + sha256 + "]"; }
+    }
+
+    // ─── ACP ───────────────────────────────────────────────────────────────────────────────
+
+    /// Which of the genie's conversations an editor may see, open, rename and delete:
+    /// `client_may_see_conversations` in `[acp]`.
+    public enum AcpConversations {
+        /// Those begun over ACP, by whichever editor.
+        BEGUN_OVER_ACP,
+        /// Also those begun in Genies, at a terminal or in a chat app.
+        ALL
+    }
+
+    /// What an editor, or another program on this computer that works with the genie over the
+    /// Agent Client Protocol with `oillamp acp`, may do: the `[acp]` table of the lamp's file.
+    /// oillamp takes every value of these, so nothing here keeps the table from being saved.
+    ///
+    /// @param connect           `client_may_connect`: whether one may work with the genie at all.
+    ///                          Without it, the others are kept and not used
+    /// @param conversations     `client_may_see_conversations`
+    /// @param pictures          `client_may_send_pictures`: whether a prompt may have pictures
+    /// @param fileContents      `client_may_send_file_contents`: whether a prompt may have the
+    ///                          contents of files, and not only links to them
+    /// @param approveHostAccess `client_may_approve_host_access`: whether the editor asks the user
+    ///                          about the genie's requests to this computer too
+    /// @param mcpServers        `client_may_provide_mcp_servers`, one per line: the names of the
+    ///                          editor's MCP servers the genie may use. They run on this computer,
+    ///                          outside the sandbox and the guards of its host access
+    public record Acp(boolean connect, AcpConversations conversations, boolean pictures, boolean fileContents,
+                      boolean approveHostAccess, String mcpServers) {
+
+        /// What a lamp's file says when nobody changed it.
+        public static final Acp DEFAULTS = new Acp(true, AcpConversations.BEGUN_OVER_ACP, true, true, true, "");
+
+        public Acp withConnect(boolean connect)                      { return new Acp(connect, conversations, pictures, fileContents, approveHostAccess, mcpServers); }
+        public Acp withConversations(AcpConversations conversations) { return new Acp(connect, conversations, pictures, fileContents, approveHostAccess, mcpServers); }
+        public Acp withPictures(boolean pictures)                    { return new Acp(connect, conversations, pictures, fileContents, approveHostAccess, mcpServers); }
+        public Acp withFileContents(boolean fileContents)            { return new Acp(connect, conversations, pictures, fileContents, approveHostAccess, mcpServers); }
+        public Acp withApproveHostAccess(boolean approveHostAccess)  { return new Acp(connect, conversations, pictures, fileContents, approveHostAccess, mcpServers); }
+        public Acp withMcpServers(String mcpServers)                 { return new Acp(connect, conversations, pictures, fileContents, approveHostAccess, mcpServers); }
+
+        /// Whether an editor that connects may give the genie MCP servers of its own, which lead
+        /// out of the sandbox: the page warns about it.
+        public boolean leadsOutOfTheSandbox() { return connect && !lines(mcpServers).isEmpty(); }
     }
 
     // ─── the AG-UI server that runs ────────────────────────────────────────────────────────
