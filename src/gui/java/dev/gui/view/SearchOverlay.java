@@ -281,12 +281,12 @@ final class SearchOverlay {
                 .withTooltip(Viewable.of(String.class, open, words, (it, chat) ->
                     it ? chat.CLOSE_THE_SEARCH_ESCAPE() : chat.FIND_IN_THE_CONVERSATION_CTRL_F()
                 ))
-                // Lit with brass while the search is open, as the bell is while it shows the notifications.
-                .withStyle(Themed.of(open, theme), (themed, it) -> it
+                // Pressed in while the search is open.
+                .withStyle(Themed.of(open, theme), (themed, it) -> Look.pressedIn(themed.item(), themed.palette(), it)
                     .prefSize(24, 24).minSize(24, 24).maxSize(24, 24)
                     .padding(0)
                     .borderRadius(7)
-                    .icon(SignSvgUtil.sign(SignSvgUtil.SEARCH, themed.item() ? themed.palette().BRASS() : themed.palette().SUBTEXT(), themed.palette()))
+                    .icon(SignSvgUtil.sign(SignSvgUtil.SEARCH, Look.ink(themed.item(), themed.palette(), themed.palette().SUBTEXT()), themed.palette()))
                 )
                 // Clicked, it leaves the keyboard where it was, to give it back there on closing.
                 .peek(it -> it.setFocusable(false))

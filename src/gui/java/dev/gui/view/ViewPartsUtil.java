@@ -28,7 +28,9 @@ import dev.gui.model.Genie;
 import dev.gui.model.Lang;
 import dev.gui.model.Palette;
 
+import sprouts.From;
 import sprouts.Val;
+import sprouts.Var;
 import sprouts.Viewable;
 import swingtree.UI;
 import swingtree.UIForAnySwing;
@@ -200,14 +202,17 @@ final class ViewPartsUtil {
     ///
     /// Swing closes an open menu on a press anywhere outside it, before the button hears of the
     /// press. So the button notes when its menu closed, and the press that closed it opens nothing.
-    static void toggleBelow(InputEvent pressed, Supplier<JPopupMenu> menu) {
+    ///
+    /// @param open whether the menu is open, which this keeps up to date for the button's looks
+    static void toggleBelow(InputEvent pressed, Var<Boolean> open, Supplier<JPopupMenu> menu) {
         if (!(pressed.getComponent() instanceof JComponent button)) return;
         if (Objects.equals(button.getClientProperty(MENU_CLOSED_AT), pressed.getWhen())) return;
         JPopupMenu shown = menu.get();
         shown.addPopupMenuListener(new PopupMenuListener() {
-            @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) {}
+            @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) { open.set(From.VIEW, true); }
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
                 button.putClientProperty(MENU_CLOSED_AT, EventQueue.getMostRecentEventTime());
+                open.set(From.VIEW, false);
             }
             @Override public void popupMenuCanceled(PopupMenuEvent event) {}
         });

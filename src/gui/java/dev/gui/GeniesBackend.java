@@ -901,7 +901,7 @@ public final class GeniesBackend implements Genies {
 
     /// Leaving the page keeps the settings.
     @Override public void settingsDone() {
-        state.update(From.VIEW, it -> it.withPage(GeniesState.Page.CHAT));
+        state.update(From.VIEW, it -> it.withSettingsShown(false));
     }
 
     /// Asks the service `settings` name for its models, off Swing's event thread, the way the
