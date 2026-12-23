@@ -216,10 +216,9 @@ final class Look extends StyleSheet {
         ));
         // The schedule: choices as chips, the days of a calendar, jobs as tiles, and times.
         add(type(AbstractButton.class).group(Skin.CHIP), it ->
-            lit(hover, it
-                .backgroundColor(p.TRANSPARENT())
+            lit(hover, outlined(p, it)
                 .foregroundColor(p.TEXT())
-                .borderRadius(999)
+                .borderRadius(chipArc(p))
                 .border(1, p.BORDER())
                 .padding(5, 12, 5, 12)
                 .componentFont(f -> f.family(fonts.FONT()).size(12).color(p.TEXT()))
@@ -266,6 +265,9 @@ final class Look extends StyleSheet {
     // In an etched palette the light falls from the top left, on everything alike: what stands out
     // has its upper left edges lit and its lower right ones in shade, and what is stamped into the
     // surface the other way round. The surfaces themselves stay matt.
+    //
+    // Depth is for what the user works with: what can be pressed stands out, what is on is pressed
+    // in, and what can be typed in is stamped. What is only read stays flat.
 
     /// `it`, a button of `ground`: in an etched palette standing out a little; flat otherwise.
     static <C extends JComponent> ComponentStyleDelegate<C> raised(Palette p, Color ground, ComponentStyleDelegate<C> it) {
@@ -285,6 +287,38 @@ final class Look extends StyleSheet {
             );
     }
 
+    /// `it`, a button that is only an outline: standing out like the others in an etched palette,
+    /// and with no ground of its own otherwise.
+    static <C extends JComponent> ComponentStyleDelegate<C> outlined(Palette p, ComponentStyleDelegate<C> it) {
+        return p.ETCHED() ? raised(p, p.RAISED(), it) : it.backgroundColor(p.TRANSPARENT());
+    }
+
+    /// `it`, what the parts of a switch stand on: in an etched palette a plate that stands out, with
+    /// the chosen part pressed into it as a [#part]; otherwise a well the chosen part is lit in.
+    static <C extends JComponent> ComponentStyleDelegate<C> plate(Palette p, ComponentStyleDelegate<C> it) {
+        return p.ETCHED() ? raised(p, p.RAISED(), it) : it.backgroundColor(p.SMOKE());
+    }
+
+    /// `it`, a part of a switch, `on` while it is the chosen one.
+    static <C extends JComponent> ComponentStyleDelegate<C> part(boolean on, Palette p, ComponentStyleDelegate<C> it) {
+        if (p.ETCHED()) return pressedIn(on, p, it.backgroundColor(p.TRANSPARENT()));
+        return it.backgroundColor(on ? p.RAISED() : p.TRANSPARENT());
+    }
+
+    /// How round a chip is: as round as can be, or in an etched palette just round enough for its
+    /// height, as a shadow in it follows its corners and would fill it otherwise.
+    static int chipArc(Palette p) {
+        return p.ETCHED() ? 22 : 999;
+    }
+
+    /// `it`, a chip, `on` while it is chosen: lit, or in an etched palette pressed in.
+    static <C extends JComponent> ComponentStyleDelegate<C> chip(boolean on, Palette p, ComponentStyleDelegate<C> it) {
+        // Said either way: a button keeps the weight it had where nothing gives it another.
+        if (!on) return it.componentFont(f -> f.weight(1f));
+        ComponentStyleDelegate<C> chosen = p.ETCHED() ? pressedIn(true, p, it) : it.backgroundColor(p.YOURS()).border(1, p.FLAME());
+        return chosen.componentFont(f -> f.color(p.TEXT()).weight(2f));
+    }
+
     /// `it`, a button that shows something, or keeps it shown: pressed in while `on`, for as long
     /// as what it shows is there, and as it is otherwise. Its ground is darker, and its border, if it
     /// has one, is lit with brass. In an etched palette its ground also lies lower than what is
@@ -296,15 +330,18 @@ final class Look extends StyleSheet {
             .backgroundColor(ContrastUtil.mix(p.SMOKE(), Color.BLACK, p.isDark() ? 0.22 : 0.05))
             .borderColor(p.BRASS());
         if (!p.ETCHED()) return flat;
-        Color none = p.TRANSPARENT();
-        return flat
-            // What made it stand out does so no longer.
-            .gradient("matt", g -> g.colors(none, none))
-            .shadow("lit edge", s -> s.color(none))
+        return level(p, flat)
             .shadow("cut", s -> s
                 .color(new Color(0, 0, 0, p.isDark() ? 130 : 60))
                 .offset(1, 1).blurRadius(3).spreadRadius(0).isInset(true)
             );
+    }
+
+    /// `it`, a button that stands out no longer, as one that cannot be pressed for now.
+    static <C extends JComponent> ComponentStyleDelegate<C> level(Palette p, ComponentStyleDelegate<C> it) {
+        if (!p.ETCHED()) return it;
+        Color none = p.TRANSPARENT();
+        return it.gradient("matt", g -> g.colors(none, none)).shadow("lit edge", s -> s.color(none));
     }
 
     /// What the sign of a button that can be [#pressedIn] is drawn in: brass while it is, and
@@ -315,7 +352,7 @@ final class Look extends StyleSheet {
 
     /// `it`, a field with a border: in an etched palette stamped into the surface, with the shadow of
     /// its upper left edges on its floor; as it is otherwise.
-    private static <C extends JComponent> ComponentStyleDelegate<C> stamped(Palette p, ComponentStyleDelegate<C> it) {
+    static <C extends JComponent> ComponentStyleDelegate<C> stamped(Palette p, ComponentStyleDelegate<C> it) {
         if (!p.ETCHED()) return it;
         Color shade = ContrastUtil.mix(p.BORDER(), Color.BLACK, p.isDark() ? 0.45 : 0.14);
         Color lit = ContrastUtil.mix(p.BORDER(), Color.WHITE, p.isDark() ? 0.08 : 0.45);

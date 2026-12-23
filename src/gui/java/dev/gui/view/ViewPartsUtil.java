@@ -75,7 +75,7 @@ final class ViewPartsUtil {
     /// The well shared by the switches between a genie's pages and between its Access tabs.
     static UIForBox<JBox> pageSwitch(Val<Palette> palette) {
         return box("ins " + PAGE_SWITCH_INSET + ", gap " + PAGE_SWITCH_GAP)
-            .withStyle(palette, (p, it) -> it.backgroundColor(p.SMOKE()).border(PAGE_SWITCH_BORDER, p.BORDER()).borderRadius(11));
+            .withStyle(palette, (p, it) -> Look.plate(p, it).border(PAGE_SWITCH_BORDER, p.BORDER()).borderRadius(11));
     }
 
     /// A segment of a page switch. Keep the weight fixed when selection must not resize the
@@ -88,11 +88,10 @@ final class ViewPartsUtil {
                 var now = themed.item();
                 Palette p = themed.palette();
                 Color ink = now.shown() ? p.TEXT() : p.SUBTEXT();
-                return it
+                return Look.part(now.shown(), p, it)
                     .borderRadius(9)
                     .padding(4, PAGE_SWITCH_BUTTON_INSET, 4, PAGE_SWITCH_BUTTON_INSET)
                     .icon(SignSvgUtil.sign(now.changed() ? SignSvgUtil.marked(sign, Optional.of(p.FLAME())) : sign, ink, p))
-                    .backgroundColor(now.shown() ? p.RAISED() : p.TRANSPARENT())
                     .componentFont(f -> f.family(themed.fonts().FONT()).size(PAGE_SWITCH_FONT_SIZE)
                         .weight(fixedWeight || now.shown() ? 2f : 1f).color(ink));
             });
@@ -327,7 +326,8 @@ final class ViewPartsUtil {
             box().withLayout(inARow.viewAs(Layout.class, it -> it ? PARTS_IN_A_ROW : PARTS_ONE_UNDER_THE_OTHER))
             .withStyle(Themed.of(changeable, theme), (can, it) -> {
                 Palette p = can.palette();
-                return it.backgroundColor(p.SMOKE()).border(1, can.item() ? p.BORDER() : p.SMOKE()).borderRadius(11);
+                // What cannot be changed cannot be pressed either, so it lies flat.
+                return (can.item() ? Look.plate(p, it).border(1, p.BORDER()) : it.backgroundColor(p.SMOKE()).border(1, p.SMOKE())).borderRadius(11);
             });
         for (Choice<T> choice : choices) {
             UIForButton<JButton> part = part(theme, choice.words(), chosen.viewAs(Boolean.class, it -> it.equals(choice.value())), changeable, () -> choose.accept(choice.value()));
@@ -353,10 +353,9 @@ final class ViewPartsUtil {
             .withStyle(Themed.of(looks, theme), (themed, it) -> {
                 Part part = themed.item();
                 Palette p = themed.palette();
-                return it
+                return (part.changeable() ? Look.part(part.chosen(), p, it) : it.backgroundColor(part.chosen() ? p.CARD() : p.TRANSPARENT()))
                     .borderRadius(9)
                     .padding(4, 12, 4, 12)
-                    .backgroundColor(!part.chosen() ? p.TRANSPARENT() : part.changeable() ? p.RAISED() : p.CARD())
                     .cursor(part.changeable() ? UI.Cursor.HAND : UI.Cursor.DEFAULT)
                     .componentFont(f -> f
                         .family(themed.fonts().FONT())

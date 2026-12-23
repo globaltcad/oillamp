@@ -465,10 +465,11 @@ final class NetworkPart {
                 .withHorizontalScrollBarPolicy(UI.Active.NEVER)
                 .withStyle(Themed.of(page.changeable, theme), (themed, it) -> {
                     Palette p = themed.palette();
-                    return it
+                    var box = it
                         .backgroundColor(themed.item() ? p.CARD() : p.SMOKE())
                         .border(1, themed.item() ? p.BORDER() : p.SMOKE())
                         .borderRadius(10);
+                    return themed.item() ? Look.stamped(p, box) : box;
                 })
                 .add(
                     textArea(text).group(Skin.INPUT).peek(ViewPartsUtil::softWrap)

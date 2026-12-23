@@ -1112,12 +1112,11 @@ public final class GeniesView extends JPanel {
                 Bell bell = themed.item();
                 Palette p = themed.palette();
                 Color pen = Look.ink(bell.open(), p, bell.needsALook() ? p.TEXT() : p.SUBTEXT());
-                return Look.pressedIn(bell.open(), p, it
+                return Look.pressedIn(bell.open(), p, Look.outlined(p, it)
                     .prefSize(30, 30).minSize(30, 30).maxSize(30, 30)
                     .padding(0)
                     .borderRadius(15)
                     .border(1, p.BORDER())
-                    .backgroundColor(p.TRANSPARENT())
                     .icon(SignSvgUtil.sign(SignSvgUtil.bell(bell.needsALook() && !bell.open() ? Optional.of(p.FLAME()) : Optional.empty()), pen, p)));
             })
             .onClick(_ -> toggleNotifications());
@@ -2237,10 +2236,9 @@ public final class GeniesView extends JPanel {
             .withStyle(Themed.of(on, theme), (themed, it) -> {
                 var lit = themed.item();
                 Palette p = themed.palette();
-                return it
+                return Look.part(lit, p, it)
                     .borderRadius(9)
                     .padding(3, 10, 3, 10)
-                    .backgroundColor(lit ? p.RAISED() : p.TRANSPARENT())
                     .componentFont(f -> f.family(themed.fonts().FONT()).size(12).weight(lit ? 2f : 1f).color(lit ? p.TEXT() : p.SUBTEXT()));
             });
     }
