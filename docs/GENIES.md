@@ -481,8 +481,9 @@ oillamp refuses leaves the old one, and the editor says why in oillamp's words.
 oillamp saves a genie's home, its files with its conversations, and the lamp's `oillamp.toml`
 as they are: when the lamp is lit, before a run if something changed since the last save, after
 every run, when the lamp goes out, and when the user saves by hand. A save that finds nothing
-changed makes nothing. Each save is a moment the genie can go back to. Its schedule is not part of
-one: it is kept in the lamp, outside the home, and stays as it is.
+changed makes nothing. Each save is a moment the genie can go back to. Its schedule is part
+of one: going back, or moving to another branch, brings back the jobs of then. A job that runs once
+and already has does not run again.
 
 **The page** lists the moments newest first, day by day, under "now", on a rail like the
 schedule's week: what each was, such as "Answered: Plot the sales figures", "before the big
