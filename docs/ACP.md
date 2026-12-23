@@ -180,6 +180,9 @@ client_may_provide_mcp_servers = [] # For example: ["jetbrains_air_ide"]
 | `client_may_approve_host_access` | a wrong click in the editor lets the agent act on your computer | you want to decide in the terminal only |
 | `client_may_provide_mcp_servers` | **the agent acts on your computer, outside the sandbox** | (off unless you name a server) |
 
+In Genies, the ACP tab of a genie's Access page has the same settings. It can save them only while the
+genie sleeps, as `oillamp config <dir> apply` refuses while a session runs.
+
 The server reads the table with each request, so a change needs no restart. A prompt the agent works on
 already is finished under the settings it began with. When the file has a mistake, clients are refused
 until it is put right, so a misspelt restriction is never taken for none. `oillamp config <dir> check` finds mistakes.

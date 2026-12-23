@@ -6347,6 +6347,329 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        /// The ACP part's title.
+        public String CODE_EDITORS() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Code editors";
+                case GERMAN -> "Code-Editoren";
+                case SPANISH -> "Editores de código";
+                case JAPANESE -> "コードエディター";
+                case CHINESE -> "代码编辑器";
+            };
+        }
+
+        /// The ACP part's button.
+        public String ACP() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "ACP";
+                case GERMAN -> "ACP";
+                case SPANISH -> "ACP";
+                case JAPANESE -> "ACP";
+                case CHINESE -> "ACP";
+            };
+        }
+
+        /// The ACP part's button's tooltip.
+        public String ACP_EDITORS_THAT_WORK_WITH_THE_GENIE() {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "ACP: code editors that work with the agent";
+                    case GERMAN -> "ACP: Code-Editoren, die mit dem Agenten arbeiten";
+                    case SPANISH -> "ACP: editores de código que trabajan con el agente";
+                    case JAPANESE -> "ACP：エージェントと作業するコードエディター";
+                    case CHINESE -> "ACP：与智能体协作的代码编辑器";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> "ACP: code editors that work with the genie";
+                case GERMAN -> "ACP: Code-Editoren, die mit dem Dschinn arbeiten";
+                case SPANISH -> "ACP: editores de código que trabajan con el genio";
+                case JAPANESE -> "ACP：ジーニーと作業するコードエディター";
+                case CHINESE -> "ACP：与精灵协作的代码编辑器";
+            };
+        }
+
+        public String ACP_LETS_EDITORS_WORK_WITH_IT(String genie) {
+            if (lang.tone() == Tone.TECHNICAL) {
+                return switch (lang.spoken()) {
+                    case ENGLISH -> "With ACP, a code editor on this computer, such as IntelliJ IDEA or Zed, can work with " + genie + " while it is running. Here you decide what an editor may do.";
+                    case GERMAN -> "Mit ACP kann ein Code-Editor auf diesem Rechner, etwa IntelliJ IDEA oder Zed, mit " + genie + " arbeiten, solange es läuft. Hier bestimmst du, was ein Editor darf.";
+                    case SPANISH -> "Con ACP, un editor de código de este equipo, como IntelliJ IDEA o Zed, puede trabajar con " + genie + " mientras está en marcha. Aquí decides qué puede hacer un editor.";
+                    case JAPANESE -> "ACP を使うと、IntelliJ IDEA や Zed など、このコンピューターのコードエディターが、実行中の " + genie + " と作業できます。エディターに何を許すかをここで決めます。";
+                    case CHINESE -> "借助 ACP，这台电脑上的代码编辑器（如 IntelliJ IDEA 或 Zed）可以在 " + genie + " 运行时与它协作。在这里决定编辑器可以做什么。";
+                };
+            }
+            return switch (lang.spoken()) {
+                case ENGLISH -> "With ACP, a code editor on this computer, such as IntelliJ IDEA or Zed, can work with " + genie + " while it is awake. Here you decide what an editor may do.";
+                case GERMAN -> "Mit ACP kann ein Code-Editor auf diesem Rechner, etwa IntelliJ IDEA oder Zed, mit " + genie + " arbeiten, solange er wach ist. Hier bestimmst du, was ein Editor darf.";
+                case SPANISH -> "Con ACP, un editor de código de este equipo, como IntelliJ IDEA o Zed, puede trabajar con " + genie + " mientras está despierto. Aquí decides qué puede hacer un editor.";
+                case JAPANESE -> "ACP を使うと、IntelliJ IDEA や Zed など、このコンピューターのコードエディターが、起きている " + genie + " と作業できます。エディターに何を許すかをここで決めます。";
+                case CHINESE -> "借助 ACP，这台电脑上的代码编辑器（如 IntelliJ IDEA 或 Zed）可以在 " + genie + " 醒着时与它协作。在这里决定编辑器可以做什么。";
+            };
+        }
+
+        public String HOW_AN_EDITOR_CONNECTS() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "How an editor connects";
+                case GERMAN -> "Wie sich ein Editor verbindet";
+                case SPANISH -> "Cómo se conecta un editor";
+                case JAPANESE -> "エディターの接続方法";
+                case CHINESE -> "编辑器如何连接";
+            };
+        }
+
+        public String THE_EDITOR_STARTS_THIS_COMMAND(String command) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "The editor starts this command itself: " + command;
+                case GERMAN -> "Der Editor startet diesen Befehl selbst: " + command;
+                case SPANISH -> "El editor ejecuta él mismo este comando: " + command;
+                case JAPANESE -> "エディターが自分でこのコマンドを実行します：" + command;
+                case CHINESE -> "编辑器会自行启动这条命令：" + command;
+            };
+        }
+
+        public String ADD_IT_TO_THE_EDITOR_AS_A_CUSTOM_AGENT() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Add it to the editor as a custom agent, with the full path of the oillamp program.";
+                case GERMAN -> "Trag ihn im Editor als eigenen Agenten ein, mit dem vollständigen Pfad des Programms oillamp.";
+                case SPANISH -> "Añádelo al editor como agente personalizado, con la ruta completa del programa oillamp.";
+                case JAPANESE -> "oillamp プログラムのフルパスを付けて、カスタムエージェントとしてエディターに追加してください。";
+                case CHINESE -> "请在编辑器中把它添加为自定义智能体，并写上 oillamp 程序的完整路径。";
+            };
+        }
+
+        public String THE_EDITOR_MUST_HAVE_ITS_WORKSPACE_OPEN(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "The project open in the editor must be the workspace of " + genie + ", or a folder in it. Any other is refused.";
+                case GERMAN -> "Das im Editor geöffnete Projekt muss der Arbeitsordner (workspace) von " + genie + " sein oder ein Ordner darin. Jedes andere wird abgelehnt.";
+                case SPANISH -> "El proyecto abierto en el editor debe ser el espacio de trabajo (workspace) de " + genie + " o una carpeta dentro de él. Cualquier otro se rechaza.";
+                case JAPANESE -> "エディターで開くプロジェクトは、" + genie + " のワークスペース（workspace）か、その中のフォルダーでなければなりません。それ以外は拒否されます。";
+                case CHINESE -> "编辑器中打开的项目必须是 " + genie + " 的工作区（workspace）或其中的文件夹，其他项目会被拒绝。";
+            };
+        }
+
+        public String THERE_IS_NO_PASSWORD_BUT_NO_PORT_EITHER() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "There is no password: any program you run on this computer can connect. Nothing on the network can, as it listens on no port.";
+                case GERMAN -> "Es gibt kein Passwort: Jedes Programm, das du auf diesem Rechner startest, kann sich verbinden. Aus dem Netzwerk geht es nicht, denn es lauscht auf keinem Port.";
+                case SPANISH -> "No hay contraseña: cualquier programa que ejecutes en este equipo puede conectarse. Desde la red no se puede, porque no escucha en ningún puerto.";
+                case JAPANESE -> "パスワードはありません。このコンピューターであなたが実行するどのプログラムも接続できます。ポートを開かないため、ネットワークからは接続できません。";
+                case CHINESE -> "没有密码：你在这台电脑上运行的任何程序都可以连接。它不监听任何端口，因此无法从网络连接。";
+            };
+        }
+
+        public String MAY_EDITORS_CONNECT() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "MAY EDITORS CONNECT";
+                case GERMAN -> "DÜRFEN SICH EDITOREN VERBINDEN";
+                case SPANISH -> "PUEDEN CONECTARSE LOS EDITORES";
+                case JAPANESE -> "エディターの接続を許可";
+                case CHINESE -> "编辑器可以连接吗";
+            };
+        }
+
+        public String EDITORS_CAN_GIVE_IT_WORK(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Any editor on this computer can give " + genie + " work.";
+                case GERMAN -> "Jeder Editor auf diesem Rechner kann " + genie + " Arbeit geben.";
+                case SPANISH -> "Cualquier editor de este equipo puede darle trabajo a " + genie + ".";
+                case JAPANESE -> "このコンピューターのどのエディターも " + genie + " に作業を頼めます。";
+                case CHINESE -> "这台电脑上的任何编辑器都可以给 " + genie + " 派活。";
+            };
+        }
+
+        public String EVERY_EDITOR_IS_REFUSED() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Every editor is refused. The other settings here are kept, and count again once editors may connect.";
+                case GERMAN -> "Jeder Editor wird abgelehnt. Die übrigen Einstellungen hier bleiben erhalten und gelten wieder, sobald sich Editoren verbinden dürfen.";
+                case SPANISH -> "Se rechaza a todos los editores. Los demás ajustes de aquí se conservan y vuelven a contar cuando los editores puedan conectarse.";
+                case JAPANESE -> "すべてのエディターを拒否します。ここの他の設定は残り、接続を許可すると再び有効になります。";
+                case CHINESE -> "拒绝所有编辑器。这里的其他设置会保留，允许连接后重新生效。";
+            };
+        }
+
+        public String WHICH_CONVERSATIONS_MAY_THEY_SEE() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "WHICH CONVERSATIONS THEY SEE";
+                case GERMAN -> "WELCHE GESPRÄCHE SIE SEHEN";
+                case SPANISH -> "QUÉ CONVERSACIONES VEN";
+                case JAPANESE -> "見える会話";
+                case CHINESE -> "可以看到哪些对话";
+            };
+        }
+
+        /// The conversations begun over ACP, a part of the switch.
+        public String BEGUN_IN_AN_EDITOR() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "From editors";
+                case GERMAN -> "Aus Editoren";
+                case SPANISH -> "De editores";
+                case JAPANESE -> "エディターのもの";
+                case CHINESE -> "来自编辑器";
+            };
+        }
+
+        /// Every conversation, a part of the switch.
+        public String ALL_CONVERSATIONS() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "All";
+                case GERMAN -> "Alle";
+                case SPANISH -> "Todas";
+                case JAPANESE -> "すべて";
+                case CHINESE -> "全部";
+            };
+        }
+
+        public String ONLY_CONVERSATIONS_BEGUN_IN_AN_EDITOR() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "They see, open, rename and delete only conversations begun in an editor, whichever it was.";
+                case GERMAN -> "Sie sehen, öffnen, benennen und löschen nur Gespräche, die in einem Editor begannen, egal in welchem.";
+                case SPANISH -> "Solo ven, abren, renombran y borran las conversaciones empezadas en un editor, sea cual sea.";
+                case JAPANESE -> "エディターで始めた会話だけを、どのエディターのものでも、表示、再開、名前の変更、削除できます。";
+                case CHINESE -> "只能查看、打开、重命名和删除在编辑器中开始的对话，不论是哪个编辑器。";
+            };
+        }
+
+        public String ALSO_CONVERSATIONS_BEGUN_ELSEWHERE() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "They see, open, rename and delete every conversation, also those begun in this app, at a terminal or in a chat app.";
+                case GERMAN -> "Sie sehen, öffnen, benennen und löschen jedes Gespräch, auch solche aus dieser App, einem Terminal oder einer Chat-App.";
+                case SPANISH -> "Ven, abren, renombran y borran todas las conversaciones, también las empezadas en esta app, en un terminal o en una app de chat.";
+                case JAPANESE -> "このアプリ、ターミナル、チャットアプリで始めたものも含め、すべての会話を表示、再開、名前の変更、削除できます。";
+                case CHINESE -> "可以查看、打开、重命名和删除所有对话，包括在本应用、终端或聊天应用中开始的对话。";
+            };
+        }
+
+        public String MAY_THEY_SEND_PICTURES() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "MAY THEY SEND PICTURES";
+                case GERMAN -> "DÜRFEN SIE BILDER SENDEN";
+                case SPANISH -> "PUEDEN ENVIAR IMÁGENES";
+                case JAPANESE -> "画像の送信を許可";
+                case CHINESE -> "可以发送图片吗";
+            };
+        }
+
+        public String PICTURES_REACH_THE_MODEL_SERVICE(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Pictures you add to a message, such as screenshots, reach " + genie + " and its model service.";
+                case GERMAN -> "Bilder, die du einer Nachricht beifügst, etwa Bildschirmfotos, gelangen zu " + genie + " und zum Modelldienst.";
+                case SPANISH -> "Las imágenes que añades a un mensaje, como capturas de pantalla, llegan a " + genie + " y a su servicio de modelos.";
+                case JAPANESE -> "スクリーンショットなど、メッセージに付けた画像は " + genie + " とそのモデルサービスに届きます。";
+                case CHINESE -> "你在消息中添加的图片（如截图）会发送给 " + genie + " 及其模型服务。";
+            };
+        }
+
+        public String A_MESSAGE_WITH_A_PICTURE_IS_REFUSED() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "A message with a picture is refused.";
+                case GERMAN -> "Eine Nachricht mit einem Bild wird abgelehnt.";
+                case SPANISH -> "Un mensaje con una imagen se rechaza.";
+                case JAPANESE -> "画像を含むメッセージは拒否されます。";
+                case CHINESE -> "包含图片的消息会被拒绝。";
+            };
+        }
+
+        public String MAY_THEY_SEND_THE_CONTENTS_OF_FILES() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "MAY THEY SEND FILE CONTENTS";
+                case GERMAN -> "DÜRFEN SIE DATEIINHALTE SENDEN";
+                case SPANISH -> "PUEDEN ENVIAR EL CONTENIDO DE ARCHIVOS";
+                case JAPANESE -> "ファイル内容の送信を許可";
+                case CHINESE -> "可以发送文件内容吗";
+            };
+        }
+
+        public String FILE_CONTENTS_REACH_THE_MODEL_SERVICE(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "The editor decides which files it sends, from anywhere on this computer. They reach " + genie + " and its model service.";
+                case GERMAN -> "Der Editor entscheidet, welche Dateien er sendet, von überall auf diesem Rechner. Sie gelangen zu " + genie + " und zum Modelldienst.";
+                case SPANISH -> "El editor decide qué archivos envía, de cualquier lugar de este equipo. Llegan a " + genie + " y a su servicio de modelos.";
+                case JAPANESE -> "どのファイルを送るかは、このコンピューターのどこにあるものでも、エディターが決めます。内容は " + genie + " とそのモデルサービスに届きます。";
+                case CHINESE -> "由编辑器决定发送哪些文件，它们可以来自这台电脑的任何位置，并会发送给 " + genie + " 及其模型服务。";
+            };
+        }
+
+        public String ONLY_LINKS_TO_FILES_ARE_TAKEN(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "A message with a file's contents is refused. A link to a file is still taken, and " + genie + " reads the file itself if it is in its sandbox.";
+                case GERMAN -> "Eine Nachricht mit Dateiinhalten wird abgelehnt. Ein Link auf eine Datei geht weiterhin, und " + genie + " liest die Datei selbst, wenn sie in der Sandbox liegt.";
+                case SPANISH -> "Un mensaje con el contenido de un archivo se rechaza. Un enlace a un archivo sí se acepta, y " + genie + " lee el archivo por su cuenta si está en su sandbox.";
+                case JAPANESE -> "ファイルの内容を含むメッセージは拒否されます。ファイルへのリンクは使え、サンドボックス内にあれば " + genie + " が自分で読みます。";
+                case CHINESE -> "包含文件内容的消息会被拒绝。文件链接仍可使用，如果文件在沙箱中，" + genie + " 会自行读取。";
+            };
+        }
+
+        public String MAY_THEY_ASK_YOU_ABOUT_HOST_ACCESS() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "MAY THEY ASK YOU ABOUT HOST ACCESS";
+                case GERMAN -> "DÜRFEN SIE DICH ZUM RECHNERZUGRIFF FRAGEN";
+                case SPANISH -> "PUEDEN PREGUNTARTE POR EL ACCESO AL EQUIPO";
+                case JAPANESE -> "ホストアクセスの確認を許可";
+                case CHINESE -> "可以就主机访问询问你吗";
+            };
+        }
+
+        public String THE_EDITOR_ASKS_YOU_TOO(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "When " + genie + " asks to do something on this computer while working for an editor, you can allow it there too. Choose No if your editor answers such questions by itself.";
+                case GERMAN -> "Wenn " + genie + " bei der Arbeit für einen Editor etwas auf diesem Rechner tun möchte, kannst du es auch dort erlauben. Wähle Nein, wenn dein Editor solche Fragen selbst beantwortet.";
+                case SPANISH -> "Cuando " + genie + " pide hacer algo en este equipo mientras trabaja para un editor, también puedes permitirlo allí. Elige No si tu editor responde solo a esas preguntas.";
+                case JAPANESE -> "エディターのために作業中の " + genie + " がこのコンピューターで何かしたいとき、エディターでも許可できます。エディターがこうした確認に自動で答える場合は「いいえ」を選んでください。";
+                case CHINESE -> "当 " + genie + " 为编辑器工作时请求在这台电脑上执行操作，你也可以在编辑器中允许。如果你的编辑器会自动回答这类问题，请选“否”。";
+            };
+        }
+
+        public String THE_EDITOR_NEVER_ASKS_YOU(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Only this app asks you when " + genie + " wants to do something on this computer.";
+                case GERMAN -> "Nur diese App fragt dich, wenn " + genie + " etwas auf diesem Rechner tun möchte.";
+                case SPANISH -> "Solo esta app te pregunta cuando " + genie + " quiere hacer algo en este equipo.";
+                case JAPANESE -> genie + " がこのコンピューターで何かしたいとき、確認するのはこのアプリだけです。";
+                case CHINESE -> genie + " 想在这台电脑上执行操作时，只有本应用会询问你。";
+            };
+        }
+
+        public String MCP_SERVERS_THEY_MAY_BRING() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "MCP SERVERS THEY MAY BRING";
+                case GERMAN -> "MCP-SERVER, DIE SIE MITBRINGEN DÜRFEN";
+                case SPANISH -> "SERVIDORES MCP QUE PUEDEN APORTAR";
+                case JAPANESE -> "エディターが持ち込める MCP サーバー";
+                case CHINESE -> "编辑器可以带来哪些 MCP 服务器";
+            };
+        }
+
+        public String AN_EDITOR_CAN_BRING_TOOLS_NAME_THE_SERVERS_IT_MAY_USE(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "An editor can bring tools of its own, such as a search through the open project. Name the MCP servers whose tools " + genie + " may use, one per line, such as jetbrains_air_ide. Any other is left out, and the chat in the editor says so.";
+                case GERMAN -> "Ein Editor kann eigene Werkzeuge mitbringen, etwa eine Suche im geöffneten Projekt. Nenne die MCP-Server, deren Werkzeuge " + genie + " nutzen darf, einen pro Zeile, etwa jetbrains_air_ide. Jeder andere bleibt außen vor, und der Chat im Editor sagt es.";
+                case SPANISH -> "Un editor puede aportar herramientas propias, como una búsqueda en el proyecto abierto. Nombra los servidores MCP cuyas herramientas puede usar " + genie + ", uno por línea, como jetbrains_air_ide. Cualquier otro queda fuera, y el chat del editor lo dice.";
+                case JAPANESE -> "エディターは、開いているプロジェクトの検索など、独自のツールを持ち込めます。" + genie + " が使ってよい MCP サーバーの名前を、jetbrains_air_ide のように 1 行に 1 つ書いてください。それ以外は使われず、エディターのチャットにその旨が出ます。";
+                case CHINESE -> "编辑器可以带来自己的工具，例如在打开的项目中搜索。请写下 " + genie + " 可以使用其工具的 MCP 服务器名称，每行一个，如 jetbrains_air_ide。其他服务器不会被使用，编辑器的聊天中会说明。";
+            };
+        }
+
+        public String THESE_SERVERS_RUN_OUTSIDE_THE_SANDBOX() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "These run outside the sandbox";
+                case GERMAN -> "Diese laufen außerhalb der Sandbox";
+                case SPANISH -> "Estos se ejecutan fuera del sandbox";
+                case JAPANESE -> "サンドボックスの外で動きます";
+                case CHINESE -> "它们在沙箱之外运行";
+            };
+        }
+
+        public String IT_CAN_USE_ALL_THEIR_TOOLS_AND_NOBODY_ASKS_YOU(String genie) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> genie + " can use all their tools on this computer, with your rights. No network rule and no guard of the host access applies, and nobody asks you first.";
+                case GERMAN -> genie + " kann alle ihre Werkzeuge auf diesem Rechner nutzen, mit deinen Rechten. Keine Netzwerkregel und keine Prüfung des Rechnerzugriffs gilt, und niemand fragt dich vorher.";
+                case SPANISH -> genie + " puede usar todas sus herramientas en este equipo, con tus permisos. No se aplica ninguna regla de red ni ningún control del acceso al equipo, y nadie te pregunta antes.";
+                case JAPANESE -> genie + " は、このコンピューター上であなたの権限で、これらのツールをすべて使えます。ネットワークのルールもホストアクセスの保護も適用されず、事前の確認もありません。";
+                case CHINESE -> genie + " 可以在这台电脑上以你的权限使用它们的所有工具。网络规则和主机访问的保护都不适用，也不会事先询问你。";
+            };
+        }
+
         /// The model part's button and title.
         public String MODEL() {
             return switch (lang.spoken()) {

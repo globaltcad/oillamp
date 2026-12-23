@@ -51,6 +51,8 @@ import static swingtree.UI.*;
 ///   may read, the folders it may read and change, and the instructions for the checker.
 /// - **Web**: from its `[web]` table, which web servers in its sandbox this computer's browser
 ///   may open.
+/// - **MCP**, **AG-UI**, **ACP** and **Model**: see [McpPart], [AguiPart], [AcpPart] and
+///   [OwnModelPart].
 ///
 /// Genies writes them into the genie's lamp as they are; see [HostAccess]. Each part saves its
 /// own tables, with a row of its own at its foot; what the user changed on another part waits
@@ -119,6 +121,13 @@ final class HostAccessPage {
      *      web pages, names        12        12      6       6        6
      *      saving                  12        12     12      12       12
      *
+     *      ACP
+     *      what ACP is             12        12     12      12       12
+     *      whether editors connect 12        12     12      12       12
+     *      each other setting      12, 6 or 4, by the page's width: see below
+     *      their MCP servers       12 or 8, by the page's width: see below
+     *      saving                  12        12     12      12       12
+     *
      *  The Web part reads as a connection goes: out of the sandbox, through the switch and the
      *  rules, or past them by a forward; then in, from the browser, to the web servers; and
      *  last, what the log keeps of it all. Its network parts are [NetworkPart]'s, which says
@@ -145,6 +154,20 @@ final class HostAccessPage {
      *  and 4 from NARROWER_FROM. The names the server
      *  answers to show only while it is open to other machines, as only such a server has
      *  them. Its parts are [AguiPart]'s.
+     *
+     *  On the ACP part, whether editors may connect stands on top, in a row of its own, as
+     *  nothing uses the others without it. The others follow in the order of the lamp's file:
+     *  four switches of a size, then the list of MCP servers, which takes what is left of its
+     *  row, so that no row has a hole and its warning has room. Its parts are [AcpPart]'s.
+     *
+     *      from THREE_SETTINGS_FROM    [may editors connect                     ]
+     *                                  [conversations] [pictures] [file contents]
+     *                                  [host access  ] [MCP servers             ]
+     *      from TWO_SETTINGS_FROM      [may editors connect                     ]
+     *                                  [conversations     ] [pictures           ]
+     *                                  [file contents     ] [host access        ]
+     *                                  [MCP servers                             ]
+     *      narrower                    one under the other
      *
      *  Each switch has its heading above it and what the chosen part means under it. Its parts
      *  stand in a row on a page at least as wide as their row, in the widest of the languages,
@@ -255,6 +278,20 @@ final class HostAccessPage {
     static int columnWidth(int width) { return widthOf(width, evenSpan(width)); }
     static int narrowColumnWidth(int width) { return widthOf(width, narrowSpan(width)); }
     static int wideColumnWidth(int width) { return widthOf(width, wideSpan(width)); }
+
+    /// From these widths of the page, small settings stand three and two side by side.
+    private static final int THREE_SETTINGS_FROM = 960;
+    private static final int TWO_SETTINGS_FROM = 620;
+    private static final FlowCell SETTING = column(HostAccessPage::settingSpan);
+
+    /// What a row of settings has left beside one of them, or the whole row where two fill it.
+    private static final FlowCell REST_OF_THE_SETTINGS = column(width -> width < THREE_SETTINGS_FROM ? 12 : 8);
+
+    private static int settingSpan(int width) { return width < TWO_SETTINGS_FROM ? 12 : width < THREE_SETTINGS_FROM ? 6 : 4; }
+
+    /// The width, as [#widthOf] has it, of the column a small setting stands in.
+    static int settingColumnWidth(int width) { return widthOf(width, settingSpan(width)); }
+
     private static final int PAGE_LEFT = 4 - Look.CANAL;
     private static final int PAGE_RIGHT = 4;
     private static final int TITLE_HELP_GAP = Explanation.GAP;
@@ -385,6 +422,8 @@ final class HostAccessPage {
     private final McpPart mcp;
     /// The AG-UI part, which alone holds a token just made, until it forgets it.
     private final AguiPart agui;
+    /// The ACP part: what an editor that works with the genie may do.
+    private final AcpPart acp;
     /// The model part: the genie's own model, or the app default.
     private final OwnModelPart ownModel;
     /// Where the user is. Navigation closes inline editors and masks any revealed token.
@@ -430,6 +469,7 @@ final class HostAccessPage {
         network = new NetworkPart(this);
         mcp = new McpPart(this);
         agui = new AguiPart(this);
+        acp = new AcpPart(this);
         ownModel = new OwnModelPart(this);
         selectedGenie = state.viewAs(UUID.class, GeniesState::selected);
         selectedPage = state.viewAs(GeniesState.Page.class, GeniesState::page);
@@ -477,6 +517,7 @@ final class HostAccessPage {
         page = web(page, shows(GeniesState.AccessTab.WEB));
         page = mcp(page, shows(GeniesState.AccessTab.MCP));
         page = agui(page, shows(GeniesState.AccessTab.AGUI));
+        page = acp(page, shows(GeniesState.AccessTab.ACP));
         page = model(page, shows(GeniesState.AccessTab.MODEL));
         return
             scrollPane(conf -> conf.fitWidth(true)).group(Skin.PAGE).withEmptyBorder(0)
@@ -612,6 +653,22 @@ final class HostAccessPage {
             )
             .add(WHOLE, agui.advanced().isVisibleIf(shown))
             .add(WHOLE, saving(Part.of(GeniesState.AccessTab.AGUI)).isVisibleIf(shown));
+    }
+
+    /// What an editor that works with the genie may do, the part [GeniesState.AccessTab#ACP],
+    /// added to `page` under its top, and shown while `shown` holds: what ACP is, a setting for
+    /// each value of the `[acp]` table, and the row that saves them into it.
+    private UIForPanel<JPanel> acp(UIForPanel<JPanel> page, Val<Boolean> shown) {
+        return
+            page
+            .add(WHOLE, UI.box("ins 0, fillx").isVisibleIf(shown).add("growx, wmin 0", acp.whatItIs()))
+            .add(WHOLE, acp.mayConnect().isVisibleIf(shown))
+            .add(SETTING, acp.whichConversations().isVisibleIf(shown))
+            .add(SETTING, acp.maySendPictures().isVisibleIf(shown))
+            .add(SETTING, acp.maySendFileContents().isVisibleIf(shown))
+            .add(SETTING, acp.mayApproveHostAccess().isVisibleIf(shown))
+            .add(REST_OF_THE_SETTINGS, acp.mayProvideMcpServers().isVisibleIf(shown))
+            .add(WHOLE, saving(Part.of(GeniesState.AccessTab.ACP)).isVisibleIf(shown));
     }
 
     /// The model the genie answers with, the part [GeniesState.AccessTab#MODEL], added to `page`
@@ -842,6 +899,8 @@ final class HostAccessPage {
             new Part(GeniesState.AccessTab.WEB, SignSvgUtil.WEB, Lang.HostAccessPage::WEB, Lang.HostAccessPage::WEB_ACCESS, Lang.HostAccessPage::WEB_ACCESS_WHERE_ITS_SANDBOX_MAY_CONNECT_TO_AND_WHICH_WEB_SERVERS_YOUR_BROWSER_MAY_OPEN, HostAccess::webChanged, HostAccess.Rules::webMistake, HostAccess::withoutWebChanges, Genies::saveWeb),
             new Part(GeniesState.AccessTab.MCP, SignSvgUtil.MCP, Lang.HostAccessPage::MCP, Lang.HostAccessPage::MCP_SERVERS, Lang.HostAccessPage::MCP_SERVERS_TOOLS_FROM_SERVICES_ELSEWHERE, HostAccess::mcpChanged, HostAccess.Rules::mcpMistake, HostAccess::withoutMcpChanges, Genies::saveMcp),
             new Part(GeniesState.AccessTab.AGUI, SignSvgUtil.AGUI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI, Lang.HostAccessPage::AG_UI_OTHER_CHAT_APPS_THAT_TALK_TO_THE_GENIE, HostAccess::aguiChanged, HostAccess.Rules::aguiMistake, HostAccess::withoutAguiChanges, Genies::saveAgui),
+            // oillamp takes whatever the part can say, so it never has a mistake.
+            new Part(GeniesState.AccessTab.ACP, SignSvgUtil.ACP, Lang.HostAccessPage::ACP, Lang.HostAccessPage::CODE_EDITORS, Lang.HostAccessPage::ACP_EDITORS_THAT_WORK_WITH_THE_GENIE, HostAccess::acpChanged, _ -> Optional.empty(), HostAccess::withoutAcpChanges, Genies::saveAcp),
             // Genies keeps it itself: nothing to save, so it never has changes, a mistake, or anything to undo.
             new Part(GeniesState.AccessTab.MODEL, SignSvgUtil.MODEL, Lang.HostAccessPage::MODEL, Lang.HostAccessPage::MODEL, Lang.HostAccessPage::MODEL_WHICH_MODEL_THE_GENIE_ANSWERS_WITH, _ -> false, _ -> Optional.empty(), UnaryOperator.identity(), (_, _) -> { })
         );
@@ -938,20 +997,24 @@ final class HostAccessPage {
                 Viewable.of(String.class, guards, pageWords, HostAccessPage::meaning)
             )
             .add(
-                panel("fill, wrap 2, ins 12 14 12 14, gap 10 4", "[][grow]")
-                .isVisibleIf(unchecked)
-                .withStyle(palette, (p, it) -> it.backgroundColor(p.TROUBLE_WASH()).border(2, p.TROUBLE()).borderRadius(12))
-                .add("top, spany 2", label("⚠").withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(20).color(now.palette().TROUBLE()))))
-                .add("growx, wmin 0", ViewPartsUtil.words(theme, pageWords.viewAsString(Lang.HostAccessPage::COMMANDS_RUN_UNCHECKED), 13, 2f, Palette::TROUBLE))
-                .add("growx, wmin 0",
-                    ViewPartsUtil.wrapped(
-                        theme,
-                        Viewable.of(String.class, pageWords, genieName, Lang.HostAccessPage::NOTHING_JUDGES_A_COMMAND_AND_NOBODY_ASKS_YOU),
-                        Palette::TEXT,
-                        Val.of(true)
-                    )
+                warning(
+                    pageWords.viewAsString(Lang.HostAccessPage::COMMANDS_RUN_UNCHECKED),
+                    Viewable.of(String.class, pageWords, genieName, Lang.HostAccessPage::NOTHING_JUDGES_A_COMMAND_AND_NOBODY_ASKS_YOU),
+                    unchecked
                 )
             );
+    }
+
+    /// A warning nobody can miss, about a setting the page still saves: a few loud words, and
+    /// what they mean.
+    UIForPanel<JPanel> warning(Val<String> title, Val<String> says, Val<Boolean> shown) {
+        return
+            panel("fill, wrap 2, ins 12 14 12 14, gap 10 4", "[][grow]")
+            .isVisibleIf(shown)
+            .withStyle(palette, (p, it) -> it.backgroundColor(p.TROUBLE_WASH()).border(2, p.TROUBLE()).borderRadius(12))
+            .add("top, spany 2", label("⚠").withStyle(theme, (now, it) -> it.componentFont(f -> f.family(now.fonts().FONT()).size(20).color(now.palette().TROUBLE()))))
+            .add("growx, wmin 0", ViewPartsUtil.words(theme, title, 13, 2f, Palette::TROUBLE))
+            .add("growx, wmin 0", ViewPartsUtil.wrapped(theme, says, Palette::TEXT, Val.of(true)));
     }
 
     private static String name(HostAccess.Guards guards, Lang.HostAccessPage words) {

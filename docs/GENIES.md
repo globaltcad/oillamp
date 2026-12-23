@@ -599,12 +599,15 @@ banner, and the user clicks the button again to see what the change would throw 
 
 ## Access settings
 
-Open **Access** on a genie to find four tabs, with **Host** selected by default. A dot marks a
+Open **Access** on a genie to find its tabs, with **Host** selected by default. A dot marks a
 tab with unsaved edits. **Save** and **Undo changes** affect only that tab. The lamp reads its
 settings when it wakes; put the genie to sleep before saving. The tabs sit at the top right.
 As the page gets narrower, they show only icons, then the title moves below them. The layout
 allows for the longest title in your language and for a scrollbar so that switching tabs
 keeps the same arrangement.
+
+On the ACP tab, whether editors may connect stands on top. The settings that depend on it follow,
+three side by side on a wide page, two on a narrower one, and one under the other on a narrow one.
 
 | Tab | What it changes |
 |---|---|
@@ -612,6 +615,8 @@ keeps the same arrangement.
 | Web | The fallback network decision, first-match rules, forwards and logging (`[network]`), plus browser publishing (`[web]`). Forwards bypass those rules. |
 | MCP | The lamp's own MCP servers (`[[network.mcp]]`). User-wide servers are shown separately, read-only. A pasted token is kept in Genies' private shelf, bound to the server name and URL; an environment variable can be used instead. |
 | AG-UI | Whether other chat clients can reach the genie, and on which port, with allowed web origins and host names (`[agui]`). Copy or scan the new token before saving: only its SHA-256 hash is written. Open mode needs HTTPS in front of oillamp. Anywhere (`serve = "anywhere"`) is for the user's own devices: choose it, make a new token and save, and the link and QR code `lamp:<identity>#token=<token>` appear at once, asleep too. Saving makes the lamp's key, and the lamp's configuration (`LampConfig.Agui.identity()`) gives the address, which the status card shows as `lamp:<identity>`; Genies keeps no copy of it. The new token stays on show until the user leaves the page. |
+| ACP | What a code editor that works with the genie through `oillamp acp` may do (`[acp]`): connect at all, which conversations it sees, send pictures and file contents, ask you about host access, and which of its MCP servers the genie may use. The page warns while it names any of these, as they run outside the sandbox. The `?` shows the command to add to the editor. [ACP.md](ACP.md) explains each setting. |
+| Model | The model the genie answers with: the app default, or its own. Genies keeps this itself, so there is nothing to save. |
 
 ### Host access
 
