@@ -315,6 +315,12 @@ final class AgentRunner {
                         ? "it expired" : "it ran, and will not run again"));
         for (ScheduledJob due : schedule.due(now, zone)) {
             if (stopping || isQueued(due.id())) continue;
+            if (hasRunItsOneTime(due)) {
+                if (book.update(current -> Result.ok(current.without(due.id())), s -> s).isOk())
+                    sink.accept(new LampEvent.JobRemoved(due.describe(zone, now),
+                            "it runs once and already has; an earlier state of the lamp brought it back"));
+                continue;
+            }
             Optional<Instant> missed = due.missedAt(now, zone, config.maxDelay());
             if (missed.isPresent()) {
                 passOver(due, missed.get(), now, zone);
@@ -411,6 +417,37 @@ final class AgentRunner {
         } catch (IOException unwritable) {
             sink.accept(new LampEvent.Warning(ProblemCatalogUtil.agentRunsNotListed(layout.agentRuns(),
                     ProblemCatalogUtil.reason(unwritable))));
+        }
+    }
+
+    /// How many jobs [LampLayout#oneTimeRuns()] lists at most, the newest: enough for years.
+    private static final int MOST_ONE_TIME_RUNS = 1000;
+
+    /// Whether `job` runs once and has. Such a job is off the schedule from the moment its run
+    /// begins, but a restore, a switch or a reset brings back a schedule from before that, with
+    /// the job on it. The user went back to undo what was done, not to have it done again.
+    private boolean hasRunItsOneTime(ScheduledJob job) {
+        return job.when() instanceof ScheduledJob.When.Once && oneTimeRunsListed().contains(oneTimeRun(job));
+    }
+
+    /// A job's line in [LampLayout#oneTimeRuns()]: its id, and when it was added, because a job
+    /// added after a restore can get the id of one that ran before it.
+    private static String oneTimeRun(ScheduledJob job) { return job.id() + " " + job.created(); }
+
+    private List<String> oneTimeRunsListed() {
+        return FilesystemUtil.readString(layout.oneTimeRuns()).orElse("").lines().toList();
+    }
+
+    private void listOneTimeRun(ScheduledJob job) {
+        List<String> runs = new ArrayList<>(oneTimeRunsListed());
+        runs.add(oneTimeRun(job));
+        List<String> newest = runs.subList(Math.max(0, runs.size() - MOST_ONE_TIME_RUNS), runs.size());
+        try {
+            FilesystemUtil.writeBytes(layout.oneTimeRuns(), (String.join("\n", newest) + "\n").getBytes(StandardCharsets.UTF_8),
+                    PosixMode.PRIVATE_FILE);
+        } catch (IOException unwritable) {
+            sink.accept(new LampEvent.Info("schedule", "could not note that " + job.id() + " ran, so it may run again "
+                    + "after a restore: " + ProblemCatalogUtil.reason(unwritable)));
         }
     }
 
@@ -659,6 +696,7 @@ final class AgentRunner {
     /// Records that a job's run began. A job that runs once is then done, and comes off the schedule.
     private void startedJob(ScheduledJob job, Instant now, ZoneId zone) {
         boolean once = job.when() instanceof ScheduledJob.When.Once;
+        if (once) listOneTimeRun(job);
         book.update(schedule -> Result.ok(once ? schedule.without(job.id()) : schedule.ran(job.id(), now)), s -> s);
         if (once) sink.accept(
                 new LampEvent.JobRemoved(job.describe(zone, now), "it runs once, and this is that run"));

@@ -174,6 +174,7 @@ known lifetime:
 | `<lamp>/.oillamp/history/` | `History`: saves, branch operations and retention | history commands, the session and git by hand | bounded by the first snapshot's size plus `[history].max_growth_gb`; branch tips and active bases survive |
 | `<lamp>/.oillamp/schedule.json` | `ScheduleBook`, for `oillamp agent <dir> schedule`, for the session as runs start or are missed, for the agent's requests, and for `oillamp history <dir>` `restore`, `switch` and `reset` | `oillamp agent <dir> schedule`, the session every 30 s, every save | until `oillamp remove`; every snapshot holds a copy |
 | `<lamp>/.oillamp/agent-runs` | `AgentRunner`, as a run of the agent's own jobs begins | the session, when one of the agent's jobs comes due | until `oillamp remove`; holds the last 24 hours only; in no snapshot |
+| `<lamp>/.oillamp/one-time-runs` | `AgentRunner`, as the run of a job that runs once begins | the session, when such a job comes due | until `oillamp remove`; holds the newest 1000; in no snapshot |
 | `<lamp>/.oillamp/handover/` | a program using `dev.lamp`, with what it attaches from memory | the session, as it accepts the prompt | deleted when the engine has answered, and at the next session's start; in no snapshot |
 | `<lamp>/.oillamp/schedule.lock` | `ScheduleBook`; held for the moment one change takes | every other change | the lock ends with the process |
 | `<lamp>/.oillamp/history.lock` | `History`; the kernel holds the lock while one save, restore, switch, reset, or start or deletion of a branch runs | every other one of them, which waits for it | the lock ends with the process |
@@ -232,6 +233,7 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
 │   ├── history-read.lock        shared while the history is read; alone while a prune deletes
 │   ├── schedule.json            the jobs that wake the agent; never attached; in every snapshot
 │   ├── agent-runs               when the agent's own jobs ran, over the last day; in no snapshot
+│   ├── one-time-runs           the jobs that run once and have; in no snapshot
 │   ├── handover/                what a program attaches from memory, until the session has copied it
 │   └── schedule.lock            locked while the schedule is changed
 └── agent-lamp-<agent id>/       attached read-write at /home/agent
@@ -1292,7 +1294,9 @@ already ran `schedule.max_agent_runs_per_day` times in the last 24 hours, since 
 tokens. The runs are counted from `.oillamp/agent-runs`, to which each run of the agent's jobs is
 added as it begins, as `<run> <epoch second>`, whether a snapshot is saved after it or not, and
 which keeps only the last 24 hours. The history on every branch counts as well, for runs from
-before that file was kept.
+before that file was kept. A job that runs once is noted in `.oillamp/one-time-runs` as its run
+begins, as `<job> <when it was added>`. A restore, a switch or a reset can bring such a job back
+with its schedule; the session then takes it off again instead of running it a second time.
 Nothing runs while the schedule is paused. Cron expressions (`CronExpression`) have the usual five
 fields, names for months and days, steps and ranges, and `@hourly`, `@daily`, `@weekly`; they and
 `--at` times are read in the host's time zone (`Machine.zone`).

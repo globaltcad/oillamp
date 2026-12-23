@@ -71,6 +71,9 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     /// `schedule.max_agent_runs_per_day`. Not in the snapshots: a run costs model tokens whatever
     /// the lamp is brought back to, and whether a snapshot was saved after it or not.
     Path agentRuns()     { return stateDir().resolve("agent-runs"); }
+    /// The jobs that run once and have, one per line. Outside the snapshots, so that a restore,
+    /// which can bring such a job back, does not make it run a second time.
+    Path oneTimeRuns()   { return stateDir().resolve("one-time-runs"); }
 
     /// Where a program puts what it attaches to a prompt from memory, until the session has copied it
     /// (`InternalAttachmentHandoverUtil` in `dev.lamp`). Never mounted into the container.

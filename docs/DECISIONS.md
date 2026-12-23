@@ -575,6 +575,12 @@ nothing to do with what the restore undid; the safety save before the restore st
 The number the next job gets goes back too, because the numbering belongs to the state like the
 jobs it counts, so a job added after a restore can get an id that a job removed by the restore
 had, and older `Oillamp-Job` trailers in the history then name two jobs.
+
+One thing does not go back: that a job which runs once has run. The session notes it in
+`.oillamp/one-time-runs`, outside the snapshots, and takes such a job off the schedule when a restore
+brought it back. Whoever goes back undoes what the job did, and does not ask for it to be done
+again at once. A repeating job does count from the snapshot's last run. *(added on 2026-12-23)*
+
 With the saves around runs both off, the history names no run, and numbers start at `run-1` again
 in the next session. *(added on 2026-10-23)*
 

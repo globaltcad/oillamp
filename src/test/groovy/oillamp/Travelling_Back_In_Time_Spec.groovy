@@ -790,6 +790,57 @@ class Travelling_Back_In_Time_Spec extends Specification {
             jobsOf(lamp).first().next() == Optional.of(Instant.parse('2026-09-22T15:00:00Z'))
     }
 
+    def 'A job that runs once and already has does not run again after `oillamp history <dir> #how`'() {
+        reportInfo """
+            A job that runs once comes off the schedule as its run begins. A snapshot from before the
+            run still holds the job, so a restore, or a switch to a branch started there, brings it
+            back, with a time that has just passed. The next session would run it a second time. But
+            whoever goes back wants to undo what the job did, not to have it done again. So oillamp
+            notes in `.oillamp/one-time-runs`, which no snapshot holds, which jobs have had their one
+            run, and takes such a job off the schedule instead of running it.
+
+            Let's consider a job for Tuesday 16:20 in Berlin, a snapshot made before that, and a
+            branch `other` started at it. A session at 16:25 runs the job. After ${how}, the job is on
+            the schedule again, and a new session must take it off, say why, and not wake the agent.
+        """
+        given: 'a job for 16:20, a snapshot from 16:15 that holds it, and a branch there'
+            host.machine { it.clockAt(TUESDAY).timeZone('Europe/Berlin') }
+            var lamp = aLampThatHasRun('[schedule]\nenabled = true\n')
+            host.oillamp.run('agent', lamp.toString(), 'schedule', 'add', '--at', '2026-09-22T16:20', 'Send the summary')
+            var saved = host.oillamp.run('history', lamp.toString(), 'save').events().find { it instanceof LampEvent.Saved }.snapshot()
+            assert host.oillamp.run('history', lamp.toString(), 'branch', 'other').succeeded()
+
+        and: 'a session at 16:25, in which the job ran'
+            var prompts = new java.util.concurrent.atomic.AtomicInteger()
+            host.machine { it.agent { String prompt -> prompts.incrementAndGet(); 'Sent.' }.clockAt(Instant.parse('2026-09-22T14:25:00Z')) }
+            startASession(lamp)
+            waitFor(LampEvent.RunFinished)
+            stopTheSession(lamp)
+            assert jobsOf(lamp).isEmpty()
+
+        when: 'the lamp goes back to before the run'
+            assert host.oillamp.run('history', lamp.toString(), how, how == 'switch' ? 'other' : saved.shortId()).succeeded()
+
+        then: 'the job is on the schedule again, as the snapshot holds it'
+            jobsOf(lamp)*.id()*.value() == ['job-1']
+
+        when: 'a new session runs'
+            reported.clear()
+            startASession(lamp)
+            var removed = waitFor(LampEvent.JobRemoved)
+            stopTheSession(lamp)
+
+        then: 'it takes the job off the schedule and says why, and the agent was woken only the first time'
+            removed.job().id().value() == 'job-1'
+            removed.why().contains('already has')
+            jobsOf(lamp).isEmpty()
+            !reported.any { it instanceof LampEvent.RunFinished || it instanceof LampEvent.RunMissed }
+            prompts.get() == 1
+
+        where:
+            how << ['restore', 'switch']
+    }
+
     def '`oillamp history <dir> restore` keeps the current jobs when the snapshot holds no schedule'() {
         reportInfo """
             Snapshots made by an older oillamp hold only the agent's home and `oillamp.toml`, and no
