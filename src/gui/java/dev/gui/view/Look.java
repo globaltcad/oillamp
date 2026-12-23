@@ -342,7 +342,7 @@ final class Look extends StyleSheet {
             );
     }
 
-    /// `it`, a field in a box of its own, which needs no second one: not stamped.
+    /// `it`, a field in a box of its own, or one that only shows its text for now: not stamped.
     static <C extends JComponent> ComponentStyleDelegate<C> unstamped(Palette p, ComponentStyleDelegate<C> it) {
         return it.shadow("cut", s -> s.color(p.TRANSPARENT()));
     }
