@@ -242,6 +242,8 @@ test {
     environment 'OILLAMP_MODEL_KEY', 'sk-0123456789'
     // Likewise the token of an MCP server that a lamp lists with `bearer_token_env = "TICKETS_TOKEN"`.
     environment 'TICKETS_TOKEN', 'tok-tickets-0123'
+    // The scenarios run in one JVM, and do not fit into the 512 MB Gradle gives it by default.
+    maxHeapSize = '2g'
     testLogging {
         events "failed"
         exceptionFormat "full"
