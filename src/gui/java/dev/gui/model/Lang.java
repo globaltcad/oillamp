@@ -12971,22 +12971,22 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
-        public String ITS_SCHEDULE_STAYS_AS_IT_IS() {
+        public String ITS_SCHEDULE_COMES_BACK_TOO() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
-                    case ENGLISH -> "Its schedule stays as it is, and so does everything on this computer outside the sandbox's lamp.";
-                    case GERMAN -> "Sein Zeitplan bleibt, wie er ist, und ebenso alles auf diesem Rechner außerhalb der Lampe der Sandbox.";
-                    case SPANISH -> "Su programación se queda como está, y también todo lo que hay en este equipo fuera de la lámpara del sandbox.";
-                    case JAPANESE -> "スケジュールは変わりません。サンドボックスのランプの外にある、このコンピューター上のものもすべてそのままです。";
-                    case CHINESE -> "它的计划保持不变，这台电脑上沙箱的灯之外的一切也都不变。";
+                    case ENGLISH -> "Its schedule comes back too: jobs added since are gone, and jobs removed since return. A job that runs once and already has does not run again. Everything on this computer outside the sandbox's lamp stays as it is.";
+                    case GERMAN -> "Auch sein Zeitplan kommt zurück: Aufträge, die seitdem dazukamen, sind weg, und seitdem entfernte sind wieder da. Ein einmaliger Auftrag, der schon gelaufen ist, läuft nicht noch einmal. Alles auf diesem Rechner außerhalb der Lampe der Sandbox bleibt, wie es ist.";
+                    case SPANISH -> "Su programación también vuelve: las tareas añadidas desde entonces desaparecen y las eliminadas regresan. Una tarea de una sola vez que ya se ejecutó no se repite. Todo lo que hay en este equipo fuera de la lámpara del sandbox se queda como está.";
+                    case JAPANESE -> "スケジュールも元に戻ります。その後に追加したジョブはなくなり、削除したジョブは戻ります。一度だけのジョブがすでに実行済みなら、再び実行されることはありません。サンドボックスのランプの外にある、このコンピューター上のものはすべてそのままです。";
+                    case CHINESE -> "它的计划也会一起恢复：此后添加的任务会消失，此后移除的任务会回来。已经运行过的一次性任务不会再次运行。这台电脑上沙箱的灯之外的一切都保持不变。";
                 };
             }
             return switch (lang.spoken()) {
-                case ENGLISH -> "Its schedule stays as it is, and so does everything on this computer outside the genie's lamp.";
-                case GERMAN -> "Sein Zeitplan bleibt, wie er ist, und ebenso alles auf diesem Rechner außerhalb der Lampe des Dschinns.";
-                case SPANISH -> "Su programación se queda como está, y también todo lo que hay en este equipo fuera de la lámpara del genio.";
-                case JAPANESE -> "スケジュールは変わりません。ジーニーのランプの外にある、このコンピューター上のものもすべてそのままです。";
-                case CHINESE -> "它的计划保持不变，这台电脑上精灵神灯之外的一切也都不变。";
+                case ENGLISH -> "Its schedule comes back too: jobs added since are gone, and jobs removed since return. A job that runs once and already has does not run again. Everything on this computer outside the genie's lamp stays as it is.";
+                case GERMAN -> "Auch sein Zeitplan kommt zurück: Aufträge, die seitdem dazukamen, sind weg, und seitdem entfernte sind wieder da. Ein einmaliger Auftrag, der schon gelaufen ist, läuft nicht noch einmal. Alles auf diesem Rechner außerhalb der Lampe des Dschinns bleibt, wie es ist.";
+                case SPANISH -> "Su programación también vuelve: las tareas añadidas desde entonces desaparecen y las eliminadas regresan. Una tarea de una sola vez que ya se ejecutó no se repite. Todo lo que hay en este equipo fuera de la lámpara del genio se queda como está.";
+                case JAPANESE -> "スケジュールも元に戻ります。その後に追加したジョブはなくなり、削除したジョブは戻ります。一度だけのジョブがすでに実行済みなら、再び実行されることはありません。ジーニーのランプの外にある、このコンピューター上のものはすべてそのままです。";
+                case CHINESE -> "它的计划也会一起恢复：此后添加的任务会消失，此后移除的任务会回来。已经运行过的一次性任务不会再次运行。这台电脑上精灵神灯之外的一切都保持不变。";
             };
         }
 
@@ -13196,11 +13196,11 @@ public record Lang(Spoken spoken, Tone tone) {
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Bring " + genie + " back to how it was " + when + "?\n"
-                    + "Its files and conversations become what they were then. How it is now is kept, so you can return.";
-                case GERMAN -> genie + " auf den Stand zurückbringen, wie er " + when + " war?\nSeine Dateien und Gespräche werden wieder so, wie sie damals waren. Der jetzige Stand bleibt erhalten, du kannst also zurückkehren.";
-                case SPANISH -> "¿Devolver a " + genie + " a como estaba " + when + "?\nSus archivos y conversaciones vuelven a ser como eran entonces. Cómo está ahora se conserva, así que puedes regresar.";
-                case JAPANESE -> genie + " を" + when + "の状態に戻しますか？\nファイルと会話は当時のものになります。今の状態は残るので、また戻ってこられます。";
-                case CHINESE -> "要将 " + genie + " 恢复到" + when + "时的状态吗？\n它的文件和对话将变回当时的样子。当前状态会保留，你可以随时回来。";
+                    + "Its files, conversations and schedule become what they were then. How it is now is kept, so you can return.";
+                case GERMAN -> genie + " auf den Stand zurückbringen, wie er " + when + " war?\nSeine Dateien, seine Gespräche und sein Zeitplan werden wieder so, wie sie damals waren. Der jetzige Stand bleibt erhalten, du kannst also zurückkehren.";
+                case SPANISH -> "¿Devolver a " + genie + " a como estaba " + when + "?\nSus archivos, sus conversaciones y su programación vuelven a ser como eran entonces. Cómo está ahora se conserva, así que puedes regresar.";
+                case JAPANESE -> genie + " を" + when + "の状態に戻しますか？\nファイル、会話、スケジュールは当時のものになります。今の状態は残るので、また戻ってこられます。";
+                case CHINESE -> "要将 " + genie + " 恢复到" + when + "时的状态吗？\n它的文件、对话和计划将变回当时的样子。当前状态会保留，你可以随时回来。";
             };
         }
 
@@ -13256,23 +13256,23 @@ public record Lang(Spoken spoken, Tone tone) {
         public String MOVE_IT_TO_ANOTHER_BRANCH(String genie, String to, String from) {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
-                    case ENGLISH -> "Move " + genie + " to " + to + "?\nIts files and conversations become those of the newest snapshot on " + to + ", and every save goes to " + to + " from now on.\nWhat changed since the newest snapshot on " + from + " is saved there first, so nothing is lost.";
-                    case GERMAN -> genie + " nach " + to + " umziehen lassen?\nSeine Dateien und Gespräche werden die des neuesten Snapshots auf " + to + ", und jede Sicherung landet ab jetzt auf " + to + ".\nWas sich seit dem neuesten Snapshot auf " + from + " geändert hat, wird vorher dort gesichert, es geht also nichts verloren.";
-                    case SPANISH -> "¿Mover a " + genie + " a " + to + "?\nSus archivos y conversaciones pasan a ser los de la instantánea más reciente de " + to + ", y desde ahora cada guardado va a " + to + ".\nLo que cambió desde la instantánea más reciente de " + from + " se guarda antes allí, así que no se pierde nada.";
-                    case JAPANESE -> genie + " を " + to + " に移しますか？\nファイルと会話は " + to + " の最新のスナップショットのものになり、今後の保存はすべて " + to + " に入ります。\n" + from + " の最新のスナップショット以降に変わった内容は、先にそちらに保存されるので、何も失われません。";
-                    case CHINESE -> "要将 " + genie + " 移到 " + to + " 吗？\n它的文件和对话将变成 " + to + " 上最新快照的内容，此后每次保存都会存到 " + to + "。\n自 " + from + " 上最新快照以来的更改会先保存在那里，因此不会丢失任何内容。";
+                    case ENGLISH -> "Move " + genie + " to " + to + "?\nIts files, conversations and schedule become those of the newest snapshot on " + to + ", and every save goes to " + to + " from now on.\nWhat changed since the newest snapshot on " + from + " is saved there first, so nothing is lost.";
+                    case GERMAN -> genie + " nach " + to + " umziehen lassen?\nSeine Dateien, seine Gespräche und sein Zeitplan werden die des neuesten Snapshots auf " + to + ", und jede Sicherung landet ab jetzt auf " + to + ".\nWas sich seit dem neuesten Snapshot auf " + from + " geändert hat, wird vorher dort gesichert, es geht also nichts verloren.";
+                    case SPANISH -> "¿Mover a " + genie + " a " + to + "?\nSus archivos, sus conversaciones y su programación pasan a ser los de la instantánea más reciente de " + to + ", y desde ahora cada guardado va a " + to + ".\nLo que cambió desde la instantánea más reciente de " + from + " se guarda antes allí, así que no se pierde nada.";
+                    case JAPANESE -> genie + " を " + to + " に移しますか？\nファイル、会話、スケジュールは " + to + " の最新のスナップショットのものになり、今後の保存はすべて " + to + " に入ります。\n" + from + " の最新のスナップショット以降に変わった内容は、先にそちらに保存されるので、何も失われません。";
+                    case CHINESE -> "要将 " + genie + " 移到 " + to + " 吗？\n它的文件、对话和计划将变成 " + to + " 上最新快照的内容，此后每次保存都会存到 " + to + "。\n自 " + from + " 上最新快照以来的更改会先保存在那里，因此不会丢失任何内容。";
                 };
             }
             return switch (lang.spoken()) {
                 case ENGLISH ->
                     "Move " + genie + " to " + to + "?\n"
-                    + "Its files and conversations become those of the newest moment on " + to
+                    + "Its files, conversations and schedule become those of the newest moment on " + to
                     + ", and every save goes to " + to + " from now on.\n"
                     + "What changed since the newest moment on " + from + " is saved there first, so nothing is lost.";
-                case GERMAN -> genie + " nach " + to + " umziehen lassen?\nSeine Dateien und Gespräche werden die des neuesten Stands auf " + to + ", und jede Sicherung landet ab jetzt auf " + to + ".\nWas sich seit dem neuesten Stand auf " + from + " geändert hat, wird vorher dort gesichert, es geht also nichts verloren.";
-                case SPANISH -> "¿Mover a " + genie + " a " + to + "?\nSus archivos y conversaciones pasan a ser los del momento más reciente de " + to + ", y desde ahora cada guardado va a " + to + ".\nLo que cambió desde el momento más reciente de " + from + " se guarda antes allí, así que no se pierde nada.";
-                case JAPANESE -> genie + " を " + to + " に移しますか？\nファイルと会話は " + to + " の最新の時点のものになり、今後の保存はすべて " + to + " に入ります。\n" + from + " の最新の時点以降に変わった内容は、先にそちらに保存されるので、何も失われません。";
-                case CHINESE -> "要将 " + genie + " 移到 " + to + " 吗？\n它的文件和对话将变成 " + to + " 上最新保存点的内容，此后每次保存都会存到 " + to + "。\n自 " + from + " 上最新保存点以来的更改会先保存在那里，因此不会丢失任何内容。";
+                case GERMAN -> genie + " nach " + to + " umziehen lassen?\nSeine Dateien, seine Gespräche und sein Zeitplan werden die des neuesten Stands auf " + to + ", und jede Sicherung landet ab jetzt auf " + to + ".\nWas sich seit dem neuesten Stand auf " + from + " geändert hat, wird vorher dort gesichert, es geht also nichts verloren.";
+                case SPANISH -> "¿Mover a " + genie + " a " + to + "?\nSus archivos, sus conversaciones y su programación pasan a ser los del momento más reciente de " + to + ", y desde ahora cada guardado va a " + to + ".\nLo que cambió desde el momento más reciente de " + from + " se guarda antes allí, así que no se pierde nada.";
+                case JAPANESE -> genie + " を " + to + " に移しますか？\nファイル、会話、スケジュールは " + to + " の最新の時点のものになり、今後の保存はすべて " + to + " に入ります。\n" + from + " の最新の時点以降に変わった内容は、先にそちらに保存されるので、何も失われません。";
+                case CHINESE -> "要将 " + genie + " 移到 " + to + " 吗？\n它的文件、对话和计划将变成 " + to + " 上最新保存点的内容，此后每次保存都会存到 " + to + "。\n自 " + from + " 上最新保存点以来的更改会先保存在那里，因此不会丢失任何内容。";
             };
         }
 
