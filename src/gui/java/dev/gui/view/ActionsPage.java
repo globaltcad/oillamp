@@ -215,11 +215,12 @@ final class ActionsPage {
                 textField(newName).group(Skin.INPUT)
                 .isEditableIf(renaming)
                 .isFocusableIf(renaming)
-                // Not renaming, it reads as the name; renaming, as a field to type in.
+                // Not renaming, it reads as the name, on the tile itself; renaming, as a field to type in.
                 .withStyle(Themed.of(renaming, theme), (on, it) ->
                     on.item()
                         ? it.padding(8, 10, 8, 10)
-                        : it.backgroundColor(on.palette().TRANSPARENT())
+                        : Look.unstamped(on.palette(), it)
+                          .backgroundColor(on.palette().TRANSPARENT())
                           .border(1, on.palette().TRANSPARENT())
                           .padding(8, 0, 8, 0)
                           .cursor(UI.Cursor.DEFAULT)
