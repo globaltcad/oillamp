@@ -305,7 +305,7 @@ final class ChatRows {
                     Palette p = themed.palette();
                     return themed.item()
                         ? it
-                        : it.backgroundColor(p.RAISED())
+                        : Look.level(p, it).backgroundColor(p.RAISED())
                             .foregroundColor(p.SUBTEXT())
                             .componentFont(f -> f.color(p.SUBTEXT()))
                             .cursor(UI.Cursor.DEFAULT);

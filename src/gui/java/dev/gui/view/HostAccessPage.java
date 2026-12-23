@@ -846,7 +846,7 @@ final class HostAccessPage {
                 .isEnabledIf(canSave)
                 .withTooltip(pageWords.viewAsString(Lang.HostAccessPage::SAVE_EVERY_PART_WITH_CHANGES))
                 .withStyle(Themed.of(canSave, theme), (themed, it) -> themed.item() ? it
-                    : it.backgroundColor(themed.palette().RAISED()).foregroundColor(themed.palette().SUBTEXT())
+                    : Look.level(themed.palette(), it).backgroundColor(themed.palette().RAISED()).foregroundColor(themed.palette().SUBTEXT())
                         .componentFont(f -> f.color(themed.palette().SUBTEXT())).cursor(UI.Cursor.DEFAULT))
                 .onClick(_ -> app.saveAllAccess(selected()))
             );
@@ -1332,7 +1332,7 @@ final class HostAccessPage {
                     Palette p = themed.palette();
                     return can
                         ? it
-                        : it.backgroundColor(p.RAISED())
+                        : Look.level(p, it).backgroundColor(p.RAISED())
                           .foregroundColor(p.SUBTEXT())
                           .componentFont(f -> f.color(p.SUBTEXT()))
                           .cursor(UI.Cursor.DEFAULT);
@@ -1398,10 +1398,11 @@ final class HostAccessPage {
                     Field field = themed.item();
                     boolean raised = field.changeable() && field.used();
                     Palette p = themed.palette();
-                    return it
+                    var box = it
                         .backgroundColor(raised ? p.RAISED() : p.SMOKE())
                         .border(1, field.changeable() ? p.BORDER() : p.SMOKE())
                         .borderRadius(12);
+                    return field.changeable() ? Look.stamped(p, box) : box;
                 })
                 .add(
                     textArea(text).group(Skin.INPUT).peek(ViewPartsUtil::softWrap)
