@@ -5,6 +5,7 @@ import dev.gui.model.*
 import oillamp.ScenarioHost
 import spock.lang.*
 import sprouts.Tuple
+import swingtree.UI
 
 import javax.swing.*
 import java.awt.Container
@@ -217,11 +218,12 @@ class ActingOnAGenieSpec extends Specification {
             SwingUtilities.invokeAndWait { frame?.dispose() }
     }
 
-    /// Gives the window `width`, and says whether the "Delete Juniper…" button then stands
+    /// Gives the window `width`, in SwingTree's unscaled units, as the page's own layout goes by
+    /// them on a HiDPI screen too, and says whether the "Delete Juniper…" button then stands
     /// 'under' the "Shell" button, at the same left edge, or 'beside' it, further right at
     /// about the same height.
     private String whereDeleteStands(JFrame frame, int width) {
-        SwingUtilities.invokeAndWait { frame.setSize(width, 1200); frame.validate() }
+        SwingUtilities.invokeAndWait { frame.setSize(UI.scale(width), UI.scale(1200)); frame.validate() }
         // The page learns its new width after the resize, and lays its tiles out once more.
         3.times { Thread.sleep(200); SwingUtilities.invokeAndWait { frame.validate() } }
         var shell = at(button('Shell'))
