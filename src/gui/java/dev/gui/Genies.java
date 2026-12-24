@@ -324,7 +324,8 @@ public interface Genies {
 
     /// Keeps the genies and the settings at once. Then, once `first` has ended, such as the
     /// window giving a desktop its own size back, puts every genie to sleep, or leaves it running,
-    /// and calls `whenDone` on Swing's event thread once each lamp has gone out or been let go.
+    /// and calls `whenDone` on Swing's event thread once each lamp has gone out or been let go,
+    /// and the lamps of genies deleted before are removed.
     /// (If Genies is killed instead, the lamps end by themselves: each notices its application
     /// is gone.)
     void quit(boolean leaveRunning, Optional<Thread> first, Runnable whenDone);

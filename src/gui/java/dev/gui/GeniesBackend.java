@@ -49,7 +49,6 @@ import dev.gui.model.Settings;
 import dev.cli.LampExitStatus;
 import dev.cli.CliCommand;
 import dev.lamp.Lamp;
-import dev.lamp.LampClient;
 import dev.lamp.LampFailedException;
 import dev.cli.LampAguiToken;
 import dev.cli.LampEvent;
@@ -100,6 +99,9 @@ public final class GeniesBackend implements Genies {
     private final Val<String> wantedShown;
     private final javax.swing.Timer learning;
     private final Map<UUID, GenieRunner> runners = new ConcurrentHashMap<>();
+    /// The threads that remove, or let go of, the lamps of genies deleted from the list. Quitting
+    /// waits for them: once Genies has ended, no one would finish it.
+    private final Set<Thread> partingWithLamps = ConcurrentHashMap.newKeySet();
     /// The thread setting up Ollama, while one does; only touched on Swing's event thread.
     private Optional<Thread> settingUp = Optional.empty();
     /// Whether the user stopped setting up Ollama. A download that is cut short may fail rather
@@ -527,7 +529,7 @@ public final class GeniesBackend implements Genies {
         if (fromElsewhere) {
             removedLamps = removedLamps.remove(lamp).add(lamp);
             keepRemovedLamps();
-            if (runner != null) Thread.ofVirtual().name("let go of a lamp").start(() -> {
+            if (runner != null) partWithALamp("let go of a lamp", () -> {
                 try {
                     runner.leaveRunningAndWait(SECONDS_TO_LET_GO_OF_A_LAMP);
                 } catch (InterruptedException interrupted) {
@@ -536,17 +538,29 @@ public final class GeniesBackend implements Genies {
             });
             return;
         }
-        Thread.ofVirtual().name("delete genie").start(() -> {
+        partWithALamp("delete genie", () -> {
             try {
                 if (runner != null) runner.sleepAndWait(SECONDS_TO_LET_GO_OF_A_LAMP);
                 if (!Files.exists(lamp)) return;
-                LampClient.local().run(new CliCommand.Remove.Yes(Tuple.of(Path.class).add(lamp)));
+                lighter.client().run(new CliCommand.Remove.Yes(Tuple.of(Path.class).add(lamp)));
             } catch (LampFailedException refused) {
                 report(new IOException("could not remove the lamp at " + lamp + ": " + refused.problem().whatHappened(), refused));
             } catch (IOException | InterruptedException failed) {
                 report(new IOException("could not remove the lamp at " + lamp, failed));
             }
         });
+    }
+
+    private void partWithALamp(String threadName, Runnable parting) {
+        Thread thread = Thread.ofVirtual().name(threadName).unstarted(() -> {
+            try {
+                parting.run();
+            } finally {
+                partingWithLamps.remove(Thread.currentThread());
+            }
+        });
+        partingWithLamps.add(thread);
+        thread.start();
     }
 
     // ─── lamps from elsewhere ──────────────────────────────────────────────────────────────
@@ -1249,6 +1263,11 @@ public final class GeniesBackend implements Genies {
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 }
+            }
+            try {
+                for (Thread parting : partingWithLamps) parting.join(Duration.ofSeconds(SECONDS_TO_LET_GO_OF_A_LAMP));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
             }
             SwingUtilities.invokeLater(whenDone);
         });
