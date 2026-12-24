@@ -248,7 +248,10 @@ keeps the model service, key and model it was started with until the genie is pu
 
 **Deleting** a genie puts it to sleep, then `Lamp.at(<lamp>).remove()` has the engine delete the
 lamp. The engine has to do it: part of a lamp belongs to the sandbox's own users, and neither Genies
-nor `rm -rf` can delete those files.
+nor `rm -rf` can delete those files. That takes a while, so it happens in the background. Closing
+Genies meanwhile waits for it, up to three minutes for each lamp. If Genies is killed before a lamp
+is removed, the lamp stays in `lamps` on the shelf, though its genie is gone from the list;
+`oillamp remove <lamp>` removes it.
 
 ## Conversations and their branches
 
