@@ -505,7 +505,13 @@ final class FilesystemUtil {
         Path parent = path.getParent();
         if (parent != null) createDirectories(parent, mode);
         if (Files.isDirectory(path)) return;
-        Files.createDirectory(path, PosixFilePermissions.asFileAttribute(mode.permissions()));
+        try {
+            Files.createDirectory(path, PosixFilePermissions.asFileAttribute(mode.permissions()));
+        } catch (FileAlreadyExistsException madeMeanwhile) {
+            // Several lamps started at once share parent directories. Whoever made it set its mode.
+            if (Files.isDirectory(path)) return;
+            throw madeMeanwhile;
+        }
         // The creation call applies the user's umask, which can take bits away from the mode.
         setMode(path, mode);
     }
@@ -534,6 +540,23 @@ final class FilesystemUtil {
     }
 
     static boolean exists(Path path) { return Files.exists(path); }
+
+    /// Whether there is certainly nothing at this path. False too when this user may not look, as
+    /// in a directory they cannot enter; [#exists] is false then as well.
+    static boolean isAbsent(Path path) { return Files.notExists(path); }
+
+    /// What tells this directory from any other: its device and inode number. A rename keeps them,
+    /// and a copy has others. Moving to another file system is copying, so it changes them too.
+    ///
+    /// @return empty if there is nothing at this path, or the file system has no such numbers
+    static Optional<String> deviceAndInode(Path directory) {
+        try {
+            return Optional.ofNullable(Files.readAttributes(directory, BasicFileAttributes.class).fileKey())
+                    .map(Object::toString);
+        } catch (IOException unknown) {
+            return Optional.empty();
+        }
+    }
 
     static Optional<String> readString(Path path) {
         try {

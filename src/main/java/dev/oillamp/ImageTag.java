@@ -21,8 +21,12 @@ record ImageTag(String value) {
     static final String REPOSITORY = "localhost/oillamp/sandbox";
 
     ImageTag {
-        if (!value.matches("\\Qlocalhost/oillamp/sandbox\\E:[0-9a-f]{16}"))
+        if (!isValid(value))
             throw new IllegalArgumentException("Not an oillamp image tag: '" + value + "'");
+    }
+
+    static boolean isValid(String name) {
+        return name.matches("\\Qlocalhost/oillamp/sandbox\\E:[0-9a-f]{16}");
     }
 
     static ImageTag ofHash(String hexHash) {

@@ -310,8 +310,8 @@ How settings from several places combine:
 - **Texts replace.** A lamp's `extra_setup_script` replaces the one in your user-wide file.
 
 Lamps with the same image settings share one image, so ten Go lamps cost one build. Every
-different combination is an image of its own, about 2.8 GB, and old images are not removed by
-themselves. `podman images localhost/oillamp/sandbox` lists them, and `podman rmi` removes one.
+different combination is an image of its own, 2.8 GB or more. oillamp removes an image
+once no lamp needs it; the README says when, under "Old images are removed when no lamp needs them".
 
 ## Checking what you set
 

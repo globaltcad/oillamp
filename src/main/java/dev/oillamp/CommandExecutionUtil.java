@@ -493,7 +493,7 @@ final class CommandExecutionUtil {
         // shown. It takes no lock, so it cannot block a session that is really running.
         if (context.dryRun()) {
             Result<SandboxPhase.Running> planned =
-                    new SandboxPhase(machine, context).start(prepared, host);
+                    new SandboxPhase(machine, context, new ImageBook(machine, context)).start(prepared, host);
             if (planned instanceof Result.Err<SandboxPhase.Running>(Tuple<LampProblem> problems)) {
                 context.sink().acceptProblems(problems);
                 return LampExitStatus.ERROR;
@@ -539,10 +539,11 @@ final class CommandExecutionUtil {
                         "the application that started the session went away before its sandbox started"));
                 return LampExitStatus.INTERRUPTED;
             }
+            ImageBook imageBook = new ImageBook(machine, context);
             Result<SandboxPhase.Running> sandbox;
             boolean applicationGone;
             try {
-                sandbox = new SandboxPhase(machine, context).start(prepared, host);
+                sandbox = new SandboxPhase(machine, context, imageBook).start(prepared, host);
             } finally {
                 applicationGone = application.map(ApplicationWatch::started).orElse(false);
             }
@@ -585,10 +586,19 @@ final class CommandExecutionUtil {
             // From here `at` does not return until the session is over, and the supervisor
             // removes the container however the session ends.
             stopWatching(abandon);
-            // A sandbox that started although the application went away is handed to the
-            // supervisor all the same, which hears that it is gone and shuts the session down.
-            return new Supervisor(machine, context.sink(), start, context.embedded(), host, prepared, running, instructions, application,
-                    openCodeLink, opening.shell(), opening.viewer()).run();
+            // Only now that the lamp runs from its image can the one it used before go. Beside the
+            // session, because removing images takes a while, and until the supervisor answers,
+            // `oillamp stop` would take the sandbox for the remains of a crash.
+            Thread imageCleanup = Thread.ofVirtual().name("oillamp-image-cleanup").start(() ->
+                    imageBook.settle(running.image(), prepared.layout(), running.imageBuilt()));
+            try {
+                // A sandbox that started although the application went away is handed to the
+                // supervisor all the same, which hears that it is gone and shuts the session down.
+                return new Supervisor(machine, context.sink(), start, context.embedded(), host, prepared, running, instructions, application,
+                        openCodeLink, opening.shell(), opening.viewer()).run();
+            } finally {
+                awaitImageCleanup(imageCleanup);
+            }
         } catch (RuntimeException bug) {
             // A bug while the sandbox starts reaches the user as a problem; the container it
             // started must not outlive it.
@@ -596,6 +606,16 @@ final class CommandExecutionUtil {
             throw bug;
         } finally {
             stopWatching(abandon);
+        }
+    }
+
+    /// Lets the cleanup finish after a short session, but not for long. One that is cut off does no
+    /// harm: the record still lists the image, and the next start goes on from there.
+    private static void awaitImageCleanup(Thread imageCleanup) {
+        try {
+            imageCleanup.join(Duration.ofSeconds(10));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -684,6 +704,14 @@ final class CommandExecutionUtil {
             ImageTag image = ImageTag.ofHash(SandboxImageFilesUtil.hashOf(arguments));
             arguments.put("AGENT_TOOLS_STRICT", "true");
 
+            ImageBook imageBook = new ImageBook(machine, context);
+            if (!context.dryRun()) {
+                // The lamp may have been updated by an oillamp that did not record images yet. The
+                // image of an update contains the lamp's id, so only a copy of the lamp could use it too.
+                if (!previous.isEmpty()) imageBook.reserve(previousImage, layout, true);
+                imageBook.reserve(image, layout, true);
+            }
+
             context.sink().accept(new LampEvent.Info("tools", (system
                     ? "building the whole image again, from the newest " + config.image().base()
                       + "; this takes as long as a first build"
@@ -724,11 +752,8 @@ final class CommandExecutionUtil {
             FilesystemUtil.writeFile(layout.toolRevision(), revision + "\n", PosixMode.PRIVATE_FILE);
             context.sink().accept(new LampEvent.Ok("tools", "updated image " + image
                     + " — used from the next `oillamp at " + layout.root() + "`"));
-            // The image this lamp used before. Only an earlier update's image belongs to this lamp
-            // alone; the image of a lamp that was never updated may be shared with other lamps.
-            if (!previous.isEmpty()) removeImage(machine, context, previousImage);
-            // The other old images stay, and the user is told how to find and remove them.
-            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
+            // Removes the image the lamp used before, unless another lamp uses it too.
+            imageBook.settle(image, layout, true);
             return LampExitStatus.SUCCESS;
         } catch (IOException e) {
             context.sink().acceptProblems(Tuple.of(LampProblem.class,
@@ -756,20 +781,6 @@ final class CommandExecutionUtil {
             }
         }
         return prefix + millis;
-    }
-
-    /// Removes an image this lamp no longer uses. Failing to is only a warning: the update
-    /// itself succeeded, and the image costs nothing but disk space. Podman refuses to remove an
-    /// image a container still uses, which is what should happen.
-    private static void removeImage(Machine machine, Context context, ImageTag image) {
-        Machine.Outcome removed = machine.run(Machine.Command
-                .of("podman", "image", "rm", image.value())
-                .withTimeout(Duration.ofMinutes(1)).labelled("podman image rm"));
-        if (removed.succeeded())
-            context.sink().accept(new LampEvent.Info("tools", "removed the image the lamp used before, " + image));
-        else
-            context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.asWarning(ProblemCatalogUtil.podmanFailed(
-                    "podman image rm " + image, removed.exitCode(), removed.errorOutput().strip()))));
     }
 
     /// Removes the container a start left behind, if there is one. Called when the start failed,
@@ -913,6 +924,7 @@ final class CommandExecutionUtil {
         // delete does not stop the others.
         Tuple<LampProblem> failures = Tuple.of(LampProblem.class);
         int removed = 0;
+        ImageBook imageBook = new ImageBook(machine, context);
         for (LampPlanUtil.Removal found : removals) {
             Result<Plan> done = StepRunnerUtil.run(machine, context, LampPlanUtil.planRemoval(found));
             if (done instanceof Result.Err<Plan>(Tuple<LampProblem> problems)) {
@@ -923,6 +935,7 @@ final class CommandExecutionUtil {
             context.sink().acceptProblems(done.warnings());
             if (context.dryRun()) continue;
             removed++;
+            imageBook.forget(found.root(), found.agentId());
             // The rest of the sentence names the directory, so it needs no prefix for several.
             context.sink().accept(new LampEvent.Ok("remove", "the lamp is gone" + removeTheRootIfEmpty(found.root())));
         }
@@ -959,7 +972,8 @@ final class CommandExecutionUtil {
         if (inUse.isPresent())
             return Result.err(ProblemCatalogUtil.lampStillRunning(root, inUse.get()));
 
-        return Result.ok(new LampPlanUtil.Removal(root, agentDirs, layout.map(LampLayout::runtimeDir)));
+        return Result.ok(new LampPlanUtil.Removal(root, agentDirs, layout.map(LampLayout::agentId),
+                layout.map(LampLayout::runtimeDir)));
     }
 
     /// What is still running for this lamp, if anything: a container, a supervisor that answers, or

@@ -1103,15 +1103,50 @@ it at every start would make starting slow; doing it never would leave Firefox a
 without security fixes, with nobody told. A warning leaves the timing to the user. *(added
 2026-10-15)*
 
-### Old images are the user's to remove; every build says so
+### oillamp removes an image only when no lamp uses it
 
-oillamp removes only the image an `oillamp update` replaces. Every other build leaves the images
-before it on disk, and warns (`OIL-IMAGE-003`) with the podman commands that list and remove them.
+oillamp records which lamps use which image in
+`~/.local/state/oillamp/which-lamps-use-which-sandbox-images.json`. After every start and update that
+succeeds, it removes the recorded images whose lamps have all moved on to another image or were
+deleted with `oillamp remove`. The newest always stays. An image that is not in the record
+(`OIL-IMAGE-003`), or whose lamps are not where they were (`OIL-IMAGE-006`), is only reported.
 
-*Why:* which old images are still needed depends on which lamps the user still means to use, and
-an image may be shared by several lamps. Guessing wrong would cost a 2.8 GB rebuild, or remove an
-image another lamp needs. Saying nothing let the disk fill up on the development machine in two
-days. *(added 2026-10-15)*
+*Why:* every new oillamp and every update leaves an image behind, and leaving them to the user
+filled the disk of the development machine in two days. An image may be shared, so oillamp has to
+know who uses it, and podman does not: a lamp has a container only while it runs.
+
+*Why the lamps' names, not a count:* a count goes wrong with the first crash, and nothing shows that
+it has. A name can be looked up, and corrected when the lamp starts elsewhere.
+
+*Why no age limit:* a lamp and its image belong together. A lamp that was not used for months has to
+start as it always did, also without a network. A rule that dropped images after 30 days was built
+first, and rejected before release.
+
+*Why a missing lamp keeps its image:* its directory may have been moved, or be on a disk that is not
+attached. Deleting a lamp by hand rarely works anyway, since some files belong to the sandbox's own
+users, so `oillamp remove` is the usual way, and a sure sign.
+
+*Why a moved lamp is known by its device and inode number:* a copy has the same id. Going by the id,
+starting or removing a backup copy took the image from an original that had been renamed. The price
+is that a move to another disk is not recognised, so the old image stays until the user removes it.
+
+*Why an image older than the record is not removed:* after an upgrade, or after the user deleted a
+damaged record, only the lamps started since are known. Others may share the image.
+
+*Why the cleanup runs beside the session:* it can take minutes, and until the supervisor answers,
+`oillamp stop` takes a running sandbox for the remains of a crash and removes it.
+
+*Why `oillamp remove` keeps the image:* people remove a lamp to start afresh, and the new lamp
+would wait for a full build.
+
+*Given up:* a lamp has one image. One that switches back and forth between two, because its settings
+change or because two versions of oillamp start it, builds an image at every switch. An oillamp from
+before the record, such as one inside another application, does not record its lamps. If such a lamp
+shares an image with recorded lamps, the image may go while it still needs it. The same holds for a
+copy of a lamp that has never been started, and for a lamp whose starts could not be recorded
+(`OIL-IMAGE-004`). The next start then builds the image again, and `latest`
+tools may be newer than before. No work is lost, only time.
+*(added 2026-12-23, replacing the earlier decision to leave old images to the user)*
 
 ### The model key stays on the host; the sandbox reaches Eden AI through oillamp
 

@@ -185,9 +185,10 @@ final class LampPlanUtil {
     /// before failing. `agentDirs` is usually one directory, sometimes none, and more than one
     /// if a lamp directory was copied.
     ///
+    /// @param agentId    empty when the lamp's identity is gone
     /// @param runtimeDir empty when the lamp's identity is gone, since the runtime directory is
     ///                   named after it
-    record Removal(Path root, Tuple<Path> agentDirs, Optional<Path> runtimeDir) {}
+    record Removal(Path root, Tuple<Path> agentDirs, Optional<AgentId> agentId, Optional<Path> runtimeDir) {}
 
     /// The plan for `oillamp recordings --prune`: delete the recordings [RecordingRetentionUtil]
     /// selected. It is the same decision the next session start would make, done now.

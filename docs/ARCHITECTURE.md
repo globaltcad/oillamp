@@ -185,7 +185,8 @@ known lifetime:
 | `$XDG_RUNTIME_DIR/oillamp/<id>/run/*.sock` | `Supervisor` (relays, control socket) | `oillamp stop/status/view/shell`, the shell window | deleted at shutdown; a killed supervisor leaves them |
 | `~/.config/oillamp/config.toml` | you (optional) | every command that reads configuration | until you delete it |
 | `~/.cache/oillamp/<version>-<fingerprint>/` | the launcher, on first run | the launcher | until you delete it |
-| podman: image `localhost/oillamp/sandbox:<tag>` | `podman build` | `podman run` | until removed by hand |
+| `~/.local/state/oillamp/which-lamps-use-which-sandbox-images.json`, `which-lamps-use-which-sandbox-images.lock` (`$XDG_STATE_HOME` instead of `~/.local/state` if set) | `ImageBook`, at every start, update and removal of a lamp | the same | until you delete it; oillamp then starts a new record |
+| podman: image `localhost/oillamp/sandbox:<tag>` | `podman build` | `podman run` | until no lamp needs it (`ImageBook`), or removed by hand |
 | podman: container `oillamp-<id>` and its labels | `podman run` | `list`, `remove`, `stop`, the sandbox watcher | removed at shutdown; a killed supervisor leaves it running |
 | `/run`, `/tmp` in the container | the entrypoint and its processes | the container's processes | until the container stops |
 | `Supervisor.state` (in memory) | the event loop only | the watcher, the control socket, the shutdown thread, the JVM hook | until the process exits |
@@ -758,7 +759,8 @@ entrypoint extracted without its executable bit would make the container die at 
 **The image tag is a hash of its inputs.** `SandboxImageFilesUtil.hashOf` computes SHA-256 over every
 image file (path, mode and contents) and every build argument (`BASE_IMAGE`, `JDK_PACKAGE`,
 `NODE_MAJOR`, `EXTRA_APT_PACKAGES`, `EXTRA_SETUP_SCRIPT`, `AGENT_TOOLS`, and after an update `AGENT_TOOLS_REVISION`). The tag is `localhost/oillamp/sandbox:<first 16 hex digits>`. Lamps with
-identical inputs share an image. Old images are not removed, except the one an update replaces; see STATUS.md.
+identical inputs share an image. An image is removed once no lamp needs it; see
+"Removing old images" below.
 
 **A lamp's own tools.** A lamp adds to the image with `image.extra_apt_packages` (Debian
 packages, installed with the toolchain) and `image.extra_setup_script` (a bash script). The
@@ -799,8 +801,10 @@ image and starts nothing. In order:
 4. Only after the build succeeds does it write the revision to `.oillamp/image/tools-revision`.
    `SandboxPhase` reads that file at every start and passes it as the same build argument, so
    the start computes the updated image's tag and finds it.
-5. It removes the image of the lamp's previous update. That image contains the lamp's id, so no
-   other lamp uses it. The image of a lamp that was never updated may be shared, so it is kept.
+5. It records that the lamp uses the new image, and removes the images no lamp needs any more; see
+   below. An earlier update's image contains the lamp's id, so no other lamp uses it, and it is
+   removed even if the oillamp that built it kept no record, as long as the settings and oillamp's
+   image files are still those it was built with.
 
 With `--system`, the build also gets `--pull=always --no-cache` (`Step.BuildImage.fromScratch`),
 so podman fetches the newest base image and runs every layer again.
@@ -809,9 +813,38 @@ At every start from an existing image, `SandboxPhase` asks `podman image inspect
 was built. Older than 30 days (`SandboxPhase.OLD_IMAGE`), it warns with `OIL-IMAGE-002` and names
 `oillamp update <lamp> --system`. The session starts anyway.
 
-After every build that makes a new image, by `update` or by a start, oillamp warns with
-`OIL-IMAGE-003` that old images stay on disk, and lists the podman commands that find and remove
-them. A dry run builds nothing and does not warn.
+**Removing old images.** `ImageBook` keeps
+`~/.local/state/oillamp/which-lamps-use-which-sandbox-images.json`: each image, and the lamps that
+use it, by directory and id. `ImageUses` holds the rules and is pure.
+
+1. Before it looks for its image, a start or an update calls `ImageBook.reserve`, which records the
+   lamp under that image. The image it used before stays recorded too, in case the start fails. If
+   podman already has an image that is not recorded, lamps started by an older oillamp, or before
+   the record was deleted, may use it as well. It is marked `otherLampsMayUseIt`, and never removed
+   automatically. The image of an `oillamp update` is not marked, since it was made for one lamp.
+2. Once the sandbox runs, or the update is built, it calls `ImageBook.settle`. The lamp now counts
+   for this image only. What it recorded in another directory goes too if that was the same
+   directory, by its device and inode number, so a moved lamp does not count twice. The lamp's id
+   would not do, because a copy has the same one, and must not take the image from the original. A
+   lamp moved to another file system gets new numbers, so its old entry stays, and is reported.
+   Then `ImageUses.unneeded` names the images to remove: those no lamp is recorded for, except the
+   newest image and the marked ones.
+3. `podman image rm`, without `--force`, removes them. Podman refuses (exit code 2) while a
+   container uses the image, which then stays recorded for a later try.
+
+A start does this on a thread of its own beside the session, because removing an image or waiting for
+the lock can take a while. When the session ends first, it waits up to 10 seconds for the thread. A
+cleanup that is cut off is continued by the next start.
+
+`oillamp remove` calls `ImageBook.forget`, which takes the lamp out and removes no image. Every
+change and removal happens under the lock `which-lamps-use-which-sandbox-images.lock`, so an image
+is not removed between another process's successful `reserve` and its `podman run`. A process waits
+up to 30 seconds for the lock, once per command. Trouble with the file is a warning
+(`OIL-IMAGE-004`): the lamp starts, and no image is removed.
+
+If podman has oillamp images that are not recorded, or that are marked and have no recorded lamp left,
+a start or an update that built an image warns with `OIL-IMAGE-003` and lists them. If none of the
+lamps recorded for any other image is where it was, it warns with `OIL-IMAGE-006`, and keeps the image. A dry run records, removes and warns about nothing.
 
 The agent's home is not read or changed, apart from a check for `~/.local/bin/opencode` and
 `~/.local/bin/pi`. Copies there come first on `PATH`, so update warns about them.
@@ -2511,7 +2544,10 @@ as `oillamp at` does (`LampPhase.configurationFiles`).
 | `OIL-SESSION-003` | The running session refused the request (for example, it is shutting down). |
 | `OIL-IMAGE-001` | `podman build` failed. |
 | `OIL-IMAGE-002` | Warning: the sandbox image is more than 30 days old. |
-| `OIL-IMAGE-003` | Warning: a new image was built, and old ones stay on disk; lists the podman commands to remove them. |
+| `OIL-IMAGE-003` | Warning, after a build: podman has oillamp images that lamps may use without oillamp knowing, because the images are older than its record of which lamps use which. oillamp does not remove them; it names them, with the podman command that does. |
+| `OIL-IMAGE-004` | Warning: the record of which lamps use which image cannot be read, written or locked, so no image is removed this time. |
+| `OIL-IMAGE-005` | Warning: podman failed to remove an image no lamp needs. The next start or update tries again. |
+| `OIL-IMAGE-006` | Warning, after a build: none of the lamps recorded for an image is where it was. They were moved or deleted by hand, perhaps only in part, or their disk is not attached. oillamp keeps the image and says what to do in each case. |
 | `OIL-SANDBOX-001` | `podman run` failed. |
 | `OIL-SANDBOX-002` | The container exited while starting. |
 | `OIL-SANDBOX-003` | The container did not report ready in time. |

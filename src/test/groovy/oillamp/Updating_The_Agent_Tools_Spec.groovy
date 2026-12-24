@@ -145,33 +145,6 @@ class Updating_The_Agent_Tools_Spec extends Specification {
             !next.console().contains('AGENT_TOOLS_STRICT=true')
     }
 
-    def 'An update removes the image the lamp no longer uses'() {
-        reportInfo """
-            The sandbox image is about 2.8 GB. Every update builds a new one, and the lamp never
-            uses the old one again, so without cleaning up, each update would leave 2.8 GB behind.
-            (Most of it is layers shared with the new image, but podman cannot free those either
-            while the old image still exists.)
-
-            So after a successful update, the image of the lamp's previous update is removed.
-            The image of a lamp that was never updated is different: other lamps with the same
-            settings may use it too, so update leaves that one alone.
-        """
-        when: 'a lamp that was never updated is updated'
-            var first = host.oillamp.run('update', lamp.toString())
-
-        then: 'its old image is kept, because other lamps may share it'
-            first.status() == LampExitStatus.SUCCESS
-            !first.console().contains('removed the image')
-
-        when: 'the lamp is updated again'
-            var firstImage = (first.console() =~ /localhost\/oillamp\/sandbox:[0-9a-f]{16}/)[0]
-            var second = host.oillamp.run('update', lamp.toString())
-
-        then: 'the image of the first update is removed, since only this lamp used it'
-            second.status() == LampExitStatus.SUCCESS
-            second.console().contains('removed the image the lamp used before, ' + firstImage)
-    }
-
     def 'Two updates straight after each other still give two different images'() {
         reportInfo """
             Each update must build a new image, or podman would reuse the one from the last
@@ -506,63 +479,6 @@ class Updating_The_Agent_Tools_Spec extends Specification {
         then: 'the session starts without `OIL-IMAGE-002`'
             started.status() == LampExitStatus.SUCCESS
             !started.reported('OIL-IMAGE-002')
-    }
-
-    def 'Every build that makes a new image says that old images pile up, and how to remove them'() {
-        reportInfo """
-            Each sandbox image is about 2.8 GB. A new one is made by every update, and by every
-            start after a change to the image's settings or to oillamp itself. The old images
-            stay on disk: oillamp removes only the image an update replaces. On the development
-            machine this filled the disk within two days.
-
-            Cleaning up all of them safely is outside what oillamp does, because only the user
-            knows which lamps they still need. So every build that makes a new image tells the
-            user about the problem, and names the podman commands that find and remove old images.
-            A start that reuses an existing image builds nothing, and says nothing about it.
-        """
-        when: '`oillamp update` builds a new image'
-            var update = host.oillamp.run('update', lamp.toString())
-
-        then: 'it reports `OIL-IMAGE-003`, with the podman commands that help'
-            update.status() == LampExitStatus.SUCCESS
-            update.reported('OIL-IMAGE-003')
-            update.console().contains('podman images localhost/oillamp/sandbox')
-            update.console().contains('podman rmi')
-            update.console().contains('podman image prune')
-            update.console().contains('podman system df')
-
-        when: '`jq` is added to `image.extra_apt_packages`, so the next start builds an image too'
-            var config = lamp.resolve('oillamp.toml')
-            Files.writeString(config, Files.readString(config)
-                    .replace('# extra_apt_packages = []', 'extra_apt_packages = ["jq"]'))
-            var rebuilt = host.oillamp.run('at', lamp.toString())
-
-        then: 'that start says the same'
-            rebuilt.status() == LampExitStatus.SUCCESS
-            rebuilt.stepKinds().contains('BuildImage')
-            rebuilt.reported('OIL-IMAGE-003')
-
-        when: 'a start finds its image already there'
-            host.machine { it.commandSucceeding('podman image exists', '') }
-            var reused = host.oillamp.run('at', lamp.toString())
-
-        then: 'it builds nothing, and does not mention it'
-            reused.status() == LampExitStatus.SUCCESS
-            !reused.stepKinds().contains('BuildImage')
-            !reused.reported('OIL-IMAGE-003')
-    }
-
-    def '`oillamp update --dry-run` does not warn about old images, since it builds none'() {
-        reportInfo """
-            `--dry-run` shows what would happen and does nothing. No image is made, so there is
-            nothing new on the disk to warn about.
-        """
-        when: '`oillamp update --dry-run` is run'
-            var dry = host.oillamp.run('update', lamp.toString(), '--dry-run')
-
-        then: 'it succeeds without `OIL-IMAGE-003`'
-            dry.status() == LampExitStatus.SUCCESS
-            !dry.reported('OIL-IMAGE-003')
     }
 
     private void pinPiTo(String version) {

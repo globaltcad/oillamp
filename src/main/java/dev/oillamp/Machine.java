@@ -656,6 +656,33 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
             return this;
         }
 
+        /// A `podman image rm` that takes `duration`, as removing a large image can, in a podman that
+        /// keeps its images, see [#podmanKeepsImages].
+        public SimulationBuilder imageRemovalTakes(Duration duration) {
+            builder.imageRemovalTakes(duration);
+            return this;
+        }
+
+        /// A podman that keeps the images it builds, so that a scenario can tell which are on the
+        /// disk: a later start finds its image, and `podman images` and `podman image rm` work.
+        /// Without this, no image is ever found, so every start builds one.
+        public SimulationBuilder podmanKeepsImages() {
+            builder.podmanKeepsImages();
+            return this;
+        }
+
+        /// An image that is already in podman, in a podman that keeps them, see [#podmanKeepsImages].
+        public SimulationBuilder podmanHasImage(String name, Instant builtAt) {
+            builder.podmanHasImage(name, builtAt);
+            return this;
+        }
+
+        /// The user removed an image from podman.
+        public SimulationBuilder podmanNoLongerHasImage(String name) {
+            builder.podmanNoLongerHasImage(name);
+            return this;
+        }
+
         /// A real stream as the simulated machine's standard input, for a scenario in which a real
         /// application holds it, as `dev.lamp.Lamp` does.
         public SimulationBuilder standardInput(InputStream input) {
@@ -682,6 +709,12 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
         /// `after` is over, as podman on a machine too busy to run it. The scenario does not wait.
         public SimulationBuilder commandTimingOut(String commandPrefix, Duration after) {
             builder.commandTimingOut(commandPrefix, after);
+            return this;
+        }
+
+        /// A command that a scenario made fail, time out or succeed is answered as usual again.
+        public SimulationBuilder answeringNormally(String commandPrefix) {
+            builder.answeringNormally(commandPrefix);
             return this;
         }
 

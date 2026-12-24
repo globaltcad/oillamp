@@ -99,6 +99,15 @@ final class HostProbeUtil {
                 .orElse(Path.of("/run/user/" + uid));
     }
 
+    /// Where oillamp keeps what it remembers between runs about all lamps together:
+    /// `$XDG_STATE_HOME`, or `~/.local/state`, its usual value. Unlike the cache directory, it is
+    /// not a place whose files may be deleted at any time.
+    static Path stateDirectory(Machine machine) {
+        return machine.environmentVariable("XDG_STATE_HOME").map(Path::of).filter(Path::isAbsolute)
+                .orElseGet(() -> machine.environmentVariable("HOME").map(Path::of).orElse(Path.of("/nonexistent"))
+                        .resolve(".local").resolve("state"));
+    }
+
     private static UserInfo probeUser(Machine machine) {
         String name = machine.environmentVariable("USER").orElse("unknown");
         Path home = machine.environmentVariable("HOME").map(Path::of).orElse(Path.of("/home", name));

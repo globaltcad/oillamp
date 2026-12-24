@@ -86,6 +86,7 @@ final class SimulatedMachine implements Machine {
     /// Counted down once the simulated sandbox runs, from when the application's time counts.
     private final CountDownLatch sandboxRan = new CountDownLatch(1);
     private final Optional<Duration> imageBuildTakes;
+    private final Duration imageRemovalTakes;
     private final Optional<InputStream> standardInput;
     private final OutputStream standardOutput;
     private final RealMachine realMachine = new RealMachine();
@@ -101,6 +102,9 @@ final class SimulatedMachine implements Machine {
     /// The containers running on the simulated machine, by name, with their labels, as `podman ps`
     /// lists them. Shared with every other machine of the same simulation; see [Builder].
     private final Map<String, Map<String, String>> containers;
+    /// The images of the simulated podman, if the scenario asked for one that keeps them.
+    /// Shared like the containers.
+    private final Optional<Images> images;
     /// The exit code of a simulated container that exited on its own and has not been removed.
     private volatile Optional<Integer> containerExitedWith = Optional.empty();
 
@@ -115,6 +119,7 @@ final class SimulatedMachine implements Machine {
         this.sandboxDiesAfter = builder.sandboxDiesAfter;
         this.applicationLeavesAfter = builder.applicationLeavesAfter;
         this.imageBuildTakes = builder.imageBuildTakes;
+        this.imageRemovalTakes = builder.imageRemovalTakes;
         this.standardInput = builder.standardInput;
         this.standardOutput = builder.standardOutput;
         this.operatingSystemName = builder.operatingSystemName;
@@ -136,6 +141,7 @@ final class SimulatedMachine implements Machine {
         this.agent = builder.agent;
         this.modelsOffered = builder.modelsOffered;
         this.containers = builder.containers;
+        this.images = builder.images;
     }
 
     /// A clock that stands still, unless a scenario asked for one that moves.
@@ -204,7 +210,11 @@ final class SimulatedMachine implements Machine {
         Optional<Outcome> offer = simulatedOffer(command);
         if (offer.isPresent()) return offer.get();
         if (commandLine.startsWith("podman run ")) return startSimulatedSandbox(command);
-        if (commandLine.startsWith("podman build ") && imageBuildTakes.isPresent()) return buildSlowly(imageBuildTakes.get());
+        if (images.isPresent()) {
+            Optional<Outcome> answer = simulatedImages(command, images.get());
+            if (answer.isPresent()) return answer.get();
+        }
+        if (commandLine.startsWith("podman build ") && imageBuildTakes.isPresent()) return takesAWhile(imageBuildTakes.get());
         if (commandLine.startsWith("podman stop ") || commandLine.startsWith("podman rm ")) {
             command.argv().forEach(containers::remove);
             return stopSimulatedSandbox();
@@ -299,7 +309,10 @@ final class SimulatedMachine implements Machine {
         containerExitedWith = Optional.empty();
         sandboxRan.countDown();
         Optional<String> name = argumentAfter(command, "--name");
-        name.ifPresent(it -> containers.put(it, labels(command)));
+        name.ifPresent(it -> {
+            containers.put(it, labels(command));
+            images.ifPresent(kept -> kept.ofContainer().put(it, command.argv().last()));
+        });
         sandboxDiesAfter.ifPresent(delay -> Thread.ofVirtual().name("simulated-sandbox-death").start(() -> {
             try {
                 Thread.sleep(delay);
@@ -317,7 +330,7 @@ final class SimulatedMachine implements Machine {
 
     /// A `podman build` that takes `duration`, unless the thread that waits for it is interrupted
     /// first. Then, as [RealMachine] does, the build is stopped, and it did not finish.
-    private static Outcome buildSlowly(Duration duration) {
+    private static Outcome takesAWhile(Duration duration) {
         Instant started = Instant.now();
         try {
             Thread.sleep(duration);
@@ -333,6 +346,52 @@ final class SimulatedMachine implements Machine {
         Tuple<String> argv = command.argv();
         for (int i = 0; i < argv.size() - 1; i++)
             if (argv.get(i).equals(option)) return Optional.of(argv.get(i + 1));
+        return Optional.empty();
+    }
+
+    /// The images a simulated podman keeps.
+    ///
+    /// @param built       each image by name, and when it was built
+    /// @param ofContainer the image each container was started from, by the container's name
+    private record Images(Map<String, Instant> built, Map<String, String> ofContainer) {}
+
+    /// Imitates the podman commands about images, for a simulated podman that keeps the images it
+    /// builds, with podman's own exit codes and JSON. Empty for any other command.
+    private Optional<Outcome> simulatedImages(Command command, Images images) {
+        Tuple<String> argv = command.argv();
+        String line = command.commandLine();
+        String last = argv.last();
+        if (line.startsWith("podman build ")) {
+            Outcome built = takesAWhile(imageBuildTakes.orElse(Duration.ZERO));
+            if (built.succeeded())
+                argumentAfter(command, "--tag").ifPresent(tag -> images.built().put(tag, now()));
+            return Optional.of(built);
+        }
+        if (line.startsWith("podman image exists "))
+            return Optional.of(new Outcome.Finished(images.built().containsKey(last) ? 0 : 1, "", "", Duration.ofMillis(5)));
+        if (line.startsWith("podman image inspect ") && images.built().containsKey(last))
+            return Optional.of(new Outcome.Finished(0, "[{\"Created\": \"" + images.built().get(last) + "\"}]", "", Duration.ofMillis(5)));
+        if (line.startsWith("podman images ")) {
+            var listing = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+            new TreeMap<>(images.built()).forEach((name, built) -> {
+                if (!name.startsWith(last + ":")) return;
+                var image = listing.addObject().put("Created", built.getEpochSecond());
+                image.putArray("Names").add(name);
+            });
+            return Optional.of(new Outcome.Finished(0, listing + "\n", "", Duration.ofMillis(20)));
+        }
+        if (line.startsWith("podman image rm ")) {
+            if (!images.built().containsKey(last))
+                return Optional.of(new Outcome.Finished(1, "", "Error: " + last + ": image not known\n", Duration.ofMillis(5)));
+            // Forced, podman would remove the container along with its image.
+            boolean forced = argv.contains("--force") || argv.contains("-f");
+            if (!forced && containers.keySet().stream().anyMatch(name -> last.equals(images.ofContainer().get(name))))
+                return Optional.of(new Outcome.Finished(2, "", "Error: image used by a container: image is in use by a container\n", Duration.ofMillis(5)));
+            Outcome removed = takesAWhile(imageRemovalTakes);
+            if (!removed.succeeded()) return Optional.of(removed);
+            images.built().remove(last);
+            return Optional.of(new Outcome.Finished(0, "Untagged: " + last + "\n", "", Duration.ofMillis(20)));
+        }
         return Optional.empty();
     }
 
@@ -1770,6 +1829,7 @@ final class SimulatedMachine implements Machine {
         /// by every machine this builds, as one podman is by every process on a real machine: a
         /// session starts its sandbox on one, and `oillamp list` finds it on another.
         private final Map<String, Map<String, String>> containers = new ConcurrentHashMap<>();
+        private Optional<Images> images = Optional.empty();
         private final Map<String, String> systemFiles = new TreeMap<>();
         private final Map<String, String> environment = new TreeMap<>();
         private final List<String> localAddresses = new ArrayList<>();
@@ -1802,6 +1862,7 @@ final class SimulatedMachine implements Machine {
         /// sandbox runs. Long enough for the session to come up and say so.
         private Duration applicationLeavesAfter = Duration.ofMillis(500);
         private Optional<Duration> imageBuildTakes = Optional.empty();
+        private Duration imageRemovalTakes = Duration.ZERO;
         private Optional<InputStream> standardInput = Optional.empty();
         private OutputStream standardOutput = OutputStream.nullOutputStream();
         private Optional<SimulatedAgentAtWork> agent = Optional.empty();
@@ -1904,6 +1965,7 @@ final class SimulatedMachine implements Machine {
         void modelsOffered(Tuple<String> models) { this.modelsOffered = Optional.of(models); }
         void randomToken(String token) { this.randomToken = token; }
         void scriptCommand(String prefix, Outcome outcome) { scriptedCommands.put(prefix, outcome); }
+        void answeringNormally(String prefix) { scriptedCommands.remove(prefix); }
         void filesystemType(String type) { this.filesystemType = type; }
         void desktop(Machine.SimulatedDesktop desktop) { this.desktop = Optional.of(desktop); }
 
@@ -1924,7 +1986,18 @@ final class SimulatedMachine implements Machine {
 
         void sandboxDiesAfter(Duration duration) { this.sandboxDiesAfter = Optional.of(duration); }
         void applicationLeavesAfter(Duration duration) { this.applicationLeavesAfter = duration; }
+        void podmanKeepsImages() {
+            if (images.isEmpty()) images = Optional.of(new Images(new ConcurrentHashMap<>(), new ConcurrentHashMap<>()));
+        }
+        void podmanHasImage(String name, Instant builtAt) {
+            podmanKeepsImages();
+            images.orElseThrow().built().put(name, builtAt);
+        }
+        void podmanNoLongerHasImage(String name) {
+            images.ifPresent(kept -> kept.built().remove(name));
+        }
         void imageBuildTakes(Duration duration) { this.imageBuildTakes = Optional.of(duration); }
+        void imageRemovalTakes(Duration duration) { this.imageRemovalTakes = duration; }
         void standardInput(InputStream input) { this.standardInput = Optional.of(input); }
         void standardOutput(OutputStream output) { this.standardOutput = output; }
 
@@ -1999,7 +2072,8 @@ final class SimulatedMachine implements Machine {
             // absence with a non-zero exit, not with output, so the default "any known executable
             // succeeds" would have said it was present, and oillamp would have skipped the build.
             // `podman container exists` is answered from the simulated container instead.
-            script("podman image exists", "", 1);
+            // Unless the simulated podman keeps its images, and answers from those.
+            if (images.isEmpty()) script("podman image exists", "", 1);
 
             script("stat -f -c %T", filesystemType + "\n");
             return new SimulatedMachine(this);

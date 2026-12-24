@@ -593,14 +593,24 @@ The ACP server (`src/acp`, `docs/ACP.md`) lets an editor use the agent of a runn
   reflogs refuse pruning. Large-home performance and interruption during sweeping have not been
   tested on real hardware. There is still no way to exclude home paths such as `~/.cache`.
 
-- oillamp removes only the image an `oillamp update` replaces, and no other. Cleaning up the rest
-  is out of scope; instead every build that makes a new image warns (`OIL-IMAGE-003`) and lists
-  the podman commands below. Every change to anything that goes into the image (a
-  new oillamp build, `image.extra_apt_packages`, `agent_tools.install`) creates a new image of
-  about 2.8 GB, and the old one stays. On the development machine this reached about 25 GB in two
-  days and filled the disk, so a build failed. Until this is fixed, remove old images by hand:
-  `podman images localhost/oillamp/sandbox`, then `podman rmi <image>` for the ones no running
-  sandbox uses, and `podman image prune` for untagged leftovers.
+- Images built by an oillamp from before
+  `~/.local/state/oillamp/which-lamps-use-which-sandbox-images.json` are not removed, only reported
+  (`OIL-IMAGE-003`), and `podman image prune` for untagged leftovers is left to the user. Removing
+  images is tested against the simulated podman; the exit codes of `podman image rm` and the JSON of
+  `podman images` were checked by hand against podman 5.7.0.
+- `podman image rm` also removes layers that only that image used. A build in another oillamp process
+  that is just reusing them could fail; running it again works. This has not been seen, only reasoned.
+- After building an image, a start or an update looks for the other lamps in the record. If such a
+  lamp is on a network disk that hangs, the update hangs with it. A start does not, but it holds the
+  lock on the record until its session ends, so other starts wait for it, up to 30 seconds.
+- If a start waits in vain for the lock on the record, the process that holds it could remove the
+  image just before the sandbox starts from it. The start then fails; the next one builds the image.
+- If a lamp's path, or `XDG_STATE_HOME`, has characters that the locale cannot express, such as an
+  umlaut under `LC_ALL=C`, the record may not be usable, or the start may fail.
+- If `XDG_STATE_HOME` is set in some of the user's environments and not in others, there are two
+  records, and each ignores the lamps in the other.
+- The launcher unpacks every build of oillamp into its own directory under `~/.cache/oillamp/`, and
+  nothing removes the old ones. On the development machine 50 of them took 4.1 GB.
 - The output of a failed image build is only shown in the error (its last 40 lines). It is not
   saved to `.oillamp/logs/`.
 

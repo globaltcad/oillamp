@@ -82,6 +82,15 @@ class ScenarioHost {
 
     final List<EngineInThisProcess> engines = new java.util.concurrent.CopyOnWriteArrayList<>()
 
+    /**
+     * oillamp's images on the disk of this machine, as {@code podman images} lists them. For a
+     * machine with {@code podmanKeepsImages()}.
+     */
+    Set<String> getImages() {
+        var listing = simulation.build().run(Machine.Command.of('podman', 'images', '--format', 'json', 'localhost/oillamp/sandbox'))
+        new groovy.json.JsonSlurper().parseText(listing.output())*.Names.flatten() as Set
+    }
+
     /** A path inside the sandbox's home that does not exist yet. */
     Path lampPath(String name = 'feature-x') { home.resolve('lamps').resolve(name) }
 

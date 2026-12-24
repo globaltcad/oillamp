@@ -122,7 +122,10 @@ final class ProblemCatalogUtil {
     static final Code SKILLS_NOT_WRITTEN    = new Code("OIL-SKILLS-003");
     static final Code IMAGE_BUILD_FAILED    = new Code("OIL-IMAGE-001");
     static final Code IMAGE_OLD             = new Code("OIL-IMAGE-002");
-    static final Code IMAGE_LEFTOVERS       = new Code("OIL-IMAGE-003");
+    static final Code IMAGES_UNRECORDED     = new Code("OIL-IMAGE-003");
+    static final Code IMAGE_RECORD_UNUSABLE = new Code("OIL-IMAGE-004");
+    static final Code IMAGE_NOT_REMOVED     = new Code("OIL-IMAGE-005");
+    static final Code IMAGE_LAMPS_NOT_FOUND = new Code("OIL-IMAGE-006");
     static final Code SANDBOX_START_FAILED  = new Code("OIL-SANDBOX-001");
     static final Code SANDBOX_DIED          = new Code("OIL-SANDBOX-002");
     static final Code SANDBOX_NOT_READY     = new Code("OIL-SANDBOX-003");
@@ -1290,21 +1293,74 @@ final class ProblemCatalogUtil {
                     "oillamp update " + lamp + " --system"));
     }
 
-    /// A new image was built, and the ones before it are still on disk. A warning after every
-    /// build: oillamp removes only the image an update replaces, and cleaning up the rest is
-    /// left to the user, who alone knows which lamps they still need.
-    static LampProblem imageLeftovers(String image) {
-        return warning(IMAGE_LEFTOVERS, "Old sandbox images stay on disk",
-                "oillamp built " + image + "; the images built before it are not removed",
-                "each image takes about 2.8 GB, and a new one is made by every update and by every "
-              + "change to the image's settings or to oillamp, so old ones can fill the disk")
+    /// A new image was built, and podman has images of oillamp's that lamps may use without being in
+    /// its record of which lamps use which, see [ImageBook]. A warning after every build until they
+    /// are gone, since only the user knows which lamps still need them.
+    static LampProblem imagesUnrecorded(Tuple<ImageTag> images) {
+        String names = images.mapTo(String.class, ImageTag::value).join(" ");
+        return warning(IMAGES_UNRECORDED, "Old sandbox images stay on disk",
+                "oillamp does not know all the lamps that use " + images.size() + " of its images, so it does not "
+              + "remove them: " + names,
+                "each takes several GB. They were there before oillamp recorded which lamps use them: an older "
+              + "oillamp built them, or the record was deleted")
             .withFix(Fix.run("see how much space images take", "podman system df"))
-            .withFix(Fix.run("list oillamp's images, newest first",
-                    "podman images localhost/oillamp/sandbox"))
-            .withFix(Fix.run("remove the ones no lamp you still use needs (podman refuses an image "
-                    + "a container still uses)", "podman rmi <image>"))
-            .withFix(Fix.run("remove the untagged layers left over from earlier builds",
-                    "podman image prune"));
+            .withFix(Fix.run("remove them (podman refuses an image a container still uses, and a lamp whose "
+                    + "image is gone builds it again at its next start)", "podman rmi " + names))
+            .withFix(Fix.of("or first start all the lamps you still use: after the next build, this lists only "
+                    + "images that none of them uses"));
+    }
+
+    /// None of the lamps recorded for an image is where it was, see [ImageBook]. A warning after
+    /// every build until that is settled. oillamp does not remove the image, since a lamp that was
+    /// moved still needs it.
+    ///
+    /// @param notFound      the directories that have nothing of the lamp in them, or are gone
+    /// @param deletedInPart the directories that have only remains of a lamp in them
+    static LampProblem imageLampsNotFound(ImageTag image, Tuple<Path> notFound, Tuple<Path> deletedInPart) {
+        LampProblem problem = warning(IMAGE_LAMPS_NOT_FOUND, "The lamps of a sandbox image are not found",
+                "only the lamps that were in these directories used " + image + ", and they are not there now: "
+              + notFound.addAll(deletedInPart).mapTo(String.class, Path::toString).join(", "),
+                "oillamp cannot tell whether they still need the image, so it keeps it; it takes several GB");
+        if (!deletedInPart.isEmpty())
+            problem = problem.withFix(Fix.run("some files of a lamp are left; see what they are, and how to remove them",
+                    "oillamp remove " + deletedInPart.mapTo(String.class, Path::toString).join(" ")));
+        if (notFound.isEmpty()) return problem;
+        return problem
+            .withFix(Fix.of("if their disk is not attached, there is nothing to do"))
+            .withFix(Fix.of("if you moved them, start them once where they are now: that corrects the record"))
+            .withFix(Fix.run("if you deleted them, or moved them to another disk and have started them there "
+                    + "since, remove the image", "podman rmi " + image));
+    }
+
+    /// podman failed to remove an image no lamp needs, for another reason than a container using it.
+    static LampProblem imageNotRemoved(String image, int exitCode, String podmanSaid) {
+        return warning(IMAGE_NOT_REMOVED, "An unused sandbox image could not be removed",
+                "podman image rm " + image + " ended with exit code " + exitCode,
+                "the image stays on disk; lamps work as usual, and the next start or update tries again")
+            .withEvidence(new Evidence.Value("podman said", podmanSaid))
+            .withFix(Fix.run("if it keeps failing, try it yourself", "podman rmi " + image));
+    }
+
+    /// The record of which lamps use which image cannot be read or written, see [ImageBook].
+    static LampProblem imageRecordUnusable(Path file, String reason) {
+        return imageRecordNotUsed(file, reason)
+            .withFix(Fix.of("if a newer oillamp wrote it, use that one; if it is damaged, delete it: oillamp then "
+                    + "starts a new one, and leaves it to you to remove the images there are now"));
+    }
+
+    /// Another process kept the record of which lamps use which image locked, see [ImageBook].
+    static LampProblem imageRecordBusy(Path file, Path lockFile) {
+        return imageRecordNotUsed(file, "another process kept " + lockFile + " locked; it may be an oillamp that "
+                + "is removing images")
+            .withFix(Fix.of("nothing to do: the next start or update tries again"));
+    }
+
+    private static LampProblem imageRecordNotUsed(Path file, String reason) {
+        return warning(IMAGE_RECORD_UNUSABLE, "Unused sandbox images are not removed",
+                "the record of which lamps use which image cannot be used: " + reason,
+                "without it oillamp cannot tell which images are still needed, so it removes none now; "
+              + "lamps work as usual")
+            .withEvidence(new Evidence.File(file, "the record"));
     }
 
     /// The container exited while oillamp was waiting for it to become ready.

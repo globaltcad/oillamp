@@ -221,6 +221,9 @@ tasks.register('spikes', Test) {
     useJUnitPlatform {
         includeTags 'spike'
     }
+    // Spikes run real lamps. With a record of images of their own, they do not remove an image that
+    // the developer's own lamps use, and clean up their own at the next run.
+    environment 'XDG_STATE_HOME', layout.buildDirectory.dir('spike-state').get().asFile.path
     // A spike that silently passes because it never ran is worse than no spike at all.
     filter { failOnNoMatchingTests = true }
     systemProperty 'com.athaydes.spockframework.report.outputDir', 'build/spike-reports'

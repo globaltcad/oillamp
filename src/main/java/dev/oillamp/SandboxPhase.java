@@ -24,14 +24,18 @@ final class SandboxPhase {
 
     private final Machine machine;
     private final Context context;
+    private final ImageBook imageBook;
 
-    SandboxPhase(Machine machine, Context context) {
+    SandboxPhase(Machine machine, Context context, ImageBook imageBook) {
         this.machine = machine;
         this.context = context;
+        this.imageBook = imageBook;
     }
 
     /// What the sandbox turned out to be, once it was running.
-    record Running(ContainerName container, ImageTag image, String readyJson) {}
+    ///
+    /// @param imageBuilt whether this start built the image, rather than finding it
+    record Running(ContainerName container, ImageTag image, boolean imageBuilt, String readyJson) {}
 
     Result<Running> start(LampDirStartupSnapshot prepared, HostFacts host) {
         LampLayout layout = prepared.layout();
@@ -67,10 +71,10 @@ final class SandboxPhase {
                                 );
         if (started instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
         if (context.dryRun())
-            return Result.ok(new Running(container, image, "{}"), started.warnings());
+            return Result.ok(new Running(container, image, !imagePresent, "{}"), started.warnings());
 
         String ready = FilesystemUtil.readString(layout.readyFile()).orElse("{}");
-        return Result.ok(new Running(container, image, ready), started.warnings());
+        return Result.ok(new Running(container, image, !imagePresent, ready), started.warnings());
     }
 
     /// Makes sure the image exists: removes a container left with the same name, and builds the
@@ -86,6 +90,9 @@ final class SandboxPhase {
         if (containerExists(container))
             steps = steps.add(new Step.RemoveContainer(container, "left over from an earlier session"));
 
+        // Before looking for it, so that no other oillamp process removes it in between.
+        if (!context.dryRun())
+            imageBook.reserve(image, layout, buildArguments.containsKey("AGENT_TOOLS_REVISION"));
         // The tag is a hash of the image's inputs, so an image with this tag was built from exactly
         // these inputs and does not need building again.
         boolean imagePresent = imageExists(image);
@@ -99,8 +106,6 @@ final class SandboxPhase {
         if (!steps.isEmpty()) {
             Result<Plan> image_ = StepRunnerUtil.run(machine, context, Plan.of(steps));
             if (image_ instanceof Result.Err<Plan> failure) return Result.err(failure.problems());
-            if (!imagePresent && !context.dryRun())
-                context.sink().accept(new LampEvent.Warning(ProblemCatalogUtil.imageLeftovers(image.value())));
         }
         if (imagePresent) {
             context.sink().accept(new LampEvent.Ok("image", "sandbox image ready — " + image));

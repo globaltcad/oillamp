@@ -436,12 +436,27 @@ When a session starts from an image built more than 30 days ago, oillamp warns a
 command. Run it every few weeks, and after a security fix you care about, such as one for Firefox
 or openssh.
 
-### Old images fill the disk
+### Old images are removed when no lamp needs them
 
-Each image takes about 2.8 GB. A new one is made by every update, and by every start after a
-change to the image's settings or to oillamp itself. oillamp removes only the image an update
-replaces. The others stay, and every build that makes a new image warns about them. Removing
-them is up to you, because only you know which lamps you still need:
+Each image takes about 2.8 GB, and more with packages you add. A new one is made by every update, and by the next start after a
+change to the image's settings or to oillamp itself. Lamps with the same settings share an image, so
+oillamp records which lamps use which, in
+`~/.local/state/oillamp/which-lamps-use-which-sandbox-images.json`. After every start and every
+update that succeeds, it removes the recorded images no lamp needs:
+
+- A lamp keeps its image however long you leave it, also when you move its directory. The image goes
+  only when all its lamps have moved on to other images or were deleted with `oillamp remove`.
+- If you delete a lamp's directory by hand instead, oillamp cannot know that it was not moved, or
+  is not on a disk that is detached. It keeps the image, and after the next build tells you how to
+  remove it. The same goes for the old image of a lamp you moved to another disk.
+- The newest image always stays, so that a new lamp starts quickly. That includes the image of
+  your last lamp after `oillamp remove`, which prints the command that removes it.
+- Images from before oillamp kept this record, or from before you deleted it, are not removed by
+  oillamp, because lamps it does not know of may use them. After each build it names those that no
+  lamp it knows of uses, with the command to remove them. The only exception is an image that
+  `oillamp update` made for one lamp: it goes when that lamp moves on.
+
+These commands help you do it yourself:
 
 ```sh
 podman system df                              # how much space images take
@@ -449,6 +464,9 @@ podman images localhost/oillamp/sandbox       # oillamp's images, newest first
 podman rmi <image>                            # remove one; refused while a container uses it
 podman image prune                            # remove untagged layers from earlier builds
 ```
+
+Removing an image never touches a lamp's files. A lamp whose image is gone builds it again at its
+next start, with the versions of opencode, pi and Debian's packages that are current then.
 
 ### A copy in the agent's home wins
 

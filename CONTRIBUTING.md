@@ -34,8 +34,8 @@ real container belongs in a spike (tag it `spike`).
 
 After changing anything under `src/main/resources/image/`, rebuild with `installDist` or
 `singleFile` before trying it. The image tag is a hash of those files, so the next session builds a
-new image automatically, but only if you run the new build of oillamp. Old images are not removed;
-clear them now and then with `podman images localhost/oillamp/sandbox` and `podman rmi`.
+new image automatically, but only if you run the new build of oillamp. The image it replaces is
+removed once no lamp needs it; see "Removing old images" in ARCHITECTURE.md.
 
 ### Measuring the tests
 
@@ -155,7 +155,8 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `The_Launcher_Spec` | the single-file launcher script |
 | `The_Sandbox_Image_Spec` | static checks of the image files |
 | `Adding_Tools_To_The_Sandbox_Spec` | a lamp's `image.extra_apt_packages`, `image.extra_setup_script` and `[environment]`: what reaches the build, where the script runs, what the agent's shells find |
-| `Updating_The_Agent_Tools_Spec` | `update` and `update --system`: a new image for one lamp, kept only when its build succeeds; the warnings about old images |
+| `Updating_The_Agent_Tools_Spec` | `update` and `update --system`: a new image for one lamp, kept only when its build succeeds; the warning about an image older than 30 days |
+| `Cleaning_Up_Old_Images_Spec` | which images are removed after a start or an update, which stay, and the record of which lamps use which |
 | `The_Shape_Of_The_Code_Spec` | the public types, `dev.lamp` staying apart from the engine, and the deciding/doing split |
 | `Keeping_The_Model_Key_On_The_Host_Spec` | the model relay: the sandbox sends a placeholder, the host adds the real key |
 | `Showing_Pictures_To_Local_Models_Spec` | the model relay completing Ollama's list of models with the ones that see pictures, so that pi gives them pictures |

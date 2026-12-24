@@ -50,6 +50,13 @@ final class LampDirectoryUtil {
         return new LampState.Foreign(root, meaningful.size() <= 5 ? meaningful : meaningful.sliceFirst(5));
     }
 
+    /// Whether a directory without a lamp identity still has something in it that oillamp made, as
+    /// after an `rm -rf` that could not delete everything.
+    static boolean holdsRemainsOfALamp(DirListing listing) {
+        return listing.entries().any(name -> name.equals(".oillamp") || name.equals("oillamp.toml")
+                || name.startsWith(LampLayout.AGENT_DIR_PREFIX));
+    }
+
     private static LampMeta parse(String json) throws JacksonException {
         JsonNode node = JsonUtil.READER.readTree(json);
         JsonNode version = node.get("schemaVersion");
