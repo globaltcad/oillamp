@@ -58,8 +58,10 @@ final class AgUiServerStartUtil {
             key = Optional.of(((Result.Ok<KeyPair>) loaded).value());
         }
         InetSocketAddress address = switch (serving.reach()) {
-            case LampTomlConfig.AgUi.Reach.Local _, LampTomlConfig.AgUi.Reach.Anywhere _ ->
-                    new InetSocketAddress(InetAddress.getLoopbackAddress(), serving.port());
+            case LampTomlConfig.AgUi.Reach.Local _ -> new InetSocketAddress(InetAddress.getLoopbackAddress(), serving.port());
+            // Not Java's loopback address, which is `::1` when Java is set to prefer IPv6: the person's
+            // devices come from addresses such as `127.1.0.1`, which cannot connect to that.
+            case LampTomlConfig.AgUi.Reach.Anywhere _ -> new InetSocketAddress(InetAddress.ofLiteral("127.0.0.1"), serving.port());
             case LampTomlConfig.AgUi.Reach.Open _ -> new InetSocketAddress(serving.port());
         };
         List<String> hosts = switch (serving.reach()) {

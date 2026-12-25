@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The checksums of Hobnob's jars, which come from its releases on GitHub. They are in SHA256SUMS there. Gradle refuses a jar with
+     another one. Everything else comes from the usual repositories, and is not checked here. -->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification"
+                       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                       xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!dev\.hobnob$).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="dev.hobnob" name="hobnob" version="0.0.0">
+         <artifact name="hobnob-0.0.0-linux-arm64.jar">
+            <sha256 value="e7552081f1fbc0d0eebc68606122344bdb5f105a56375bcfa782953f3cbdfc58"/>
+         </artifact>
+         <artifact name="hobnob-0.0.0-linux-x64.jar">
+            <sha256 value="330d5232b60979637b0b5d04b7bfaed0cfd26e64765451b13e113f50884274a0"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

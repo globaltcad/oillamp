@@ -173,7 +173,7 @@ Scenarios need no podman, no network and no display, and together they run in ab
 | `Reopening_An_Editors_Sessions_Spec` | `oillamp acp`: listing, loading, resuming, renaming, deleting and closing sessions |
 | `Restricting_What_Acp_Clients_May_Do_Spec` | `[acp]`, and what no setting allows: a client's MCP servers, requests for its files and terminal, images in answers |
 | `Allowing_Host_Access_In_An_Editor_Spec` | `oillamp acp`: the person allowing or rejecting a host request in the editor, and questions closed elsewhere |
-| `Reaching_A_Lamp_From_Anywhere_Spec` | `[agui] serve = "anywhere"`: the lamp's identity key, made once (by `config apply` or the session) and never replaced, its address in the configuration, and the server on loopback only |
+| `Reaching_A_Lamp_From_Anywhere_Spec` | `[agui] serve = "anywhere"`: the lamp's identity key, made once (by `config apply` or the session) and never replaced, its address in the configuration, the server on loopback only, and phones that reach the agent on the fast or the slow way, are held back when they guess tokens, and come back after a restart |
 | `Giving_The_Harnesses_Mcp_Servers_Spec` | `[[network.mcp]]`: the files that give pi and opencode the servers, the MCP relay with its tokens, the merge by name, and adding servers with `--apply-config-toml` |
 | `Pulling_Skills_Into_A_Lamp_Spec` | `[[skills]]`: pulling skills from git repositories at each start, `ref` and `include`, a repository that cannot be reached, and the merge by `pull_from` |
 | `Showing_The_User_The_Desktop_Spec` | `lamp show` telling the host there is something to look at |

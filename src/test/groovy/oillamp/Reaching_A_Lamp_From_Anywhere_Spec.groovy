@@ -5,6 +5,9 @@ import dev.cli.LampAguiServing
 import dev.cli.LampConfig
 import dev.cli.LampEvent
 import dev.cli.LampExitStatus
+import dev.hobnob.api.HobnobConnection
+import dev.hobnob.api.HobnobNetwork
+import dev.hobnob.api.HobnobWay
 import spock.lang.Narrative
 import spock.lang.Requires
 import spock.lang.Specification
@@ -12,6 +15,7 @@ import spock.lang.Subject
 import spock.lang.TempDir
 import spock.lang.Timeout
 import spock.lang.Title
+import spock.util.environment.RestoreSystemProperties
 
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,12 +25,24 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
+import static dev.hobnob.api.HobnobNetwork.Obstacle.FAST_WAY_BLOCKED
+
 @Title('Reaching a lamp from anywhere')
 @Narrative('''
 `serve = "anywhere"` in `[agui]` of a lamp's `oillamp.toml` is for the person's own devices, such
 as the phone of the person who owns the lamp, which reach the lamp's AG-UI server from anywhere,
 also from mobile data on a holiday. The server itself listens on `127.0.0.1` only, exactly as with
 `serve = "local"`; from outside, the only way in is the lamp's address.
+
+```
+                     fast way (Iroh)
+chat app on   ──▶  ───────────────────  ──▶  the lamp's AG-UI server
+the phone            slow way (Tor)          on 127.0.0.1
+```
+
+The library Hobnob, which the lamp and the chat app Natter both use, connects the two. It tries the
+fast way first, and takes the slow one, which gets through more networks, when the fast one is
+blocked. Everything between the two devices is encrypted to the lamp's key.
 
 The address is the lamp's identity: an Ed25519 key pair that the lamp keeps in
 `.oillamp/keys/agui_ed25519` (private, PKCS#8, mode 0600) and `.oillamp/keys/agui_ed25519.pub`
@@ -39,15 +55,25 @@ public key in lowercase base32 (RFC 4648, no padding), 52 characters. The config
 `LampAguiServer.settings()`, which a running session reports in `LampSessionStatus.agui()`.
 
 The scenarios run the lamp on a simulated machine, with a stand-in for the agent. The lamp
-accepts one token, `first-client-token`.
+accepts one token, `first-client-token`. It and the phone do not look for each other on the internet
+here, but in a directory on this machine, which the system property `oillamp.anywhere.trial_network`
+names for trials. The connections are real; the slow way is played by a stand-in for Tor.
 ''')
 @Subject([LampAguiServing])
+@RestoreSystemProperties
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 class Reaching_A_Lamp_From_Anywhere_Spec extends Specification {
 
     static final String TOKEN_SHA256 = 'e907add8a0b88e21b96b666d2636c2494041eca588d2931af211b6d8842c277b'
 
     @TempDir Path tmp
+    /** The world in which the lamp and the phones look for each other, instead of the internet. */
+    Path world
+
+    def setup() {
+        world = tmp.resolve('world')
+        System.setProperty('oillamp.anywhere.trial_network', world.toString())
+    }
 
     def 'The first session with `serve = "anywhere"` makes the lamp\'s identity key, and reports its public key as 52 characters of base32'() {
         reportInfo '''
@@ -416,6 +442,242 @@ class Reaching_A_Lamp_From_Anywhere_Spec extends Specification {
             lamp?.close()
     }
 
+    def 'The person\'s phone talks to the agent from anywhere, with nothing but the lamp\'s address and a token'() {
+        reportInfo '''
+            Let's consider a person on a holiday, whose lamp runs on their computer at home. Their
+            phone scanned the lamp's QR code once, `lamp:<identity>#token=<token>`, so it has the
+            lamp's address and the token `first-client-token`. It knows nothing about the network at
+            home, and nobody set up a domain or opened a port in a router.
+
+            The chat app on the phone connects to that address, sends the agent "Are the tomatoes
+            fine?" and gets its answer, with the same requests and events as a program on the computer
+            itself. A request without a token is refused, as it is there: whoever finds out the address
+            can knock, and gets no further.
+        '''
+        given: 'a running lamp with `serve = "anywhere"`, whose agent answers "They are red."'
+            var home = givenLampAtHome { String prompt -> 'They are red.' }
+
+        when: 'the phone connects to the lamp\'s address, and its chat app sends the agent a message'
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            var connection = phone.connect()
+            var answer = phone.chatApp('first-client-token').run([threadId: 'thread-1', runId: 'run-1',
+                    messages: [[id: 'user-1', role: 'user', content: 'Are the tomatoes fine?']]])
+
+        then: 'the phone is connected on the fast way, and the agent\'s answer arrives'
+            connection.way() == HobnobWay.FAST
+            answer.status == 200
+            answer.text() == 'They are red.'
+            answer.types().last() == 'RUN_FINISHED'
+
+        and: 'without a token, the lamp answers `401`'
+            phone.chatApp('').request('GET', '/threads', [:]).status == 401
+
+        cleanup:
+            phone?.close()
+            home?.lamp?.close()
+    }
+
+    def 'A phone in a network that blocks the fast way reaches the lamp on the slow one'() {
+        reportInfo '''
+            Let's consider the same person in a hotel, whose network lets nothing through but web pages.
+            The fast way does not work there. The phone then takes the slow one, to the same address and
+            with the same token. Its chat app sees no difference but the time that everything takes.
+        '''
+        given: 'a running lamp with `serve = "anywhere"`, whose agent answers "They are red."'
+            var home = givenLampAtHome { String prompt -> 'They are red.' }
+
+        when: 'the phone connects to the lamp\'s address from a network that blocks the fast way, and its chat app sends the agent a message'
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world).with(FAST_WAY_BLOCKED))
+            var connection = phone.connect()
+            var answer = phone.chatApp('first-client-token').run([threadId: 'thread-1', runId: 'run-1',
+                    messages: [[id: 'user-1', role: 'user', content: 'Are the tomatoes fine?']]])
+
+        then: 'the phone is connected on the slow way, and the agent\'s answer arrives'
+            connection.way() == HobnobWay.SLOW
+            answer.status == 200
+            answer.text() == 'They are red.'
+
+        cleanup:
+            phone?.close()
+            home?.lamp?.close()
+    }
+
+    def 'After a restart, the phone finds the lamp again under the same address'() {
+        reportInfo '''
+            Let's consider a phone that is connected when the person at home stops the lamp: its
+            connection is lost, and connecting again leads nowhere. Once the lamp runs again, the phone
+            connects with the address and the token it has had all along, as the lamp has kept its key.
+        '''
+        given: 'a phone that is connected to a running lamp with `serve = "anywhere"`'
+            var home = givenLampAtHome { String prompt -> 'Hello.' }
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            assert phone.connect() instanceof HobnobConnection.Connected
+
+        when: 'the lamp stops'
+            home.lamp.close()
+
+        then: 'the phone loses the connection, and cannot connect again'
+            phone.connectionAfter { it instanceof HobnobConnection.Connected } == new HobnobConnection.Lost()
+            phone.connect() instanceof HobnobConnection.Unreachable
+
+        when: 'the lamp starts again, and the phone connects to the same address'
+            home.lamp = home.host.client.at(CliCommand.At.of(home.host.lampPath()))
+            assert home.lamp.awaitRunning(Duration.ofSeconds(30))
+            waitUntilFindable(home.identity)
+            phone.connect()
+
+        then: 'the lamp serves the phone with the token it had before'
+            phone.chatApp('first-client-token').threads() == []
+
+        cleanup:
+            phone?.close()
+            home?.lamp?.close()
+    }
+
+    def 'A lamp that is set back to `serve = "local"` is not reached from anywhere any more, although its key is still there'() {
+        reportInfo '''
+            Let's consider a person who no longer wants the lamp to be reached from outside, and changes
+            `serve = "anywhere"` to `serve = "local"`. The lamp keeps its key, in case they change their
+            mind, but the next session lets nobody in from outside: a phone with the lamp's address
+            finds nobody there, while a program on the computer still reaches the agent.
+        '''
+        given: 'a lamp that has run with `serve = "anywhere"`, so that a phone has its address, and now runs with `serve = "local"`'
+            var home = givenLampAtHome { String prompt -> 'Hello.' }
+            home.lamp.close()
+            home.host.givenConfig(home.host.lampPath(), anywhereToml(home.port).replace('serve = "anywhere"', 'serve = "local"'))
+            home.lamp = home.host.client.at(CliCommand.At.of(home.host.lampPath()))
+            assert home.lamp.awaitRunning(Duration.ofSeconds(30))
+
+        when: 'the phone connects to the lamp\'s address'
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            var connection = phone.connect()
+
+        then: 'nobody answers there'
+            connection instanceof HobnobConnection.Unreachable
+
+        and: 'the lamp still has its key, and serves a program on the computer'
+            Files.exists(keyFile(home.host, 'agui_ed25519'))
+            new AgUiClient(home.port, 'first-client-token').threads() == []
+
+        cleanup:
+            phone?.close()
+            home?.lamp?.close()
+    }
+
+    def 'While no device can find the lamp, programs on the computer use its agent as usual, and once the way is free, the phone gets in'() {
+        reportInfo '''
+            A computer may be offline when the lamp starts, or for a while later. That must not keep the
+            person from working with the agent at the computer itself. So the lamp starts as always and
+            serves programs on this machine, and goes on trying to be found from outside.
+
+            Here the lamp starts while the directory in which it and the phone look for each other
+            cannot be used, as there is a file in its place. Later the file is gone, and nobody tells the
+            lamp. Within some seconds, the phone gets in.
+        '''
+        given: 'a world in which nobody finds anybody'
+            Files.writeString(world, 'This is a file, and not a directory.')
+
+        when: 'the lamp starts with `serve = "anywhere"`'
+            var home = givenLampAtHome(false) { String prompt -> 'Hello.' }
+
+        then: 'its agent answers a program on the computer'
+            new AgUiClient(home.port, 'first-client-token').run([threadId: 'thread-1', runId: 'run-1',
+                    messages: [[id: 'user-1', role: 'user', content: 'Hi']]]).text() == 'Hello.'
+
+        when: 'the phone connects to the lamp\'s address'
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            var connection = phone.connect()
+
+        then: 'it does not find the lamp'
+            connection instanceof HobnobConnection.Unreachable
+
+        when: 'the file is gone, and the phone connects again once the lamp can be found'
+            Files.delete(world)
+            waitUntilFindable(home.identity)
+            phone.connect()
+
+        then: 'the lamp serves the phone, which sees the thread that began at the computer'
+            phone.chatApp('first-client-token').threads()*.threadId == ['thread-1']
+
+        cleanup:
+            phone?.close()
+            home?.lamp?.close()
+    }
+
+    def 'A phone that sends 10 unknown tokens on the fast way is held back, and neither another phone nor the computer itself is'() {
+        reportInfo '''
+            The server holds back an address that sends 10 unknown tokens within a minute, so that nobody
+            guesses a password at full speed. Every device that comes on the fast way has an address of its
+            own at the server, so one that guesses holds back itself alone: it gets `429` for a minute, with
+            the right token too, while the person's phone and the programs on the computer go on.
+
+            This slows down somebody who guesses. It does not stop somebody who gives their device a new key
+            after every 10 guesses: for the lamp, that is another device, with another address. A random
+            token is too long to be guessed even so. The password of a login has to be long as well.
+        '''
+        given: 'a running lamp with `serve = "anywhere"`, and two phones that are connected to it on the fast way'
+            var home = givenLampAtHome { String prompt -> 'Hello.' }
+            var stranger = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            assert stranger.connect().way() == HobnobWay.FAST
+            assert phone.connect().way() == HobnobWay.FAST
+
+        when: 'the phone of a stranger lists the threads with 10 tokens that the lamp does not know, and then with the right one'
+            var guesses = (1..10).collect { stranger.chatApp("guess-${it}").listThreads().status }
+            var next = stranger.chatApp('first-client-token').listThreads()
+
+        then: 'the server refuses the 10 with `401`, and holds back the right one with `429`'
+            guesses == [401] * 10
+            next.status == 429
+            next.text.contains('too many unknown tokens came from this address within a minute')
+
+        and: 'it serves the person\'s phone, and a program on the computer'
+            phone.chatApp('first-client-token').listThreads().status == 200
+            new AgUiClient(home.port, 'first-client-token').listThreads().status == 200
+
+        cleanup:
+            stranger?.close()
+            phone?.close()
+            home?.lamp?.close()
+    }
+
+    def 'On the slow way, 10 unknown tokens from one phone hold back every phone there, and nobody else'() {
+        reportInfo '''
+            Whoever comes on the slow way is anonymous: the server sees the same address for all of them,
+            and cannot tell who sent an unknown token. So after 10 of them within a minute it holds back
+            everybody on the slow way, the person's own phone with the right token too. The answer says
+            `through Tor`, so that the person can tell why. The others go on: a phone that gets through on
+            the fast way, and the programs on the computer.
+        '''
+        given: 'a running lamp with `serve = "anywhere"`, two phones that are connected to it on the slow way, and a tablet on the fast one'
+            var home = givenLampAtHome { String prompt -> 'Hello.' }
+            var stranger = new Phone(home.identity, HobnobNetwork.onThisDevice(world).with(FAST_WAY_BLOCKED))
+            var phone = new Phone(home.identity, HobnobNetwork.onThisDevice(world).with(FAST_WAY_BLOCKED))
+            var tablet = new Phone(home.identity, HobnobNetwork.onThisDevice(world))
+            assert stranger.connect().way() == HobnobWay.SLOW
+            assert phone.connect().way() == HobnobWay.SLOW
+            assert tablet.connect().way() == HobnobWay.FAST
+
+        when: 'the phone of a stranger lists the threads with 10 tokens that the lamp does not know, and then the person\'s phone with the right one'
+            var guesses = (1..10).collect { stranger.chatApp("guess-${it}").listThreads().status }
+            var held = phone.chatApp('first-client-token').listThreads()
+
+        then: 'the server refuses the 10 with `401`, and holds back the person\'s phone with `429`, which says that it is about Tor'
+            guesses == [401] * 10
+            held.status == 429
+            held.text.contains('too many unknown tokens came through Tor within a minute')
+
+        and: 'it serves the person\'s tablet, and a program on the computer'
+            tablet.chatApp('first-client-token').listThreads().status == 200
+            new AgUiClient(home.port, 'first-client-token').listThreads().status == 200
+
+        cleanup:
+            stranger?.close()
+            phone?.close()
+            tablet?.close()
+            home?.lamp?.close()
+    }
+
     // ─── helpers ───────────────────────────────────────────────────────────────────────────
 
     static InetAddress nonLoopbackAddress() {
@@ -442,6 +704,31 @@ class Reaching_A_Lamp_From_Anywhere_Spec extends Specification {
         var port = new ServerSocket(0).withCloseable { it.localPort }
         host.givenConfig(host.lampPath(), (toml ?: anywhereToml(0)).replace('port = 0', "port = ${port}"))
         port
+    }
+
+    /**
+     * A running lamp with `serve = "anywhere"`, whose agent answers as `agent` does: its `host`, the `lamp`, the `port`
+     * of its server on this machine, and its `identity`. Devices can find it, unless `findable` is false.
+     */
+    private Map givenLampAtHome(boolean findable = true, Closure<String> agent) {
+        var host = new ScenarioHost(tmp)
+        var port = givenAnywhereLamp(host)
+        host.machine { it.agent(agent) }
+        var reported = new CopyOnWriteArrayList<LampEvent>()
+        var lamp = host.client.onEvent { reported << it }.at(CliCommand.At.of(host.lampPath()))
+        assert lamp.awaitRunning(Duration.ofSeconds(30))
+        var identity = waitFor(reported).agui().get().settings().identity().get()
+        if (findable) waitUntilFindable(identity)
+        [host: host, lamp: lamp, port: port, identity: identity]
+    }
+
+    /** Waits until the lamp has left a note in the world for each of the two ways, by which devices find it. */
+    private void waitUntilFindable(String identity) {
+        var deadline = System.currentTimeMillis() + 30_000
+        while ((Files.isDirectory(world) ? world.toFile().list() : []).count { it.startsWith(identity) } < 2) {
+            assert System.currentTimeMillis() < deadline : 'the lamp cannot be found from outside'
+            Thread.sleep(20)
+        }
     }
 
     /** Starts a session, returns the identity it reports (null without a server), and stops it. */

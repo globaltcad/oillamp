@@ -505,9 +505,12 @@ The AG-UI server built on these contracts (`src/agui`, `docs/AGUI.md`,
 `Serving_The_Agent_Over_AG_UI_Spec`) runs in the lamp's session when `[agui]` turns it on. Several
 devices can share a thread: list the threads, open one while the agent answers, and stop its run
 (`Continuing_A_Thread_On_Another_Device_Spec`). `serve = "anywhere"` keeps the lamp's identity key,
-made when it is saved or at the session's start, and reports its address in `LampConfig.Agui` (`Reaching_A_Lamp_From_Anywhere_Spec`), but reaches no device yet: the
-transport is a stand-in (`docs/AGUI.md`, "Reaching a lamp from anywhere"). Its known limits are
-listed in `docs/AGUI.md`.
+made when it is saved or at the session's start, and reports its address in `LampConfig.Agui`. Under
+this address the person's devices reach the server from anywhere, through the library Hobnob
+(`Reaching_A_Lamp_From_Anywhere_Spec`; `docs/AGUI.md`, "Reaching a lamp from anywhere").
+This was tried by hand over the real internet on both ways, with the lamp and its guest on the same
+computer and the pinned Tor bundle, and with oillamp's own client from before Hobnob on the fast
+way. It has not been tried with Natter on a real phone since. The server's known limits are listed in `docs/AGUI.md`.
 
 The ACP server (`src/acp`, `docs/ACP.md`) lets an editor use the agent of a running lamp with
 `oillamp acp <dir>`. It is tested with a scripted client; chatting with the agent was also tried in IntelliJ IDEA.

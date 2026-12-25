@@ -614,28 +614,48 @@ AG-UI server over the internet, without a domain, a reverse proxy or an open por
 new token as a QR code containing `lamp:<identity>#token=<token>`; the phone scans it once.
 
 **How connections arrive.** The HTTP server listens on `127.0.0.1` only, on the required `port`,
-and `hosts` is refused. The meeting point (`MeetingPoint` in `src/agui`) carries opaque TCP bytes to
-that listener on authenticated QUIC streams:
+and `hosts` is refused. The way in from outside is a `MeetingPoint` (in `src/agui`), which hosts with
+[Hobnob](TECH-STACK.md#hobnob-iroh-and-tor), a library that connects two devices with nothing but the
+public key of one of them. The phone finds the lamp by its identity, on one of two ways, and each
+connection that it opens comes out at an HTTP server on this machine:
 
-- **Iroh** is the preferred transport. Its endpoint uses the lamp's Ed25519 key and n0's public
-  discovery and relay preset, so the client needs only the identity from the QR code. Each peer's
-  forwarded connections leave from a distinct IPv4 loopback address derived from its Iroh identity;
-  AG-UI therefore keeps a separate unknown-token budget for each Iroh peer and for local callers.
-- **Tor** is the fallback. A dedicated Tor child registers a v3 onion service derived from the same
-  key and forwards only to a separate IPv4 loopback HTTP listener. The pinned Tor expert bundle is
-  shipped with the packages. Natter tries Iroh first and starts Tor only when Iroh fails to connect
-  or exceeds its dial budget. A failed request is never replayed automatically.
+- The **fast way** is Iroh. It leads straight from device to device when the networks allow it, and
+  through a public relay of the Iroh project otherwise. It ends at the server on `port`. Each device
+  has a loopback address of its own there, such as `127.1.0.1`, and gets the same one when it comes
+  again, until the session ends. So AG-UI keeps a separate unknown-token budget for each device and for
+  local callers.
+- The **slow way** is Tor, for networks that block the fast one: an onion service, derived from the
+  same key. It ends at a second HTTP server on `127.0.0.1`, on a port the system picks. Everybody
+  there has the address `127.0.0.1`.
 
-Both transports encrypt end to end to the lamp's key; a relay sees ciphertext and who talks to whom.
-Tokens and username/password-derived logins work through both. A missing library, relay trouble or
-slow Tor bootstrap is logged and never stops local AG-UI.
+Natter tries the fast way first, and the slow one when it gets no answer within a few seconds. A
+failed request is never sent again automatically. Both ways encrypt end to end to the lamp's key; a relay sees
+ciphertext and who talks to whom. Random tokens and logins work through both.
 
-**Shared Tor lockout.** Tor does not provide a trustworthy caller address. After ten unknown tokens
-within a minute, **every Tor caller** who sends a token gets `429`, even with a correct login, until
-the oldest counted refusal is one minute old. A caller can keep Tor unavailable to other Tor callers
-by sending more guesses as the budget reopens. The Tor budget is separate from direct and Iroh
-callers, and request headers do not choose the bucket. The person may remove the phone's token to
-revoke it without changing the lamp's address.
+What the two sides speak is HTTP under the protocol name `lamp-agui/1`
+(`HobnobProtocol.http("lamp-agui/1")`). It goes through as it is, so versions of Natter from before
+Hobnob get in too, with the links and QR codes they have.
+
+**The Tor program** comes with oillamp's and Genies' packages, in `libexec/tor`: the Tor Project's expert
+bundle, in the version that `src/packaging/tor-bundles.properties` pins with its checksum. The
+environment variable `OILLAMP_ANYWHERE_TOR`, or the system property `oillamp.anywhere.tor`, names
+another one by its absolute path. Where neither is, as with `installDist`, `/usr/bin/tor` is used if it
+is there, and otherwise devices reach the lamp on the fast way only. The program runs as long as the
+session, with an empty configuration and a temporary directory of its own.
+
+**What the lockout does, and what it does not.** After ten unknown tokens within a minute, a caller
+who sends a token gets `429`, even with the right one, until the oldest counted refusal is one minute old.
+Request headers do not choose who is counted.
+
+- On the fast way this holds back the one device that guesses. But a guesser who makes a new key for
+  their device is a new device, with a new address and ten more guesses. So the lockout slows down
+  somebody who guesses, and does not stop them. A random token is too long to be guessed all the same. **A
+  login with a short password is not**: use a long one with `serve = "anywhere"`.
+- On the slow way, nobody can be told apart, so ten unknown tokens hold back **everybody** there. A
+  caller can keep the slow way closed for others by sending more guesses as the budget reopens. The
+  budget is separate from that of the fast way and of local callers.
+
+The person may remove the phone's token to revoke it without changing the lamp's address.
 
 **The key.** The lamp's identity is an Ed25519 key pair, kept next to the SSH keys:
 `.oillamp/keys/agui_ed25519` (private, PKCS#8, mode 0600) and `agui_ed25519.pub` (X.509). Nothing in
@@ -657,8 +677,17 @@ configuration that `config apply` and `config show-effective` answer with, and i
 `serve = "anywhere"`, and while the key does not exist yet. The format is a contract with the Natter
 client. So Genies has the address as soon as `serve = "anywhere"` is saved, while the lamp sleeps.
 
-**Failures.** An unusable key is reported as `OIL-AGUI-002`. Transport failures such as a missing
-library, a down relay, or slow Tor bootstrap are logged and retried without taking down local AG-UI.
+**Failures.** An unusable key is reported as `OIL-AGUI-002`. Anything else that goes wrong never stops
+local AG-UI, nor makes it wait: the server starts first, and Hobnob works in the background. While
+the computer is offline, a relay is down or Tor ends, it tries again by itself every few seconds. What
+keeps devices out is in the session's log, on its error output, once each time it changes: `Anywhere:
+the fast way (Iroh) does not work now; retrying while local AG-UI keeps running: …`, or `cannot be
+used on this machine` when trying again would not help, as when there is no Tor program. That a way
+works again is logged at the level `info`, which is off by default (`simplelogger.properties`).
+
+**Trials.** The system property `oillamp.anywhere.trial_network` names a directory in which the lamp and
+its devices find each other, all on this machine and without the internet. The devices have to use the
+same directory (`HobnobNetwork.onThisDevice`). `Reaching_A_Lamp_From_Anywhere_Spec` works this way.
 
 ## Left out for now
 

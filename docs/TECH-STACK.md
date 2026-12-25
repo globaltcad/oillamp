@@ -471,6 +471,34 @@ change it, because the agent owns its home. The copy in `/usr/bin` is in the rea
 
 ---
 
+## Hobnob, Iroh and Tor
+
+### What they are
+
+**Hobnob** is a Java library that connects two devices, wherever they are, with nothing but the public
+key of one of them. There is no server to run and no router to set up. The program on each side
+speaks through ordinary sockets on its own device, and Hobnob carries what they say, encrypted, to the other.
+It has two ways to do that, and uses the slow one when the fast one does not work:
+
+- **Iroh**, the fast way, connects devices over QUIC, an encrypted protocol on top of UDP. Public
+  servers of the Iroh project help the devices to find each other, and relay what they send, unread, when
+  no direct connection is possible.
+- **Tor**, the slow way, is a network of relays run by volunteers. An **onion service** is a server that
+  can be reached inside it by an address made from its public key. Both sides only make outgoing
+  connections, which gets through many networks that block everything else.
+
+### How oillamp uses them
+
+A lamp with `[agui] serve = "anywhere"` is a Hobnob host under the lamp's own key, and Natter on
+the person's phone is its guest ([AGUI.md](AGUI.md#reaching-a-lamp-from-anywhere)). Only the AG-UI
+server (`src/agui`) uses Hobnob, in one class, `MeetingPoint`, and only its public API.
+
+Gradle fetches Hobnob from [its releases on GitHub](https://github.com/Gleethos/hobnob/releases), which have a jar for each processor. Iroh is a library
+with native code, which is inside it. Tor is a program: oillamp's packages ship it, and Hobnob starts
+it. A build of oillamp gets both for the processor it is made on, and for no other.
+
+---
+
 ## TOML
 
 ### What it is

@@ -1722,20 +1722,28 @@ ports and before `session.json`, by name (`AgUiServerStartUtil`, `dev.agui.AgUiS
 it cannot listen on fails the start with `OIL-AGUI-001`; it closes it first of the ways in as it
 ends. The server is a client of the session through `dev.lamp`, whose engine commands
 `InProcessLauncher` runs on threads of the session's process. `serve` is `off` (the default, and without the
-table), `local` or `open`. With `off`, the other keys are not checked, and the valid ones are kept
+table), `local`, `anywhere` or `open`. With `off`, the other keys are not checked, and the valid ones are kept
 (`LampTomlConfig.AgUi.Off`) for an application to show and for turning the server on again
 without a new token. Otherwise
 `ConfigLoadingUtil.readAgUi` requires a `port` (1024–65535) and at least one hash in
 `tokens_as_sha256` or `logins_as_sha256`, and refuses a malformed hash, a login's username that
 does not fit (`LampAguiToken.usernameFits`) or that comes twice once stripped and in NFC, a web
-origin or host name, and `hosts` with `local`, each with `OIL-CONFIG-004`: a value left out would lock out a client the user meant to
-let in. `LampTomlConfig.AgUi` is `Off` or `Serving`, whose `Reach` is `Local` or `Open(hosts)`.
+origin or host name, and `hosts` with `local` or `anywhere`, each with `OIL-CONFIG-004`: a value left out would lock out a client the user meant to
+let in. `LampTomlConfig.AgUi` is `Off` or `Serving`, whose `Reach` is `Local`, `Anywhere` or `Open(hosts)`.
 `show-effective` prints the reach, the port, how many tokens and logins and the web origins, never
 a hash; the `LampConfig` an application gets holds the hashes, and the logins as
 `LampAguiToken.Login`s. A patch replaces `logins_as_sha256` as a whole (`ConfigTree.WHOLE_TABLES`),
 so a login it leaves out is removed. The key's name is `LampConfig.Agui.LOGINS_KEY`, in one place.
 The server holds back an address that sent 10 unknown tokens within a minute
 (`dev.agui.RefusedTokens`, timed by the machine's clock), answering `429` before it looks at a token.
+
+With `anywhere`, `AgUiServerStartUtil` also gives the server the lamp's key pair
+(`AgUiIdentityUtil`), and the server opens a `dev.agui.MeetingPoint`: a host of the library Hobnob,
+which lets the person's devices in from outside and brings their connections to this machine's
+loopback addresses. Those of the fast way (Iroh) come to the server itself, and those of the slow way (Tor) to a
+second listener with the same handlers, which counts all its callers as one. Hobnob starts the Tor
+program and ends it. The server closes the meeting point before it releases its ports, so that
+nobody from outside reaches a program that gets one of them next.
 
 ### The ACP server
 

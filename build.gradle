@@ -15,6 +15,17 @@ version = '0.8.0'
 
 repositories {
     mavenCentral()
+    // Hobnob comes from its releases on GitHub.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/Gleethos/hobnob/releases/download'
+                patternLayout { artifact 'v[revision]/[module]-[revision]-[classifier].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule('dev.hobnob', 'hobnob') }
+    }
 }
 
 java {
@@ -87,6 +98,12 @@ def acpJar = tasks.register('acpJar', Jar) {
 }
 tasks.named('processResources') { dependsOn(imageManifest) }
 
+// Every build is for the processor it is made on, and carries native code for no other: these two
+// names say which Hobnob and which Tor it gets.
+def isArm = System.getProperty('os.arch') in ['aarch64', 'arm64']
+def hobnobPlatform = isArm ? 'linux-arm64' : 'linux-x64'
+def torArch = isArm ? 'aarch64' : 'x86_64'
+
 dependencies {
     errorprone "com.uber.nullaway:nullaway:0.14.4"
     compileOnly "com.google.code.findbugs:jsr305:3.0.2"
@@ -103,9 +120,16 @@ dependencies {
     // for more.
     implementation group: 'org.slf4j', name: 'slf4j-api', version: '2.0.17'
     runtimeOnly group: 'org.slf4j', name: 'slf4j-simple', version: '2.0.17'
-    // The AG-UI server's Anywhere transport.
-    aguiImplementation 'computer.iroh:iroh:1.2.0'
-    runtimeOnly 'computer.iroh:iroh:1.2.0'
+    // Hobnob brings the person's other devices to the AG-UI server from anywhere. Each of its releases has a jar for
+    // each processor. Iroh and JNA are inside, with their native code for that processor only, so neither may be a
+    // dependency here. `gradle/verification-metadata.xml` has the checksums, which change with the version.
+    // Such a jar does not name what it needs at run time, which is the two Kotlin libraries.
+    def hobnob = "dev.hobnob:hobnob:0.0.0:${hobnobPlatform}@jar"
+    aguiImplementation hobnob
+    testImplementation hobnob
+    runtimeOnly hobnob
+    runtimeOnly 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'
+    runtimeOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.2.21'
 
     // TOML for oillamp.toml, JSON for lamp.json and podman's output.
     implementation group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: '2.20.0'
@@ -294,7 +318,6 @@ def jlinkRuntime = tasks.register('jlinkRuntime') {
 
 def torPins = new Properties()
 file('src/packaging/tor-bundles.properties').withInputStream { torPins.load(it) }
-def torArch = System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'aarch64' : 'x86_64'
 def torBundle = tasks.register('torBundle') {
     group = 'distribution'
     description = 'Downloads and verifies the Tor expert bundle for this processor.'

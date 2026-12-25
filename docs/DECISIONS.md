@@ -1289,3 +1289,26 @@ how an agent learns what is open there, so a person who trusts one can say so. I
 switch, so that allowing the IDE's server does not allow every other one set up in it, now or later.
 They are not started in the workspace, where the agent could plant a file they load. The section says "client" as ACP does, because not only
 editors speak it.
+
+## A lamp is reached from anywhere through Hobnob, a library shared with Natter (2026-12-24)
+
+`serve = "anywhere"` hosts with Hobnob, in one class of the AG-UI server (`MeetingPoint`), in place of
+oillamp's own code around Iroh and Tor. It gives Hobnob the lamp's key, two listeners on this machine and the
+path of the Tor program, and writes what Hobnob reports about its two ways to the log.
+
+*Why:* the two ends of a connection have to agree in every detail, and oillamp and Natter each had their
+own half of it, which had to be changed and tested together. Now there is one implementation with
+specifications of its own, which also covers what neither half did, such as a Tor relay that does not
+answer. What oillamp's specifications still describe is what a person sees of a lamp.
+
+The protocol stayed the same, `lamp-agui/1` with plain HTTP inside, so the addresses, links and QR codes
+people have go on working, and so do versions of Natter from before.
+
+The server for the slow way has a listener of its own, as before. Hobnob could bring both ways to one, but then ten
+unknown tokens from somebody on the slow way, where nobody can be told apart, would also hold back the
+programs on this machine, which come from `127.0.0.1` too.
+
+Hobnob comes from its releases on GitHub, which have a jar for each processor that oillamp runs on. The build knows
+their checksums, and refuses any other file. They are not in this repository, as each version would add 16 MB to it for ever.
+Iroh and JNA are inside, with native code for that processor only. The ordinary library of Iroh
+carries it for four platforms, of which a computer needs one, and made every download that much larger. A build takes the jar for the processor it is made on, as it does with Tor.

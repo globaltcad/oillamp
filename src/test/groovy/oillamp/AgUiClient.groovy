@@ -36,14 +36,23 @@ class AgUiClient {
         String text() { all('TEXT_MESSAGE_CONTENT')*.delta.join() }
     }
 
+    /** What every address of the server begins with, such as {@code http://127.0.0.1:7710/}. */
+    final URI base
     final int port
     final String token
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
-    AgUiClient(int port, String token) {
-        this.port = port
+    AgUiClient(int port, String token) { this(URI.create("http://127.0.0.1:${port}/"), token) }
+
+    /** A client of a server that it reaches through another address, as a phone does that is elsewhere. */
+    AgUiClient(URI base, String token) {
+        this.base = base
+        this.port = base.port
         this.token = token
     }
+
+    /** The server's address for `path`, such as `/threads`. */
+    private URI at(String path) { URI.create(base.toString() + path.substring(1)) }
 
     /** Sends a run with the client's token, and reads the whole answer. */
     Answer run(Map input) { send(input, ['Authorization': 'Bearer ' + token]) { true } }
@@ -54,7 +63,7 @@ class AgUiClient {
      * the connection, as a chat app does when the person presses stop.
      */
     Answer send(Map input, Map<String, String> headers, Closure<Boolean> goOn) {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))
+        var request = HttpRequest.newBuilder(at('/'))
                 .timeout(Duration.ofSeconds(60))
                 .header('Content-Type', 'application/json')
                 .header('Accept', 'text/event-stream')
@@ -67,7 +76,7 @@ class AgUiClient {
      * the JSON of a map, as a client with a bug may send.
      */
     Answer post(String body) {
-        exchange(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))
+        exchange(HttpRequest.newBuilder(at('/'))
                 .timeout(Duration.ofSeconds(60))
                 .header('Authorization', 'Bearer ' + token).header('Content-Type', 'application/json')
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build()) { true }
@@ -85,10 +94,13 @@ class AgUiClient {
 
     /** The whole answer to `GET /threads`: the threads, and what a client can do with them. */
     Map threadList() {
-        var answer = request('GET', '/threads', withToken())
+        var answer = listThreads()
         assert answer.status == 200 : answer.text
         new JsonSlurper().parseText(answer.text) as Map
     }
+
+    /** Asks for the threads with the client's token, `GET /threads`, and takes a refusal as an answer too. */
+    Answer listThreads() { request('GET', '/threads', withToken()) }
 
     /**
      * The threads that have every tag in `tags`, `GET /threads?tag.<key>=<value>&…`, each as the
@@ -103,7 +115,7 @@ class AgUiClient {
 
     /** Renames a thread, `PATCH /threads/<threadId>` with `body` as JSON, such as `[title: 'Garden']`. */
     Answer rename(String threadId, Map body) {
-        exchange(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/threads/${threadId}"))
+        exchange(HttpRequest.newBuilder(at("/threads/${threadId}"))
                 .timeout(Duration.ofSeconds(60))
                 .header('Authorization', 'Bearer ' + token).header('Content-Type', 'application/json')
                 .method('PATCH', HttpRequest.BodyPublishers.ofString(JsonOutput.toJson(body))).build()) { true }
@@ -133,7 +145,7 @@ class AgUiClient {
 
     /** A request without a body, with `headers`, and no token unless they hold one. */
     Answer request(String method, String path, Map<String, String> headers, Closure<Boolean> goOn = { true }) {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}${path}"))
+        var request = HttpRequest.newBuilder(at(path))
                 .timeout(Duration.ofSeconds(60))
                 .method(method, HttpRequest.BodyPublishers.noBody())
         headers.each { name, value -> request.header(name, value) }
@@ -228,7 +240,7 @@ class AgUiClient {
     /** Begins to watch the agent's desktop at `width` by `height` pixels, with the client's token, as `watcher` if it is given. */
     DesktopWatch watchDesktop(int width, int height, String watcher = null) {
         var query = "width=${width}&height=${height}" + (watcher == null ? '' : "&watcher=${URLEncoder.encode(watcher, StandardCharsets.UTF_8)}")
-        var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/desktop?${query}"))
+        var response = http.send(HttpRequest.newBuilder(at("/desktop?${query}"))
                 .header('Authorization', 'Bearer ' + token).GET().build(), HttpResponse.BodyHandlers.ofInputStream())
         var watch = new DesktopWatch(status: response.statusCode(), headers: response.headers().map(), body: response.body())
         if (watch.status != 200) {
@@ -240,7 +252,7 @@ class AgUiClient {
 
     /** The browser's preflight for a web page from `origin`: `OPTIONS /`, without a token. */
     HttpResponse<String> preflight(String origin) {
-        http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/"))
+        http.send(HttpRequest.newBuilder(at('/'))
                 .method('OPTIONS', HttpRequest.BodyPublishers.noBody())
                 .header('Origin', origin)
                 .header('Access-Control-Request-Method', 'POST')
