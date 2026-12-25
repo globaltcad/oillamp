@@ -5,6 +5,7 @@ import dev.cli.LampEvent
 import dev.cli.LampProblem
 import dev.oillamp.OilLamp
 import spock.lang.Narrative
+import dev.cli.LampProblem
 import spock.lang.Specification
 import spock.lang.Subject
 import spock.lang.TempDir
@@ -116,6 +117,9 @@ class Using_The_Command_Line_Spec extends Specification {
             'help extra'                       | "`oillamp help` takes no arguments"      | 'oillamp help'
             'about extra'                      | "`oillamp about` takes no arguments"     | 'oillamp about'
             'guide extra'                      | "`oillamp guide` takes no arguments"     | 'oillamp guide'
+            'gui extra'                        | "`oillamp gui` takes no arguments"       | 'oillamp gui [--personal | --technical]'
+            'gui --yes'                        | "`oillamp gui` does not take --yes"      | 'oillamp gui [--personal | --technical]'
+            'gui --personal --technical'       | "`oillamp gui` takes either --personal or --technical, not both" | 'oillamp gui [--personal | --technical]'
             'config LAMP path extra'           | "'extra'"                                | 'oillamp config <dir> (check | show-effective | path)'
             'completion bash zsh'              | "'zsh'"                                  | 'oillamp completion bash'
             'history LAMP restore a1b2c3d4 extra' | "'extra'"                             | 'oillamp history <dir> restore <snapshot>'
@@ -515,6 +519,10 @@ class Using_The_Command_Line_Spec extends Specification {
             !complete(script, 'oillamp', 'at', '/x', '--').contains('--yes')
             complete(script, 'oillamp', 'completion', '') == ['bash']
             complete(script, 'oillamp', 'list', '').isEmpty()
+            complete(script, 'oillamp', 'gu').containsAll(['gui', 'guide'])
+            complete(script, 'oillamp', 'gui', '--p') == ['--personal']
+            complete(script, 'oillamp', 'gui', '--t') == ['--technical']
+            complete(script, 'oillamp', 'gen').isEmpty()
     }
 
     def 'An option\'s value can follow it, or be joined to it with `=`: oillamp #line'() {
@@ -797,6 +805,33 @@ class Using_The_Command_Line_Spec extends Specification {
             outcome.status() == LampExitStatus.SUCCESS
             outcome.console().contains('at <dir>')
             outcome.console().contains('doctor [<dir>]')
+            outcome.console().contains('gui [--personal | --technical]')
+    }
+
+    def '`oillamp gui` opens Oillamp - GUI on the Java oillamp runs on, and says so when it cannot'() {
+        reportInfo """
+            Oillamp - GUI, the desktop app for creating and configuring sandboxes, is built on
+            oillamp and comes in the same file. `oillamp gui` starts it as a program of its own,
+            on the Java runtime and classpath oillamp itself runs on, and waits in the terminal
+            until its window is closed. It starts in the technical tone, or the personal tone
+            with `--personal`; `--technical` names the default explicitly. If the program cannot
+            be started, oillamp says what it tried to start. Here it cannot: a simulated machine
+            has only the programs it was given.
+        """
+        when:
+            var outcome = host.oillamp.run(*line)
+
+        then:
+            outcome.status() == LampExitStatus.ERROR
+            outcome.console().contains('opening Oillamp - GUI')
+            var problem = outcome.errors().first()
+            problem.code().value() == 'OIL-GENIES-001'
+            var tried = (problem.evidence().first() as LampProblem.Evidence.Command).argv()
+            tried.first() == Path.of(System.getProperty('java.home'), 'bin', 'java').toString()
+            tried.takeRight(3).toList() == ['-cp', System.getProperty('java.class.path'), 'dev.gui.Main']
+
+        where:
+            line << [['gui'], ['gui', '--personal'], ['gui', '--technical']]
     }
 
     def '`oillamp image` says why there is no such command, and what to use instead'() {

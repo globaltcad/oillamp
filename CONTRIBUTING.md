@@ -27,6 +27,7 @@ You need a JDK 27. Gradle downloads itself through the wrapper.
 ./gradlew spikes         # checks against real podman; slow, needs podman and a network
 ./gradlew installDist    # build/install/oillamp/bin/oillamp, for development
 ./gradlew singleFile     # build/dist/oillamp, the single-file executable
+./gradlew visualReview   # a page to compare how the GUI looks before and after your change
 ```
 
 `./gradlew build` must stay fast and must pass on a machine without podman. Anything that needs a
@@ -36,6 +37,14 @@ After changing anything under `src/main/resources/image/`, rebuild with `install
 `singleFile` before trying it. The image tag is a hash of those files, so the next session builds a
 new image automatically, but only if you run the new build of oillamp. The image it replaces is
 removed once no lamp needs it; see "Removing old images" in ARCHITECTURE.md.
+
+### Looking at a change to the GUI
+
+`./gradlew visualReview` draws Genies in many states and window sizes, with your change and without,
+and writes `build/visual-review/index.html`, where you compare them. `--category=chat` draws only the
+chat, and `--list` says what else there is. [tools/visual-review/README.md](tools/visual-review/README.md)
+explains the rest. When it no longer works after a change to Genies, adapt
+`tools/visual-review/bridge/GeniesStage.groovy`, the only part of it that knows Genies.
 
 ### Measuring the tests
 
@@ -199,11 +208,11 @@ Scenarios need no podman, no network and no display, and together they run in ab
 
 Genies' scenarios, in `src/test/groovy/gui/` and `src/test/groovy/dev/gui/view/`, run its model
 and its `GenieRunner` without a window: `KeepingManyGeniesSpec`, `KeepingGeniesBetweenRunsSpec`,
-`KeepingAGenieAliveSpec`, `KeepingAGeniesHistorySpec`, `KeepingAGeniesScheduleSpec`,
+`KeepingAGenieAliveSpec`, `KeepingAGeniesHistorySpec`, `DrawingAGeniesBranchesSpec`, `KeepingAGeniesScheduleSpec`,
 `PlanningAGeniesWeekSpec`, `FollowingAConversationSpec`, `BranchingAConversationSpec`,
-`SettingUpAModelSpec`, `FindingOllamaSpec`, `NoticingWhatWentWrongSpec`,
-`WatchingAGeniesDesktopSpec`, `ZoomingIntoAGeniesDesktopSpec`, `DrawingAGenieSpec` and
-`ReadingAGeniesMarkdownSpec`.
+`SettingUpAModelSpec`, `Judging_A_Model_Spec`, `Learning_About_Ollamas_Models_Spec`, `FindingOllamaSpec`, `NoticingWhatWentWrongSpec`,
+`WatchingAGeniesDesktopSpec`, `ZoomingIntoAGeniesDesktopSpec`, `Searching_A_Conversation_Spec`,
+`DrawingAGenieSpec` and `ReadingAGeniesMarkdownSpec`.
 
 ### Spikes
 
