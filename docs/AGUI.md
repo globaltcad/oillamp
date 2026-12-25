@@ -636,8 +636,10 @@ What the two sides speak is HTTP under the protocol name `lamp-agui/1`
 (`HobnobProtocol.http("lamp-agui/1")`). It goes through as it is, so versions of Natter from before
 Hobnob get in too, with the links and QR codes they have.
 
-**The Tor program** comes with oillamp's and Genies' packages, in `libexec/tor`: the Tor Project's expert
-bundle, in the version that `src/packaging/tor-bundles.properties` pins with its checksum. The
+**The Tor program** comes with oillamp's and Genies' packages, in `libexec/tor`, with the libraries it
+needs. It is from the Tor Project's expert bundle, in the version that `src/packaging/tor-bundles.properties`
+pins with its checksum. The programs for bridges and the tables of countries in that bundle are left out,
+because Hobnob uses neither: the slow way does not work in a network that blocks Tor itself. The
 environment variable `OILLAMP_ANYWHERE_TOR`, or the system property `oillamp.anywhere.tor`, names
 another one by its absolute path. Where neither is, as with `installDist`, `/usr/bin/tor` is used if it
 is there, and otherwise devices reach the lamp on the fast way only. The program runs as long as the

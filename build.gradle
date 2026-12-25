@@ -350,8 +350,10 @@ def torBundle = tasks.register('torBundle') {
         def extracted = new File(target, 'bundle')
         services.files.delete { delete(extracted) }
         extracted.mkdirs()
+        // Only the program and its libraries. Most of the bundle is for what a lamp never does: get around
+        // a blocked Tor network over bridges (`tor/pluggable_transports`), and choose relays by country (`data`).
         services.exec.exec {
-            commandLine 'tar', '-xzf', archive.absolutePath, '-C', extracted.absolutePath, 'tor', 'data'
+            commandLine 'tar', '-xzf', archive.absolutePath, '-C', extracted.absolutePath, '--exclude=tor/pluggable_transports', 'tor'
         }
     }
 }
