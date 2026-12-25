@@ -357,7 +357,7 @@ started as a separate process from the test's own classpath, as an application w
 
 | Measurement | Value |
 |---|---|
-| size of `build/dist/oillamp` | 40.2 MB |
+| size of `build/dist/oillamp` | 49.2 MB |
 | first run, including unpacking | 0.69 s |
 | later runs | 0.14 s |
 | with `PATH=/nonexistent` and an empty environment | runs |

@@ -310,7 +310,9 @@ def jlinkRuntime = tasks.register('jlinkRuntime') {
             commandLine "${home.get()}/bin/jlink",
                     '--add-modules', modules,
                     '--strip-debug', '--no-header-files', '--no-man-pages',
-                    '--compress', 'zip-6',
+                    // Not compressed here, as the whole payload is compressed once, by `singleFile`. What
+                    // is compressed already hardly gets smaller by it, and ends up larger than this.
+                    '--compress', 'zip-0',
                     '--output', target.absolutePath
         }
     }
@@ -358,6 +360,32 @@ def torBundle = tasks.register('torBundle') {
     }
 }
 
+// Native code for another processor or operating system than the one this build is for. A library
+// whose path names no platform stays.
+def foreignLinux = (isArm ? 'amd64|x86_64|x86-64' : 'aarch64|arm64') + '|ppc64le'
+def foreignNative = ~"(?i).*(macos|darwin|windows|linux-(${foreignLinux})).*\\.(so|dll|dylib|jnilib)"
+
+// Writes a copy of a jar whose entries are not compressed, without the native code nothing here
+// can run. As with the runtime, compressing the payload once makes it smaller than twice.
+def repackJar = { File source, File target ->
+    new java.util.zip.ZipFile(source).withCloseable { jar ->
+        new java.util.zip.ZipOutputStream(target.newOutputStream()).withCloseable { out ->
+            jar.entries().findAll { !(it.name ==~ foreignNative) }.each { entry ->
+                def bytes = jar.getInputStream(entry).withCloseable { it.readAllBytes() }
+                def copy = new java.util.zip.ZipEntry(entry.name)
+                copy.method = java.util.zip.ZipEntry.STORED
+                copy.size = bytes.length
+                copy.crc = new java.util.zip.CRC32().tap { update(bytes) }.value
+                // One fixed time for all, so that the archive stays reproducible.
+                copy.timeLocal = java.time.LocalDateTime.of(1980, 2, 1, 0, 0)
+                out.putNextEntry(copy)
+                out.write(bytes)
+                out.closeEntry()
+            }
+        }
+    }
+}
+
 tasks.register('singleFile') {
     group = 'distribution'
     description = 'Builds build/dist/oillamp - the whole program in one executable file.'
@@ -371,6 +399,7 @@ tasks.register('singleFile') {
     def applicationJar = tasks.named('jar').flatMap { it.archiveFile }
     def theVersion = version.toString()
     def modules = runtimeModules
+    def repack = repackJar
     inputs.file(launcherSource)
     inputs.dir(runtimeDirectory)
     inputs.files(libraries)
@@ -383,7 +412,9 @@ tasks.register('singleFile') {
         def payload = new File(stage, 'payload')
         // The layout the launcher expects: runtime/bin/java, and every jar in lib/.
         services.files.copy { from(runtimeDirectory); into(new File(payload, 'runtime')) }
-        services.files.copy { from(libraries); from(applicationJar); into(new File(payload, 'lib')) }
+        def lib = new File(payload, 'lib')
+        lib.mkdirs()
+        (libraries.files + applicationJar.get().asFile).each { repack(it, new File(lib, it.name)) }
         services.files.copy { from(layout.buildDirectory.dir("tor/${torArch}/bundle")); into(new File(payload, 'libexec')) }
 
         def archive = new File(stage, 'payload.tar.gz')
@@ -392,7 +423,7 @@ tasks.register('singleFile') {
             // the same source produces the same fingerprint, and rebuilding without changing
             // anything does not invalidate everyone's unpacked copy.
             commandLine 'tar', '--sort=name', '--mtime=@0', '--owner=0', '--group=0',
-                        '--numeric-owner', '-czf', archive.absolutePath,
+                        '--numeric-owner', '--use-compress-program=gzip -9', '-cf', archive.absolutePath,
                         '-C', payload.absolutePath, '.'
         }
 
