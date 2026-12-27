@@ -258,10 +258,6 @@ final class SettingsPage {
         modelCard = ModelPart.addTo(modelCard, state, app, settings, advanced, split, Val.of(true), false);
         modelCard =
             modelCard
-            .add(WHOLE,
-                label(words.viewAsString(Lang.SettingsPage::CHANGES_TAKE_EFFECT_WHEN_A_GENIE_WAKES)).group(Skin.META)
-                .isVisibleIf(welcome.viewAs(Boolean.class, it -> !it))
-            )
             .add(WHOLE, ViewPartsUtil.wrapped(theme, problem, Palette::TROUBLE, hasProblem))
             .add(WHOLE, label(words.viewAsString(it -> "✓  " + it.YOUR_GENIES_CAN_REACH_THEIR_MODEL())).group(Skin.FINE).isVisibleIf(fine))
             .add(WHOLE,

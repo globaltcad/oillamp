@@ -446,9 +446,9 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             own name (English, Deutsch, Español, 日本語 and 中文), and the other offers the
             technical and playful tones. Choosing Deutsch there turns the card's title from
             "Personalization" into "Personalisierung" at once, and every other text of the window
-            with it, while the tone stays technical. Choosing Playful then changes the model
-            card's note from "Änderungen wirken, sobald eine Sandbox startet." to "Änderungen
-            wirken, sobald ein Dschinn aufwacht.", keeping the language German.
+            with it, while the tone stays technical. Choosing Playful then changes what the
+            model card says of a model that works from "Deine Sandboxes erreichen ihr Modell." to
+            "Deine Dschinns erreichen ihr Modell.", keeping the language German.
         """
         given: 'Genies on its settings page, in English with the technical tone'
             var sandbox = new ScenarioHost(tmp)
@@ -471,7 +471,7 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             renderedItems(tones) == ['Technical', 'Playful']
             tones.selectedItem == Lang.Tone.TECHNICAL
             labelled(view, 'Personalization')
-            labelled(view, 'Changes take effect when a sandbox starts.')
+            labelled(view, '✓  Your sandboxes can reach their model.')
 
         when: 'the user chooses Deutsch'
             SwingUtilities.invokeAndWait { languages.selectedItem = Lang.Spoken.GERMAN }
@@ -481,15 +481,15 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             renderedItems(tones) == ['Technisch', 'Verspielt']
             labelled(view, 'Personalisierung')
             !labelled(view, 'Personalization')
-            labelled(view, 'Änderungen wirken, sobald eine Sandbox startet.')
+            labelled(view, '✓  Deine Sandboxes erreichen ihr Modell.')
 
         when: 'the user chooses the playful tone'
             SwingUtilities.invokeAndWait { tones.selectedItem = Lang.Tone.PLAYFUL }
 
         then:
             app.state().get().lang() == new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)
-            labelled(view, 'Änderungen wirken, sobald ein Dschinn aufwacht.')
-            !labelled(view, 'Änderungen wirken, sobald eine Sandbox startet.')
+            labelled(view, '✓  Deine Dschinns erreichen ihr Modell.')
+            !labelled(view, '✓  Deine Sandboxes erreichen ihr Modell.')
 
         cleanup:
             var done = new CountDownLatch(1)

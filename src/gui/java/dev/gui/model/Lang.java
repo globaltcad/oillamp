@@ -9231,25 +9231,6 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
-        public String CHANGES_TAKE_EFFECT_WHEN_A_GENIE_WAKES() {
-            if (lang.tone() == Tone.TECHNICAL) {
-                return switch (lang.spoken()) {
-                    case ENGLISH -> "Changes take effect when a sandbox starts.";
-                    case GERMAN -> "Änderungen wirken, sobald eine Sandbox startet.";
-                    case SPANISH -> "Los cambios se aplican cuando un sandbox se inicia.";
-                    case JAPANESE -> "変更はサンドボックスが起動したときに反映されます。";
-                    case CHINESE -> "更改会在沙箱启动时生效。";
-                };
-            }
-            return switch (lang.spoken()) {
-                case ENGLISH -> "Changes take effect when a genie wakes.";
-                case GERMAN -> "Änderungen wirken, sobald ein Dschinn aufwacht.";
-                case SPANISH -> "Los cambios se aplican cuando un genio despierta.";
-                case JAPANESE -> "変更はジーニーが起きたときに反映されます。";
-                case CHINESE -> "更改会在精灵醒来时生效。";
-            };
-        }
-
         public String YOUR_GENIES_CAN_REACH_THEIR_MODEL() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
