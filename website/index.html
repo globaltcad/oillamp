@@ -686,11 +686,13 @@ service = "http://127.0.0.1:11434/v1"</code></pre>
   <p>You need a 64-bit Intel or AMD computer running Linux with a graphical desktop. We develop and test oillamp on Ubuntu 24.04. If Podman is missing, oillamp installs it for you, and tells you first what it needs your password for.</p>
   </div>
   <div class="steps">
-    <div><h3>Build it</h3><p>You need JDK 27 for the build. The result is a single file that you can also copy to Linux machines without Java.</p>
-<pre><code>git clone https://github.com/globaltcad/oillamp.git
-cd oillamp
-./gradlew singleFile
-cp build/dist/oillamp ~/bin/</code></pre></div>
+    <div><h3>Download it</h3><p>Get the file for Linux from the <a href="https://github.com/globaltcad/oillamp/releases/latest">latest release</a>. It is about 100 MB and includes its own Java runtime. Make it executable and put it on your <code>PATH</code>:</p>
+<pre><code>mkdir -p ~/bin
+install -m 755 \
+  ~/Downloads/oillamp-*-linux-x86_64 \
+  ~/bin/oillamp</code></pre>
+    <p>If <code>~/bin</code> is new, log out and in again: most distributions put it on the <code>PATH</code> as you log in.</p>
+    <p>You can also <a href="https://github.com/globaltcad/oillamp#1-get-the-program">build it yourself</a> with JDK 27.</p></div>
     <div><h3>Check your machine</h3><p>This command checks whether your system can run oillamp and tells you how to fix any problems. It does not change anything.</p>
 <pre><code>oillamp doctor</code></pre></div>
     <div><h3>Start a sandbox</h3><p>The first start takes several minutes, because oillamp builds a system image of about 2.8 GB. After that, starting takes a few seconds.</p>

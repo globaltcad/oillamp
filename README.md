@@ -50,12 +50,22 @@ flowchart LR
 
 ### 1. Get the program
 
-oillamp is a single file of about 49 MB, with its own Java runtime inside. Build it once (this step
-does need a JDK 27):
+oillamp is a single file of about 100 MB, with its own Java runtime inside. Download it from the
+[latest release](https://github.com/globaltcad/oillamp/releases/latest), make it executable and put
+it on your `PATH` as `oillamp`:
+
+```sh
+mkdir -p ~/bin
+install -m 755 ~/Downloads/oillamp-*-linux-x86_64 ~/bin/oillamp      # or anywhere on your PATH
+```
+
+If `~/bin` is new, log out and in again: most distributions put it on the `PATH` as you log in.
+
+Or build it yourself, which does need a JDK 27:
 
 ```sh
 ./gradlew singleFile
-cp build/dist/oillamp ~/bin/      # or anywhere on your PATH
+cp build/dist/oillamp ~/bin/
 ```
 
 You can copy that file to any other Linux machine and run it there. Nothing gets installed.
