@@ -842,6 +842,62 @@ class Checking_The_Machine_Spec extends Specification {
             !install.readLines().first().split(' ').toList().contains('passt')
     }
 
+    def 'On a distribution whose repositories do not offer `catatonit`, `oillamp at` plans to install the other packages without it'() {
+        reportInfo """
+            Podman starts `catatonit` as the first process of a container. Fedora has a package of
+            that name, but Red Hat Enterprise Linux 9 and Rocky Linux 9, which oillamp treats like
+            Fedora, do not: there, podman's own package contains the program. `dnf` installs nothing
+            at all when one of the packages it is given does not exist.
+
+            So oillamp asks the repositories first, and leaves `catatonit` out where they have
+            none. The simulated machine is a Fedora whose repositories offer no `catatonit`, which
+            is all that matters here.
+        """
+        given: 'a machine with dnf, without podman and `catatonit`, whose repositories have no `catatonit`'
+            host.machine {
+                it.fedora('42').withPackages('crun', 'slirp4netns', 'passt', 'socat', 'openssh-clients', 'tigervnc', 'shadow-utils')
+                  .withoutPodman().withoutPackages('catatonit')
+                  .offering('podman', '5.4.2').notOffering('catatonit')
+            }
+
+        when: '`oillamp at <dir> --dry-run` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--dry-run')
+
+        then: 'the install step contains podman'
+            var install = outcome.stepDetails().find { it.startsWith('sudo dnf install') }
+            install.readLines().first().split(' ').toList().contains('podman')
+
+        and: 'it does not contain `catatonit`'
+            !install.readLines().first().split(' ').toList().contains('catatonit')
+    }
+
+    def 'Where podman brings its own `catatonit`, `oillamp at` plans to install nothing, even when the repositories do not answer'() {
+        reportInfo """
+            Let's consider a computer with Rocky Linux 9 and everything oillamp needs. No package
+            named `catatonit` is installed, and none is offered: podman's own package contains the
+            program, as `/usr/libexec/podman/catatonit`, where podman looks for it. If oillamp went
+            by the package alone, each `oillamp at` would try to install one that does not exist.
+            So oillamp looks for the program itself. That needs no answer from the repositories,
+            and works without an internet connection too.
+        """
+        given: 'a machine with dnf that has podman with its `catatonit`, and no package of that name'
+            host.machine {
+                it.fedora('42').withPackages('podman', 'crun', 'slirp4netns', 'passt', 'socat', 'openssh-clients', 'tigervnc', 'shadow-utils')
+                  .podmanBringsCatatonit().withoutPackages('catatonit')
+                  .commandTimingOut('dnf', Duration.ofSeconds(5))
+            }
+
+        when: '`oillamp at <dir> --dry-run` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString(), '--dry-run')
+
+        then: 'it succeeds, and its plan contains no `dnf install`'
+            outcome.succeeded()
+            !outcome.stepDetails().any { it.contains('dnf install') }
+
+        and: 'with `--no-install`, oillamp finds nothing missing either'
+            host.oillamp.run('at', host.lampPath().toString(), '--dry-run', '--no-install').succeeded()
+    }
+
     def 'On a distribution whose repositories offer a podman that is too old, `oillamp at` reports `OIL-PKG-005` and plans to install nothing'() {
         reportInfo """
             Let's consider an Ubuntu 22.04 machine without podman and without `passt`, whose

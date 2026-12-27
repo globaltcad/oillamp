@@ -131,6 +131,7 @@ final class HostProbeUtil {
 
     /// Asks the family's package manager about exactly the packages oillamp needs there. On a
     /// distribution whose package manager oillamp does not know, it cannot ask, and reports none.
+    /// `catatonit` counts as installed as well where podman brings its own.
     private static ValueSet<String> probeInstalledPackages(Machine machine, DistroFamily family) {
         if (family.packageManager().isEmpty()) return ValueSet.of(String.class);
         PackageManager manager = family.packageManager().get();
@@ -138,7 +139,15 @@ final class HostProbeUtil {
         Machine.Outcome outcome = machine.run(new Machine.Command(argv,
                 Association.between(String.class, String.class),
                 Optional.empty(), QUICK, argv.first(), false));
-        return manager.installedIn(outcome.output());
+        ValueSet<String> installed = manager.installedIn(outcome.output());
+        return bringsCatatonit(machine, installed) ? installed.add("catatonit") : installed;
+    }
+
+    /// Whether podman is installed and `catatonit` is where podman looks for it, whichever package
+    /// it came with: on Red Hat Enterprise Linux and those built like it, it is part of podman's own.
+    private static boolean bringsCatatonit(Machine machine, ValueSet<String> installed) {
+        return installed.contains("podman")
+            && machine.listSystemDirectory(Path.of("/usr/libexec/podman")).stream().anyMatch(it -> it.endsWith("catatonit"));
     }
 
     /// Asks the package manager which of the missing packages the repositories offer. It asks only

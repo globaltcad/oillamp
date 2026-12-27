@@ -765,6 +765,12 @@ public sealed interface Machine permits RealMachine, SimulatedMachine, Redirecte
             return this;
         }
 
+        /// podman's own package contains `catatonit`, as on Red Hat Enterprise Linux and Rocky Linux.
+        public SimulationBuilder podmanBringsCatatonit() {
+            builder.podmanBringsCatatonit();
+            return this;
+        }
+
         /// User namespaces blocked by AppArmor, as can happen on Ubuntu 23.10 and newer.
         public SimulationBuilder userNamespacesBlockedByAppArmor() {
             builder.usernsFails(true);

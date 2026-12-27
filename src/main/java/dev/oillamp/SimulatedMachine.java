@@ -1931,6 +1931,9 @@ final class SimulatedMachine implements Machine {
             installPackages(Tuple.of(String.class, "podman"));
         }
         void storageDriver(String driver) { this.storageDriver = driver; }
+        void podmanBringsCatatonit() {
+            systemDirectories.put("/usr/libexec/podman", List.of(Path.of("/usr/libexec/podman/catatonit")));
+        }
         void offering(String pkg, String version) { notOffered.remove(pkg); offeredVersions.put(pkg, version); }
         void notOffering(String pkg) { offeredVersions.remove(pkg); notOffered.add(pkg); }
         void noPodman() {
