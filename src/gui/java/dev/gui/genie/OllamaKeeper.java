@@ -59,7 +59,7 @@ public final class OllamaKeeper {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /// Where Ollama answers its own API: on this computer only.
-    private static final String API = "http://127.0.0.1:11434/api/";
+    private static final URI ADDRESS = URI.create("http://127.0.0.1:11434");
 
     /// Where Ollama's archives are, one for each kind of processor, and one more with what AMD
     /// graphics cards need.
@@ -87,6 +87,10 @@ public final class OllamaKeeper {
     private static final String AMD = "0x1002";
 
     private final Path home;
+    /// See the constructor.
+    private final URI address;
+    /// See the constructor.
+    private final String searchPath;
     /// Held while Genies replaces the Ollama it installed, and while it starts Ollama, so that
     /// a genie that wakes meanwhile does not start the Ollama being replaced.
     private final ReentrantLock swapping = new ReentrantLock();
@@ -94,7 +98,17 @@ public final class OllamaKeeper {
             .followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(10)).build();
 
     /// @param home the folder Genies installs Ollama into, and writes what it says into
-    public OllamaKeeper(Path home) { this.home = home; }
+    public OllamaKeeper(Path home) {
+        this(home, ADDRESS, Optional.ofNullable(System.getenv("PATH")).orElse(""));
+    }
+
+    /// @param address    where Ollama answers, and is started to answer, such as `http://127.0.0.1:11434`
+    /// @param searchPath the directories to look for an installed `ollama` in, between colons
+    OllamaKeeper(Path home, URI address, String searchPath) {
+        this.home = home;
+        this.address = address;
+        this.searchPath = searchPath;
+    }
 
     /// Setting Ollama up failed, as [#failure] says. Its message says it in English, for the
     /// error log; the settings say it in the language Genies speaks.
@@ -285,7 +299,7 @@ public final class OllamaKeeper {
         // end it too.
         ProcessBuilder serve = new ProcessBuilder("setsid", program.toString(), "serve")
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
-        serve.environment().put("OLLAMA_HOST", "127.0.0.1:11434");
+        serve.environment().put("OLLAMA_HOST", address.getAuthority());
         try {
             serve.start();
         } catch (IOException noSetsid) {
@@ -302,7 +316,9 @@ public final class OllamaKeeper {
     /// Downloads `model` into Ollama. Ollama keeps what it downloaded of a model that was
     /// stopped, and goes on from there the next time.
     public void pull(String model, Progress progress) throws IOException, InterruptedException {
-        HttpResponse<InputStream> response = send(post("pull", JSON.createObjectNode().put("model", model), ASKING),
+        // Without a timeout: it would cover the whole answer, which goes on for as long as the
+        // download does. The user can stop it.
+        HttpResponse<InputStream> response = send(post("pull", JSON.createObjectNode().put("model", model)).build(),
                                                   HttpResponse.BodyHandlers.ofInputStream());
         Map<String, long[]> layers = new HashMap<>();
         try (BufferedReader lines = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
@@ -413,8 +429,7 @@ public final class OllamaKeeper {
 
     /// The `ollama` program: one installed on the `PATH`, or else Genies' own.
     public Optional<Path> program() {
-        String path = Optional.ofNullable(System.getenv("PATH")).orElse("");
-        for (String directory : path.split(":", -1)) {
+        for (String directory : searchPath.split(":", -1)) {
             if (directory.isEmpty()) continue;
             Path found = Path.of(directory, "ollama");
             if (Files.isExecutable(found)) return Optional.of(found);
@@ -499,14 +514,19 @@ public final class OllamaKeeper {
     }
 
     private JsonNode get(String path) throws IOException, InterruptedException {
-        return ask(HttpRequest.newBuilder(URI.create(API + path)).timeout(ASKING).build());
+        return ask(HttpRequest.newBuilder(URI.create(address + "/api/" + path)).timeout(ASKING).build());
     }
 
-    /// A request to Ollama with `body`, which waits `timeout` for Ollama to begin its answer.
-    private static HttpRequest post(String path, ObjectNode body, Duration timeout) {
-        return HttpRequest.newBuilder(URI.create(API + path)).timeout(timeout)
+    /// A request to Ollama with `body`, whose whole answer must have arrived within `timeout`.
+    private HttpRequest post(String path, ObjectNode body, Duration timeout) {
+        return post(path, body).timeout(timeout).build();
+    }
+
+    /// A request to Ollama with `body`, whose answer may take as long as it takes.
+    private HttpRequest.Builder post(String path, ObjectNode body) {
+        return HttpRequest.newBuilder(URI.create(address + "/api/" + path))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
     }
 
     /// Ollama's answer to `request`; when Ollama refuses, what it said, or its status.
