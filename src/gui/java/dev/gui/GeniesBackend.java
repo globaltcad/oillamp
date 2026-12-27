@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -965,7 +966,7 @@ public final class GeniesBackend implements Genies {
                 }
                 if (!found.has(model)) {
                     step(OllamaSetup.Step.DOWNLOADING, 0, new OllamaSetup.Says.DownloadingModel(model, 0, 0));
-                    ollama.pull(model, (done, all) -> step(OllamaSetup.Step.DOWNLOADING, part(done, all), new OllamaSetup.Says.DownloadingModel(model, done, all)));
+                    ollama.pull(model, nowAndThen((done, all) -> step(OllamaSetup.Step.DOWNLOADING, part(done, all), new OllamaSetup.Says.DownloadingModel(model, done, all))));
                 }
                 step(OllamaSetup.Step.PREPARING, 0, new OllamaSetup.Says.Preparing(model));
                 ollama.prepare(model);
@@ -1129,6 +1130,18 @@ public final class GeniesBackend implements Genies {
     /// Shows how far setting up Ollama is.
     private void step(OllamaSetup.Step step, double done, OllamaSetup.Says says) {
         SwingUtilities.invokeLater(() -> state.update(it -> it.withOllama(it.ollama().at(step, done, says))));
+    }
+
+    /// Hands on how far a download is at most five times a second, which looks smooth. Ollama
+    /// reports it far more often, and the whole settings page follows each report.
+    private static OllamaKeeper.Progress nowAndThen(OllamaKeeper.Progress progress) {
+        long[] last = { System.nanoTime() - TimeUnit.SECONDS.toNanos(1) };
+        return (done, all) -> {
+            long now = System.nanoTime();
+            if (now - last[0] < TimeUnit.MILLISECONDS.toNanos(200) && done < all) return;
+            last[0] = now;
+            progress.at(done, all);
+        };
     }
 
     /// How far a download is, from 0 to 1: `done` bytes of `all`, which is 0 while unknown.

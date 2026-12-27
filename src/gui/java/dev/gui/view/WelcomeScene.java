@@ -18,9 +18,11 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.ConvolveOp;
 import java.awt.image.Kernel;
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -775,19 +777,7 @@ final class WelcomeScene {
     /// blurred, and stretched smoothly over the stage.
     private static void glow(Graphics2D g, Stage stage, Set<Point> shape, Color colour) {
         int size = (20 + 2 * GLOW_REACH) * GLOW_POINTS;
-        BufferedImage small = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        int rgb = colour.getRGB() & 0xffffff;
-        int[] points = new int[size * size];
-        Arrays.fill(points, rgb);
-        for (Point at : shape)
-            for (int dy = 0; dy < GLOW_POINTS; dy++)
-                for (int dx = 0; dx < GLOW_POINTS; dx++) {
-                    int x = (at.x + GLOW_REACH) * GLOW_POINTS + dx;
-                    int y = (at.y + GLOW_REACH) * GLOW_POINTS + dy;
-                    if (x >= 0 && x < size && y >= 0 && y < size) points[y * size + x] = colour.getRGB() | 0xff000000;
-                }
-        small.setRGB(0, 0, size, size, points, 0, size);
-        BufferedImage blurred = BLUR[1].filter(BLUR[0].filter(small, null), null);
+        BufferedImage blurred = OUTLINE_GLOWS.computeIfAbsent(new OutlineGlow(Set.copyOf(shape), colour.getRGB() | 0xff000000), it -> blurred(it, size));
         Graphics2D painter = (Graphics2D) g.create();
         try {
             painter.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -802,6 +792,34 @@ final class WelcomeScene {
         } finally {
             painter.dispose();
         }
+    }
+
+    /// A glow's picture: the genie's pixels it surrounds, and its colour, opaque.
+    private record OutlineGlow(Set<Point> shape, int colour) {}
+
+    /// The glows drawn last. The genie goes through few poses, over and over, and blurring one's
+    /// glow anew for every frame takes most of the time the whole scene does. Only touched on
+    /// Swing's event thread.
+    private static final Map<OutlineGlow, BufferedImage> OUTLINE_GLOWS = new LinkedHashMap<>(16, 0.75f, true) {
+        @Serial private static final long serialVersionUID = 1L;
+        @Override protected boolean removeEldestEntry(Map.Entry<OutlineGlow, BufferedImage> eldest) { return size() > 64; }
+    };
+
+    /// The picture of `glow`, `size` points wide and high.
+    private static BufferedImage blurred(OutlineGlow glow, int size) {
+        BufferedImage small = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        int rgb = glow.colour() & 0xffffff;
+        int[] points = new int[size * size];
+        Arrays.fill(points, rgb);
+        for (Point at : glow.shape())
+            for (int dy = 0; dy < GLOW_POINTS; dy++)
+                for (int dx = 0; dx < GLOW_POINTS; dx++) {
+                    int x = (at.x + GLOW_REACH) * GLOW_POINTS + dx;
+                    int y = (at.y + GLOW_REACH) * GLOW_POINTS + dy;
+                    if (x >= 0 && x < size && y >= 0 && y < size) points[y * size + x] = glow.colour();
+                }
+        small.setRGB(0, 0, size, size, points, 0, size);
+        return BLUR[1].filter(BLUR[0].filter(small, null), null);
     }
 
     /// When the genie's pixel in `row` and `column` appears as it takes form: its tail first, and
