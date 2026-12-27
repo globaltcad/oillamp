@@ -40,6 +40,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import dev.gui.model.Hardware;
 import dev.gui.model.Lang;
 import dev.gui.model.OllamaSetup;
@@ -58,6 +61,8 @@ import sprouts.Tuple;
 /// Every method blocks, some for minutes; Genies calls them off Swing's event thread. Each one
 /// that takes long gives up when its thread is interrupted.
 public final class OllamaKeeper {
+
+    private static final Logger LOG = LoggerFactory.getLogger(OllamaKeeper.class);
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -389,8 +394,21 @@ public final class OllamaKeeper {
         ask(post("create", create, Duration.ofMinutes(2)));
     }
 
-    /// Asks `model` for one word, to be sure it loads and answers.
+    /// Asks `model` for one word, to be sure it loads and answers. Genies' other models are
+    /// unloaded first: Ollama keeps a model in memory for minutes after its last answer, and two
+    /// at once may be more than the computer has room for. One that a genie still answers with
+    /// finishes that answer first, and is loaded again for the next.
     public void tryOut(String model) throws IOException, InterruptedException {
+        try {
+            for (JsonNode loaded : get("ps").path("models")) {
+                String name = loaded.path("name").asText();
+                if (name.startsWith(OllamaSetup.PREFIX) && !name.equals(model))
+                    ask(post("generate", JSON.createObjectNode().put("model", name).put("keep_alive", 0), ASKING));
+            }
+        } catch (IOException notUnloaded) {
+            // Then Ollama unloads it by itself in some minutes. The new model may fit all the same.
+            LOG.debug("Could not unload the model used until now", notUnloaded);
+        }
         ObjectNode chat = JSON.createObjectNode().put("model", model).put("stream", false);
         chat.putArray("messages").addObject().put("role", "user").put("content", "Say hello.");
         chat.putObject("options").put("num_predict", 1);
