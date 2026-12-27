@@ -90,6 +90,9 @@ final class Egress implements AutoCloseable {
     private static final int BUFFER_BYTES = 64 * 1024;
     /// The rule name logged for a host name that could not be resolved.
     private static final String UNRESOLVED = "unresolved";
+    /// How the answer to a model request begins that could not be passed on, before the service's
+    /// host and why. [Harness] and the chat of the Oillamp GUI / Genies know it by these words.
+    static final String CANNOT_REACH_THE_MODEL_SERVICE = "oillamp: cannot reach the model service at ";
 
     /// What the supervisor is told as it happens. Called from connection threads.
     interface Listener {
@@ -431,7 +434,7 @@ final class Egress implements AutoCloseable {
             try {
                 upstream = connectToService(model.service());
             } catch (IOException e) {
-                respond(out, 502, "oillamp: cannot reach the model service at " + host + " — "
+                respond(out, 502, CANNOT_REACH_THE_MODEL_SERVICE + host + " — "
                         + ProblemCatalogUtil.reason(e));
                 record(new Journey(Instant.now(), "model", request.method(), host, port, Optional.empty(),
                         Decision.ALLOW, "model", 0, 0, Duration.between(started, Instant.now())));

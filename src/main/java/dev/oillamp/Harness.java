@@ -393,6 +393,11 @@ final class Harness implements AutoCloseable {
                     if (!stopReason.equals("error") || ++failures >= MOST_FAILURES)
                         return answer(stoppedBecause, stopReason, said, error);
                     String why = error.isBlank() ? "the model failed" : error;
+                    // pi asked several times already, waiting longer each time, and there is nothing
+                    // the agent could do differently: no request reached a model. A service on the
+                    // web can be back in a moment, as when the computer changes its network, so
+                    // for that one the further attempts go on.
+                    if (modelOnThisMachine && why.contains(Egress.CANNOT_REACH_THE_MODEL_SERVICE)) return answer(stoppedBecause, stopReason, said, error);
                     progress.accept(new LampAgentProgress.Retrying(failures, MOST_FAILURES, why));
                     if (exceedsContext(why)) answer(agent, command("compact"), deadline, cancelled);
                     if (stoppedOutcome(stopping, cancelled.getAsBoolean(), machine.now().isAfter(deadline)).isPresent()) continue;

@@ -200,6 +200,75 @@ class Recovering_From_Model_Errors_Spec extends Specification {
             lamp?.close()
     }
 
+    def 'When oillamp cannot reach a model service on this machine, the run ends at once, without a recovery prompt'() {
+        reportInfo '''
+            A recovery prompt helps the agent to ask differently. That is no use when no request
+            reaches a model, for example because Ollama has ended: Oillamp's model relay then answers
+            each request with "oillamp: cannot reach the model service at", the host, and why. pi has
+            by then repeated the request several times by itself. So the run ends as `FAILED` with
+            that answer, and the agent gets no second prompt.
+        '''
+        given: 'a new lamp that uses Ollama on this machine, and whose agent fails with the answer of the model relay for a service that is not there'
+            var host = new ScenarioHost(tmp)
+            var prompts = new CopyOnWriteArrayList<String>()
+            host.machine { it.reallyRuns('ssh-keygen').agent { String prompt ->
+                prompts << prompt
+                throw new IllegalStateException('502 oillamp: cannot reach the model service at 127.0.0.1 — Connection refused')
+            } }
+            assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()).withModel('qwen3:8b').withModelService(URI.create('http://127.0.0.1:11434/v1')))
+            assert lamp.awaitRunning(Duration.ofSeconds(30))
+
+        when: 'the person asks "Finish the task", recording the run\'s `RunProgress` events'
+            var progress = new CopyOnWriteArrayList<LampAgentProgress>()
+            var ended = lamp.prompt(LampPrompt.fresh('Finish the task'), { LampEvent event ->
+                if (event instanceof LampEvent.RunProgress) progress << event.progress()
+            }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+
+        then: 'the run failed with the relay\'s answer, after the person\'s prompt alone'
+            ended.outcome() == LampRunOutcome.FAILED
+            ended.answer().contains('cannot reach the model service at 127.0.0.1')
+            prompts == ['Finish the task']
+
+        and: 'it reported no `Retrying`'
+            !progress.any { it instanceof LampAgentProgress.Retrying }
+
+        cleanup:
+            lamp?.close()
+    }
+
+    def 'When a model service on the web cannot be reached for a moment, the agent is asked again, and the run goes on'() {
+        reportInfo '''
+            A computer that changes its network, or wakes from sleep, has no connection for some
+            seconds. That can be longer than pi goes on repeating a request, but a long task should
+            not end over it. So for a service that is not on this machine, a failure to reach it
+            counts like any other failed request: the run reports `Retrying`, and the agent is asked
+            to continue.
+        '''
+        given: 'a new lamp that uses Eden AI, which cannot be reached at the first attempt'
+            var host = new ScenarioHost(tmp)
+            var attempts = new AtomicInteger()
+            host.machine { it.reallyRuns('ssh-keygen').agent { String prompt ->
+                if (attempts.incrementAndGet() == 1)
+                    throw new IllegalStateException('502 oillamp: cannot reach the model service at api.eu.edenai.run — Network is unreachable')
+                'The task is done.'
+            } }
+            assert host.oillamp.run('at', host.lampPath().toString()).succeeded()
+            var lamp = host.client.at(CliCommand.At.of(host.lampPath()))
+            assert lamp.awaitRunning(Duration.ofSeconds(30))
+
+        when: 'the person asks "Finish the task"'
+            var ended = lamp.prompt(LampPrompt.fresh('Finish the task'), { }).completion().toCompletableFuture().get(15, TimeUnit.SECONDS)
+
+        then: 'the run finished with the answer to the second attempt'
+            ended.outcome() == LampRunOutcome.FINISHED
+            ended.answer() == 'The task is done.'
+            attempts.get() == 2
+
+        cleanup:
+            lamp?.close()
+    }
+
     def 'A successful model response between failures resets the count of consecutive failures'() {
         reportInfo '''
             A run can have more than one model request, such as after a tool call. Suppose the first
