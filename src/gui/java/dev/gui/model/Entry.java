@@ -78,6 +78,8 @@ public record Entry(
 
     public Entry withBeforeTools(boolean beforeTools) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
 
+    public Entry withNotice(Notice notice) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, Optional.of(notice), attachments); }
+
     public Entry withModel(String model) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, attachments); }
 
     public Entry withAttachments(sprouts.Tuple<ChatAttachment> files) { return new Entry(id, kind, title, text, input, detail, ref, state, expanded, beforeTools, model, notice, files); }

@@ -296,6 +296,37 @@ class FollowingAConversationSpec extends Specification {
             failed.phase() == Genie.Phase.READY
     }
 
+    def 'A model that fails for the same reason at every retry is reported once, with one line that counts the retries'() {
+        reportInfo """
+            pi asks a model that failed again, up to three times, and each time reports the failure
+            and the next retry. When Ollama has ended, every failure is the same: nothing answers at
+            its address. The chat says so once, and below it, one line counts the retries. When the
+            last retry failed too, that line goes, so that the chat ends with what went wrong.
+        """
+        given: 'the failure of a request while Ollama does not run'
+            var lang = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+            var unreachable = new PiEvent.Answered('', '502 oillamp: cannot reach the model service at 127.0.0.1 — Connection refused', 0, '')
+
+        when: 'the first request, and the first two retries, fail with it'
+            var retrying = genie.withDraft('hi').send()
+                    .hear(unreachable).hear(new PiEvent.Retrying(1, 3, 'Connection refused'))
+                    .hear(unreachable).hear(new PiEvent.Retrying(2, 3, 'Connection refused'))
+                    .hear(unreachable).hear(new PiEvent.Retrying(3, 3, 'Connection refused'))
+
+        then: 'the chat shows the question, the failure, and the last retry'
+            var entries = retrying.transcript().entries()
+            entries.size() == 3
+            entries[1].isFailed()
+            entries[2].words(lang) == 'Trying again, 3 of 3.'
+
+        when: 'the last retry fails too, and the genie is done'
+            var ended = retrying.hear(unreachable).hear(new PiEvent.Settled())
+
+        then: 'the failure is the last thing the chat says'
+            ended.transcript().entries().size() == 2
+            ended.transcript().entries().last().isFailed()
+    }
+
     def 'An error from the model is said in plain words'() {
         reportInfo """
             pi passes on what it got: oillamp's answer when it could not reach the model service,

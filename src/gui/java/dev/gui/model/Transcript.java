@@ -102,6 +102,9 @@ public record Transcript(Tuple<Entry> entries) {
                 .orElse(this);
             case PiEvent.Answered answered -> answered(answered);
             case PiEvent.Retrying retry -> {
+                // One line counts the retries: the next one takes the place of the last.
+                if (!entries.isEmpty() && entries.last().notice().orElse(null) instanceof Notice.TryingAgain(var why, int _, int _))
+                    yield replace(entries.last().withNotice(new Notice.TryingAgain(why, retry.attempt(), retry.attempts())));
                 // The failed answer before a retry said why already.
                 boolean told = !entries.isEmpty() && entries.last().kind() == Entry.Kind.NOTICE && entries.last().isFailed();
                 yield told ? notice(new Notice.TryingAgain(Optional.empty(), retry.attempt(), retry.attempts()))
@@ -114,9 +117,14 @@ public record Transcript(Tuple<Entry> entries) {
         };
     }
 
-    /// Everything still being written is done: the genie stopped, or its sandbox went away.
+    /// Everything still being written is done: the genie stopped, or its sandbox went away. When
+    /// the model did not answer after the last retry either, why it failed is the last thing said,
+    /// not that it is asked again.
     public Transcript settled() {
-        return new Transcript(doneThinking().withoutEmptyAnswers().entries.map(entry ->
+        Tuple<Entry> said = doneThinking().withoutEmptyAnswers().entries;
+        if (!said.isEmpty() && said.last().notice().orElse(null) instanceof Notice.TryingAgain(var why, int _, int _) && why.isEmpty())
+            said = said.removeAt(said.size() - 1);
+        return new Transcript(said.map(entry ->
             entry.isWriting() ? entry.withState(Entry.State.DONE) : entry
         ));
     }
@@ -234,7 +242,16 @@ public record Transcript(Tuple<Entry> entries) {
         // pi says "aborted"; oillamp says "the answer was stopped" when pi said nothing.
         return stripped.endsWith("aborted") || stripped.endsWith("aborted.") || stripped.equals("the answer was stopped")
             ? notice(new Notice.Stopped())
+            : failedAgain(explained(error, model)) ? this
             : problem(explained(error, model));
+    }
+
+    /// Whether the last retry failed for `why`, just as the answer before it did, which the chat
+    /// says already.
+    private boolean failedAgain(Notice why) {
+        if (entries.isEmpty() || !(entries.last().notice().orElse(null) instanceof Notice.TryingAgain(var before, int _, int _))) return false;
+        if (before.isPresent()) return before.get().equals(why);
+        return entries.size() > 1 && entries.get(entries.size() - 2).notice().filter(why::equals).isPresent();
     }
 
     /// Why the model could not answer, said plainly. `error` is what pi got: oillamp's answer
