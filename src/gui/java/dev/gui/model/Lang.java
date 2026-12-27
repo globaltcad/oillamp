@@ -10152,6 +10152,16 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String SUGGESTED() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "suggested";
+                case GERMAN -> "empfohlen";
+                case SPANISH -> "sugerido";
+                case JAPANESE -> "おすすめ";
+                case CHINESE -> "推荐";
+            };
+        }
+
         public String NO_MODEL_MATCHES_GENIES_TAKES_WHAT_YOU_TYPED() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
@@ -10173,11 +10183,11 @@ public record Lang(Spoken spoken, Tone tone) {
 
         public String TYPE_A_COLON_AFTER_A_MODEL_FOR_ALL_OF_ITS_QUANTISATIONS() {
             return switch (lang.spoken()) {
-                case ENGLISH -> "Add a colon, as in qwen3:, for every quantisation.";
-                case GERMAN -> "Ein Doppelpunkt, etwa qwen3:, zeigt alle Quantisierungen.";
-                case SPANISH -> "Con dos puntos, como qwen3:, ves todas las cuantizaciones.";
-                case JAPANESE -> "qwen3: のようにコロンを付けると全量子化版を表示します。";
-                case CHINESE -> "输入冒号（如 qwen3:）可查看全部量化版本。";
+                case ENGLISH -> "Type a colon, as in qwen3:, to see all sizes of a model.";
+                case GERMAN -> "Ein Doppelpunkt, etwa qwen3:, zeigt alle Größen eines Modells.";
+                case SPANISH -> "Con dos puntos, como qwen3:, ves todos los tamaños de un modelo.";
+                case JAPANESE -> "qwen3: のようにコロンを付けると、全サイズを表示します。";
+                case CHINESE -> "输入冒号（如 qwen3:）可查看模型的全部大小。";
             };
         }
 

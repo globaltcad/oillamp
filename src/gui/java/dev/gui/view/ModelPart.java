@@ -462,7 +462,7 @@ final class ModelPart {
         };
         return new ModelPicker.Row(
             model,
-            ollama.found().has(model) ? words.DOWNLOADED() : "",
+            ollama.found().has(model) ? words.DOWNLOADED() : model.equals(ollama.found().hardware().suggested()) ? words.SUGGESTED() : "",
             Tuple.of(ModelPicker.Cell.class,
                 new ModelPicker.Cell(parameters, ModelPicker.Tone.PLAIN),
                 new ModelPicker.Cell(fit.size() > 0 ? gigabytes(fit.size()) : "", ModelPicker.Tone.PLAIN),
