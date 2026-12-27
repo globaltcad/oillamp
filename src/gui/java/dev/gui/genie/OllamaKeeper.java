@@ -5,6 +5,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.Serial;
 import java.net.ConnectException;
@@ -378,6 +379,12 @@ public final class OllamaKeeper {
                 long all = layers.values().stream().mapToLong(it -> it[1]).sum();
                 if (all > 0) progress.at(done, all);
             }
+        } catch (Failed said) {
+            throw said;
+        } catch (InterruptedIOException stopped) {
+            throw stopped;
+        } catch (IOException brokeOff) {
+            throw new Failed(new OllamaSetup.Failure.StoppedDownloading(model), brokeOff);
         }
         throw new Failed(new OllamaSetup.Failure.StoppedDownloading(model));
     }

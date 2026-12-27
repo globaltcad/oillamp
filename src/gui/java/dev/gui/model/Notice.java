@@ -116,6 +116,7 @@ public sealed interface Notice {
             case HandedOver it -> words.HANDED_YOU_A_FILE(it.file().readableSize(lang));
             case Gave _ -> words.YOU_GAVE_THE_GENIE_THIS_FILE_IN_INBOX();
             case NotAFile it -> words.ONLY_FILES_CAN_BE_GIVEN_AND_IS_A_FOLDER(it.name());
+            case ModelServiceUnreachable it when it.host().matches("127\\.0\\.0\\.1|localhost") -> words.THE_MODEL_SERVER_ON_THIS_COMPUTER_DOES_NOT_ANSWER();
             case ModelServiceUnreachable it -> words.OILLAMP_COULD_NOT_REACH_THE_MODEL_SERVICE_AT(it.host(), it.why());
             case ConnectionBrokeOff _ -> words.THE_CONNECTION_TO_THE_MODEL_SERVICE_BROKE_OFF_BEFORE_AN_ANSWER_CAME();
             case ModelServiceRefused it -> sentence(words.WITH_STATUS(who(it, words), it.code(), it.said()));

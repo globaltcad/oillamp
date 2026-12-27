@@ -2196,6 +2196,17 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String THE_MODEL_SERVER_ON_THIS_COMPUTER_DOES_NOT_ANSWER() {
+            String app = lang.APP_NAME();
+            return switch (lang.spoken()) {
+                case ENGLISH -> "The model server on this computer does not answer. If it is Ollama, " + app + " starts it again.";
+                case GERMAN -> "Der Modellserver auf diesem Rechner antwortet nicht. Wenn es Ollama ist, startet " + app + " es wieder.";
+                case SPANISH -> "El servidor de modelos de este equipo no responde. Si es Ollama, " + app + " lo vuelve a iniciar.";
+                case JAPANESE -> "このコンピューターのモデルサーバーが応答しません。Ollama であれば、" + app + " が再起動します。";
+                case CHINESE -> "这台电脑上的模型服务器没有响应。如果是 Ollama，" + app + " 会重新启动它。";
+            };
+        }
+
         public String THE_MODEL_SERVICE_REFUSED_THE_KEY() {
             return switch (lang.spoken()) {
                 case ENGLISH -> "The model service refused the key";
@@ -8554,13 +8565,13 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
-        public String OLLAMA_STOPPED_DOWNLOADING_WITHOUT_SAYING_WHY(String model) {
+        public String THE_DOWNLOAD_BROKE_OFF_AND_WHAT_ARRIVED_IS_KEPT(String model) {
             return switch (lang.spoken()) {
-                case ENGLISH -> "Ollama stopped downloading " + model + " without saying why.";
-                case GERMAN -> "Ollama hat das Herunterladen von " + model + " abgebrochen, ohne zu sagen, warum.";
-                case SPANISH -> "Ollama dejó de descargar " + model + " sin decir por qué.";
-                case JAPANESE -> "Ollama は理由を示さずに " + model + " のダウンロードをやめました。";
-                case CHINESE -> "Ollama 停止了下载 " + model + "，但没有说明原因。";
+                case ENGLISH -> "The download of " + model + " broke off. What arrived is kept: get it again to go on from there.";
+                case GERMAN -> "Der Download von " + model + " ist abgebrochen. Was schon da ist, bleibt: Lade es noch einmal, dann geht es dort weiter.";
+                case SPANISH -> "La descarga de " + model + " se interrumpió. Lo que llegó se conserva: descárgalo de nuevo para continuar desde ahí.";
+                case JAPANESE -> model + " のダウンロードが途中で切れました。届いた分は残っています。もう一度取得すると続きから始まります。";
+                case CHINESE -> model + " 的下载中断了。已下载的部分会保留：再次获取即可继续。";
             };
         }
 

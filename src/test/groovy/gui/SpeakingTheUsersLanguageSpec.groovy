@@ -735,6 +735,10 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             unknown.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Ollama kennt kein Modell namens qwen9. Prüfe den Namen auf ollama.com/library.'
             brokeOff.words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'Ollama no pudo descargar qwen3:8b: connection reset'
 
+        and: 'when the connection to Ollama ended instead, it says that what arrived is not lost'
+            new OllamaSetup.Says.Failed(new OllamaSetup.Failure.StoppedDownloading('qwen3:8b')).words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
+                    'The download of qwen3:8b broke off. What arrived is kept: get it again to go on from there.'
+
         and: 'without an internet connection, it says what to check'
             new OllamaSetup.Says.Failed(new OllamaSetup.Failure.OllamaComNotReached()).words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
                     "ollama.com could not be reached. Check this computer's internet connection, then try again."

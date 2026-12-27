@@ -126,7 +126,7 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
         record NoSuchModel(String model) implements Failure {}
         /// Ollama could not download `model`, and `said` why.
         record CouldNotDownload(String model, String said) implements Failure {}
-        /// Ollama stopped downloading `model` without saying why.
+        /// The download of `model` broke off before it was done. Ollama keeps what arrived.
         record StoppedDownloading(String model) implements Failure {}
         /// `model` cannot use tools, as a genie must.
         record CannotUseTools(String model) implements Failure {}
@@ -162,7 +162,7 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
                 case DidNotStart it -> words.OLLAMA_DID_NOT_START_WITHIN(it.seconds(), it.log());
                 case NoSuchModel it -> words.OLLAMA_HAS_NO_MODEL_CALLED(it.model());
                 case CouldNotDownload it -> words.OLLAMA_COULD_NOT_DOWNLOAD(it.model(), it.said());
-                case StoppedDownloading it -> words.OLLAMA_STOPPED_DOWNLOADING_WITHOUT_SAYING_WHY(it.model());
+                case StoppedDownloading it -> words.THE_DOWNLOAD_BROKE_OFF_AND_WHAT_ARRIVED_IS_KEPT(it.model());
                 case CannotUseTools it -> words.CANNOT_USE_TOOLS_SO_A_GENIE_COULD_NOT_WORK_WITH_IT(it.model());
                 case OllamaComNotReached _ -> words.OLLAMA_COM_COULD_NOT_BE_REACHED();
                 case ArchiveRefused it -> words.OLLAMA_COM_ANSWERED_FOR(it.status(), it.archive());
@@ -189,7 +189,12 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
 
     public static final OllamaSetup NOT_YET = new OllamaSetup(Found.NOTHING, "", Step.LOOKING, 0, Optional.empty(), OllamaLibrary.BUILT_IN);
 
-    public OllamaSetup withWanted(String wanted) { return new OllamaSetup(found, wanted, step, progress, says, library); }
+    /// With `wanted` as the model to set up. Why setting up another model failed is no longer said.
+    public OllamaSetup withWanted(String wanted) {
+        return step == Step.FAILED && !wanted.strip().equals(this.wanted.strip())
+             ? new OllamaSetup(found, wanted, Step.IDLE, 0, Optional.empty(), library)
+             : new OllamaSetup(found, wanted, step, progress, says, library);
+    }
 
     public OllamaSetup withLibrary(OllamaLibrary library) { return new OllamaSetup(found, wanted, step, progress, says, library); }
 
