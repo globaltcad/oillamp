@@ -3292,6 +3292,19 @@ public record Lang(Spoken spoken, Tone tone) {
 
     /// The words of the dialogs the window asks and tells the user things in.
     public record Dialogs(Lang lang) {
+        /// `reason` is what Java said, or empty when there is simply no display.
+        public String NO_WINDOW_CAN_BE_OPENED_HERE(String reason) {
+            String app = lang.APP_NAME();
+            String why = reason.isEmpty() ? "" : " (" + reason + ")";
+            return switch (lang.spoken()) {
+                case ENGLISH -> app + " needs a graphical desktop, and could not open a window here. Start it from a desktop session with X11 or Xwayland." + why;
+                case GERMAN -> app + " braucht einen grafischen Desktop und konnte hier kein Fenster öffnen. Starte es in einer Desktop-Sitzung mit X11 oder Xwayland." + why;
+                case SPANISH -> app + " necesita un escritorio gráfico y no pudo abrir una ventana aquí. Ábrelo desde una sesión de escritorio con X11 o Xwayland." + why;
+                case JAPANESE -> app + " にはグラフィカルなデスクトップが必要ですが、ここではウィンドウを開けませんでした。X11 または Xwayland のあるデスクトップセッションから起動してください。" + why;
+                case CHINESE -> app + " 需要图形桌面，但在这里无法打开窗口。请在带有 X11 或 Xwayland 的桌面会话中启动。" + why;
+            };
+        }
+
         public String GENIES_IS_ALREADY_OPEN() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {

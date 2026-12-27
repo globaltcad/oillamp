@@ -1,6 +1,9 @@
 package dev.gui;
 
+import java.awt.AWTError;
 import java.awt.Frame;
+import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -59,6 +62,7 @@ final class Main {
         System.setProperty("slf4j.provider", LoggedErrors.class.getName());
         Function<String, Optional<String>> environment = name -> Optional.ofNullable(System.getenv(name));
         Shelf shelf = Shelf.standard(environment);
+        endWithoutDisplay(shelf, environment);
         ErrorLog errors = new ErrorLog(shelf.errorLog());
         Thread.setDefaultUncaughtExceptionHandler(errors);
         // Before Genies joins the lamps left running, which a Genies open already holds.
@@ -82,6 +86,23 @@ final class Main {
                 System.exit(1);
             }
         });
+    }
+
+    /// Ends Genies with one sentence in the terminal when it cannot open a window: there is no
+    /// display, it refuses Genies, or the computer lacks the libraries Java draws with.
+    private static void endWithoutDisplay(Shelf shelf, Function<String, Optional<String>> environment) {
+        String reason;
+        try {
+            GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+            return;
+        } catch (HeadlessException noDisplay) {
+            reason = "";
+        } catch (AWTError | LinkageError notUsable) {
+            reason = Optional.ofNullable(notUsable.getMessage()).orElse("").lines().findFirst().orElse("");
+        }
+        Lang lang = shelf.langOr(SystemLook.ofThisComputer(environment), GeniesBackend.defaultTone(environment));
+        System.err.println(lang.DIALOGS().NO_WINDOW_CAN_BE_OPENED_HERE(reason));
+        System.exit(1);
     }
 
     /// Tells the user why no window came: the Genies that has the shelf is closing, or did not
