@@ -115,6 +115,24 @@ class Keeping_Ollama_Running_Spec extends Specification {
             ollamaRanWhenAsked == [true]
     }
 
+    def 'Once Genies started Ollama for a genie that woke, the model settings show that Ollama runs'() {
+        reportInfo """
+            Genies looked for Ollama as it opened, and found it installed but not running. Waking
+            Jafar starts it. The settings and Jafar's own model page both show what Genies last
+            found, so Genies looks again after it started Ollama. Otherwise they would go on saying
+            that Ollama is not running, and offer to download models that it has.
+        """
+        expect: 'before Jafar wakes, Genies knows of no Ollama that runs'
+            !state.get().ollama().found().isRunning()
+
+        when: 'Jafar wakes'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { phase() == Genie.Phase.READY }
+
+        then: 'the state behind the model settings names the version of the Ollama that runs now'
+            waitUntil { state.get().ollama().found().version() == '0.40.26' }
+    }
+
     def 'A message goes to the conversation it was written in, even if the user opens another one while Ollama starts'() {
         reportInfo """
             Ollama can take many seconds to start, and the user need not wait for it: they can read

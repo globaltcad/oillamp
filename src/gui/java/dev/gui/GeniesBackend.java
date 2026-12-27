@@ -212,6 +212,8 @@ public final class GeniesBackend implements Genies {
             UUID left = modelLeft;
             modelLeft = now;
             if (!left.equals(GeniesState.NONE) && !left.equals(now)) useOwnModel(left);
+            // As on the settings page: what Ollama has, and whether it runs, may have changed.
+            if (!now.equals(GeniesState.NONE) && !now.equals(left)) lookForOllama();
             if (!shown.endsWith(" ") && !now.equals(GeniesState.NONE)) lookUpModels(state.get().settingsFor(now));
         });
         this.scheduleShown = state.viewAs(UUID.class, it -> it.page() == GeniesState.Page.SCHEDULE ? it.selected() : GeniesState.NONE);
@@ -1161,7 +1163,10 @@ public final class GeniesBackend implements Genies {
     private void keepOllamaRunningFor(UUID id, Optional<String> litWith) throws InterruptedException {
         if (!litWith.map(Settings.OLLAMA::equals).orElseGet(() -> state.get().settingsFor(id).usesOllama())) return;
         try {
+            boolean ran = state.get().ollama().found().isRunning();
             ollama.start();
+            // The settings show that it runs.
+            if (!ran) lookForOllama();
         } catch (IOException failed) {
             report(new IOException("could not start Ollama", failed));
         }
