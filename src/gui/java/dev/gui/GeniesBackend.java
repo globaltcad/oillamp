@@ -259,15 +259,16 @@ public final class GeniesBackend implements Genies {
     /// @param environment the environment Genies was started from, by variable
     /// @param desktop     whether the desktop is dark or light, and the language it speaks, for
     ///                    the palette and the language until the user picks them
+    /// @param ollama      finds, installs and starts Ollama
     static GeniesBackend open(
         final Shelf shelf,
         final ErrorLog errors,
         final LampLighter lighter,
         final Function<String, Optional<String>> environment,
-        final SystemLook desktop
+        final SystemLook desktop,
+        final OllamaKeeper ollama
     ) {
         Optional<String> environmentKey = environment.apply(Settings.KEY_VARIABLE).filter(key -> !key.isBlank());
-        OllamaKeeper ollama = new OllamaKeeper(shelf.ollama());
         // The first time, the genies' model is where this computer has one: Ollama, if it is
         // installed; otherwise Eden AI, if a key for it was found; otherwise Ollama, which
         // Genies installs then.
@@ -354,17 +355,8 @@ public final class GeniesBackend implements Genies {
             });
             return;
         }
-        // Ollama may have ended since, as when the computer restarted. It starts in less time
-        // than a lamp does.
-        if (now.usesOllama()) Thread.ofVirtual().name("start ollama").start(() -> {
-            try {
-                ollama.start();
-            } catch (IOException failed) {
-                report(new IOException("could not start Ollama", failed));
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        });
+        // It starts in less time than a lamp does.
+        startOllamaFor(id);
         // A new genie's lamp gets the wallpaper of the palette the user picked, the dark waves or
         // the light ones, and keeps it. The lamp on its panel, oillamp's own default, never. Their
         // background colours are the night of Palette.DARK and of Palette.LIGHT, so the desktop
@@ -1144,7 +1136,35 @@ public final class GeniesBackend implements Genies {
 
     private GenieRunner runner(UUID id) {
         return runners.computeIfAbsent(id, genie -> new GenieRunner(lampOf(genie), state.get().find(genie).map(Genie::fromElsewhere).orElse(false), lighter,
-                change -> SwingUtilities.invokeLater(() -> state.update(it -> it.update(genie, change)))));
+                change -> SwingUtilities.invokeLater(() -> state.update(it -> it.update(genie, change))),
+                litWith -> keepOllamaRunningFor(genie, litWith)));
+    }
+
+    /// Does [#keepOllamaRunningFor] on a thread of its own, for a genie whose lamp is not lit yet
+    /// or was left running: with the settings it is lit with now, or was most likely lit with.
+    private void startOllamaFor(UUID id) {
+        Thread.ofVirtual().name("start ollama").start(() -> {
+            try {
+                keepOllamaRunningFor(id, Optional.empty());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    /// Starts Ollama, if the genie `id` answers with one of its models and it does not run, and
+    /// waits until it answers. It may have ended since the genie last needed it, as when the
+    /// computer restarted. When it cannot be started, the error log says so.
+    ///
+    /// @param litWith the address of the model service the genie's lamp was lit with; without it,
+    ///                the settings say whether the genie uses Ollama
+    private void keepOllamaRunningFor(UUID id, Optional<String> litWith) throws InterruptedException {
+        if (!litWith.map(Settings.OLLAMA::equals).orElseGet(() -> state.get().settingsFor(id).usesOllama())) return;
+        try {
+            ollama.start();
+        } catch (IOException failed) {
+            report(new IOException("could not start Ollama", failed));
+        }
     }
 
     /// Hands `failed` to the error log, which is this thread's uncaught exception handler, so the
@@ -1194,6 +1214,8 @@ public final class GeniesBackend implements Genies {
     /// and key it was lit with, and a model from another place would fail there. It is told the
     /// language and tone Genies speaks now, which may not be those it was lit in.
     private void rejoin(UUID id) {
+        // One from elsewhere answers with the model service its own configuration names.
+        if (lighter.isLit(lampOf(id)) && !state.get().find(id).map(Genie::fromElsewhere).orElse(false)) startOllamaFor(id);
         state.get().find(id).ifPresent(genie -> runner(id).rejoin(genie.name(), state.get().lang(), conversationShown(genie), leafShown(genie)));
     }
 

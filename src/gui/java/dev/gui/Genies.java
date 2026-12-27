@@ -11,6 +11,7 @@ import java.util.function.Function;
 
 import dev.gui.desktop.Desktop;
 import dev.gui.genie.LampLighterImpl;
+import dev.gui.genie.OllamaKeeper;
 import dev.gui.genie.Shelf;
 import dev.gui.genie.SystemLook;
 import dev.gui.model.Genie;
@@ -34,7 +35,7 @@ public interface Genies {
     /// is in its state too. [Main] gives it its window.
     static Genies open(Shelf shelf, ErrorLog errors) {
         Function<String, Optional<String>> environment = name -> Optional.ofNullable(System.getenv(name));
-        return GeniesBackend.open(shelf, errors, new LampLighterImpl(shelf.mcpTokens()), environment, SystemLook.ofThisComputer(environment));
+        return GeniesBackend.open(shelf, errors, new LampLighterImpl(shelf.mcpTokens()), environment, SystemLook.ofThisComputer(environment), new OllamaKeeper(shelf.ollama()));
     }
 
     /// The app as [#open(Shelf, ErrorLog)] opens it, from the shelf in `directory` as if Genies had
@@ -51,10 +52,26 @@ public interface Genies {
         final LampLauncher launcher,
         final Function<String, Optional<String>> environment
     ) throws IOException {
+        return open(directory, genies, settings, launcher, environment, new OllamaKeeper(new Shelf(directory).ollama()));
+    }
+
+    /// The app as [#open(Path, Tuple, Settings, LampLauncher, Function)] opens it, with the Ollama
+    /// that `ollama` finds and starts, such as a stand-in at an address of its own, instead of
+    /// the one on this computer.
+    ///
+    /// @throws IOException when the genies or the settings could not be put on the shelf
+    static Genies open(
+        final Path directory,
+        final Tuple<Genie> genies,
+        final Settings settings,
+        final LampLauncher launcher,
+        final Function<String, Optional<String>> environment,
+        final OllamaKeeper ollama
+    ) throws IOException {
         Shelf shelf = new Shelf(directory);
         shelf.keep(genies);
         shelf.keep(settings);
-        return GeniesBackend.open(shelf, new ErrorLog(shelf.errorLog()), new LampLighterImpl(launcher, shelf.mcpTokens()), environment, SystemLook.ofEnvironment(environment));
+        return GeniesBackend.open(shelf, new ErrorLog(shelf.errorLog()), new LampLighterImpl(launcher, shelf.mcpTokens()), environment, SystemLook.ofEnvironment(environment), ollama);
     }
 
     /// Everything the window shows. The window changes it through lenses, such as a draft, the

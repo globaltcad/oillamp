@@ -109,6 +109,11 @@ public final class GenieRunner {
     /// conversation does not yet have a file. Waiting and uploading never occupy `work`.
     private final AtomicReference<CompletableFuture<Void>> chatTurns = new AtomicReference<>(CompletableFuture.completedFuture(null));
     private final AtomicReference<AttachmentSend> uploadingAttachment = new AtomicReference<>();
+    /// See the constructor.
+    private final ModelService modelService;
+    /// The threads that wait for the model service before they hand over a question. The stop
+    /// button ends the waiting, and so does putting the lamp out.
+    private final Set<Thread> waitingForTheModel = ConcurrentHashMap.newKeySet();
     private final ScheduleKeeper schedule;
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
@@ -143,17 +148,32 @@ public final class GenieRunner {
         private boolean handedOver;
     }
 
+    /// What a genie's model runs in, such as Ollama on this computer.
+    @FunctionalInterface
+    public interface ModelService {
+        /// Starts it if Genies can and it does not run, and waits until it answers. It returns as
+        /// well when it could not be started: the genie's question then fails in the chat, where
+        /// the user sees it. Called from any thread but Swing's.
+        ///
+        /// @param litWith the address of the model service the genie's lamp was lit with, which it
+        ///                uses until it is put out, whatever the settings say by then; nothing for
+        ///                a lamp that was joined, whose service is not known
+        void keepRunning(Optional<String> litWith) throws InterruptedException;
+    }
+
     public GenieRunner(Path directory, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes) {
-        this(directory, false, lighter, changes);
+        this(directory, false, lighter, changes, _ -> { });
     }
 
     /// @param fromElsewhere whether someone made the lamp elsewhere, with `oillamp at`: Genies
     ///                      joins it when it is lit, and lights it as it is when it is not
-    public GenieRunner(Path directory, boolean fromElsewhere, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes) {
+    /// @param modelService  what the genie's model runs in
+    public GenieRunner(Path directory, boolean fromElsewhere, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes, ModelService modelService) {
         this.directory = directory;
         this.fromElsewhere = fromElsewhere;
         this.lighter = lighter;
         this.changes = changes;
+        this.modelService = modelService;
         this.schedule = new ScheduleKeeper(directory, lighter.client(), changes);
         this.history = new HistoryKeeper(directory, lighter.client(), changes);
         this.hostAccess = new HostAccessKeeper(directory, lighter.client(), lighter.mcpTokens(), changes);
@@ -367,6 +387,7 @@ public final class GenieRunner {
                 boolean handedOver = false;
                 try {
                     earlier.get();
+                    keepModelRunning();
                     if (uploadingAttachment.get() != this) return;
                     var here = where;
                     var conversation = conversationIn(here.file());
@@ -521,8 +542,38 @@ public final class GenieRunner {
     }
 
     /// Stops the run that answers this chat. What the genie did until then stays, and is saved.
+    /// A question that still waits for the model service is not asked any more.
     public void stopAnswering() {
+        stopWaitingForTheModel();
         runInProgress.ifPresent(this::stopRun);
+    }
+
+    /// Has the genie's model answer, as [ModelService#keepRunning] does. A lamp from elsewhere that
+    /// Genies did not light answers with the service its own configuration names, which is not
+    /// Genies' to start.
+    private void keepModelRunning() throws InterruptedException {
+        Optional<LitWith> was = litWith;
+        if (!fromElsewhere || was.isPresent()) modelService.keepRunning(was.map(LitWith::service));
+    }
+
+    /// [#keepModelRunning], unless it is given up by [#stopWaitingForTheModel].
+    ///
+    /// @return whether the question that waits for it may still be asked
+    private boolean modelRunsBeforeStop() {
+        Thread waiting = Thread.currentThread();
+        waitingForTheModel.add(waiting);
+        try {
+            keepModelRunning();
+        } catch (InterruptedException stopped) {
+            waitingForTheModel.remove(waiting);
+            return false;
+        }
+        // Whoever takes the thread out first decides, so it is never interrupted later on.
+        return waitingForTheModel.remove(waiting);
+    }
+
+    private void stopWaitingForTheModel() {
+        for (Thread waiting : waitingForTheModel) if (waitingForTheModel.remove(waiting)) waiting.interrupt();
     }
 
     /// Stops `run`, such as a job's. What the genie did until then stays, and is saved.
@@ -895,6 +946,13 @@ public final class GenieRunner {
             Thread.ofVirtual().name("send").start(() -> {
                 boolean following = false;
                 try {
+                    // Where the question goes is settled by now, so the user can look at another
+                    // conversation, or press Stop, while the model service starts.
+                    if (!modelRunsBeforeStop() || lampNumber != lampsPutOut.get()) {
+                        showProblem(new Notice.NotDelivered());
+                        changes.accept(genie -> genie.hear(new PiEvent.Settled()).withConversations(genie.conversations().withAside(Optional.empty())));
+                        return;
+                    }
                     var handle = lit.get().prompt(question, event -> {
                         if (lampNumber == lampsPutOut.get() && !leftRunning) heardOfThisChatsRun(event);
                     });
@@ -940,6 +998,15 @@ public final class GenieRunner {
             }
             return;
         }
+        // Whichever run it is, the agent asks its model again in a moment, and then finds it.
+        if (event instanceof LampEvent.RunProgress progress && progress.progress() instanceof LampAgentProgress.Retrying)
+            Thread.ofVirtual().name("keep model running").start(() -> {
+                try {
+                    keepModelRunning();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
         schedule.onLampEvent(event, Instant.now());
         history.onLampEvent(event);
         hostAccess.onLampEvent(event, Instant.now());
@@ -1151,6 +1218,7 @@ public final class GenieRunner {
         schedule.wentOut();
         sleeping = true;
         cancelAttachmentUpload();
+        stopWaitingForTheModel();
         chatTurns.set(CompletableFuture.completedFuture(null));
         lamp.ifPresent(ending);
         // Messages waiting for these runs must not wait for ever: they find the genie asleep.

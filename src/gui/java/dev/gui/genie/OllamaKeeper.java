@@ -13,8 +13,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
@@ -76,6 +78,9 @@ public final class OllamaKeeper {
     /// How long Ollama has to answer a question about itself.
     private static final Duration ASKING = Duration.ofSeconds(5);
 
+    /// How long Linux has to start its Ollama service again: it waits 3 seconds before it does.
+    private static final Duration RESTARTING = Duration.ofSeconds(10);
+
     /// How long Ollama has to start.
     private static final Duration STARTING = Duration.ofSeconds(30);
 
@@ -91,6 +96,8 @@ public final class OllamaKeeper {
     private final URI address;
     /// See the constructor.
     private final String searchPath;
+    /// See the constructor.
+    private final Path services;
     /// Held while Genies replaces the Ollama it installed, and while it starts Ollama, so that
     /// a genie that wakes meanwhile does not start the Ollama being replaced.
     private final ReentrantLock swapping = new ReentrantLock();
@@ -99,15 +106,21 @@ public final class OllamaKeeper {
 
     /// @param home the folder Genies installs Ollama into, and writes what it says into
     public OllamaKeeper(Path home) {
-        this(home, ADDRESS, Optional.ofNullable(System.getenv("PATH")).orElse(""));
+        this(home, ADDRESS, Optional.ofNullable(System.getenv("PATH")).orElse(""), Path.of("/etc/systemd/system"));
     }
 
     /// @param address    where Ollama answers, and is started to answer, such as `http://127.0.0.1:11434`
     /// @param searchPath the directories to look for an installed `ollama` in, between colons
-    OllamaKeeper(Path home, URI address, String searchPath) {
+    public OllamaKeeper(Path home, URI address, String searchPath) {
+        this(home, address, searchPath, home.resolve("no services"));
+    }
+
+    /// @param services the folder in which systemd keeps which services Linux starts
+    public OllamaKeeper(Path home, URI address, String searchPath, Path services) {
         this.home = home;
         this.address = address;
         this.searchPath = searchPath;
+        this.services = services;
     }
 
     /// Setting Ollama up failed, as [#failure] says. Its message says it in English, for the
@@ -281,9 +294,15 @@ public final class OllamaKeeper {
     }
 
     /// Starts Ollama, unless it runs already, and waits until it answers.
+    ///
+    /// Where Linux itself runs Ollama as a service, as Ollama's own installer sets it up, Linux
+    /// starts it again some seconds after it ended. That one is waited for first: its models are
+    /// the service's, and an Ollama started by Genies meanwhile would take its address, and have
+    /// none of them.
     public void start() throws IOException, InterruptedException {
         swapping.lockInterruptibly();
         try {
+            if (isAService()) awaitAnswer(RESTARTING);
             serve();
         } finally {
             swapping.unlock();
@@ -305,12 +324,30 @@ public final class OllamaKeeper {
         } catch (IOException noSetsid) {
             serve.command(program.toString(), "serve").start();
         }
-        Instant until = Instant.now().plus(STARTING);
+        if (!awaitAnswer(STARTING)) throw new Failed(new OllamaSetup.Failure.DidNotStart(STARTING.toSeconds(), log.toString()));
+    }
+
+    /// Waits until Ollama answers, for at most `time`.
+    ///
+    /// @return whether it does
+    private boolean awaitAnswer(Duration time) throws InterruptedException {
+        Instant until = Instant.now().plus(time);
         while (Instant.now().isBefore(until)) {
-            if (isRunning()) return;
+            if (isRunning()) return true;
             Thread.sleep(500);
         }
-        throw new Failed(new OllamaSetup.Failure.DidNotStart(STARTING.toSeconds(), log.toString()));
+        return false;
+    }
+
+    /// Whether Linux starts Ollama by itself, as a service of systemd's that is switched on:
+    /// systemd keeps a link to each in the folder of what wants it.
+    private boolean isAService() {
+        try (DirectoryStream<Path> wanting = Files.newDirectoryStream(services, "*.wants")) {
+            for (Path folder : wanting) if (Files.exists(folder.resolve("ollama.service"), LinkOption.NOFOLLOW_LINKS)) return true;
+        } catch (IOException | DirectoryIteratorException noSystemd) {
+            // Then nothing but Genies starts it.
+        }
+        return false;
     }
 
     /// Downloads `model` into Ollama. Ollama keeps what it downloaded of a model that was
