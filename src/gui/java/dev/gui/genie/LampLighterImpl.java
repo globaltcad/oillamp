@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import dev.gui.desktop.Desktop;
 import dev.gui.model.Genie;
@@ -233,6 +235,9 @@ public final class LampLighterImpl implements LampLighter {
         return launcher.isPresent() ? LampClient.launchedBy(launcher.get()) : LampClient.local();
     }
 
+    /// What podman prints as it begins a step of building the image, such as `STEP 7/23: RUN …`.
+    private static final Pattern BUILD_STEP = Pattern.compile("STEP (\\d{1,4})/(\\d{1,4}): ");
+
     /// What the lamp is doing, in the few words the genie's status has room for.
     static Optional<Genie.Activity> describe(LampEvent event) {
         return switch (event) {
@@ -244,6 +249,12 @@ public final class LampLighterImpl implements LampLighter {
             });
             case LampEvent.StepStarted step when step.step().kind().equals("BuildImage") -> Optional.of(new Genie.Activity.MakingTheSandbox());
             case LampEvent.StepStarted step -> Optional.of(new Genie.Activity.LampSays(step.step().describe()));
+            case LampEvent.Output(String _, String line) -> {
+                Matcher step = BUILD_STEP.matcher(line);
+                yield step.lookingAt()
+                    ? Optional.of(new Genie.Activity.MakingTheSandboxStep(Integer.parseInt(step.group(1)), Integer.parseInt(step.group(2))))
+                    : Optional.empty();
+            }
             case LampEvent.Ok ok -> Optional.of(new Genie.Activity.LampSays(ok.text()));
             case LampEvent.Warning warning -> Optional.of(new Genie.Activity.LampSays(warning.problem().title()));
             default -> Optional.empty();

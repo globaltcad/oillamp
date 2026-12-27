@@ -77,6 +77,8 @@ public record Genie(
         record CheckingTheSandboxImage() implements Activity {}
         /// Its lamp makes the sandbox image, which takes minutes the first time.
         record MakingTheSandbox() implements Activity {}
+        /// Making the sandbox image, its lamp is at step `step` of `of`.
+        record MakingTheSandboxStep(int step, int of) implements Activity {}
         /// Its lamp starts the sandbox.
         record StartingTheSandbox() implements Activity {}
         /// Its lamp reported a step, or a warning, in oillamp's words, `said`.
@@ -112,6 +114,7 @@ public record Genie(
                 case PreparingTheLamp _ -> words.PREPARING_THE_LAMP();
                 case CheckingTheSandboxImage _ -> words.CHECKING_THE_SANDBOX_IMAGE();
                 case MakingTheSandbox _ -> words.MAKING_THE_SANDBOX_THE_FIRST_TIME_TAKES_SEVERAL_MINUTES();
+                case MakingTheSandboxStep it -> words.MAKING_THE_SANDBOX_STEP(it.step(), it.of());
                 case StartingTheSandbox _ -> words.STARTING_THE_SANDBOX();
                 case LampSays it -> it.said();
                 case WakingTheGenie _ -> words.WAKING_THE_GENIE();

@@ -450,6 +450,16 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String MAKING_THE_SANDBOX_STEP(int step, int of) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> (lang.tone() == Tone.TECHNICAL ? "creating" : "making") + " the sandbox, step " + step + " of " + of + "; this happens once and takes several minutes";
+                case GERMAN -> "legt die Sandbox an, Schritt " + step + " von " + of + "; das passiert nur einmal und dauert einige Minuten";
+                case SPANISH -> "creando el sandbox, paso " + step + " de " + of + "; solo ocurre una vez y tarda varios minutos";
+                case JAPANESE -> "サンドボックスを作成しています（" + step + " / " + of + "）。最初の一回だけで、数分かかります";
+                case CHINESE -> "正在创建沙箱，第 " + step + " 步，共 " + of + " 步；只需进行一次，要几分钟";
+            };
+        }
+
         public String STARTING_THE_SANDBOX() {
             return switch (lang.spoken()) {
                 case ENGLISH -> "starting the sandbox";
