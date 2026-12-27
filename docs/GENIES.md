@@ -88,18 +88,24 @@ model, which the user can change to any Ollama model. One button does what is le
 
 1. **Install Ollama**, unless it is installed or something answers at `127.0.0.1:11434`: Ollama's
    official archive, `ollama-linux-<amd64|arm64>.tar.zst` from `ollama.com/download` (about
-   1.4 GB), and the `-rocm` one too with an AMD card. It is unpacked as it downloads, in Java and
+   1.6 GB), and the `-rocm` one too with an AMD card. It is unpacked as it downloads, in Java and
    with `tar`, into `ollama.part` beside the shelf's `ollama`, which it replaces once whole. No
-   password, and nothing outside that folder.
+   password. Ollama itself keeps its models and its key in `~/.ollama`.
 2. **Start Ollama**, unless it runs: `setsid ollama serve` with `OLLAMA_HOST=127.0.0.1:11434`, its
    output appended to `ollama/serve.log`. In a session of its own, it outlives Genies, so a genie
-   left running keeps its model. Waking a genie that uses Ollama starts it the same way.
+   left running keeps its model. Waking a genie that uses Ollama starts it the same way, and so
+   do a message to it and a failed request of its model, as Ollama may have ended in between.
+   Where Ollama is a systemd service, as its own installer sets it up, Genies first gives Linux
+   10 seconds to start it again: one started by Genies would not have the service's models. A lamp
+   from elsewhere that was lit outside Genies starts no Ollama.
 3. **Download the model**, unless Ollama has it, through `/api/pull`. Stopped, Ollama keeps what
-   it has, and the next download goes on from there.
+   it has, and the next download goes on from there. The download has no time limit, and the
+   settings say about how long it still takes.
 4. **Prepare it**: `/api/show` must list `tools` among its capabilities, or a genie could not work
    with it. Then `/api/create` makes `genies/<model>` from it with a context of 32,768 tokens:
    Ollama's own few thousand would overflow with a genie's instructions and its tools' output.
-5. **Try it**: one word through `/api/chat`, which loads it, for up to ten minutes.
+5. **Try it**: one word through `/api/chat`, which loads it, for up to ten minutes. Genies' other
+   models are unloaded first, so that two are not in memory at once.
 
 The settings then name `genies/<model>` at `http://127.0.0.1:11434/v1`, and are kept. A step that
 fails says why under the button; Stop ends any step.
@@ -113,7 +119,9 @@ It runs on the graphics card if that fits 90 % of the card's memory, on the proc
 65 % of the computer's, and is too large otherwise. Genies suggests, from `qwen3:32b`,
 `qwen3:30b-a3b`, `gpt-oss:20b`, `qwen3:14b`, `qwen3:8b`, `qwen3:4b` and `qwen3:1.7b` in that
 order, the first that runs on the graphics card; otherwise the first that runs on the processor
-with at most 8 billion parameters working on each word; otherwise `qwen3:1.7b`.
+with at most 8 billion parameters working on each word; otherwise `qwen3:1.7b`. How much memory is
+free does not change the suggestion, as it changes from minute to minute; the settings say it
+beside what the model needs.
 
 ## Where things are
 
@@ -883,6 +891,9 @@ from them.
 | `SharingTheRoomWithTheDesktopSpec` | the share Genies picks for the chat and the desktop, dragging the grip between them, and closing the desktop with it |
 | `KeepingManyGeniesSpec` | the list of genies, the settings for the three places and their model lists, a narrow window |
 | `KeepingGeniesBetweenRunsSpec` | the shelf |
+| `Getting_A_Model_Ready_Spec` | a download longer than any time limit, and unloading the models used until now, against a stand-in Ollama |
+| `Keeping_Ollama_Running_Spec` | starting Ollama again when it ended while a genie is awake, and the settings following |
+| `Showing_How_Far_A_Sandbox_Is_Made_Spec` | the build's steps under a genie's name |
 | `SettingUpAModelSpec` | model sizes and where they run, the suggestion, the welcome's page, and what setting up Ollama has left to do |
 | `FindingOllamaSpec` | the memory and NVIDIA cards, read as Linux and `nvidia-smi` print them |
 | `WatchingAGeniesDesktopSpec` | the VNC client, against a stand-in desktop playing wayvnc's part byte by byte, asking for a size and being told no included |
