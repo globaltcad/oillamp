@@ -2,7 +2,7 @@
 
 This document describes the running application: its moving parts, where its state lives, what
 happens in which order, and how each tool is configured. It is for the people who maintain
-oillamp.
+oillamp. For a shorter overview, see the [drawing on the website](https://globaltcad.github.io/oillamp/#map).
 
 It assumes you know what the tools are: containers, rootless podman, uid maps, Unix sockets,
 Wayland, VNC. If you don't, read [TECH-STACK.md](TECH-STACK.md) first. The reasons behind the

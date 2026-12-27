@@ -1,7 +1,9 @@
-# 🪔 OiLLaMp
+# [🪔 OiLLaMp](https://globaltcad.github.io/oillamp/)
 
 **Give your AI coding agent its own Linux computer, with a desktop. It runs on your machine, but
 it cannot reach your machine.**
+
+🌐 **[Visit the website](https://globaltcad.github.io/oillamp/)** for an overview with pictures and a clickable drawing of how it works.
 
 AI coding agents do their best work when they can act like a programmer: install packages, run the
 program, open a browser, look at the screen and click on things. Doing that on your own computer
@@ -684,33 +686,48 @@ as "max_completion_tokens is limited to 16384". Start the session again with tha
 
 ---
 
-## 🛡️ What it protects, and what it doesn't
+## 🛡️ Security: a sandbox with configurable access
 
-oillamp is built to keep an agent away from **your computer**. It is not built to stop an agent
-from talking to the internet.
+By default, the agent has no access to **your files** or your local network. It can use the internet,
+because most work requires packages and documentation. You can block that too with one line in
+`oillamp.toml`, and then allow only the hosts it needs.
 
-✅ **Protected:**
+✅ **Protected by default:**
 - Your home directory, SSH keys and other projects: the sandbox cannot see them.
 - Your local network and the services on your machine: the sandbox has no network of its own,
-  and every connection goes through a policy check in oillamp.
+  every connection goes through a policy check in oillamp, and the shipped rules refuse these.
+- The model key and the tokens of MCP servers: they are not in the sandbox. oillamp adds them to
+  requests on their way out.
+- The rules: the agent can neither read nor change its `oillamp.toml`.
 - The desktop, the screen recording and the network connections: they run as a separate user
   the agent cannot touch.
 - Your system: nothing in the sandbox runs as root on your machine.
 
-⚠️ **Not protected:**
-- **The agent runs as you**, inside the container. What keeps it away from your files is what
-  the container can see, not file permissions. A kernel flaw, or a wrongly attached directory,
-  would give it your rights (never root's).
-- **A mounted workspace leads out of the sandbox.** With `--mount-workspace-to`, the agent can change
-  files that other programs then run on your computer: `build.gradle`, `package.json` scripts, Git
-  hooks, your IDE's run configurations. Look at its changes before you build, commit, or let an IDE
-  import the project.
-- **It is a container, not a virtual machine.** Your kernel is shared with the sandbox.
-- **The internet is open by default.** Data the agent can read, it can send. That is why the model
-  key is not in the sandbox: oillamp adds it to model requests on their way out.
-- **Disk space has no limit.** An agent that downloads without end can fill your disk. The
-  history keeps every version of every file that was ever saved, and nothing removes old
-  snapshots yet.
+🔒 **Completely offline:** with these settings, the agent has no internet access and uses a model on
+your own computer. Nothing it reads can leave your machine, not even through DNS lookups:
+
+```toml
+[network]
+default = "deny"
+
+[model]
+service = "http://127.0.0.1:11434/v1"    # such as Ollama
+```
+
+You can then allow what a task needs: a host with an `allow` rule, an MCP server, or a folder with
+[host access](docs/HOST-ACCESS.md). These work even with `default = "deny"`.
+
+ℹ️ **Known limits:**
+- **A sandbox is a container and shares your kernel.** The agent runs as you inside it, and what
+  keeps it away from your files is what the container can see. An agent that exploits a flaw in
+  the kernel could get out, with your rights (never root's).
+- **The agent can change a mounted workspace directly.** With `--mount-workspace-to`, the agent can
+  change files that other programs then run on your computer: `build.gradle`, `package.json` scripts,
+  Git hooks, your IDE's run configurations. Look at its changes before you build, commit, or let an
+  IDE import the project.
+- **With internet access, the agent can send out anything it can read.** For confidential projects,
+  block the internet or allow only the hosts a task needs.
+- **Disk space is not limited.** An agent could fill your disk.
 
 ---
 
@@ -718,6 +735,7 @@ from talking to the internet.
 
 | I want to… | Read |
 |---|---|
+| see how the parts fit together, in a drawing you can click through | [the website](https://globaltcad.github.io/oillamp/#map) |
 | understand the tools oillamp is built from (containers, podman, uid maps, Wayland, VNC, Java…) | [docs/TECH-STACK.md](docs/TECH-STACK.md) |
 | understand how oillamp works inside: startup order, moving parts, where state lives | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | know why it was built this way | [docs/DECISIONS.md](docs/DECISIONS.md) |

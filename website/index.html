@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en" data-lamp="lit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OiLLaMp: a sandbox for AI agents</title>
+<meta name="description" content="oillamp runs AI agents in sandboxes on your own Linux machine. Each agent gets its own system with a desktop, and you decide which files, websites and services it can use. Open source, MIT licensed.">
+<meta property="og:title" content="OiLLaMp: give your AI agent its own computer, not yours">
+<meta property="og:description" content="Sandboxes for AI agents on your own machine. You decide which files, websites and services they can use. Open source.">
+<meta property="og:image" content="https://globaltcad.github.io/oillamp/images/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#212325">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+
+<!-- The signs of Oillamp - GUI (SignSvgUtil), and a few more drawn with the same pen. -->
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="s-agui" viewBox="0 0 16 16"><path d="M2 2.8h8.2v5.6H5.6L3 10.4V8.4H2z"/><path d="M12.2 5.4H14v5.6h-1v2l-2.6-2H6.8V9.6"/></symbol>
+  <symbol id="s-desktop" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.5"/><path d="M8 11v3M5.5 14h5"/></symbol>
+  <symbol id="s-shell" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 6l2.5 2-2.5 2M8.5 10.5h3"/></symbol>
+  <symbol id="s-acp" viewBox="0 0 16 16"><path d="M4.8 4.5L1.5 8l3.3 3.5M11.2 4.5L14.5 8l-3.3 3.5M9.2 3l-2.4 10"/></symbol>
+  <symbol id="s-web" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12"/><path d="M8 2c1.7 1.8 2.5 3.8 2.5 6S9.7 12.2 8 14C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2z"/></symbol>
+  <symbol id="s-mcp" viewBox="0 0 16 16"><path d="M6 1.8v3.4M10 1.8v3.4"/><path d="M4.2 5.2h7.6v2.6a3.8 3.8 0 0 1-7.6 0z"/><path d="M8 11.6v2.6"/></symbol>
+  <symbol id="s-host" viewBox="0 0 16 16"><path d="M2.5 7.5L8 2.8l5.5 4.7"/><path d="M4 6.3V13.5h8V6.3"/><path d="M6.6 13.5v-3.6h2.8v3.6"/></symbol>
+  <symbol id="s-model" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></symbol>
+  <symbol id="s-history" viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M3.8 1.8v2.6h2.6"/><path d="M8 5v3.2l2.2 1.4"/></symbol>
+  <symbol id="s-schedule" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/><path d="M2 7h12M5.5 2v3M10.5 2v3"/></symbol>
+  <symbol id="s-toml" viewBox="0 0 16 16"><path d="M5 1.5h5l3 3v9a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM10 1.5v3h3"/><path d="M5.5 7h5m-5 2.5h5m-5 2.5h3"/></symbol>
+  <symbol id="s-skills" viewBox="0 0 16 16"><path d="M8 4.2C6.5 3 4.4 2.7 2 3v9.6c2.4-.3 4.5 0 6 1.2 1.5-1.2 3.6-1.5 6-1.2V3c-2.4-.3-4.5 0-6 1.2zM8 4.2v9.6"/></symbol>
+  <symbol id="s-folder" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.5 1.5h4.7A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"/></symbol>
+  <symbol id="s-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2M8 10v1.5"/></symbol>
+  <symbol id="s-box" viewBox="0 0 16 16"><path d="M8 1.8l5.8 3v6.4L8 14.2l-5.8-3V4.800zM2.2 4.800L8 7.800l5.8-3M8 7.800v6.4"/></symbol>
+  <symbol id="s-notes" viewBox="0 0 16 16"><path d="M10.5 2.500l3 3-8 8h-3v-3z"/><path d="M9 4l3 3"/></symbol>
+  <symbol id="s-java" viewBox="0 0 16 16"><path d="M6 2.500c-2 0-2.5 1-2.5 2.500S3.5 8 2 8c1.5 0 1.5 1.5 1.5 3S4 13.5 6 13.500M10 2.500c2 0 2.5 1 2.5 2.500S12.5 8 14 8c-1.5 0-1.5 1.5-1.5 3s-.5 2.5-2.5 2.5"/></symbol>
+  <symbol id="s-back" viewBox="0 0 16 16"><path d="M13 8H3M7 4L3 8l4 4"/></symbol>
+</svg>
+
+<header class="hero">
+  <nav aria-label="Page">
+    <a href="#map">How it works</a>
+    <a href="#uses">Uses</a>
+    <a href="#security">Security</a>
+    <a href="#start">Get started</a>
+    <a href="https://github.com/globaltcad/oillamp">GitHub</a>
+  </nav>
+
+  <div class="scene">
+    <div class="words">
+      <h1 aria-label="OiLLaMp">
+        <svg viewBox="0 0 470 104" aria-hidden="true">
+          <!-- Two lights fall on the letters. Daylight comes from the top left, always, and catches the
+               lower right lip of the cut. The flame's light is added to it while the lamp is lit. -->
+          <filter id="lip" x="-5%" y="-30%" width="110%" height="160%" color-interpolation-filters="sRGB">
+            <feOffset in="SourceAlpha" dx="1" dy="1.5" result="below"/>
+            <feComposite in="below" in2="SourceAlpha" operator="out" result="lipEdge"/>
+            <feFlood flood-color="#fff" flood-opacity=".5"/><feComposite in2="lipEdge" operator="in"/>
+          </filter>
+          <filter id="carved" x="-5%" y="-30%" width="110%" height="160%" color-interpolation-filters="sRGB">
+            <feOffset in="SourceAlpha" dx="1.5" dy="3" result="lowered"/>
+            <feGaussianBlur in="lowered" stdDeviation="1.5" result="loweredSoft"/>
+            <feComposite in="SourceAlpha" in2="loweredSoft" operator="out" result="upperEdge"/>
+            <feFlood flood-color="#000" flood-opacity=".85"/><feComposite in2="upperEdge" operator="in" result="shadow"/>
+            <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shadow"/></feMerge>
+          </filter>
+          <!-- By the light of the flame. The floor of the cut faces the reader and stays dark. The edge
+               near the flame throws its shadow in, and light only climbs the slope across from it.
+               The letters' own colour is that light: strong near the flame, faint far from it.
+               script.js points it all at the flame, wherever that is. -->
+          <filter id="carved-lit" x="-5%" y="-30%" width="110%" height="160%" color-interpolation-filters="sRGB">
+            <feFlood flood-color="#1a1816"/><feComposite in2="SourceAlpha" operator="in" result="floor"/>
+            <feOffset class="slope" in="SourceAlpha" dx="5.5" dy="0" result="moved"/>
+            <feGaussianBlur in="moved" stdDeviation="2.8" result="movedSoft"/>
+            <feComposite in="SourceGraphic" in2="movedSoft" operator="out" result="slopeFull"/>
+            <feComponentTransfer in="slopeFull" result="slope"><feFuncA type="linear" slope=".42"/></feComponentTransfer>
+            <feOffset class="shade" in="SourceAlpha" dx="-4" dy="0" result="lowered"/>
+            <feGaussianBlur in="lowered" stdDeviation="1.5" result="loweredSoft"/>
+            <feComposite in="SourceAlpha" in2="loweredSoft" operator="out" result="nearEdge"/>
+            <feFlood flood-color="#000" flood-opacity=".9"/><feComposite in2="nearEdge" operator="in" result="shadow"/>
+            <feOffset class="rim" in="SourceAlpha" dx="1.5" dy="0" result="nudged"/>
+            <feGaussianBlur in="nudged" stdDeviation=".35" result="nudgedSoft"/>
+            <feComposite in="SourceGraphic" in2="nudgedSoft" operator="out" result="rim"/>
+            <feMerge><feMergeNode in="floor"/><feMergeNode in="slope"/><feMergeNode in="shadow"/><feMergeNode in="rim"/></feMerge>
+          </filter>
+          <radialGradient id="inlay" gradientUnits="userSpaceOnUse" cx="900" cy="130" r="900"><stop offset=".5" stop-color="#ffdc96"/><stop offset=".72" stop-color="#b98d4a"/><stop offset="1" stop-color="#6f5a3a"/></radialGradient>
+          <g filter="url(#lip)"><text x="2" y="82">OiLLaMp</text></g>
+          <g filter="url(#carved)" class="when-out"><text x="2" y="82" class="carved-steel">OiLLaMp</text></g>
+          <g filter="url(#carved-lit)" class="when-lit"><text x="2" y="82" class="carved-brass">OiLLaMp</text></g>
+        </svg>
+      </h1>
+      <p class="tagline">Give your AI agent its own computer, not yours.</p>
+      <p>oillamp runs AI agents in sandboxes on your own machine. Each agent gets a complete Linux system with a desktop, but no access to your files, your keys or your local network. You decide which websites, services and folders it can use.</p>
+      <p class="actions">
+        <a class="button main" href="#start">Get started</a>
+        <a class="button" href="#gui">See the GUI</a>
+      </p>
+      <p class="small">For Linux. Free and open source (MIT licence).</p>
+    </div>
+
+    <button class="lamp" type="button" data-switch aria-label="Light the lamp or put it out">
+      <svg viewBox="-8 -10 82 72" aria-hidden="true">
+        <defs>
+          <filter id="lamp-lip" x="-.15" y="-.15" width="1.3" height="1.3" color-interpolation-filters="sRGB">
+            <feOffset in="SourceAlpha" dx=".5" dy=".7" result="below"/><feComposite in="below" in2="SourceAlpha" operator="out" result="lipEdge"/><feFlood flood-color="#fff" flood-opacity=".4"/><feComposite in2="lipEdge" operator="in"/>
+          </filter>
+          <filter id="stamped" x="-.15" y="-.15" width="1.3" height="1.3" color-interpolation-filters="sRGB">
+            <feOffset in="SourceAlpha" dx="1.5" dy="2" result="lowered"/><feGaussianBlur in="lowered" stdDeviation="1.3" result="loweredSoft"/>
+            <feComposite in="SourceAlpha" in2="loweredSoft" operator="out" result="upperEdge"/><feFlood flood-color="#000" flood-opacity=".8"/><feComposite in2="upperEdge" operator="in" result="shadow"/>
+            <feOffset in="SourceAlpha" dx="-3" dy="-4" result="far"/><feGaussianBlur in="far" stdDeviation="3.5" result="farSoft"/>
+            <feComposite in="SourceAlpha" in2="farSoft" operator="out" result="lowerHalf"/><feFlood flood-color="#fff" flood-opacity=".22"/><feComposite in2="lowerHalf" operator="in" result="sheen"/>
+            <feFlood flood-color="#000" flood-opacity=".25"/><feComposite in2="SourceAlpha" operator="in" result="floor"/>
+            <feMerge><feMergeNode in="floor"/><feMergeNode in="sheen"/><feMergeNode in="shadow"/></feMerge>
+          </filter>
+          <linearGradient id="brass" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#f6d391"/><stop offset=".3" stop-color="#cf9b42"/><stop offset=".7" stop-color="#8a5f22"/><stop offset="1" stop-color="#4c3413"/></linearGradient>
+          <linearGradient id="foot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5d4119"/><stop offset=".45" stop-color="#d7a551"/><stop offset="1" stop-color="#4c3413"/></linearGradient>
+          <radialGradient id="flame" cx=".5" cy=".75" r=".75"><stop offset="0" stop-color="#fffbe9"/><stop offset=".45" stop-color="#ffd98a"/><stop offset="1" stop-color="#f0a940"/></radialGradient>
+          <path id="burner" d="M27 22h12a3 3 0 0 1 3 3v4H24v-4a3 3 0 0 1 3-3Z"/>
+          <path id="bowl" d="M6 34C16 30 26 29 34 29 43 29 50 31 55 27 58 24 60 21 62 19 61 28 57 36 49 41 44 45 39 47 33 47 23 47 14 43 6 34Z"/>
+          <path id="stand" d="M24 49h18a2 2 0 0 1 2 2v3H22v-3a2 2 0 0 1 2-2Z"/>
+        </defs>
+        <g filter="url(#lamp-lip)"><use href="#burner"/><use href="#bowl"/><use href="#stand"/></g>
+        <g filter="url(#stamped)" class="when-out"><use href="#burner"/><use href="#bowl"/><use href="#stand"/></g>
+        <g class="when-lit">
+          <use href="#burner" fill="url(#foot)"/><use href="#bowl" fill="url(#brass)"/><use href="#stand" fill="url(#foot)"/>
+          <path d="M8 34.2C17 31 26.5 30 34 30 43 30 50.3 31.9 55.4 27.8 58.2 25.2 60.1 22.3 61.7 19.7 60.5 22.7 58.8 25.7 56 28.3 50.7 32.7 43 30.9 34 30.9 26.5 30.9 17.5 31.8 8 34.200Z" fill="#fff0cc" opacity=".9"/>
+          <path d="M13 37.500C21 42.9 32 44.3 42 41.7 32.5 45.3 21 44.2 13 37.500Z" fill="#f6d391" opacity=".4"/>
+          <path d="M24.5 28.700h17M24.5 53.700h17" stroke="#2c1d08" stroke-width=".6" opacity=".6"/>
+          <path class="fire" d="M33 4C38 10 39 15 33 21 27 15 28 10 33 4Z" fill="url(#flame)"/>
+        </g>
+        <path class="when-out smoke" d="M33 20C29 16 36 13 32 8 30 5 33 3 34 1" fill="none" stroke="#7b8288" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- The oil: the rows of waves on the wallpaper of a lamp's desktop. -->
+  <svg class="oil" viewBox="0 0 1600 200" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="shine" x1="0" x2="1" y1="0" y2="0"><stop offset=".35" stop-color="#f0a940" stop-opacity="0"/><stop offset=".72" stop-color="#f3c677"/><stop offset="1" stop-color="#f0a940" stop-opacity=".1"/></linearGradient></defs>
+    <g id="waves">
+      <path fill="#1d1f21" d="M0 62C130 30 250 78 400 74S640 26 800 40s270 58 420 40 240-44 380-20V200H0Z"/>
+      <path fill="#17191a" d="M0 112C160 142 260 84 440 92s250 50 420 36 260-48 420-34 220 34 320 20V200H0Z"/>
+      <path fill="#101213" d="M0 160C180 128 330 178 520 166S820 126 1000 142s360 38 600 6V200H0Z"/>
+    </g>
+    <g fill="none" stroke="#8f989f" stroke-opacity=".4" vector-effect="non-scaling-stroke">
+      <path vector-effect="non-scaling-stroke" d="M0 62C130 30 250 78 400 74S640 26 800 40s270 58 420 40 240-44 380-20"/>
+      <path vector-effect="non-scaling-stroke" d="M0 112C160 142 260 84 440 92s250 50 420 36 260-48 420-34 220 34 320 20"/>
+      <path vector-effect="non-scaling-stroke" d="M0 160C180 128 330 178 520 166S820 126 1000 142s360 38 600 6"/>
+    </g>
+    <g class="when-lit" fill="none" stroke="url(#shine)" stroke-width="2">
+      <path vector-effect="non-scaling-stroke" d="M0 62C130 30 250 78 400 74S640 26 800 40s270 58 420 40 240-44 380-20"/>
+      <path vector-effect="non-scaling-stroke" d="M0 112C160 142 260 84 440 92s250 50 420 36 260-48 420-34 220 34 320 20"/>
+      <path vector-effect="non-scaling-stroke" d="M0 160C180 128 330 178 520 166S820 126 1000 142s360 38 600 6"/>
+    </g>
+  </svg>
+</header>
+
+<main>
+<section class="how" id="how">
+  <div class="intro">
+    <h2>How oillamp works</h2>
+    <p>oillamp can set up a sandbox in any directory you choose. We call this directory a lamp. It contains the sandbox’s settings, its snapshots and the agent’s home directory. The sandbox has no direct network connection: all traffic passes through oillamp, which checks it against your settings. <span class="js-only">Click any part of the drawing to learn more about it.</span></p>
+  </div>
+
+  <div class="stage">
+  <div class="map" id="map">
+    <div class="switch js-only">
+      <button type="button" class="button" data-switch><span class="led"></span><code data-command>oillamp stop ~/lamps/first</code></button>
+      <p data-state aria-live="polite">The lamp is lit, so the sandbox is running.</p>
+    </div>
+
+    <div class="drawing">
+      <p class="side-title">Ways in: what can connect to the sandbox</p>
+      <div class="row five ends">
+        <div data-open="agui">Chat apps<small>phone, web page, script</small></div>
+        <div data-open="vnc">Desktop viewer<small>the agent’s live screen</small></div>
+        <div data-open="ssh">Your terminal<small>a shell in the sandbox</small></div>
+        <div data-open="acp">Your editor<small>IntelliJ IDEA, Zed</small></div>
+        <div data-open="web">Your browser<small>web apps in the sandbox</small></div>
+      </div>
+      <svg class="wires" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M100 4V96M300 4V96M500 4V96M700 4V96M900 4V96M285 96L150 4"/>
+        <path class="ends-of-wires" d="M100 4h0M300 4h0M500 4h0M700 4h0M900 4h0M150 4h0"/>
+      </svg>
+
+      <div class="plate lamp-plate">
+        <div class="row five">
+          <a class="key live" href="#agui"><svg><use href="#s-agui"/></svg>AG-UI server<small>for chat apps</small></a>
+          <a class="key live" href="#vnc"><svg><use href="#s-desktop"/></svg>VNC<small>for watching its desktop</small></a>
+          <a class="key live" href="#ssh"><svg><use href="#s-shell"/></svg>SSH<small>for your terminal</small></a>
+          <a class="key live" href="#acp"><svg><use href="#s-acp"/></svg>ACP server<small>for your editor</small></a>
+          <a class="key live" href="#web"><svg><use href="#s-web"/></svg>Web ports<small>for your browser</small></a>
+        </div>
+
+        <div class="middle">
+          <div class="keeps">
+            <p>The lamp, on your disk</p>
+            <a class="key" href="#toml"><svg><use href="#s-toml"/></svg>oillamp.toml</a>
+            <a class="key" href="#history"><svg><use href="#s-history"/></svg>History</a>
+            <a class="key" href="#schedule"><svg><use href="#s-schedule"/></svg>Schedule</a>
+            <a class="key" href="#skills"><svg><use href="#s-skills"/></svg>Skills</a>
+            <p class="note">The agent cannot edit these.</p>
+          </div>
+
+          <div class="well sandbox" data-open="sandbox">
+            <a class="name" href="#sandbox"><svg><use href="#s-box"/></svg>Sandbox<small>a rootless Podman container</small></a>
+            <div class="root" data-open="system">
+              <a class="name" href="#system"><svg><use href="#s-lock"/></svg>Read-only system</a>
+              <ul class="tools"><li>desktop</li><li>pi</li><li>opencode</li><li>Firefox</li><li>JDK, Node.js, Python</li></ul>
+              <div class="home" data-open="home">
+                <a class="name" href="#home"><svg><use href="#s-folder"/></svg>Home directory<small>kept between sessions</small></a>
+                <div class="inside">
+                  <a class="key" href="#workspace"><svg><use href="#s-folder"/></svg>workspace<small>your projects</small></a>
+                  <a class="key" href="#genie"><svg><use href="#s-notes"/></svg>.genie<small>the agent’s notes</small></a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row four">
+          <a class="key live" href="#network"><svg><use href="#s-web"/></svg>Network rules<small>to the internet</small></a>
+          <a class="key live" href="#model"><svg><use href="#s-model"/></svg>Model relay<small>to your AI model</small></a>
+          <a class="key live" href="#mcp"><svg><use href="#s-mcp"/></svg>MCP relay<small>to services you list</small></a>
+          <a class="key live" href="#host"><svg><use href="#s-host"/></svg>Host access<small>to your computer, off by default</small></a>
+        </div>
+      </div>
+
+      <svg class="wires" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M125 4V96M375 4V96M625 4V96"/><path class="off" d="M875 4V96"/>
+        <path class="ends-of-wires" d="M125 96h0M375 96h0M625 96h0M875 96h0"/>
+      </svg>
+      <div class="row four ends">
+        <div data-open="network">The internet<small>but not your local network</small></div>
+        <div data-open="model">An AI model<small>hosted, or on your machine</small></div>
+        <div data-open="mcp">Tools and services<small>wiki, tickets, search</small></div>
+        <div data-open="host">Your files and programs<small>only what you allow</small></div>
+      </div>
+      <p class="side-title">Ways out: what the agent can connect to</p>
+    </div>
+
+    <svg class="brace" viewBox="0 0 30 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M2 4C16 4 15 24 15 60V440C15 480 17 498 28 500 17 502 15 520 15 560V940C15 976 16 996 2 996"/></svg>
+
+    <div class="handles">
+      <p>Three ways to use oillamp</p>
+      <a class="key big" href="#gui"><img src="images/icon.svg" alt="" width="44" height="44">Oillamp GUI<small>chats, desktops, history and settings in one window</small></a>
+      <a class="key big" href="#cli"><svg><use href="#s-shell"/></svg>Command line<small>one program, easy to script</small></a>
+      <a class="key big" href="#java"><svg><use href="#s-java"/></svg>Java API<small>run sandboxes from your own application</small></a>
+    </div>
+  </div>
+
+  <div class="parts">
+<article id="agui" data-in="Ways in">
+  <div><h3>AG-UI server</h3>
+  <p class="lead">Connects chat apps to the agent, for example an app on your phone, a web page or a script.</p>
+  <p>AG-UI is an open protocol for connecting apps to agents. While the lamp is lit, oillamp can offer the agent over it. You can start a conversation on your laptop, continue it on your phone, exchange files with the agent and, in apps that support it, watch its desktop.</p>
+  <p>Every request needs a token, or a login with username and password. oillamp stores only their hashes. Share them only with people you trust: whoever connects can have the agent do anything it has access to.</p>
+  <p>With <code>serve = "anywhere"</code>, your own devices can reach the lamp over the internet, without a domain or an open port. The connection is end-to-end encrypted. It is made directly through Iroh where possible, and through Tor otherwise.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/AGUI.md">The AG-UI server in detail</a></div>
+<pre><code><i># off by default</i>
+[agui]
+serve = "local"  <i># this computer only
+                 # "anywhere": your devices
+                 # "open": behind your own
+                 #         HTTPS proxy</i>
+port  = 7700
+tokens_as_sha256 = ["9f86d081…"]
+logins_as_sha256 = { alice = "2c26b46b…" }</code></pre>
+</article>
+
+<article id="vnc" data-in="Ways in">
+  <div><h3>The live desktop</h3>
+  <p class="lead">The agent has its own graphical desktop. You can watch it live and take over the mouse and keyboard.</p>
+  <p>The agent can open a browser or start the program it is developing, take screenshots, click and type. This lets it test graphical applications by itself. You see the same screen in a viewer window, in the GUI next to the chat, or in a chat app.</p>
+  <p>The picture is sent over VNC through a Unix socket, so no network port is opened. The desktop runs as a separate user, so the agent cannot tamper with it. The same is true of the optional screen recording, which is off by default.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#desktop-viewer-recording-and-gpu">Desktop, viewer and recording</a></div>
+<pre><code><i># you, on your machine</i>
+oillamp view ~/lamps/first
+
+<i># the agent, in its sandbox</i>
+lamp screenshot
+lamp click 960 540
+lamp type "hello"
+lamp wait-stable
+lamp show "the finished chart"</code></pre>
+</article>
+
+<article id="ssh" data-in="Ways in">
+  <div><h3>Your shell in the sandbox</h3>
+  <p class="lead">A terminal inside the sandbox, for when you want to do something there yourself.</p>
+  <p>oillamp opens a terminal when the sandbox starts, and you can open more at any time. Use it to clone a project, start <code>pi</code> or <code>opencode</code>, or check which programs are running.</p>
+  <p>The connection is ordinary SSH with a key that is used only for this lamp. It goes through a Unix socket, so no port is opened on your machine.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-network">How the connections work</a></div>
+<pre><code>oillamp shell ~/lamps/first
+
+<i># then, inside:</i>
+cd ~/workspace
+git clone https://github.com/you/project.git
+cd project
+pi               <i># or: opencode</i></code></pre>
+</article>
+
+<article id="acp" data-in="Ways in">
+  <div><h3>ACP server</h3>
+  <p class="lead">Use the sandboxed agent from your code editor.</p>
+  <p>Editors that support the Agent Client Protocol, such as Zed and the JetBrains IDEs, start <code>oillamp acp</code> themselves. If you mount your project as the lamp’s workspace, the editor shows the agent’s answers, tool calls and file changes with the paths on your computer.</p>
+  <p>In the <code>[acp]</code> settings, you choose which conversations the editor can see, whether it may send file contents to the agent, and which of the editor’s MCP servers the agent may use. Those servers run on your computer, outside the sandbox, so you have to allow each one by name.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ACP.md">Setting up your editor</a></div>
+<pre><code>oillamp at ~/lamps/project \
+  --mount-workspace-to ~/project
+
+<i># ~/.jetbrains/acp.json</i>
+{ "agent_servers": {
+    "oillamp": {
+      "command": "/path/to/oillamp",
+      "args": ["acp",
+               "/home/me/lamps/project"]
+} } }</code></pre>
+</article>
+
+<article id="web" data-in="Ways in">
+  <div><h3>Web ports</h3>
+  <p class="lead">Open web apps that run in the sandbox in your own browser.</p>
+  <p>When the agent starts a web server, you can reach it only if its port is published. You can publish no ports, only the ports you list, other ports after you confirm them, or all ports. oillamp prints a link for each published port.</p>
+  <p>These pages run in your own browser, outside the sandbox. Be as careful with them as with any unknown website.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#published-web-servers">Published web servers</a></div>
+<pre><code>[web]
+publish = "ask"
+<i># "off"     nothing
+# "listed"  the ports below (default)
+# "ask"     others too, once you agree
+# "any"     every one, unasked</i>
+ports = { opencode = 4096, site = 8080 }</code></pre>
+</article>
+
+<article id="toml" data-in="The lamp">
+  <div><h3>oillamp.toml</h3>
+  <p class="lead">All settings of the sandbox, in one file that the agent can neither read nor change.</p>
+  <p>oillamp creates this file with every available setting, its default value and a comment that explains it. It is a text file, so you can keep it in version control. Settings for all your lamps go into a second file, and each lamp can override them.</p>
+  <p>If you misspell the name of a setting, oillamp reports an error and suggests the correct one. This way, a typo cannot silently disable a restriction.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#configuration-reference">Every setting</a></div>
+<pre><code>[network]
+default = "deny"
+
+[[network.rules]]
+label  = "packages"
+action = "allow"
+hosts  = ["registry.npmjs.org"]
+
+[limits]
+memory = "16g"
+
+[image]
+extra_apt_packages = ["golang-go"]</code></pre>
+</article>
+
+<article id="history" data-in="The lamp">
+  <div><h3>History</h3>
+  <p class="lead">Save the agent’s home directory, go back to an earlier state, or keep several versions side by side.</p>
+  <p>A snapshot contains the home directory, the settings and the scheduled jobs. If the agent breaks something, you can restore an earlier snapshot. oillamp saves the current state first, so you can also undo the restore.</p>
+  <p>Use branches to try something out without losing the original. For example, let the agent rewrite the project on a new branch, and switch back to <code>main</code> if you don’t like the result. When the history grows beyond a size you set, oillamp deletes the oldest snapshots. The agent cannot see or change the history.</p>
+  <p>A workspace that you mount from your disk is not included in the snapshots.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-history">How the history is kept</a></div>
+<pre><code>oillamp history ~/lamps/first \
+  save -m "before the big refactor"
+
+oillamp history ~/lamps/first \
+  restore 3f2a9c1d
+
+oillamp history ~/lamps/first \
+  branch rust-rewrite
+oillamp history ~/lamps/first \
+  switch rust-rewrite</code></pre>
+</article>
+
+<article id="schedule" data-in="The lamp">
+  <div><h3>Schedule</h3>
+  <p class="lead">Give the agent tasks at set times. They run while the lamp is lit.</p>
+  <p>For example, the agent can check the nightly build every weekday at nine, or write a summary in two hours. oillamp takes a snapshot before and after every job, so you can see when each job ran and undo what it did.</p>
+  <p>The agent can also schedule jobs for itself, within limits you set. By default, it can have up to ten jobs, which run at most every 15 minutes and expire after 14 days. It cannot change your jobs. Scheduling is off by default, because every run costs model tokens.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#runs-and-the-schedule">Runs and the schedule</a></div>
+<pre><code>oillamp at ~/lamps/first \
+  --enable-scheduling
+
+oillamp agent ~/lamps/first schedule \
+  add --cron "0 9 * * 1-5" \
+  "Check the nightly build and fix it"
+
+oillamp agent ~/lamps/first schedule \
+  add --at "in 2h" \
+  "Write up what you found today"</code></pre>
+</article>
+
+<article id="skills" data-in="The lamp">
+  <div><h3>Skills</h3>
+  <p class="lead">Instructions for the agent from your own git repositories, updated at every start.</p>
+  <p>A skill is a directory with a <code>SKILL.md</code> file that explains a task, for example how your team reviews code or publishes a release. List a repository or a folder in the settings, and pi and opencode can use the skills in it.</p>
+  <p>The skills are downloaded outside the sandbox with your own git credentials, which the agent never sees. It can read the skills but not change them. Anyone who can push to the repository can influence your agent, so you may want to pin it to a commit you have reviewed.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp#skills-from-your-own-repositories-">Skills in the README</a></div>
+<pre><code>[[skills]]
+pull_from = "git@gitlab.example.com:tools/skills.git"
+ref       = "main"
+include   = ["java-*", "review"]</code></pre>
+</article>
+
+<article id="sandbox" data-in="The lamp">
+  <div><h3>The sandbox</h3>
+  <p class="lead">A rootless Podman container without a network interface. It exists only while the lamp is lit.</p>
+  <p>Podman runs the container as your own user, without root rights and without a background service. Because the container has no network interface, the agent cannot bypass oillamp’s network rules. Its only connections to the outside are sockets that lead to oillamp.</p>
+  <p>There are two users in the container. The agent runs as one of them. The desktop, the screen recording and the network bridges run as the other, so the agent cannot tamper with them.</p>
+  <p class="deeper">Inside: <a href="#system">Read-only system</a> <a href="#home">Home directory</a></p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-container">The container in detail</a></div>
+<pre><code><i># some of what oillamp passes to podman;
+# see all of it with
+#   oillamp at … --dry-run --verbose</i>
+podman run
+  --network=none
+  --read-only
+  --userns=keep-id:uid=1000,gid=1000
+  --memory 16g
+  --pids-limit 8192
+  --volume …/agent-lamp-v4elchzj:/home/agent
+  localhost/oillamp/sandbox</code></pre>
+</article>
+
+<article id="system" data-in="The lamp / The sandbox">
+  <div><h3>The read-only system</h3>
+  <p class="lead">A complete Debian system with a desktop and development tools, which the agent cannot modify.</p>
+  <p>It includes the agents pi and opencode, Firefox, a JDK, Node.js and Python. The desktop is based on Wayland and also runs X11 programs. With the <code>lamp</code> command, the agent can control the desktop, search the web and read web pages.</p>
+  <p>Every start begins with the same clean system. If you need more software, list Debian packages or a setup script in the settings, and oillamp builds a new image. Lamps with the same settings share one image.</p>
+  <p class="deeper">Inside: <a href="#home">Home directory</a></p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/CUSTOMIZING-THE-SANDBOX.md">Customizing the sandbox</a></div>
+<pre><code>[agent_tools]
+versions = { opencode = "latest",
+             pi = "1.2.0" }
+
+[image]
+extra_apt_packages = ["golang-go"]
+
+<i># update only the agents</i>
+oillamp update ~/lamps/first
+
+<i># update Debian too</i>
+oillamp update ~/lamps/first --system</code></pre>
+</article>
+
+<article id="home" data-in="The lamp / The sandbox / Read-only system">
+  <div><h3>The home directory</h3>
+  <p class="lead">The agent’s own files, which are kept between sessions.</p>
+  <p><code>/home/agent</code> is an ordinary directory inside the lamp. It holds the agent’s projects, conversations and settings, and the tools it installs for itself. Snapshots include all of it.</p>
+  <p>At each start, oillamp puts an <code>AGENTS.md</code> file here that explains the sandbox to the agent: which files are kept, how to use the desktop, and why a request might be refused.</p>
+  <p class="deeper">Inside: <a href="#workspace">workspace</a> <a href="#genie">.genie</a></p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-lamp-directory-on-disk">The lamp on disk</a></div>
+<pre><code>~/lamps/first/
+├── oillamp.toml      <i>your settings</i>
+├── .oillamp/         <i>keys, logs, history</i>
+└── agent-lamp-v4elchzj/
+    │                 <i>= /home/agent</i>
+    ├── AGENTS.md
+    ├── .genie/
+    ├── workspace/
+    ├── libs/
+    └── screenshots/</code></pre>
+</article>
+
+<article id="genie" data-in="The lamp / The sandbox / Read-only system / Home directory">
+  <div><h3>.genie</h3>
+  <p class="lead">A directory where the agent keeps notes for itself.</p>
+  <p>Every scheduled job starts a new conversation, without any memory of the earlier ones. The agent therefore writes a handover note, which oillamp includes in the prompt of the next job. It can also build up a knowledge base, for example about how a project is built and which problems it ran into.</p>
+  <p>For recurring tasks, the agent can write its own skills. All of these are Markdown files, so you can read them too.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-lamp-directory-on-disk">Where it is kept</a></div>
+<pre><code>~/.genie/
+├── HANDOVER.md    <i>notes for the next job</i>
+├── knowledge/     <i>what it has learned</i>
+├── skills/        <i>for recurring tasks</i>
+└── worktrees/     <i>work in progress</i></code></pre>
+</article>
+
+<article id="workspace" data-in="The lamp / The sandbox / Read-only system / Home directory">
+  <div><h3>workspace</h3>
+  <p class="lead">The projects the agent works on. They are either cloned into the sandbox or mounted from your disk.</p>
+  <p>By default, the workspace is part of the lamp. The agent clones the projects it needs, and you exchange changes through git. This is the safer option.</p>
+  <p>You can also mount a directory from your computer, so that you and the agent work on the same files. The agent then changes files directly on your disk. It could, for example, modify a build script that you later run outside the sandbox, so review its changes first.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/DECISIONS.md#the-threat-model-is-the-host-not-the-web">The threat model</a></div>
+<pre><code><i># a workspace inside the lamp</i>
+oillamp at ~/lamps/first
+
+<i># or a directory on your disk</i>
+oillamp at ~/lamps/first \
+  --mount-workspace-to ~/project</code></pre>
+</article>
+
+<article id="network" data-in="Ways out">
+  <div><h3>Network rules</h3>
+  <p class="lead">Rules that decide which hosts the agent can connect to.</p>
+  <p>All connections to the internet go through a proxy that oillamp runs outside the sandbox. It compares each connection with your rules, from top to bottom, and applies the first one that matches. It also checks the IP address behind each host name, so a public name that points into your local network is blocked.</p>
+  <p>By default, the internet is allowed, while your local network and your own machine are blocked. For stricter control, block everything by default and allow only the hosts the agent needs. All connections are logged, and if one is refused, you and the agent both see why. HTTPS traffic stays encrypted: oillamp sees the host name, but not the content.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-policy-networkpolicyutiljava">How the policy decides</a></div>
+<pre><code>[network]
+default = "deny"
+
+[[network.rules]]
+label  = "source and packages"
+action = "allow"
+hosts  = ["github.com",
+          "*.githubusercontent.com",
+          "registry.npmjs.org"]
+
+<i># what the agent sees when refused:
+# 403 oillamp: connection to 10.0.0.1:5432
+# denied by rule "block private, internal
+# and loopback ranges" in oillamp.toml</i></code></pre>
+</article>
+
+<article id="model" data-in="Ways out">
+  <div><h3>Model relay</h3>
+  <p class="lead">Connects the agent to an AI model without giving it your API key.</p>
+  <p>The agent sends its requests to oillamp without a key. oillamp adds the key outside the sandbox and forwards them to the model. The agent never has the key, so it cannot leak it, even if a malicious web page tricks it.</p>
+  <p>By default, oillamp uses the EU endpoint of Eden AI. You can also use another provider, or run a model on your own computer, for example with Ollama. With a local model, your conversations are not sent to an AI provider.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#the-model-relay">The model relay</a></div>
+<pre><code>[model]
+service = "http://127.0.0.1:11434/v1"
+
+<i># or a hosted one, with its key in
+# a variable on your machine</i>
+[model]
+service = "https://api.eu.edenai.run"
+key_env = "EDENAI_API_KEY"</code></pre>
+</article>
+
+<article id="mcp" data-in="Ways out">
+  <div><h3>MCP relay</h3>
+  <p class="lead">Connects the agent to services you choose, such as your issue tracker.</p>
+  <p>MCP servers give the agent additional tools, for example to search your documentation, read tickets or look up appointments. Add a server to the settings, and pi and opencode can use it from the next start.</p>
+  <p>oillamp forwards the requests from your machine, so this also works with servers behind your VPN. It adds the access token outside the sandbox. The agent sees neither the token nor the address of the server.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md#mcp-servers">MCP servers</a></div>
+<pre><code>[[network.mcp]]
+name             = "tickets"
+url              = "https://mcp.example.com/mcp"
+bearer_token_env = "TICKETS_TOKEN"
+description      = "Our issue tracker"</code></pre>
+</article>
+
+<article id="host" data-in="Ways out">
+  <div><h3>Host access</h3>
+  <p class="lead">Lets the agent work with files and programs on your computer. Off by default.</p>
+  <p>If you turn it on, the agent gets a few additional tools, for example to read a file, write a file or show a notification. You choose how its requests are checked:</p>
+  <ul><li>Only folders you have listed are allowed.</li><li>A second AI model judges each request by instructions you write. It does not see the agent’s conversation.</li><li>You are asked to confirm the request.</li></ul>
+  <p>The second model can make mistakes and can be tricked too. Running commands on your computer is the riskiest permission, so it has to be enabled separately.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/HOST-ACCESS.md">Supervised host access</a></div>
+<pre><code>[host_access]
+may = "read_change"
+<i># "nothing" (default), "read",
+# "read_change", "read_change_run"</i>
+
+guards = "allowlists_checker_user"
+
+read_allowlist   = ["~/Documents"]
+change_allowlist = ["~/Downloads/oillamp"]
+
+checker_instructions = '''
+Never read a file whose name contains
+"password" or "secret".
+'''</code></pre>
+</article>
+
+<article id="gui" class="gallery" data-in="Ways to use oillamp">
+  <div><h3>Oillamp GUI</h3>
+  <p class="lead">All your sandboxes in one window. Chat with the agents, watch their desktops and change what they can access.</p></div>
+  <figure>
+    <img src="images/gui-desktop.webp" width="1549" height="875" alt="The Oillamp GUI: a chat with an agent on the left, and on the right its desktop, where a browser shows the web shop it just fixed" loading="lazy">
+    <figcaption>The agent fixed a bug and shows the result on its own desktop, beside the chat.</figcaption>
+  </figure>
+  <ul class="shots">
+    <li><a href="images/gui-desktop.webp" aria-current="true" data-caption="The agent fixed a bug and shows the result on its own desktop, beside the chat."><img src="images/gui-desktop.webp" alt="" width="1549" height="875" loading="lazy">Chat and desktop</a></li>
+    <li><a href="images/gui-history.webp" data-caption="The snapshots of a sandbox, on two branches. You can restore any of them."><img src="images/gui-history.webp" alt="" width="1280" height="800" loading="lazy">History</a></li>
+    <li><a href="images/gui-schedule.webp" data-caption="Past runs, upcoming runs and the scheduled jobs."><img src="images/gui-schedule.webp" alt="" width="1280" height="800" loading="lazy">Schedule</a></li>
+    <li><a href="images/gui-host.webp" data-caption="What the agent may do on your computer, and how its requests are checked."><img src="images/gui-host.webp" alt="" width="1280" height="800" loading="lazy">Host access</a></li>
+    <li><a href="images/gui-mcp.webp" data-caption="The MCP servers connected to a sandbox."><img src="images/gui-mcp.webp" alt="" width="1280" height="800" loading="lazy">MCP servers</a></li>
+    <li><a href="images/gui-agui.webp" data-caption="Who can connect to the agent over AG-UI, and how they log in."><img src="images/gui-agui.webp" alt="" width="1280" height="800" loading="lazy">AG-UI</a></li>
+  </ul>
+  <div class="columns"><p>The GUI is included in oillamp. Start it with <code>oillamp gui</code>. It can also install Ollama for you and suggest a local model that fits your hardware.</p><p>There is also a playful theme, in which the app is called Genies and every agent is a genie in its lamp. <a class="doc" href="https://github.com/globaltcad/oillamp/blob/main/docs/GENIES.md">More about the GUI</a></p></div>
+</article>
+
+<article id="cli" data-in="Ways to use oillamp">
+  <div><h3>Command line</h3>
+  <p class="lead">Use everything oillamp offers from your terminal and in scripts.</p>
+  <p>There are commands to start a sandbox, send the agent a prompt, save and restore snapshots, and change settings. With <code>--dry-run</code>, you can see every step of a start without running it. Error messages explain what went wrong and how to fix it.</p>
+  <p>oillamp is a single file that includes its own Java runtime, so you don’t need to install Java. Run <code>oillamp guide</code> for an introduction to your first session.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp#-all-the-commands">All the commands</a></div>
+<pre><code>oillamp doctor
+oillamp at ~/lamps/first
+oillamp list
+oillamp status ~/lamps/first
+
+oillamp agent ~/lamps/first \
+  prompt "What are you working on?"
+
+oillamp config ~/lamps/first check
+oillamp stop ~/lamps/first
+oillamp remove ~/lamps/first</code></pre>
+</article>
+
+<article id="java" data-in="Ways to use oillamp">
+  <div><h3>Java API</h3>
+  <p class="lead">Run and control sandboxes from your own Java application.</p>
+  <p>With the package <code>dev.lamp</code>, you can start lamps, send prompts, receive typed events about what the agent is doing, and access its desktop, files and conversations. Every command of the command line is available as a Java type.</p>
+  <p>Our own GUI is built entirely on this API.</p>
+  <a class="doc" href="https://github.com/globaltcad/oillamp/tree/main/src/main/java/dev/lamp">The API’s source</a></div>
+<pre><code>LampClient client = LampClient.local()
+    .onEvent(event -&gt; show(event));
+
+client.run(new CliCommand.History.Save(
+    lamp, "before the upgrade"));
+
+try (Lamp session = client.at(
+        CliCommand.At.of(lamp))) {
+    …
+}</code></pre>
+</article>
+  </div>
+  </div>
+</section>
+
+<section class="uses" id="uses">
+  <div class="aside">
+    <div>
+      <h2>What you can use it for</h2>
+      <p>AI agents can run commands, write and execute scripts, install software and delete files. That is what makes them useful, but on your own computer it also puts your documents, passwords and SSH keys at risk. With oillamp, agents do this work in a sandbox, and you choose which of your files and services they can use.</p>
+    </div>
+    <div class="first">
+      <h3>Software development at a company</h3>
+      <p>At <a href="https://www.globaltcad.com">GTS, Global TCAD Solutions</a>, we use agents in oillamp sandboxes to develop our own software. They can build, run and test code for hours without having access to our company’s secrets.</p>
+    </div>
+  </div>
+  <div class="cases">
+    <div><h3>A personal assistant</h3><p>Schedule recurring tasks, chat with your assistant from your phone, and let it keep notes between conversations. If it needs some of your own files, you can give it access to individual folders.</p></div>
+    <div><h3>An AI server at home</h3><p>Run lamps on a home server and connect your family’s phones and laptops over AG-UI. Everyone can have their own lamp and login. If you also run the AI model at home, your conversations stay there.</p></div>
+    <div><h3>Home lab experiments</h3><p>oillamp is a single program without a root service, and each sandbox is configured in one TOML file. If an experiment goes wrong, restore a snapshot or delete the lamp and start again.</p></div>
+  </div>
+</section>
+
+<section class="security" id="security">
+  <div class="aside">
+    <h2>A secure sandbox with configurable access</h2>
+    <p>By default, the agent has no access to your files or your local network. It can use the internet, because most work requires packages and documentation. You can block that too with one line in <code>oillamp.toml</code>, and then allow only the hosts it needs.</p>
+  </div>
+  <div class="three">
+    <div>
+      <h3>Protected by default</h3>
+      <ul>
+        <li>The agent cannot see your home directory, your SSH keys or your other projects.</li>
+        <li>It cannot connect to your local network or to services on your machine.</li>
+        <li>It never sees your model API key or your MCP tokens. oillamp adds them to requests outside the sandbox.</li>
+        <li>It can neither read nor change the settings of its sandbox.</li>
+        <li>Nothing in the sandbox runs as root on your machine.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Completely offline</h3>
+<pre><code>[network]
+default = "deny"
+
+[model]
+service = "http://127.0.0.1:11434/v1"</code></pre>
+      <p>With these settings, the agent has no internet access and uses a model on your own computer. Nothing it reads can leave your machine, not even through DNS lookups.</p>
+      <p>You can then allow what a task needs, for example a single host, an MCP server or a folder.</p>
+    </div>
+    <div>
+      <h3>Known limits</h3>
+      <ul>
+        <li>The sandbox is a container, so it shares the Linux kernel with your system. An agent that exploits a kernel vulnerability could break out and act with your user’s rights, but not as root.</li>
+        <li>If you mount a directory from your disk, the agent can change the files in it. Review its changes before you build or commit them.</li>
+        <li>With internet access, the agent can send out anything it can read. For confidential projects, allow only the hosts it needs.</li>
+        <li>Disk space is not limited, so an agent could fill your disk.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="start" id="start">
+  <div class="aside">
+  <h2>Start your first sandbox</h2>
+  <p>You need a 64-bit Intel or AMD computer running Linux with a graphical desktop. We develop and test oillamp on Ubuntu 24.04. If Podman is missing, oillamp installs it for you, and tells you first what it needs your password for.</p>
+  </div>
+  <div class="steps">
+    <div><h3>Build it</h3><p>You need JDK 27 for the build. The result is a single file that you can also copy to Linux machines without Java.</p>
+<pre><code>git clone https://github.com/globaltcad/oillamp.git
+cd oillamp
+./gradlew singleFile
+cp build/dist/oillamp ~/bin/</code></pre></div>
+    <div><h3>Check your machine</h3><p>This command checks whether your system can run oillamp and tells you how to fix any problems. It does not change anything.</p>
+<pre><code>oillamp doctor</code></pre></div>
+    <div><h3>Start a sandbox</h3><p>The first start takes several minutes, because oillamp builds a system image of about 2.8 GB. After that, starting takes a few seconds.</p>
+<pre><code>oillamp at ~/lamps/first</code></pre>
+    <p>Or use the GUI instead:</p>
+<pre><code>oillamp gui</code></pre></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div>
+    <p>oillamp is made by <a href="https://www.globaltcad.com">Global TCAD Solutions</a> and published under the <a href="https://github.com/globaltcad/oillamp/blob/main/LICENSE">MIT licence</a>.</p>
+    <p class="small">This page does not track you and loads nothing from third parties.</p>
+  </div>
+  <ul>
+    <li><a href="https://github.com/globaltcad/oillamp">Source</a></li>
+    <li><a href="https://github.com/globaltcad/oillamp/blob/main/docs/ARCHITECTURE.md">Architecture</a></li>
+    <li><a href="https://github.com/globaltcad/oillamp/blob/main/docs/DECISIONS.md">Design decisions</a></li>
+    <li><a href="https://github.com/globaltcad/oillamp/blob/main/docs/STATUS.md">Status</a></li>
+    <li><a href="https://github.com/globaltcad/oillamp/blob/main/CONTRIBUTING.md">Contributing</a></li>
+  </ul>
+</footer>
+<script src="script.js"></script>
+</body>
+</html>

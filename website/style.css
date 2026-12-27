@@ -1,0 +1,247 @@
+/* The technical tone of Oillamp - GUI (Palette.GRAPHITE): graphite and polished steel, lit from the
+   top left. What can be pressed stands out, what holds something is stamped in, and what is only
+   read lies flat. Brass and flame are for one thing only: a lamp that is lit. */
+
+@font-face { font-family: Inter; src: url(fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; font-display: swap }
+@font-face { font-family: "Noto Serif Display"; src: url(fonts/noto-serif-display-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+
+:root {
+  color-scheme: dark;
+  --night: #212325; --deep: #17191a; --card: #303337; --raised: #3d4246; --border: #4a4f54;
+  --text: #e6e8ea; --subtext: #b0b6bc; --steel: #bfc9d1;
+  --flame: #f0a940; --brass: #c8963e; --glow: #f3c677;
+  --slow: 1.4s cubic-bezier(.4, 0, .2, 1);
+  --gutter: max(5vw, 16px);
+  --page: clamp(1240px, 80vw, 1840px); /* how wide the content grows */
+}
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-behavior: smooth; scroll-padding-top: 24px }
+body { margin: 0; background: var(--night) url(images/brushed.webp); color: var(--text); font: 17px/1.6 Inter, system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3, p, ul, pre, figure { margin: 0 }
+h2 { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.12; font-weight: 650; letter-spacing: -.02em; text-wrap: balance }
+h3 { font-size: 21px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em }
+a { color: var(--steel); text-underline-offset: 3px; text-decoration-thickness: 1px }
+a:hover { color: #fff }
+:focus-visible { outline: 2px solid var(--steel); outline-offset: 3px; border-radius: 6px }
+h3:focus { outline: none }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .88em }
+small, .small { font-size: 14px; color: var(--subtext) }
+.defs { position: absolute }
+html:not(.js) .js-only { display: none }
+
+/* What shows only while the lamp is lit, or only while it is out. */
+.when-lit, .when-out { transition: opacity var(--slow) }
+[data-lamp=out] .when-lit, [data-lamp=lit] .when-out { opacity: 0 }
+
+/* Metal */
+.button, .key {
+  color: var(--text); text-decoration: none; cursor: pointer; font: inherit; font-weight: 550;
+  background: linear-gradient(145deg, #454a4f, #33373a); border: 1px solid #191b1c; border-radius: 8px;
+  box-shadow: inset 1px 1px 0 rgb(255 255 255 / .16), inset -1px -1px 0 rgb(0 0 0 / .25), 1px 2px 4px rgb(0 0 0 / .45);
+}
+.button:hover, .key:hover { background: linear-gradient(145deg, #51575d, #3c4145); color: #fff }
+.button:active, .key:active { background: #272a2c; box-shadow: inset 2px 2px 5px rgb(0 0 0 / .6), 1px 1px 0 rgb(255 255 255 / .1) }
+.button { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 18px }
+.button.main { background: linear-gradient(145deg, #dbe2e7, #adb8c0); color: #171b1e; font-weight: 650; box-shadow: inset 1px 1px 0 #fff, 1px 2px 5px rgb(0 0 0 / .5) }
+.button.main:hover { background: linear-gradient(145deg, #eef2f5, #bfc9d1) }
+.button svg, .key svg, .name svg {
+  width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(-.6px -.6px 0 rgb(0 0 0 / .6)) drop-shadow(.6px .6px 0 rgb(255 255 255 / .2));
+}
+pre {
+  overflow-x: auto; padding: 20px 22px; line-height: 1.65; font-size: 14.5px; border-radius: 10px; background: #15171a;
+  box-shadow: inset 2px 3px 9px rgb(0 0 0 / .7), 1px 1px 0 rgb(255 255 255 / .12);
+}
+pre code { font-size: inherit }
+pre i { font-style: normal; color: #98a0a7 }
+
+/* The first screen */
+.hero { position: relative; isolation: isolate; padding: 0 var(--gutter) clamp(120px, 15vw, 210px); background: linear-gradient(160deg, rgb(74 80 86 / .5), transparent 60%) }
+.hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transition: opacity var(--slow);
+  background: radial-gradient(circle at var(--flame-x, 73%) var(--flame-y, 38%), rgb(243 198 119 / .36), rgb(240 169 64 / .14) 300px, rgb(200 150 62 / .05) 620px, transparent 900px);
+}
+[data-lamp=out] .hero::before { opacity: 0 }
+.hero > nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 26px; max-width: var(--page); margin: auto; padding: 14px 0 }
+.hero > nav a { padding: 9px 0; font-size: 15px; text-decoration: none; color: var(--subtext) }
+.hero > nav a:hover { color: #fff }
+.scene { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; max-width: var(--page); margin: auto; padding-top: clamp(12px, 3vw, 48px) }
+.words { display: grid; gap: 18px; max-width: 35em }
+h1 { line-height: 0 }
+h1 svg { width: min(100%, 440px); height: auto; overflow: visible }
+h1 text { font: 700 92px "Noto Serif Display", serif; letter-spacing: 4px }
+.carved-steel { fill: #17191b }
+.carved-brass { fill: url(#inlay) }
+.tagline { font-size: clamp(24px, 2.6vw, 34px); line-height: 1.2; font-weight: 600; letter-spacing: -.02em; text-wrap: balance }
+.actions { display: flex; flex-wrap: wrap; gap: 12px }
+.lamp { background: none; border: 0; padding: 0; cursor: pointer; justify-self: center; width: min(100%, 520px) }
+.lamp svg { display: block; width: 100%; height: auto; overflow: visible }
+.fire { transform-origin: 33px 21px; animation: burn 5s ease-in-out infinite }
+@keyframes burn { 0%, 100% { transform: none } 30% { transform: scale(.97, 1.04) skewX(1deg) } 65% { transform: scale(1.02, .97) skewX(-1.2deg) } }
+/* What stands in a lamp's light. script.js says, for each of these, where the light is: --x and --y
+   are the light's place seen from the element's corner, --far how far it is from the nearest edge,
+   --lx and --ly the direction to it, and --near how strongly it still shines there, from 1 to 0. */
+.catches { --near: 0; --lx: 0; --ly: 0; position: relative }
+.catches.metal::after {
+  content: ""; position: absolute; inset: -1px; padding: 1.5px; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at calc(var(--x) * 1px) calc(var(--y) * 1px), rgb(255 217 145 / calc(.6 + var(--near))) calc(var(--far) * 1px), rgb(240 169 64 / calc(.12 + var(--near) * .4)) calc(var(--far) * 1px + 45px), transparent calc(var(--far) * 1px + 130px));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); transition: opacity var(--slow);
+}
+[data-lamp=out] .catches.metal::after { opacity: 0 }
+.scene .button { transition: box-shadow var(--slow) }
+[data-lamp=lit] .scene .button { box-shadow: inset 1px 1px 0 rgb(255 255 255 / .14), inset -1px -1px 0 rgb(0 0 0 / .2), calc(var(--lx) * -5px) calc(var(--ly) * -5px) 7px rgb(0 0 0 / .55), 1px 2px 3px rgb(0 0 0 / .35) }
+/* Letters that stand up from the metal: warm where the light is close. The flame throws their shadow
+   away from it, and the daylight from the top left throws a small one to the lower right. */
+.letters { transition: color var(--slow), text-shadow var(--slow); text-shadow: 0 0 2px transparent, 1px 1px 1px rgb(0 0 0 / .4) }
+[data-lamp=lit] .letters {
+  color: color-mix(in srgb, var(--glow) calc(var(--near) * 85%), var(--own, var(--subtext)));
+  text-shadow: calc(var(--lx) * -3px) calc(var(--ly) * -3px) 2px rgb(0 0 0 / calc(.25 + var(--near) * .75)), 1px 1px 1px rgb(0 0 0 / .4);
+}
+.tagline { --own: var(--text) }
+.oil { position: absolute; left: 0; bottom: -1px; width: 100%; height: clamp(100px, 13vw, 190px); z-index: -1 }
+
+/* The drawing */
+section { padding: clamp(40px, 4vw, 68px) var(--gutter) }
+section > * { max-width: var(--page); margin-inline: auto }
+.how { padding-top: clamp(48px, 5vw, 88px); background: linear-gradient(#101213, #1b1d1f 240px, transparent) }
+.intro { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px 56px; align-items: start; margin-bottom: 36px }
+/* A heading, and beside it what it is about. */
+.aside { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px 56px; align-items: start }
+.aside p { color: var(--subtext); max-width: 48em }
+
+.map { display: grid; grid-template-columns: minmax(0, 1fr) 30px 208px; gap: 0 16px }
+.switch { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 30px; color: var(--subtext); font-size: 16px }
+.led { width: 11px; height: 11px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 10px 2px rgb(240 169 64 / .7); transition: var(--slow) }
+[data-lamp=out] .led { background: #0f1011; box-shadow: inset 1px 1px 2px #000, 1px 1px 0 rgb(255 255 255 / .2) }
+.side-title, .handles > p, .keeps > p { font-size: 15px; font-weight: 600; color: var(--steel) }
+.side-title:first-child { margin-bottom: 10px } .side-title:last-child { margin-top: 10px }
+.row { display: grid; gap: 12px }
+.five { grid-template-columns: repeat(5, minmax(0, 1fr)) } .four { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.ends { padding-inline: 17px }
+.ends > div { text-align: center; line-height: 1.3; font-weight: 550; font-size: 16px; padding: 8px 4px; cursor: pointer; border-radius: 8px }
+.ends > div:hover { background: rgb(255 255 255 / .05) }
+.ends.five > div { align-content: end }
+.ends small, .key small { display: block; font-weight: 400; font-size: 13.5px; line-height: 1.35 }
+.wires { display: block; width: calc(100% - 34px); height: 46px; margin: 0 17px; overflow: visible; fill: none }
+.wires path { stroke: var(--brass); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke var(--slow), opacity var(--slow) }
+.wires .ends-of-wires { stroke: var(--glow); stroke-width: 8 }
+.wires .off { stroke: #7d868d; stroke-dasharray: 3 6 }
+[data-lamp=out] .wires path { stroke: #50565b; opacity: .5 }
+
+.plate { background: linear-gradient(150deg, #3d4246, #2b2e31 45%, #26292b); border: 1px solid #141617; border-radius: 16px; padding: 16px; box-shadow: inset 1px 1px 0 rgb(255 255 255 / .2), inset -1px -1px 0 rgb(0 0 0 / .4), 3px 8px 24px rgb(0 0 0 / .45) }
+.plate > .row { gap: 12px }
+.key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 11px 6px; text-align: center; font-size: 16px; line-height: 1.25; transition: opacity var(--slow), color .2s }
+.row.five .key small { display: none }
+.key.live svg { color: var(--glow); transition: color var(--slow) }
+[data-lamp=out] .key.live { opacity: .5 } [data-lamp=out] .key.live svg { color: inherit }
+.middle { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 16px; margin: 16px 0 }
+.keeps { display: grid; gap: 10px; grid-template-rows: auto repeat(4, 1fr) auto }
+.keeps .key { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 10px 12px; font-size: 15.5px }
+.keeps .note { font-weight: 400; font-size: 13.5px; line-height: 1.4; color: var(--subtext) }
+
+.well, .root, .home { position: relative; border-radius: 12px; cursor: pointer }
+.sandbox { isolation: isolate; padding: 14px; background: #131516; box-shadow: inset 3px 4px 14px #000, 1px 1px 0 rgb(255 255 255 / .16); outline: 2px solid transparent; outline-offset: -2px; transition: outline-color var(--slow) }
+.sandbox::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(120% 100% at 50% 0, rgb(240 169 64 / .36), rgb(200 150 62 / .13) 55%, rgb(200 150 62 / .05)); transition: opacity var(--slow) }
+[data-lamp=lit] .sandbox { outline-color: var(--brass) }
+[data-lamp=out] .sandbox::before { opacity: 0 }
+.name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; font-weight: 600; text-decoration: none; color: var(--text) }
+.name:hover { text-decoration: underline }
+.root, .home { margin-top: 12px; padding: 14px; border: 1px solid rgb(191 201 209 / .28); transition: border-color var(--slow), background .2s }
+[data-lamp=lit] :is(.root, .home) { border-color: rgb(243 198 119 / .4) }
+[data-lamp=out] .sandbox > .name, [data-lamp=out] .root > :is(.name, .tools) { opacity: .45 }
+.sandbox > .name, .root > .name, .tools { transition: opacity var(--slow) }
+[data-lamp=out] .root { border-style: dashed; border-color: rgb(191 201 209 / .15) }
+[data-lamp=out] .home { border-color: rgb(191 201 209 / .5) }
+:is(.root, .home):hover:not(:has([data-open]:hover)), .sandbox:hover:not(:has([data-open]:hover)) > .name { background-color: rgb(255 255 255 / .045) }
+.tools { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; margin-top: 8px; font-size: 14.5px; color: var(--subtext) }
+.inside { display: grid; grid-template-columns: 1.7fr 1fr; gap: 12px; margin-top: 12px }
+.inside .key { min-height: 96px }
+
+.brace { width: 30px; height: 0; min-height: 100%; fill: none; stroke: var(--steel); overflow: visible } .brace path { stroke-width: 2; vector-effect: non-scaling-stroke }
+.handles { display: grid; gap: 14px; align-content: center }
+.key.big { padding: 18px 12px; gap: 6px; font-size: 17px }
+.key.big > svg { width: 28px; height: 28px }
+
+/* A part, opened */
+.parts { display: grid; gap: 24px; margin-top: 24px }
+.parts article { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px 48px; align-items: start; align-content: start; padding: clamp(18px, 3vw, 40px); border-radius: 16px; border: 1px solid #141617; background: linear-gradient(150deg, #3a3e42, #2a2d30 40%, #242628); box-shadow: inset 1px 1px 0 rgb(255 255 255 / .2), 3px 8px 24px rgb(0 0 0 / .45) }
+.js .parts { margin: 0 }
+.js .parts article:not(.open, .leaving), .js .zoomed .map:not(.leaving) { display: none }
+.stage { position: relative }
+/* While the picture zooms, the side that goes lies over the one that comes. */
+.stage > .map.leaving, .parts > article.leaving { position: absolute; top: 0; left: 0; width: 100%; display: grid; pointer-events: none }
+.moving { will-change: transform, opacity; transform-origin: 0 0 }
+.parts > .moving { z-index: 1 }
+.parts article > div { display: grid; gap: 14px } .parts article p { max-width: 44em }
+.parts article > nav { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px }
+.parts nav p { display: flex; flex-wrap: wrap; font-size: 15px; color: var(--subtext) }
+.parts nav p > * + *::before { content: "/"; display: inline-block; margin: 0 10px; color: #7d868d }
+.parts h3 { font-size: clamp(26px, 3vw, 36px); letter-spacing: -.02em }
+.lead { font-size: 20px; line-height: 1.4; color: #fff; text-wrap: pretty }
+.parts article ul:not(.shots) { padding-left: 1.2em }
+.deeper { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px }
+.gallery.open, html:not(.js) .gallery { grid-template-columns: minmax(0, 1fr); gap: 20px }
+.gallery figure img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px #141617, 2px 6px 20px rgb(0 0 0 / .5) }
+figcaption { margin-top: 12px; color: var(--subtext) }
+.shots { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px }
+.shots a { display: block; font-size: 14.5px; text-decoration: none; color: var(--subtext) }
+.shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 6px; border: 2px solid #141617; opacity: .7 }
+.shots a:hover, .shots [aria-current] { color: #fff } .shots a:hover img { opacity: 1 }
+.shots [aria-current] img { opacity: 1; border-color: var(--steel) }
+.parts .columns { grid-template-columns: 1fr 1fr; gap: 14px 48px }
+
+/* Below the drawing */
+.uses .aside { align-items: center } .uses .aside > div:first-child { display: grid; gap: 14px }
+.aside .first { padding: clamp(20px, 2.2vw, 34px); border-radius: 14px; background: linear-gradient(120deg, #dfe4e8, #b4bec6 55%, #c6cfd5); box-shadow: inset 1px 1px 0 #fff, 2px 6px 18px rgb(0 0 0 / .4); color: #1e2225 }
+.first h3 { font-size: 23px; margin-bottom: 8px } .first p { color: #2f363b } .first a { color: #1e3a4a }
+.cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 44px; margin-top: 34px }
+.cases h3 { margin-bottom: 6px } .cases p { color: var(--subtext) }
+.security { background: #17191a }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 52px; margin-top: 32px; align-items: start }
+.three > div { display: grid; gap: 14px } .three p { color: var(--subtext) }
+.three ul { list-style: none; padding: 0; margin-top: -8px } .three li { padding: 10px 0; border-top: 1px solid #383c40 } .three li:first-child { border: 0 }
+.steps { display: grid; grid-template-columns: 1.35fr 1fr 1.1fr; gap: 32px; margin-top: 28px; align-items: start }
+.steps > div { display: grid; gap: 12px } .steps p { color: var(--subtext) }
+.steps pre, .three pre { padding: 16px 18px; font-size: 14px }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px 60px; padding: 40px max(var(--gutter), calc(50% - var(--page) / 2)) 56px; background: #101213; font-size: 16px }
+footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px }
+
+/* With much room, the first screen grows but stays together, close around its light. */
+@media (min-width: 1600px) {
+  .hero > nav, .scene { max-width: 1334px }
+  .hero > nav { gap: 0 38px; padding: 26px 0 }
+  .hero > nav a { font-size: 19px }
+  .scene { grid-template-columns: minmax(0, 710px) minmax(0, 600px); gap: 24px; justify-content: center }
+  .words { gap: 22px; max-width: none; font-size: 19.5px }
+  h1 svg { width: 560px }
+  .tagline { font-size: 42px }
+  .lamp { width: 100% }
+  .scene .button { min-height: 52px; padding: 10px 24px }
+}
+@media (max-width: 1080px) {
+  .map { grid-template-columns: minmax(0, 1fr) }
+  .brace { display: none }
+  .handles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 32px } .handles > p { grid-column: 1 / -1 }
+  .steps, .three, .parts article { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 800px) {
+  body { font-size: 16px }
+  .hero > nav { justify-content: flex-start; gap: 0 20px }
+  .scene, .intro, .aside, .cases, .parts article, .parts .columns { grid-template-columns: minmax(0, 1fr) }
+  .lamp { width: min(78%, 320px); grid-row: 1; margin-bottom: -10px }
+  .hero::before { background: radial-gradient(circle at var(--flame-x, 50%) var(--flame-y, 170px), rgb(243 198 119 / .34), rgb(240 169 64 / .12) 190px, transparent 440px) }
+  .wires, .ends { display: none }
+  .plate { padding: 12px }
+  .plate > .row { grid-template-columns: 1fr 1fr; gap: 10px } .row.five .key small { display: block } .row.five .key:last-child { grid-column: 1 / -1 }
+  .side-title:last-child { margin-top: 10px }
+  .middle { grid-template-columns: minmax(0, 1fr) }
+  .keeps { grid-template-columns: 1fr 1fr; grid-template-rows: none } .keeps > p { grid-column: 1 / -1 } .keeps .key { font-size: 15px; padding: 10px; gap: 7px }
+  .shots { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  pre { font-size: 13px; padding: 16px }
+}
+@media (max-width: 480px) {
+  .handles, .inside { grid-template-columns: minmax(0, 1fr) } .inside .key { min-height: 64px }
+  .sandbox, .root, .home { padding: 11px }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } html { scroll-behavior: auto } }
