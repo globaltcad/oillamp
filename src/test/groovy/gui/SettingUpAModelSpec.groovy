@@ -95,7 +95,7 @@ class SettingUpAModelSpec extends Specification {
             laptop.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == '16 GB of memory, and no graphics card a model can run on.'
             new Hardware(64 * gigabyte, Optional.of(new Hardware.Graphics('NVIDIA GeForce RTX 4090', 24 * gigabyte))).words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
                     '64 GB of memory, and the graphics card NVIDIA GeForce RTX 4090 with 24 GB.'
-            laptop.words('qwen3:8b', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'About 4.7 GB to download. It runs on the processor, at a fair pace.'
+            laptop.words('qwen3:8b', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'About 4.7 GB to download. It runs on the processor. Its first answer can take several minutes, later ones come sooner.'
             laptop.words('qwen3:14b', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)).startsWith('About 8.1 GB to download. Running, it needs about 13 GB of memory')
             laptop.words('llama3.2', new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Its name does not say how large it is, so Genies cannot tell how well it runs here.'
     }
@@ -147,6 +147,31 @@ class SettingUpAModelSpec extends Specification {
             OllamaSetup.NOT_YET.found(found, eden).step() == OllamaSetup.Step.IDLE
             OllamaSetup.NOT_YET.found(found, eden).offered().toList() ==
                     ['qwen3:8b', 'llava:7b', 'qwen3:30b-a3b', 'gpt-oss:20b', 'qwen3:4b', 'qwen3:1.7b', 'qwen3:32b', 'qwen3:14b']
+    }
+
+    def 'Before the user gets a model, the settings say how much memory it takes and how much is free'() {
+        reportInfo """
+            Let's consider a computer with 32 GB of memory, 17 GB of which are free because the user
+            has other programs open. Genies suggests models by all the memory a computer has, as
+            what is free changes from minute to minute. So that nobody is surprised, it says how
+            much `qwen3:8b` takes while it runs, which is more than its download, and how much is
+            free now. A model Ollama has already is not said to need a download.
+        """
+        given: 'the computer, and what Genies found there: Ollama, without a model and with one'
+            var gigabyte = 1L << 30
+            var computer = new Hardware(32 * gigabyte, Optional.empty(), 17 * gigabyte)
+            var english = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+            var advice = { List<String> models ->
+                OllamaSetup.NOT_YET.withWanted('qwen3:8b').found(
+                        new OllamaSetup.Found('/usr/bin/ollama', '0.40.26', Tuple.of(String, *models), computer, false), Settings.defaults()).advice(english)
+            }
+
+        expect: 'the download, the pace and the memory are said before the model is there'
+            advice([]) == 'About 4.7 GB to download. It runs on the processor. Its first answer can take several minutes, ' +
+                    "later ones come sooner. While it runs, it takes about 8.8 GB of memory; 17 GB are free now."
+
+        and: 'once it is there, no download is'
+            advice(['qwen3:8b']).startsWith('It is on this computer already. It runs on the processor.')
     }
 
     def 'Setting up does only what is left to do'() {

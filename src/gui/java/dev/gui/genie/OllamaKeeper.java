@@ -417,18 +417,21 @@ public final class OllamaKeeper {
 
     // ─── what the computer has ─────────────────────────────────────────────────────────────
 
-    /// The computer's memory, and its best graphics card that a model can run on.
+    /// The computer's memory, how much of it is free, and its best graphics card that a model can run on.
     static Hardware hardware() throws InterruptedException {
         long memory = 0;
+        long free = 0;
         try {
-            memory = memoryIn(Files.readString(Path.of("/proc/meminfo")));
+            String meminfo = Files.readString(Path.of("/proc/meminfo"));
+            memory = memoryIn(meminfo);
+            free = memoryIn(meminfo, "MemAvailable:");
         } catch (IOException unreadable) {
             // Then the memory is unknown, and Genies says so.
         }
         List<Hardware.Graphics> cards = new ArrayList<>(nvidiaIn(output("nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits")));
         cards.addAll(amdCards());
         Optional<Hardware.Graphics> best = cards.stream().max(Comparator.comparingLong(Hardware.Graphics::memory));
-        return new Hardware(memory, best);
+        return new Hardware(memory, best, free);
     }
 
     /// The AMD graphics cards with memory of their own, enough to run a model, as Linux lists them.
@@ -452,8 +455,14 @@ public final class OllamaKeeper {
 
     /// The memory in `/proc/meminfo`, in bytes, or 0.
     static long memoryIn(String meminfo) {
+        return memoryIn(meminfo, "MemTotal:");
+    }
+
+    /// What `/proc/meminfo` says for `label`, in bytes, or 0: `MemAvailable:` is what programs
+    /// can still take, with what Linux only keeps files in counted as free.
+    static long memoryIn(String meminfo, String label) {
         for (String line : meminfo.lines().toList())
-            if (line.startsWith("MemTotal:")) return Long.parseLong(line.replaceAll("\\D", "")) * 1024;
+            if (line.startsWith(label)) return Long.parseLong(line.replaceAll("\\D", "")) * 1024;
         return 0;
     }
 

@@ -9785,6 +9785,26 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String IT_IS_ON_THIS_COMPUTER_ALREADY() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "It is on this computer already.";
+                case GERMAN -> "Es ist schon auf diesem Rechner.";
+                case SPANISH -> "Ya está en este equipo.";
+                case JAPANESE -> "すでにこのコンピューターにあります。";
+                case CHINESE -> "它已在这台电脑上。";
+            };
+        }
+
+        public String WHILE_IT_RUNS_IT_TAKES_SO_MUCH_MEMORY_AND_SO_MUCH_IS_FREE(String need, String free) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "While it runs, it takes about " + need + " of memory; " + free + " are free now.";
+                case GERMAN -> "Im Betrieb braucht es etwa " + need + " Arbeitsspeicher; gerade sind " + free + " frei.";
+                case SPANISH -> "Mientras funciona, ocupa unos " + need + " de memoria; ahora hay " + free + " libres.";
+                case JAPANESE -> "動作中は約 " + need + " のメモリーを使います。現在の空きは " + free + " です。";
+                case CHINESE -> "运行时约占用 " + need + " 内存；目前空闲 " + free + "。";
+            };
+        }
+
         public String ITS_NAME_DOES_NOT_SAY_HOW_LARGE_IT_IS() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
@@ -9814,13 +9834,13 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
-        public String IT_RUNS_ON_THE_PROCESSOR_AT_A_FAIR_PACE() {
+        public String IT_RUNS_ON_THE_PROCESSOR_AND_ITS_FIRST_ANSWER_TAKES_LONGEST() {
             return switch (lang.spoken()) {
-                case ENGLISH -> "It runs on the processor, at a fair pace.";
-                case GERMAN -> "Es läuft auf dem Prozessor, in ordentlichem Tempo.";
-                case SPANISH -> "Funciona en el procesador, a buen ritmo.";
-                case JAPANESE -> "プロセッサーで動き、そこそこの速さで答えます。";
-                case CHINESE -> "它在处理器上运行，速度尚可。";
+                case ENGLISH -> "It runs on the processor. Its first answer can take several minutes, later ones come sooner.";
+                case GERMAN -> "Es läuft auf dem Prozessor. Seine erste Antwort kann einige Minuten dauern, spätere kommen schneller.";
+                case SPANISH -> "Funciona en el procesador. Su primera respuesta puede tardar varios minutos; las siguientes llegan antes.";
+                case JAPANESE -> "プロセッサーで動きます。最初の回答には数分かかることがありますが、その後は早くなります。";
+                case CHINESE -> "它在处理器上运行。第一次回答可能需要几分钟，之后会更快。";
             };
         }
 

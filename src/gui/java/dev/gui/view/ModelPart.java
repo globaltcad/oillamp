@@ -230,7 +230,7 @@ final class ModelPart {
                 .add("growx, wmin 0",
                     ViewPartsUtil.wrapped(
                         theme,
-                        state.viewAsString(it -> it.ollama().found().hardware().words(it.ollama().facts(it.ollama().wanted()), it.lang())),
+                        state.viewAsString(it -> it.ollama().advice(it.lang())),
                         Palette::TEXT,
                         ollama.viewAs(Boolean.class, it -> it.step() != OllamaSetup.Step.LOOKING && !it.wanted().isBlank())
                     )

@@ -238,6 +238,11 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
         return found.hardware().fit(facts(model));
     }
 
+    /// How [#wanted] would run on this computer, in a few sentences.
+    public String advice(Lang lang) {
+        return found.hardware().words(facts(wanted), found.has(wanted), lang);
+    }
+
     /// Whether `model` answers quickly or at a fair pace on this computer.
     public boolean runsWell(String model) {
         Hardware.Fit fit = fit(model);

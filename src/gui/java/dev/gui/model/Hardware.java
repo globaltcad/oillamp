@@ -20,7 +20,13 @@ import sprouts.Tuple;
 /// @param memory   the computer's memory, in bytes; 0 when it could not be read
 /// @param graphics the graphics card a model can run on: an NVIDIA card, or an AMD card with
 ///                 memory of its own. A card that shares the computer's memory counts as none
-public record Hardware(long memory, Optional<Graphics> graphics) {
+/// @param free     how much of the memory programs could still take when Genies last looked, in
+///                 bytes; 0 when it could not be read. It changes from minute to minute, so it
+///                 is told to the user, but how well a model runs is not judged by it
+public record Hardware(long memory, Optional<Graphics> graphics, long free) {
+
+    /// A computer of which nothing says how much memory is free.
+    public Hardware(long memory, Optional<Graphics> graphics) { this(memory, graphics, 0); }
 
     /// A graphics card.
     ///
@@ -141,24 +147,26 @@ public record Hardware(long memory, Optional<Graphics> graphics) {
     /// How `model` would run here, in a sentence or two, judged by what Genies knows of it
     /// without asking anyone.
     public String words(String model, Lang lang) {
-        return words(ModelFacts.of(model), lang);
+        return words(ModelFacts.of(model), false, lang);
     }
 
-    /// How a model made as `facts` say would run here, in a sentence or two, and whether that is
-    /// only guessed from its name.
-    public String words(ModelFacts facts, Lang lang) {
+    /// How a model made as `facts` say would run here, in a few sentences, and whether that is
+    /// only guessed from its name. One that is `here`, on this computer, needs no download.
+    public String words(ModelFacts facts, boolean here, Lang lang) {
         Lang.SettingsPage words = lang.SETTINGS_PAGE();
         Fit fit = fit(facts);
-        String size = words.ABOUT_SO_MUCH_TO_DOWNLOAD(gigabytes(fit.size())) + " ";
+        String size = (here ? words.IT_IS_ON_THIS_COMPUTER_ALREADY() : words.ABOUT_SO_MUCH_TO_DOWNLOAD(gigabytes(fit.size()))) + " ";
         String runs = switch (fit.runs()) {
             case UNKNOWN -> words.ITS_NAME_DOES_NOT_SAY_HOW_LARGE_IT_IS();
             case ON_GRAPHICS -> size + words.IT_RUNS_ON_THE_GRAPHICS_CARD_SO_IT_ANSWERS_QUICKLY();
             case PARTLY_ON_GRAPHICS -> size + (fit.pace() ? words.IT_RUNS_PARTLY_ON_THE_GRAPHICS_CARD_AT_A_FAIR_PACE()
                                                           : words.IT_RUNS_PARTLY_ON_THE_GRAPHICS_CARD_SO_IT_ANSWERS_SLOWLY());
-            case ON_PROCESSOR -> size + (fit.pace() ? words.IT_RUNS_ON_THE_PROCESSOR_AT_A_FAIR_PACE()
+            case ON_PROCESSOR -> size + (fit.pace() ? words.IT_RUNS_ON_THE_PROCESSOR_AND_ITS_FIRST_ANSWER_TAKES_LONGEST()
                                                     : words.IT_RUNS_ON_THE_PROCESSOR_SO_IT_ANSWERS_SLOWLY());
             case TOO_LARGE -> size + words.RUNNING_IT_NEEDS_MORE_MEMORY_THAN_THIS_COMPUTER_CAN_SPARE(gigabytes(fit.need()));
         };
+        if (free > 0 && fit.runs() == Runs.ON_PROCESSOR)
+            runs += " " + words.WHILE_IT_RUNS_IT_TAKES_SO_MUCH_MEMORY_AND_SO_MUCH_IS_FREE(gigabytes(fit.need()), gigabytes(free / GIGABYTE));
         if (fit.tablesOnDisk() && fit.runs() != Runs.TOO_LARGE) runs += " " + words.ITS_N_GRAM_TABLES_STAY_ON_THE_DISK();
         if (fit.source() == ModelFacts.Source.NAME) runs += " " + words.GUESSED_FROM_ITS_NAME();
         return runs;
