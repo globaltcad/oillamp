@@ -241,7 +241,7 @@ final class Supervisor {
                 machine.environmentVariable(configured.keyEnv()));
         this.runs = new AgentRunner(machine, this.sink, route, start.model().id(), lampStartupSnapshot.layout(), lampStartupSnapshot.config().schedule(),
                                     lampStartupSnapshot.config().autosave(), lampStartupSnapshot.config().history(), lampStartupSnapshot.session(),
-                                     instructions, lampStartupSnapshot.workspaceSource().isPresent(),
+                                     instructions, configured.onThisMachine(), lampStartupSnapshot.workspaceSource().isPresent(),
                                     lampStartupSnapshot.config().hostAccess().enabled() ? this::post : event -> { });
     }
 

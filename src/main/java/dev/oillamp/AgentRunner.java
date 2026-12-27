@@ -121,13 +121,15 @@ final class AgentRunner {
     /// @param route        where model requests go and with which key, as the session starts
     /// @param instructions what the agent is told in addition to pi's own instructions, for the
     ///                     whole session; empty to leave pi's instructions as they are
+    /// @param modelOnThisMachine whether the model service is on this machine, where a model may
+    ///                     take minutes to begin an answer
     /// @param autosave     when runs are saved: a job's just before it begins and as it ends, and
     ///                     questions together once their chat is quiet
     /// @param post         puts a run's activity on the session's queue, so that the one event loop
     ///                     keeps it in the state; the host-access gate reads it from there
     AgentRunner(Machine machine, LampEventSink sink, ModelRoute route, Optional<String> model, LampLayout layout, LampTomlConfig.Schedule config,
                 LampTomlConfig.Autosave autosave, LampTomlConfig.History historyPolicy, SessionId session,
-                Optional<String> instructions, boolean mountedWorkspace, java.util.function.Consumer<SessionEvent> post) {
+                Optional<String> instructions, boolean modelOnThisMachine, boolean mountedWorkspace, java.util.function.Consumer<SessionEvent> post) {
         this.machine = machine;
         this.route = route;
         this.historyPolicy = historyPolicy;
@@ -139,7 +141,7 @@ final class AgentRunner {
         this.session = session;
         this.book = new ScheduleBook(layout);
         this.post = post;
-        this.harness = new Harness(machine, layout, model, instructions, sink);
+        this.harness = new Harness(machine, layout, model, modelOnThisMachine, instructions, sink);
     }
 
     /// Starts working, once the sandbox is up. Runs asked for before this wait until now.

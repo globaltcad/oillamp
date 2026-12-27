@@ -87,6 +87,8 @@ final class Harness implements AutoCloseable {
     /// The model every run is answered by, as the service names it; empty to leave it to pi.
     /// Read once at the start of each run, so a change applies from the next run on.
     private volatile Optional<String> model;
+    /// Whether the model runs on this machine, so that pi must wait longer for it to begin an answer.
+    private final boolean modelOnThisMachine;
     /// What pi is to add to its system prompt in this session; empty to leave pi's file alone.
     private volatile Optional<String> instructions;
     private Optional<Machine.Conversation> pi = Optional.empty();
@@ -139,11 +141,12 @@ final class Harness implements AutoCloseable {
         return Result.ok(toolCallId);
     }
 
-    Harness(Machine machine, LampLayout layout, Optional<String> model, Optional<String> instructions,
-            LampEventSink report) {
+    Harness(Machine machine, LampLayout layout, Optional<String> model, boolean modelOnThisMachine,
+            Optional<String> instructions, LampEventSink report) {
         this.machine = machine;
         this.layout = layout;
         this.model = model;
+        this.modelOnThisMachine = modelOnThisMachine;
         this.instructions = instructions;
         this.report = report;
     }
@@ -719,7 +722,7 @@ final class Harness implements AutoCloseable {
                 "pi starts a new conversation on its own default model; each run still switches it to "
               + id + " first, which costs an entry in the conversation's file",
                 "pi starts new conversations on " + id, report, (home, relative) -> {
-                    Optional<String> merged = PiSetupUtil.withDefaultModel(FilesystemUtil.readInAgentHome(home, relative), id);
+                    Optional<String> merged = PiSetupUtil.withDefaultModel(FilesystemUtil.readInAgentHome(home, relative), id, modelOnThisMachine);
                     if (merged.isEmpty()) return Optional.of("it holds something other than a JSON object, which pi cannot read either");
                     FilesystemUtil.writeInAgentHome(home, relative, merged.get(), PosixMode.PUBLIC_FILE);
                     return Optional.empty();

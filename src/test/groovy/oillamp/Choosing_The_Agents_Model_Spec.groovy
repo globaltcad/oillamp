@@ -384,6 +384,49 @@ class Choosing_The_Agents_Model_Spec extends Specification {
                              defaultThinkingLevel: 'high', defaultProvider: 'edenai', defaultModel: GPT]
     }
 
+    def 'A session whose model service is on this machine has pi wait an hour for an answer instead of five minutes'() {
+        reportInfo """
+            pi gives up on a request after five minutes in which the model service sent nothing
+            (its setting `httpIdleTimeoutMs`). A service on the web begins to answer long before
+            that. A model on this machine that runs on the processor first reads the whole request,
+            some 7000 tokens for a first question, and sends nothing meanwhile, which can take
+            longer than five minutes. So for a service on this machine, such as Ollama, the session
+            sets pi's limit to an hour, 3600000 milliseconds. For any other it takes that limit
+            out again, so that pi notices a service that no longer answers as soon as before.
+        """
+        given: 'a lamp whose pi settings name no limit'
+            aLampWhosePiDefaultsTo(DEEPSEEK)
+
+        when: 'a session uses Ollama on this machine'
+            startASession('--model', 'qwen3:8b', '--model-service', 'http://127.0.0.1:11434/v1')
+
+        then: 'pi waits an hour'
+            piSettings().httpIdleTimeoutMs == 3_600_000
+
+        when: 'the next session uses Eden AI again'
+            stopTheSession()
+            startASession('--model', GPT)
+
+        then: 'pi\'s own limit applies again'
+            !piSettings().containsKey('httpIdleTimeoutMs')
+    }
+
+    def 'A limit the user set for how long pi waits for an answer stays, wherever the model runs'() {
+        reportInfo """
+            Someone who set `httpIdleTimeoutMs` in pi's settings themselves chose how long pi waits
+            for an answer. A session whose model service is on this machine leaves that as it is.
+        """
+        given: 'pi\'s settings with a limit of 20 minutes'
+            aLampWhosePiDefaultsTo(DEEPSEEK)
+            writePiSettings(defaultProvider: 'edenai', defaultModel: DEEPSEEK, httpIdleTimeoutMs: 1_200_000)
+
+        when: 'a session uses Ollama on this machine'
+            startASession('--model', 'qwen3:8b', '--model-service', 'http://127.0.0.1:11434/v1')
+
+        then: 'the limit is still 20 minutes'
+            piSettings().httpIdleTimeoutMs == 1_200_000
+    }
+
     def 'The session leaves pi\'s settings alone if they are not JSON, and warns about them'() {
         reportInfo """
             A settings file that is not a JSON object cannot be read by pi either, and replacing

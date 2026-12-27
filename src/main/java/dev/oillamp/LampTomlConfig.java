@@ -441,6 +441,13 @@ record LampTomlConfig(
             String host = Optional.ofNullable(service.getHost()).orElse("");
             return host.equals("edenai.run") || host.endsWith(".edenai.run");
         }
+
+        /// Whether the service is on this machine, such as Ollama. Its models then run on this
+        /// machine too, which can take minutes to begin an answer.
+        boolean onThisMachine() {
+            String host = Optional.ofNullable(service.getHost()).orElse("");
+            return host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]");
+        }
     }
 
     /// `[git]`: the name and email on the commits the agent makes.

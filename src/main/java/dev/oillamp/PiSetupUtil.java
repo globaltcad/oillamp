@@ -32,15 +32,26 @@ final class PiSetupUtil {
     /// instructions, and well below what an environment variable can hold (128 KiB on Linux).
     static final int LONGEST_INSTRUCTIONS = 64 * 1024;
 
+    /// How long pi waits for a model on this machine to send something, in milliseconds: an hour.
+    /// pi's own five minutes are enough for a model service on the web. But a model that runs on
+    /// the processor first reads the system prompt and the conversation, some 7000 tokens for a
+    /// first question, without sending anything, which alone can take longer than that.
+    static final int LOCAL_MODEL_PATIENCE = 3_600_000;
+
+    /// pi's setting for how long it waits for a model to send something.
+    private static final String PATIENCE = "httpIdleTimeoutMs";
+
     /// pi's settings, `settings`, with `model` as the default for new conversations: its
-    /// `defaultProvider` and `defaultModel`. Every other setting stays as it was, such as the
-    /// packages pi loads, among them the pi-edenai extension itself.
+    /// `defaultProvider` and `defaultModel`. For a model on this machine, pi also waits longer
+    /// for an answer ([#LOCAL_MODEL_PATIENCE]), unless its settings say already how long; for any
+    /// other, it no longer does. Every other setting stays as it was, such as the packages pi
+    /// loads, among them the pi-edenai extension itself.
     ///
     /// @param settings what the settings file holds now, or empty when there is none
     /// @return the new file's text; empty when the file holds something other than a JSON
     ///         object, which pi cannot read either, and which oillamp then leaves alone rather
     ///         than throw away what someone wrote there
-    static Optional<String> withDefaultModel(Optional<String> settings, String model) {
+    static Optional<String> withDefaultModel(Optional<String> settings, String model, boolean onThisMachine) {
         ObjectNode merged;
         if (settings.isEmpty() || settings.get().isBlank()) {
             merged = JsonUtil.object();
@@ -50,6 +61,9 @@ final class PiSetupUtil {
             merged = object.deepCopy();
         }
         merged.put("defaultProvider", PROVIDER).put("defaultModel", model);
+        if (onThisMachine && !merged.has(PATIENCE)) merged.put(PATIENCE, LOCAL_MODEL_PATIENCE);
+        // Only what oillamp wrote itself, for a lamp that used a model on this machine before.
+        if (!onThisMachine && merged.path(PATIENCE).asInt() == LOCAL_MODEL_PATIENCE) merged.remove(PATIENCE);
         return Optional.of(JsonUtil.readable(merged));
     }
 
