@@ -106,6 +106,9 @@ final class CliCommandParserUtil {
                 case "--all"           -> all = true;
                 case "--delete"        -> delete = true;
                 case "--prompt-stdin"  -> promptFromInput = true;
+                // The way most programs are asked, beside `oillamp help` and `oillamp version`.
+                case "--help", "-h"    -> { return Result.ok(new Parsed(new Help(), presentation)); }
+                case "--version"       -> { return Result.ok(new Parsed(new Version(), presentation)); }
                 default -> {
                     if (VALUE_OPTIONS.contains(option))
                         pending = Optional.of(option);

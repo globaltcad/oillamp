@@ -644,6 +644,24 @@ class Using_The_Command_Line_Spec extends Specification {
             option.errors().first().whatHappened().contains("'--list the open tickets' is not an option oillamp knows")
     }
 
+    def '`--help`, `-h` and `--version` do the same as `oillamp help` and `oillamp version`'() {
+        reportInfo """
+            Most programs say how they are used when they are given `--help` or `-h`, and which
+            version they are when they are given `--version`. Someone who has just downloaded
+            oillamp tries these first, also after a command, as in `oillamp at --help`.
+        """
+        given: 'what `oillamp help` and `oillamp version` print'
+            var help = host.oillamp.run('help').console()
+            var version = host.oillamp.run('version').console()
+
+        expect: 'the options print the same, and succeed'
+            host.oillamp.run('--help').console() == help
+            host.oillamp.run('-h').console() == help
+            host.oillamp.run('at', '--help').console() == help
+            host.oillamp.run('--version').console() == version
+            host.oillamp.run('--help').status() == LampExitStatus.SUCCESS
+    }
+
     def '`-v` is short for `--verbose`, and `--debug` turns verbose output on too'() {
         reportInfo """
             With `--verbose`, oillamp shows each step it takes as it goes, not only the outcome.
