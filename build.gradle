@@ -381,6 +381,7 @@ def torBundle = tasks.register('torBundle') {
     def output = layout.buildDirectory.dir("tor/${torArch}")
     inputs.property('url', torPins.getProperty(torArch))
     inputs.property('sha256', torPins.getProperty("${torArch}.sha256"))
+    inputs.property('licenses', true)
     outputs.dir(output)
     doLast {
         def target = output.get().asFile
@@ -409,7 +410,9 @@ def torBundle = tasks.register('torBundle') {
         // Only the program and its libraries. Most of the bundle is for what a lamp never does: get around
         // a blocked Tor network over bridges (`tor/pluggable_transports`), and choose relays by country (`data`).
         services.exec.exec {
-            commandLine 'tar', '-xzf', archive.absolutePath, '-C', extracted.absolutePath, '--exclude=tor/pluggable_transports', 'tor'
+            commandLine 'tar', '-xzf', archive.absolutePath, '-C', extracted.absolutePath, '--exclude=tor/pluggable_transports', 'tor',
+                        // The licenses of what is shipped, beside it.
+                        '--transform=s,^docs/,tor/licenses/,', 'docs/tor.txt', 'docs/openssl.txt', 'docs/libevent.txt'
         }
     }
 }

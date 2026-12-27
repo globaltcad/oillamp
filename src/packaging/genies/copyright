@@ -67,6 +67,38 @@ Copyright: The JSpecify Authors
 License: Apache-2.0
 Comment: JSpecify.
 
+Files: lib/app/kotlin-stdlib-*.jar lib/app/kotlinx-coroutines-core-jvm-*.jar lib/app/annotations-*.jar
+Copyright: 2000- JetBrains s.r.o. and the Kotlin contributors
+License: Apache-2.0
+Comment: The Kotlin standard library, Kotlin's coroutines and the JetBrains annotations.
+
+Files: lib/app/qrcodegen-*.jar
+Copyright: Project Nayuki (https://www.nayuki.io/page/qr-code-generator-library)
+License: MIT
+Comment: The QR code generator.
+
+Files: lib/app/hobnob-*.jar
+Copyright: 2026 Daniel Nepp, 2026 Global TCAD Solutions GmbH (GTS)
+License: MIT
+Comment: Hobnob. The jar also holds Iroh by n0 (https://www.iroh.computer) and JNA
+ (https://github.com/java-native-access/jna), both used under Apache-2.0. Its META-INF/NOTICE
+ and the license files beside it say so too.
+
+Files: libexec/tor/tor
+Copyright: 2001-2004 Roger Dingledine, 2004-2006 Roger Dingledine and Nick Mathewson, 2007-2019 The Tor Project, Inc.
+License: BSD-3-Clause
+Comment: Tor. The full text, with the parts others wrote, is in libexec/tor/licenses/tor.txt.
+
+Files: libexec/tor/libevent-*
+Copyright: 2000-2007 Niels Provos, 2007-2012 Niels Provos and Nick Mathewson
+License: BSD-3-Clause
+Comment: Libevent. The full text is in libexec/tor/licenses/libevent.txt.
+
+Files: libexec/tor/libssl.so.* libexec/tor/libcrypto.so.*
+Copyright: The OpenSSL Project Authors
+License: Apache-2.0
+Comment: OpenSSL. The full text is in libexec/tor/licenses/openssl.txt.
+
 Files: lib/runtime/*
 Copyright: Oracle and/or its affiliates, and the OpenJDK contributors
 License: GPL-2.0-with-classpath-exception
