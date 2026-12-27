@@ -9001,6 +9001,16 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String UNTIL_THEN_YOUR_GENIES_USE(String model) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "Until then, your " + (lang.tone() == Tone.TECHNICAL ? "sandboxes" : "genies") + " use " + model + ".";
+                case GERMAN -> "Bis dahin nutzen deine " + (lang.tone() == Tone.TECHNICAL ? "Sandboxes" : "Dschinns") + " " + model + ".";
+                case SPANISH -> "Hasta entonces, tus " + (lang.tone() == Tone.TECHNICAL ? "sandboxes" : "genios") + " usan " + model + ".";
+                case JAPANESE -> "それまでは、" + (lang.tone() == Tone.TECHNICAL ? "サンドボックス" : "ジーニー") + "は " + model + " を使います。";
+                case CHINESE -> "在此之前，你的" + (lang.tone() == Tone.TECHNICAL ? "沙箱" : "精灵") + "会使用 " + model + "。";
+            };
+        }
+
         public String UNTIL_THEN_YOUR_GENIES_USE_EDEN_AI() {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {

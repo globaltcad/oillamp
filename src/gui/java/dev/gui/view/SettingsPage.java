@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -27,6 +28,7 @@ import sprouts.Var;
 import sprouts.Viewable;
 import swingtree.UI;
 import swingtree.UIForAnySwing;
+import swingtree.UIForButton;
 import swingtree.UIForPanel;
 import swingtree.animation.Animation;
 import swingtree.animation.AnimationStatus;
@@ -255,6 +257,14 @@ final class SettingsPage {
                     )
                 )
             );
+        // Only one button at a time asks to be pressed: while the simple way offers to set up a
+        // model, that is its button, and the ones that go on without it are plain.
+        Val<Boolean> modelOffered = Viewable.of(Boolean.class, state, simple, (it, on) -> on && it.ollama().offersToSetUp(it.settings()));
+        Val<Boolean> readyForAGenie = state.viewAs(Boolean.class, it ->
+            !it.hasGenies() &&
+            it.settingsProblem().isEmpty() &&
+            !it.ollama().step().isBusy()
+        );
         modelCard = ModelPart.addTo(modelCard, state, app, settings, advanced, split, Val.of(true), false);
         modelCard =
             modelCard
@@ -262,21 +272,10 @@ final class SettingsPage {
             .add(WHOLE, label(words.viewAsString(it -> "✓  " + it.YOUR_GENIES_CAN_REACH_THEIR_MODEL())).group(Skin.FINE).isVisibleIf(fine))
             .add(WHOLE,
                 box("fill, ins 0, hidemode 3", "[grow, right]")
-                .add(
-                    button(words.viewAsString(Lang.SettingsPage::DONE)).group(Skin.FLAME_BUTTON)
-                    .isVisibleIf(welcome.viewAs(Boolean.class, it -> !it))
-                    .onClick(_ -> app.settingsDone())
-                )
-                .add(
-                    button(words.viewAsString(it -> "+  " + it.YOUR_FIRST_GENIE())).group(Skin.FLAME_BUTTON)
-                    .withTooltip(words.viewAsString(Lang.SettingsPage::A_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN_THAT_WAKES_AT_ONCE))
-                    .isVisibleIf(state.viewAs(Boolean.class, it ->
-                        !it.hasGenies() &&
-                        it.settingsProblem().isEmpty() &&
-                        !it.ollama().step().isBusy()
-                    ))
-                    .onClick(_ -> app.newGenie())
-                )
+                .add(doneButton(words, app, Skin.FLAME_BUTTON, Viewable.of(Boolean.class, welcome, modelOffered, (first, offered) -> !first && !offered)))
+                .add(doneButton(words, app, Skin.QUIET_BUTTON, Viewable.of(Boolean.class, welcome, modelOffered, (first, offered) -> !first && offered)))
+                .add(firstGenieButton(words, app, Skin.FLAME_BUTTON, Viewable.of(Boolean.class, readyForAGenie, modelOffered, (ready, offered) -> ready && !offered)))
+                .add(firstGenieButton(words, app, Skin.QUIET_BUTTON, Viewable.of(Boolean.class, readyForAGenie, modelOffered, (ready, offered) -> ready && offered)))
             );
         return
             scrollPane(conf -> conf.fitWidth(true)).group(Skin.PAGE).withEmptyBorder(0)
@@ -547,6 +546,21 @@ final class SettingsPage {
     /// How the welcome fits its width: whether its words stand beside its picture, and how many
     /// times larger they are than in a welcome no wider than its reference width.
     private record Fit(boolean wide, double larger) {}
+
+    private static UIForButton<JButton> doneButton(Val<Lang.SettingsPage> words, Genies app, Skin skin, Val<Boolean> shown) {
+        return
+            button(words.viewAsString(Lang.SettingsPage::DONE)).group(skin)
+            .isVisibleIf(shown)
+            .onClick(_ -> app.settingsDone());
+    }
+
+    private static UIForButton<JButton> firstGenieButton(Val<Lang.SettingsPage> words, Genies app, Skin skin, Val<Boolean> shown) {
+        return
+            button(words.viewAsString(it -> "+  " + it.YOUR_FIRST_GENIE())).group(skin)
+            .withTooltip(words.viewAsString(Lang.SettingsPage::A_GENIE_WITH_A_SANDBOXED_DESKTOP_OF_ITS_OWN_THAT_WAKES_AT_ONCE))
+            .isVisibleIf(shown)
+            .onClick(_ -> app.newGenie());
+    }
 
     /// Words of the welcome, how far they faded in, from 0 to 1, and how the welcome fits.
     private record Faded(String words, double shown, Fit fit) {

@@ -174,6 +174,29 @@ class SettingUpAModelSpec extends Specification {
             advice(['qwen3:8b']).startsWith('It is on this computer already. It runs on the processor.')
     }
 
+    def 'While the settings offer a model, they say which one the genies use until it is set up'() {
+        reportInfo """
+            Let's consider a user who chooses `gpt-oss:20b` on the settings page. Until they press
+            the button that sets it up, their genies go on with the model they have. The settings
+            say which one that is, by the name the user knows it by: `genies/qwen3:8b` is Genies' own
+            version of `qwen3:8b`. In the advanced settings, the user can also name a model that
+            Genies did not make, such as `phi4`. A new user has no model yet, so nothing is said.
+        """
+        given: 'settings that use Ollama with the model the genies have, and `gpt-oss:20b` chosen'
+            var settings = Settings.defaults().withPlace(Settings.Place.THIS_MACHINE).withModel(used)
+            var state = GeniesState.of(Tuple.of(Genie), settings, Optional.<String>empty()).withLang(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL))
+            var found = new OllamaSetup.Found('/usr/bin/ollama', '0.40.26', Tuple.of(String), new Hardware(32L << 30, Optional.empty()), false)
+
+        expect:
+            state.withOllama(state.ollama().withWanted('gpt-oss:20b').found(found, settings)).usedUntilThen() == Optional.ofNullable(said)
+
+        where:
+            used              || said
+            'genies/qwen3:8b' || 'Until then, your genies use qwen3:8b.'
+            'phi4'            || 'Until then, your genies use phi4.'
+            ''                || null
+    }
+
     def 'Setting up does only what is left to do'() {
         reportInfo """
             The button that sets up a model says what it will do: install Ollama and get the

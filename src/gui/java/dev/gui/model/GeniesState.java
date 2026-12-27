@@ -403,6 +403,20 @@ public record GeniesState(
         return Optional.of(lang.SETTINGS_PAGE().GENIES_THAT_ARE_AWAKE_ANSWER_WITH_A_NEW_MODEL_FROM_THEIR_NEXT_MESSAGE_ON());
     }
 
+    /// What the genies use until the user has set up the model the settings offer, or nothing
+    /// when they use that one already, or cannot reach any yet.
+    public Optional<String> usedUntilThen() {
+        if (settings.usesOllama() && !ollama.offersToSetUp(settings) || settingsProblem().isPresent()) return Optional.empty();
+        Lang.SettingsPage words = lang.SETTINGS_PAGE();
+        return Optional.of(switch (settings.place()) {
+            case EDEN_AI -> words.UNTIL_THEN_YOUR_GENIES_USE_EDEN_AI();
+            case ELSEWHERE -> words.UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(settings.elsewhere().address().strip());
+            case THIS_MACHINE -> settings.usesOllama()
+                ? words.UNTIL_THEN_YOUR_GENIES_USE(OllamaSetup.withoutPrefix(settings.local().model().strip()))
+                : words.UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(settings.local().address().strip());
+        });
+    }
+
     /// Whether updating Ollama would break off genies: some are awake or waking, and use Ollama.
     /// Only then does the user confirm the update.
     public boolean updatingOllamaInterrupts() {

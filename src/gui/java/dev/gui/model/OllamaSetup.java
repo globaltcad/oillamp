@@ -183,6 +183,12 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
     /// for a genie, which Genies makes from it.
     public static final String PREFIX = "genies/";
 
+    /// The model that `model` was made from, if Genies made it, and otherwise `model` itself: the
+    /// user can name any model of Ollama's in the advanced settings.
+    static String withoutPrefix(String model) {
+        return model.startsWith(PREFIX) ? model.substring(PREFIX.length()) : model;
+    }
+
     /// The tokens of context Genies gives the models it prepares: Ollama's own is a few thousand,
     /// which a genie's instructions and the output of its tools overflow.
     public static final int CONTEXT = 32_768;
@@ -209,7 +215,7 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
     public OllamaSetup found(Found found, Settings settings) {
         String inUse = settings.usesOllama() ? settings.local().model().strip() : "";
         String chosen = !wanted.isBlank() ? wanted
-                      : !inUse.isEmpty() ? inUse.substring(inUse.startsWith(PREFIX) ? PREFIX.length() : 0)
+                      : !inUse.isEmpty() ? withoutPrefix(inUse)
                       : found.hardware().suggested();
         return new OllamaSetup(found, chosen, step == Step.LOOKING ? Step.IDLE : step, progress, says, library);
     }
@@ -299,6 +305,12 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
     /// Whether the genies use [#wanted], as Genies set it up.
     public boolean inUse(Settings settings) {
         return settings.usesOllama() && settings.local().model().strip().equals(PREFIX + wanted.strip());
+    }
+
+    /// Whether the settings offer to set up [#wanted]: it is not what the genies use yet, and
+    /// Genies is neither looking nor setting something up.
+    public boolean offersToSetUp(Settings settings) {
+        return !step.isBusy() && step != Step.LOOKING && !inUse(settings) && !wanted.isBlank();
     }
 
     /// What setting up does, as the button that starts it says it.

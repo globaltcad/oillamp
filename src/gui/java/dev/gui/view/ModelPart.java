@@ -248,12 +248,7 @@ final class ModelPart {
                 box("fill, wrap 1, ins 0, gap 6, hidemode 3")
                 .add(
                     button(state.viewAsString(it -> it.ollama().todo(it.lang()))).group(Skin.FLAME_BUTTON)
-                    .isVisibleIf(Viewable.of(Boolean.class, state, settings, (it, now) ->
-                        !it.ollama().step().isBusy() &&
-                        it.ollama().step() != OllamaSetup.Step.LOOKING &&
-                        !it.ollama().inUse(now) &&
-                        !it.ollama().wanted().isBlank()
-                    ))
+                    .isVisibleIf(Viewable.of(Boolean.class, ollama, settings, OllamaSetup::offersToSetUp))
                     .onClick(_ -> { if (own) app.setUpOllama(state.get().selected()); else app.setUpOllama(); })
                 )
                 .add("growx, wmin 0",
@@ -291,13 +286,9 @@ final class ModelPart {
                 .add("growx, wmin 0",
                     ViewPartsUtil.wrapped(
                         theme,
-                        Viewable.of(String.class, settings, words, (it, page) -> switch (it.place()) {
-                            case EDEN_AI -> page.UNTIL_THEN_YOUR_GENIES_USE_EDEN_AI();
-                            case ELSEWHERE -> page.UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(it.elsewhere().address().strip());
-                            case THIS_MACHINE -> page.UNTIL_THEN_YOUR_GENIES_USE_THE_MODEL_SERVER_AT(it.local().address().strip());
-                        }),
+                        state.viewAsString(it -> it.usedUntilThen().orElse("")),
                         Palette::SUBTEXT,
-                        Viewable.of(Boolean.class, state, settings, (it, now) -> !own && !now.usesOllama() && now.problem(it.environmentKey(), it.lang().SETTINGS_PAGE()).isEmpty())
+                        state.viewAs(Boolean.class, it -> !own && it.usedUntilThen().isPresent())
                     )
                 )
             )
