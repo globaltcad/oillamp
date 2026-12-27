@@ -861,8 +861,13 @@ What Genies downloads later, when it needs it:
 - **Ollama and a model**, on the simple way to a model, into `~/.local/share/genies/ollama` and
   `~/.ollama/models`.
 
-Genies installs nothing else on the computer: podman must be there already. The .deb recommends
-it, so `apt` installs it along.
+Genies installs nothing else on the computer: podman must be there already, with the programs it
+needs. The .deb depends on them, so `apt` installs them along.
+
+An AppImage's files are there only while it runs, but a genie may keep running after Genies was
+closed. So Genies starts a lamp's engine from a copy of the AppImage's Java runtime and jars, in
+`~/.cache/oillamp/appimage-<fingerprint>`. Copies of other versions are deleted once no lamp runs
+from them.
 
 ## Tests
 
