@@ -9,6 +9,8 @@ import dev.gui.model.Settings
 import spock.lang.Specification
 import sprouts.Tuple
 
+import java.time.Duration
+
 /**
  *  How a new user's genies get a model: the settings welcome them, and Genies sets up Ollama on
  *  their computer, with a model suggested for it.
@@ -172,6 +174,45 @@ class SettingUpAModelSpec extends Specification {
 
         and: 'once it is there, no download is'
             advice(['qwen3:8b']).startsWith('It is on this computer already. It runs on the processor.')
+    }
+
+    def 'While a model is downloaded, the settings say about how much longer it takes'() {
+        reportInfo """
+            Let's consider a download of 12 GB that has run for two minutes, in which 4 GB arrived.
+            The other 8 GB take twice as long at that pace, so about four minutes are left. In the
+            first five seconds, too little has arrived to tell, and only the amount is said.
+        """
+        given: 'the sizes'
+            var gigabyte = 1L << 30
+            var english = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+
+        when: 'two minutes have passed'
+            var left = OllamaSetup.left(4 * gigabyte, 8 * gigabyte, Duration.ofMinutes(2))
+
+        then: 'about four minutes are left'
+            new OllamaSetup.Says.DownloadingModel('gpt-oss:20b', 4 * gigabyte, 12 * gigabyte, left).words(english) ==
+                    'Downloading gpt-oss:20b: 4.0 GB of 12.0 GB, about 4 minutes left.'
+
+        and: 'after two seconds, nothing can be told yet'
+            OllamaSetup.left(gigabyte, 11 * gigabyte, Duration.ofSeconds(2)).isEmpty()
+    }
+
+    def 'Choosing another model clears away why the last one failed'() {
+        reportInfo """
+            Let's consider a user who mistyped a model's name. Genies says that Ollama has no such
+            model. When the user then picks `qwen3:8b`, that message would look as if it were
+            about `qwen3:8b`, so it goes.
+        """
+        given: 'settings that say why `qwen9` failed'
+            var failed = OllamaSetup.NOT_YET.withWanted('qwen9')
+                    .at(OllamaSetup.Step.FAILED, 0, new OllamaSetup.Says.Failed(new OllamaSetup.Failure.NoSuchModel('qwen9')))
+
+        expect: 'the message goes with the name'
+            failed.withWanted('qwen3:8b').says().isEmpty()
+            failed.withWanted('qwen3:8b').step() == OllamaSetup.Step.IDLE
+
+        and: 'it stays for as long as the name does'
+            failed.withWanted('qwen9') == failed
     }
 
     def 'While the settings offer a model, they say which one the genies use until it is set up'() {

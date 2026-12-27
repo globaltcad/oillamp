@@ -7,6 +7,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -966,7 +967,14 @@ public final class GeniesBackend implements Genies {
                 }
                 if (!found.has(model)) {
                     step(OllamaSetup.Step.DOWNLOADING, 0, new OllamaSetup.Says.DownloadingModel(model, 0, 0));
-                    ollama.pull(model, nowAndThen((done, all) -> step(OllamaSetup.Step.DOWNLOADING, part(done, all), new OllamaSetup.Says.DownloadingModel(model, done, all))));
+                    Instant began = Instant.now();
+                    // What an earlier download left counts as done at the first report.
+                    long[] before = { -1 };
+                    ollama.pull(model, nowAndThen((done, all) -> {
+                        if (before[0] < 0) before[0] = done;
+                        var left = OllamaSetup.left(done - before[0], all - done, Duration.between(began, Instant.now()));
+                        step(OllamaSetup.Step.DOWNLOADING, part(done, all), new OllamaSetup.Says.DownloadingModel(model, done, all, left));
+                    }));
                 }
                 step(OllamaSetup.Step.PREPARING, 0, new OllamaSetup.Says.Preparing(model));
                 ollama.prepare(model);

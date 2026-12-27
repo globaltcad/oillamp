@@ -1,5 +1,6 @@
 package dev.gui.model;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -73,8 +74,11 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
         record StartingOllama() implements Says {}
         /// Stopping Ollama, to update it.
         record StoppingOllama() implements Says {}
-        /// Downloading the model `model`, as [DownloadingOllama].
-        record DownloadingModel(String model, long done, long total) implements Says {}
+        /// Downloading the model `model`, as [DownloadingOllama], which will take `left` longer;
+        /// empty while that is unknown.
+        record DownloadingModel(String model, long done, long total, Optional<Duration> left) implements Says {
+            public DownloadingModel(String model, long done, long total) { this(model, done, total, Optional.empty()); }
+        }
         /// Making Genies' version of the model `model`.
         record Preparing(String model) implements Says {}
         /// Asking Genies' version of the model `model` its first answer, which loads it.
@@ -95,7 +99,9 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
                 case StartingOllama _ -> words.STARTING_OLLAMA();
                 case StoppingOllama _ -> words.STOPPING_OLLAMA_TO_UPDATE_IT();
                 case DownloadingModel it -> it.done() == 0 && it.total() == 0 ? words.DOWNLOADING(it.model())
-                    : words.DOWNLOADING_SO_FAR(it.model(), amount(it.done(), it.total(), words));
+                    : words.DOWNLOADING_SO_FAR(it.model(), it.left()
+                        .map(left -> words.WITH_TIME_LEFT(amount(it.done(), it.total(), words), Math.round(left.toSeconds() / 60.0)))
+                        .orElse(amount(it.done(), it.total(), words)));
                 case Preparing it -> words.PREPARING_FOR_GENIES(it.model());
                 case Trying it -> words.TRYING_ITS_FIRST_ANSWER_LOADS_IT_WHICH_CAN_TAKE_A_FEW_MINUTES(it.model());
                 case Stopped _ -> words.STOPPED_WHAT_WAS_DOWNLOADED_OF_A_MODEL_IS_KEPT();
@@ -247,6 +253,13 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
     /// How `model` would run on this computer.
     public Hardware.Fit fit(String model) {
         return found.hardware().fit(facts(model));
+    }
+
+    /// How much longer a download takes that has `missing` bytes to go, after `arrived` bytes came
+    /// `within` the time it has run. Empty in its first seconds, when nothing can be told yet.
+    public static Optional<Duration> left(long arrived, long missing, Duration within) {
+        if (arrived <= 0 || within.toSeconds() < 5) return Optional.empty();
+        return Optional.of(Duration.ofMillis((long) ((double) missing / arrived * within.toMillis())));
     }
 
     /// How [#wanted] would run on this computer, in a few sentences.

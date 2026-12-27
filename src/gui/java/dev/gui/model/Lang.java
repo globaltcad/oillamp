@@ -8735,6 +8735,16 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String WITH_TIME_LEFT(String amount, long minutes) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> amount + (minutes < 1 ? ", less than a minute left" : minutes == 1 ? ", about a minute left" : ", about " + minutes + " minutes left");
+                case GERMAN -> amount + (minutes < 1 ? ", noch weniger als eine Minute" : minutes == 1 ? ", noch etwa eine Minute" : ", noch etwa " + minutes + " Minuten");
+                case SPANISH -> amount + (minutes < 1 ? ", queda menos de un minuto" : minutes == 1 ? ", queda un minuto aproximadamente" : ", quedan unos " + minutes + " minutos");
+                case JAPANESE -> amount + (minutes < 1 ? "、残り 1 分未満" : "、残り約 " + minutes + " 分");
+                case CHINESE -> amount + (minutes < 1 ? "，剩余不到 1 分钟" : "，剩余约 " + minutes + " 分钟");
+            };
+        }
+
         public String AMOUNT_OF(String done, String total) {
             return switch (lang.spoken()) {
                 case ENGLISH -> done + " of " + total;
