@@ -9717,22 +9717,22 @@ public record Lang(Spoken spoken, Tone tone) {
             if (lang.tone() == Tone.TECHNICAL) {
                 return switch (lang.spoken()) {
                     case ENGLISH ->
-                        "Ollama is not installed yet. Oillamp - GUI installs it for you, for you alone: no password, "
-                        + "nothing changes outside its own folder. It is a download of about 1.4 GB.";
-                    case GERMAN -> "Ollama ist noch nicht installiert. Oillamp - GUI installiert es für dich, nur für dich: ohne Passwort, und außerhalb seines eigenen Ordners ändert sich nichts. Der Download ist etwa 1,4 GB groß.";
-                    case SPANISH -> "Ollama aún no está instalado. Oillamp - GUI lo instala por ti, solo para ti: sin contraseña, y sin cambiar nada fuera de su propia carpeta. Son unos 1,4 GB de descarga.";
-                    case JAPANESE -> "Ollama はまだインストールされていません。Oillamp - GUI があなた専用にインストールします。パスワードは不要で、専用フォルダーの外は何も変わりません。ダウンロードは約 1.4 GB です。";
-                    case CHINESE -> "尚未安装 Ollama。Oillamp - GUI 会为你安装，仅供你自己使用：无需密码，也不会改动它自己文件夹以外的任何内容。需要下载约 1.4 GB。";
+                        "Ollama is not installed yet. Oillamp - GUI installs it for you alone, without a password: "
+                        + "a download of about 1.6 GB. Ollama keeps its models in ~/.ollama.";
+                    case GERMAN -> "Ollama ist noch nicht installiert. Oillamp - GUI installiert es nur für dich, ohne Passwort: ein Download von etwa 1,6 GB. Seine Modelle legt Ollama in ~/.ollama ab.";
+                    case SPANISH -> "Ollama aún no está instalado. Oillamp - GUI lo instala solo para ti, sin contraseña: son unos 1,6 GB de descarga. Ollama guarda sus modelos en ~/.ollama.";
+                    case JAPANESE -> "Ollama はまだインストールされていません。Oillamp - GUI があなた専用にインストールします。パスワードは不要で、ダウンロードは約 1.6 GB です。Ollama はモデルを ~/.ollama に保存します。";
+                    case CHINESE -> "尚未安装 Ollama。Oillamp - GUI 会为你安装，仅供你自己使用，无需密码：需要下载约 1.6 GB。Ollama 会把模型保存在 ~/.ollama。";
                 };
             }
             return switch (lang.spoken()) {
                 case ENGLISH ->
-                    "Ollama is not installed yet. Genies installs it for you, for you alone: no password, "
-                    + "nothing changes outside its own folder. It is a download of about 1.4 GB.";
-                case GERMAN -> "Ollama ist noch nicht installiert. Genies installiert es für dich, nur für dich: ohne Passwort, und außerhalb seines eigenen Ordners ändert sich nichts. Der Download ist etwa 1,4 GB groß.";
-                case SPANISH -> "Ollama aún no está instalado. Genies lo instala por ti, solo para ti: sin contraseña, y sin cambiar nada fuera de su propia carpeta. Son unos 1,4 GB de descarga.";
-                case JAPANESE -> "Ollama はまだインストールされていません。Genies があなた専用にインストールします。パスワードは不要で、専用フォルダーの外は何も変わりません。ダウンロードは約 1.4 GB です。";
-                case CHINESE -> "尚未安装 Ollama。Genies 会为你安装，仅供你自己使用：无需密码，也不会改动它自己文件夹以外的任何内容。需要下载约 1.4 GB。";
+                    "Ollama is not installed yet. Genies installs it for you alone, without a password: "
+                    + "a download of about 1.6 GB. Ollama keeps its models in ~/.ollama.";
+                case GERMAN -> "Ollama ist noch nicht installiert. Genies installiert es nur für dich, ohne Passwort: ein Download von etwa 1,6 GB. Seine Modelle legt Ollama in ~/.ollama ab.";
+                case SPANISH -> "Ollama aún no está instalado. Genies lo instala solo para ti, sin contraseña: son unos 1,6 GB de descarga. Ollama guarda sus modelos en ~/.ollama.";
+                case JAPANESE -> "Ollama はまだインストールされていません。Genies があなた専用にインストールします。パスワードは不要で、ダウンロードは約 1.6 GB です。Ollama はモデルを ~/.ollama に保存します。";
+                case CHINESE -> "尚未安装 Ollama。Genies 会为你安装，仅供你自己使用，无需密码：需要下载约 1.6 GB。Ollama 会把模型保存在 ~/.ollama。";
             };
         }
 

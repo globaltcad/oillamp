@@ -53,8 +53,8 @@ import sprouts.Tuple;
 /// Ollama on this computer: finds it, installs it, starts it, and gets a model ready for genies.
 ///
 /// Genies installs Ollama for this user alone, into a folder of its own, [#home], from Ollama's
-/// official Linux archive: no password, and nothing changes outside that folder. An Ollama
-/// installed some other way, on the `PATH`, is used instead. Started by Genies, Ollama outlives
+/// official Linux archive, without a password. Ollama itself keeps the models in `~/.ollama`. An
+/// Ollama installed some other way, on the `PATH`, is used instead. Started by Genies, Ollama outlives
 /// it, so a genie left running in the background keeps its model. It holds a model in memory
 /// only for a few minutes after the last request.
 ///
