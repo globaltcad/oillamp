@@ -258,7 +258,9 @@ final class StepRunnerUtil {
     private static Result<Step> runContainer(Context context, Machine machine, Step.RunContainer step) {
         List<String> argv = new ArrayList<>(List.of("podman", "run"));
         for (String argument : step.argv()) argv.add(argument);
-        Machine.Outcome outcome = run(context, machine, "podman run", Duration.ofMinutes(2),
+        // Long, because the first run from an image can first make podman copy all of the image's
+        // files, to give them the owners the container maps them to: minutes on a slow disk.
+        Machine.Outcome outcome = run(context, machine, "podman run", Duration.ofMinutes(20),
                                       argv.toArray(String[]::new));
         return outcomeToResult(step, outcome, "podman run");
     }
@@ -346,8 +348,7 @@ final class StepRunnerUtil {
             case Machine.Outcome.NotFound notFound ->
                     Result.err(ProblemCatalogUtil.commandNotFound(notFound.executable()));
             case Machine.Outcome.TimedOut timedOut ->
-                    Result.err(ProblemCatalogUtil.podmanFailed(what, -1,
-                            "timed out after " + timedOut.after()));
+                    Result.err(ProblemCatalogUtil.podmanTimedOut(what, timedOut.after()));
         };
     }
 

@@ -126,6 +126,30 @@ class Starting_The_Sandbox_Spec extends Specification {
             outcome.console().contains('removed the sandbox that did not start')
     }
 
+    def 'Oillamp says that `podman run` was stopped because it took too long, and to try again'() {
+        reportInfo """
+            The first `podman run` from a new image can take minutes: podman may first copy all of
+            the image's files, to give the copies the owners the sandbox needs. Oillamp stops waiting
+            after 20 minutes. podman printed no error then, and has no exit code, so the problem
+            oillamp reports says how long it waited, and advises to try again when the computer is
+            less busy, since the copying starts over then.
+        """
+        given: 'a machine whose `podman run` is not done after 20 minutes'
+            host.machine { it.commandTimingOut('podman run', Duration.ofMinutes(20)) }
+
+        when: '`oillamp at` is run'
+            var outcome = host.oillamp.run('at', host.lampPath().toString())
+
+        then: 'the start fails, and the console says what was stopped, after how long, and to try again'
+            outcome.status() != LampExitStatus.SUCCESS
+            outcome.reported('OIL-SANDBOX-001')
+            outcome.console().contains('podman run was stopped after 20 min')
+            outcome.console().contains('try again when the computer is less busy')
+
+        and: 'it names no exit code, since `podman run` never ended by itself'
+            !outcome.console().contains('exited with code')
+    }
+
     def 'Oillamp reports a bug that happens while the sandbox starts, and removes the container it started'() {
         reportInfo """
             Oillamp reports a bug in itself as one, `OIL-INTERNAL-001`, with where it happened. But

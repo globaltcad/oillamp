@@ -1257,6 +1257,21 @@ final class ProblemCatalogUtil {
             .withFix(Fix.run("check the machine is still able to run containers", "oillamp doctor"));
     }
 
+    /// `what`, such as `podman run`, was still at work after `waited`, or was stopped before it was done.
+    static LampProblem podmanTimedOut(String what, Duration waited) {
+        boolean build = what.contains("build");
+        return error(build ? IMAGE_BUILD_FAILED : SANDBOX_START_FAILED,
+                build ? "Could not build the sandbox image" : "Could not start the sandbox",
+                what + " was stopped after " + (waited.toMinutes() > 0 ? waited.toMinutes() + " min" : waited.toSeconds() + " s")
+                    + ", before it was done",
+                build
+                    ? "the sandbox runs from an image oillamp builds; without it there is nothing to start"
+                    : "the first start from a new image can first copy all of its files, which takes long on a slow or busy disk")
+            .withFix(Fix.of(build ? "try again: podman keeps the steps it finished"
+                                  : "try again when the computer is less busy"))
+            .withFix(Fix.run("check the machine is still able to run containers", "oillamp doctor"));
+    }
+
     /// The last line in which podman states its own error, such as `could not find pasta, the
     /// network namespace can't be configured`, so that the one line a program that starts oillamp
     /// shows of a problem says why. A build names the step it failed at first, as
