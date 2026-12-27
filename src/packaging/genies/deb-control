@@ -3,8 +3,10 @@ Version: @VERSION@
 Architecture: amd64
 Maintainer: Daniel Nepp <d.nepp@globaltcad.com>
 Installed-Size: @INSTALLED_SIZE@
-Depends: libc6, libx11-6, libxext6, libxi6, libxrender1, libxtst6, libfontconfig1
-Recommends: podman
+Depends: libc6, libx11-6, libxext6, libxi6, libxrender1, libxtst6, libfontconfig1,
+ podman (>= 4.9), crun, uidmap, catatonit, socat, openssh-client, slirp4netns | passt
+Recommends: slirp4netns, passt
+Homepage: https://github.com/globaltcad/oillamp
 Section: devel
 Priority: optional
 Description: chat with AI agents that each have a sandboxed Linux desktop
