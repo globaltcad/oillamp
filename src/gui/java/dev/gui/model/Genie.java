@@ -342,21 +342,38 @@ public record Genie(
     /// What the user waits for, as the chat's bar says it.
     ///
     /// @param what what the genie does, such as "Sami is doing a scheduled job first: Paint the sunset"
-    /// @param time how long the job has run, such as `1:12`; empty while the genie thinks
-    public record Waiting(String what, String time) {}
+    /// @param time how long the job has run, or the genie has thought, such as `1:12`; empty while
+    ///             that is not worth saying
+    /// @param job  whether it is a job of the schedule that the user waits for
+    public record Waiting(String what, String time, boolean job) {}
+
+    /// How long the user waits for a model on this computer before the chat explains why. Most
+    /// answers from elsewhere, and from a graphics card, have begun by then.
+    private static final Duration PATIENCE = Duration.ofSeconds(15);
 
     /// What the user waits for while the genie works on their message and nothing of the answer
     /// has come yet. The genie does one thing at a time: while it does a job of its schedule, the
     /// message waits until the job is done, and this says which job, and how long it has run by
     /// `now`. Otherwise the genie works on the message itself, and thinks.
-    public Waiting waitingOn(Instant now, Lang lang) {
-        return schedule.running().map(job -> {
-            long seconds = Math.max(0, Duration.between(job.since(), now).toSeconds());
-            return new Waiting(
-                lang.CHAT().IS_DOING_A_SCHEDULED_JOB_FIRST(name, job.title()),
-                String.format("%d:%02d", seconds / 60, seconds % 60)
-            );
-        }).orElse(new Waiting(lang.CHAT().IS_THINKING(name), ""));
+    ///
+    /// A model on this computer first reads all of a genie's instructions, which can take a
+    /// processor minutes. So that the user does not take the genie for stuck, this then says so,
+    /// and for how long the genie has worked, until the answer begins.
+    ///
+    /// @param since since when the genie works on the message, when its model runs on this
+    ///              computer; empty when the model runs elsewhere
+    public Waiting waitingOn(Instant now, Optional<Instant> since, Lang lang) {
+        return schedule.running().map(job ->
+            new Waiting(lang.CHAT().IS_DOING_A_SCHEDULED_JOB_FIRST(name, job.title()), time(job.since(), now), true)
+        ).or(() -> since.filter(_ -> !transcript.answerBegan()).filter(it -> Duration.between(it, now).compareTo(PATIENCE) >= 0).map(it ->
+            new Waiting(lang.CHAT().IS_THINKING_WITH_A_MODEL_ON_THIS_COMPUTER(name), time(it, now), false)
+        )).orElse(new Waiting(lang.CHAT().IS_THINKING(name), "", false));
+    }
+
+    /// The time from `since` to `now`, such as `1:12`.
+    private static String time(Instant since, Instant now) {
+        long seconds = Math.max(0, Duration.between(since, now).toSeconds());
+        return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 
     // ─── the conversation ──────────────────────────────────────────────────────────────────

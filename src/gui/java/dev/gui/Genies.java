@@ -355,4 +355,10 @@ public interface Genies {
 
     /// The genie's lamp: the directory oillamp keeps it in, whether or not it was ever lit.
     Path lampOf(UUID genie);
+
+    /// Whether the genie answers with a model on this computer: with the model service its lamp was
+    /// lit with, which it uses until it sleeps, whatever the settings say by then. While its lamp
+    /// is not lit, and for one that was left running, whose service Genies does not know, the
+    /// settings say it. Never for a lamp from elsewhere, whose own configuration names its model.
+    boolean usesAModelOnThisComputer(UUID genie);
 }

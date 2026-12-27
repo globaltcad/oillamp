@@ -222,7 +222,8 @@ public record Settings(Place place, EdenAi edenAi, Elsewhere elsewhere, OnThisMa
         }
     }
 
-    private static boolean isOnThisMachine(String address) {
+    /// Whether the model server at `address` is on this computer, as its host says.
+    public static boolean isOnThisMachine(String address) {
         try {
             return isLoopback(Optional.ofNullable(new URI(address.strip()).getHost()).orElse(""));
         } catch (URISyntaxException e) {

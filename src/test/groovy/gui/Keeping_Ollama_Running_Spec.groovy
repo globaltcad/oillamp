@@ -313,6 +313,31 @@ class Keeping_Ollama_Running_Spec extends Specification {
             ollamaRanWhenAsked == [true]
     }
 
+    def 'Whether an awake genie answers with a model on this computer depends on the settings it woke with'() {
+        reportInfo """
+            While a genie with a model on this computer thinks for long, the chat explains that such
+            an answer can take minutes to begin. A genie's lamp sends every request for a model to
+            the service that the genie woke with, until the genie sleeps and wakes again. So for a
+            genie that is awake, `Genies.usesAModelOnThisComputer` must not follow a change of the
+            settings.
+        """
+        given: 'Jafar woke with this row\'s place for the model'
+            chooseInTheSettings(wokeWith)
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { phase() == Genie.Phase.READY }
+
+        when: 'the user chooses the other place in the settings'
+            chooseInTheSettings(chosenSince)
+
+        then: 'the answer is still the one for the place that Jafar woke with'
+            app.usesAModelOnThisComputer(jafar) == onThisComputer
+
+        where:
+            wokeWith                    | chosenSince                 || onThisComputer
+            Settings.Place.THIS_MACHINE | Settings.Place.EDEN_AI      || true
+            Settings.Place.EDEN_AI      | Settings.Place.THIS_MACHINE || false
+    }
+
     private void chooseInTheSettings(Settings.Place place) {
         SwingUtilities.invokeAndWait { state.update { it.withSettings(it.settings().withPlace(place)) } }
     }

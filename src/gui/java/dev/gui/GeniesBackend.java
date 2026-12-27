@@ -1108,6 +1108,13 @@ public final class GeniesBackend implements Genies {
     }
 
     /// A lamp from elsewhere is where it was found; any other is on the shelf.
+    @Override public boolean usesAModelOnThisComputer(UUID id) {
+        Optional<Genie> genie = state.get().find(id);
+        if (genie.isEmpty() || genie.get().fromElsewhere()) return false;
+        return Optional.ofNullable(runners.get(id)).flatMap(GenieRunner::litWithService).map(Settings::isOnThisMachine)
+                       .orElseGet(() -> state.get().settingsFor(genie.get()).place() == Settings.Place.THIS_MACHINE);
+    }
+
     @Override public Path lampOf(UUID id) {
         return state.get().find(id).flatMap(Genie::elsewhere).orElseGet(() -> shelf.lampOf(id));
     }

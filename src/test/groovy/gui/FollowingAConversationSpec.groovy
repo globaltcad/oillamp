@@ -219,6 +219,61 @@ class FollowingAConversationSpec extends Specification {
             answering.transcript().entries()[1].text() == 'Rayleigh scattering.'
     }
 
+    def 'When a model on this computer takes long to begin its answer, the chat says so and for how long the genie has worked'() {
+        reportInfo """
+            Let's consider Aladdin, whose model runs on this computer's processor. Before it can
+            answer "How is it going?", the model reads all of Aladdin's instructions, which can take
+            minutes, and until then nothing arrives. A user who only reads "Aladdin is thinking" for
+            that long takes him for stuck. So after 15 seconds the chat says that an answer can take
+            several minutes to begin, and counts the time. A model that runs elsewhere answers
+            within seconds, and nothing is explained.
+        """
+        given: 'Aladdin, who has been working on the message since 19:48:55'
+            var english = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+            var start = Instant.parse('2026-12-27T19:48:55Z')
+            var sent = genie.withDraft('How is it going?').send()
+
+        expect: 'at first, he simply thinks'
+            sent.waitingOn(start.plusSeconds(5), Optional.of(start), english) == new Genie.Waiting('Aladdin is thinking', '', false)
+
+        and: 'after 80 seconds, the chat explains the wait and says how long it has been'
+            sent.waitingOn(start.plusSeconds(80), Optional.of(start), english) == new Genie.Waiting(
+                    'Aladdin is thinking. On this computer, an answer can take several minutes to begin', '1:20', false)
+
+        and: 'with a model elsewhere, it does not'
+            sent.waitingOn(start.plusSeconds(80), Optional.empty(), english) == new Genie.Waiting('Aladdin is thinking', '', false)
+    }
+
+    def 'Once a genie with a model on this computer has begun its answer, the chat no longer explains the wait for it'() {
+        reportInfo """
+            Let's consider Aladdin, whose model runs on this computer, and who was asked to tidy the
+            user's notes. He says what he will do, and then runs one command after another. Between
+            two commands, the chat says that he is thinking. By then the answer has begun, so the
+            chat must not say that an answer can take several minutes to begin, however long Aladdin
+            has worked. The answer has begun with the first piece of whatever comes first: a
+            thought, a text or a command. A failed request to the model is not an answer.
+        """
+        given: 'Aladdin, who has been working on the message since 19:48:55'
+            var english = new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)
+            var start = Instant.parse('2026-12-27T19:48:55Z')
+            var sent = genie.withDraft('Tidy my notes').send()
+
+        when: 'the model has given Aladdin what this row lists, and three minutes have passed'
+            var working = heard.inject(sent) { Genie it, PiEvent event -> it.hear(event) }
+            var waiting = working.waitingOn(start.plusSeconds(180), Optional.of(start), english)
+
+        then: 'he still works, and the chat explains the wait only if his answer has not begun'
+            working.phase() == Genie.Phase.WORKING
+            waiting.what() == says
+
+        where:
+            heard                                                                                            || says
+            [new PiEvent.Said('I will look at the notes first.')]                                            || 'Aladdin is thinking'
+            [new PiEvent.Thinking('The notes are in ~/notes.')]                                              || 'Aladdin is thinking'
+            [new PiEvent.ToolStarted('call-1', 'bash', 'ls', 'ls'), new PiEvent.ToolFinished('call-1', false, 'a.md')] || 'Aladdin is thinking'
+            [new PiEvent.Answered('', 'Connection error.', 0, ''), new PiEvent.Retrying(1, 3, 'Connection error.')]    || 'Aladdin is thinking. On this computer, an answer can take several minutes to begin'
+    }
+
     def 'While the genie does a scheduled job, the user is told that their message waits for it'() {
         reportInfo """
             A genie does one thing at a time. A message sent while it does a job of its schedule,
@@ -236,15 +291,15 @@ class FollowingAConversationSpec extends Specification {
             var waiting = sent.withSchedule(sent.schedule().withRunning(Optional.of(job)))
 
         then:
-            waiting.waitingOn(start.plusSeconds(72), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == new Genie.Waiting(
-                    'Aladdin is doing a scheduled job first: Do something creative', '1:12')
+            waiting.waitingOn(start.plusSeconds(72), Optional.empty(), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == new Genie.Waiting(
+                    'Aladdin is doing a scheduled job first: Do something creative', '1:12', true)
             waiting.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'doing a scheduled job'
 
         when:
             var answering = waiting.withSchedule(waiting.schedule().withRunning(Optional.empty()))
 
         then:
-            answering.waitingOn(start.plusSeconds(100), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == new Genie.Waiting('Aladdin is thinking', '')
+            answering.waitingOn(start.plusSeconds(100), Optional.empty(), new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == new Genie.Waiting('Aladdin is thinking', '', false)
             answering.status(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'thinking'
     }
 

@@ -131,6 +131,18 @@ public record Transcript(Tuple<Entry> entries) {
 
     public boolean isEmpty() { return entries.isEmpty(); }
 
+    /// Whether anything of the answer to the user's last message has come: a thought, a text or a
+    /// tool call. That the model failed, and is asked again, is none of it.
+    public boolean answerBegan() {
+        for (int i = entries.size() - 1; i >= 0; i--)
+            switch (entries.get(i).kind()) {
+                case YOU -> { return false; }
+                case GENIE, THINKING, TOOL -> { return true; }
+                case FILE, NOTICE -> { }
+            }
+        return false;
+    }
+
     /// The user asks `text` instead of their question `id`: what came after that question goes
     /// from the chat, since pi keeps it as a branch of its own, and the new question takes its
     /// place.

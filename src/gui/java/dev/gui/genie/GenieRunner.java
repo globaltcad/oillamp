@@ -1200,6 +1200,10 @@ public final class GenieRunner {
 
     public boolean isAwake() { return lamp.isPresent(); }
 
+    /// The address of the model service the genie's lamp was lit with, which it uses until it is
+    /// put out; nothing while it is not lit, and for a lamp that was joined, whose service is not known.
+    public Optional<String> litWithService() { return litWith.map(LitWith::service); }
+
     /// The desktop, while the lamp is lit.
     public Optional<Desktop> desktop() { return lamp.map(LampLighter.Lit::desktop); }
 

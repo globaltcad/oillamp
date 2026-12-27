@@ -44,6 +44,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -130,6 +131,8 @@ public final class GeniesView extends JPanel {
     /// Loops from 0 to 1 while any genie works or wakes: it moves the thinking bars, the genies
     /// that think or work, and the wave through the status of a genie that wakes.
     private final Var<Double> pulse = Var.of(0.0);
+    /// Since when each genie that works does so.
+    private final Map<UUID, Instant> workingSince = new HashMap<>();
     /// Whether the pulse loops, so that only one loop ever sets it.
     private boolean breathing = false;
     private final ChatRows rows;
@@ -198,6 +201,7 @@ public final class GeniesView extends JPanel {
         desktop.zoom(zoom.get().scale());
         desktop.onZoomSteps(steps -> zoom.update(From.VIEW, it -> steps > 0 ? it.in(desktop.fitScale()) : it.out(desktop.fitScale())));
         Viewable.cast(genies).onChange(From.ALL, _ -> {
+            noteWhoWorks();
             if (anyWorksOrWakes()) breathe();
         });
         stepGroups = new GenieStepGroups(genie, () -> follow.filter(it -> !it.isAtEnd()).isPresent());
@@ -1708,7 +1712,7 @@ public final class GeniesView extends JPanel {
             (it.transcript().isEmpty() || !it.transcript().entries().last().isWriting())
         );
         // Read anew with each beat of the pulse, which moves while the bar is shown.
-        Val<Genie.Waiting> waitingOn = Viewable.of(Genie.Waiting.class, genie, pulse, (it, _) -> it.waitingOn(Instant.now(), lang.get()));
+        Val<Genie.Waiting> waitingOn = Viewable.of(Genie.Waiting.class, genie, pulse, (it, _) -> it.waitingOn(Instant.now(), workingOnThisComputerSince(it), lang.get()));
         JScrollPanels chat =
             scrollPanels().group(Skin.PAGE_SCROLL).withMinSize(0, 0).withPrefSize(560, 500).withEmptyBorder(0)
             .withStyle(palette, (p, it) -> it.backgroundColor(p.TRANSPARENT()).padding(12, 18, 12, 18))
@@ -2464,6 +2468,18 @@ public final class GeniesView extends JPanel {
             .yesOption(words.REPLACE()).noOption(words.KEEP()).cancelOption("").defaultOption(ConfirmAnswer.NO)
             .parent(chooser)
             .show() == ConfirmAnswer.YES;
+    }
+
+    /// Since when `it` works on what the user asked, if its model runs on this computer.
+    private Optional<Instant> workingOnThisComputerSince(Genie it) {
+        return app.usesAModelOnThisComputer(it.id()) ? Optional.ofNullable(workingSince.get(it.id())) : Optional.empty();
+    }
+
+    /// Notes since when each genie works, also those whose chat is not shown.
+    private void noteWhoWorks() {
+        for (Genie it : genies.get())
+            if (it.phase() == Genie.Phase.WORKING) workingSince.putIfAbsent(it.id(), Instant.now());
+            else workingSince.remove(it.id());
     }
 
     /// Loops the pulse for as long as any genie works, wakes or falls asleep.

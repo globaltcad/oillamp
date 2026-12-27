@@ -567,9 +567,9 @@ final class ChatRows {
                         box().isVisibleIf(Val.of(false))
                     )
                     .withTooltip(Viewable.of(String.class, waiting, words, (it, chat) ->
-                        it.time().isEmpty()
-                            ? it.what()
-                            : chat.YOUR_MESSAGE_WAITS_UNTIL_THIS_JOB_IS_DONE(it.what())
+                        it.job()
+                            ? chat.YOUR_MESSAGE_WAITS_UNTIL_THIS_JOB_IS_DONE(it.what())
+                            : it.what()
                     ))
                 )
             )

@@ -3229,6 +3229,16 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String IS_THINKING_WITH_A_MODEL_ON_THIS_COMPUTER(String name) {
+            return switch (lang.spoken()) {
+                case ENGLISH -> name + " is thinking. On this computer, an answer can take several minutes to begin";
+                case GERMAN -> name + " denkt nach. Auf diesem Rechner kann es einige Minuten dauern, bis eine Antwort beginnt";
+                case SPANISH -> name + " está pensando. En este equipo, una respuesta puede tardar varios minutos en empezar";
+                case JAPANESE -> name + " が考えています。このコンピューターでは、回答が始まるまで数分かかることがあります";
+                case CHINESE -> name + " 正在思考。在这台电脑上，可能需要几分钟才会开始回答";
+            };
+        }
+
         public String WRITTEN_BY(String model) {
             return switch (lang.spoken()) {
                 case ENGLISH -> "Written by " + model;
