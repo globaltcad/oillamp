@@ -8601,6 +8601,16 @@ public record Lang(Spoken spoken, Tone tone) {
             };
         }
 
+        public String OLLAMA_COM_COULD_NOT_BE_REACHED() {
+            return switch (lang.spoken()) {
+                case ENGLISH -> "ollama.com could not be reached. Check this computer's internet connection, then try again.";
+                case GERMAN -> "ollama.com ist nicht erreichbar. Prüfe die Internetverbindung dieses Rechners und versuch es dann noch einmal.";
+                case SPANISH -> "No se pudo conectar con ollama.com. Comprueba la conexión a internet de este equipo y vuelve a intentarlo.";
+                case JAPANESE -> "ollama.com に接続できませんでした。このコンピューターのインターネット接続を確認して、もう一度お試しください。";
+                case CHINESE -> "无法连接到 ollama.com。请检查这台电脑的网络连接，然后重试。";
+            };
+        }
+
         public String OLLAMA_DOES_NOT_ANSWER_ON_THIS_COMPUTER() {
             return switch (lang.spoken()) {
                 case ENGLISH -> "Ollama does not answer on this computer.";

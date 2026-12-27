@@ -130,6 +130,8 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
         record StoppedDownloading(String model) implements Failure {}
         /// `model` cannot use tools, as a genie must.
         record CannotUseTools(String model) implements Failure {}
+        /// Nothing answered at ollama.com, as when this computer has no internet connection.
+        record OllamaComNotReached() implements Failure {}
         /// ollama.com answered `status` for the archive at `archive`.
         record ArchiveRefused(int status, String archive) implements Failure {}
         /// Downloading Ollama broke off, for `reason`.
@@ -162,6 +164,7 @@ public record OllamaSetup(Found found, String wanted, Step step, double progress
                 case CouldNotDownload it -> words.OLLAMA_COULD_NOT_DOWNLOAD(it.model(), it.said());
                 case StoppedDownloading it -> words.OLLAMA_STOPPED_DOWNLOADING_WITHOUT_SAYING_WHY(it.model());
                 case CannotUseTools it -> words.CANNOT_USE_TOOLS_SO_A_GENIE_COULD_NOT_WORK_WITH_IT(it.model());
+                case OllamaComNotReached _ -> words.OLLAMA_COM_COULD_NOT_BE_REACHED();
                 case ArchiveRefused it -> words.OLLAMA_COM_ANSWERED_FOR(it.status(), it.archive());
                 case DownloadFailed it -> words.DOWNLOADING_OLLAMA_FAILED(it.reason());
                 case AmdDownloadFailed it -> words.DOWNLOADING_WHAT_OLLAMA_NEEDS_FOR_AMD_GRAPHICS_CARDS_FAILED(it.reason());

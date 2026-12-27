@@ -10,6 +10,7 @@ import java.io.Serial;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -488,7 +489,12 @@ public final class OllamaKeeper {
     /// When the download breaks off, `brokeOff` says so, with why.
     private void unpack(URI archive, Path into, Function<String, OllamaSetup.Failure> brokeOff, Progress progress)
             throws IOException, InterruptedException {
-        HttpResponse<InputStream> response = http.send(HttpRequest.newBuilder(archive).build(), HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<InputStream> response;
+        try {
+            response = http.send(HttpRequest.newBuilder(archive).build(), HttpResponse.BodyHandlers.ofInputStream());
+        } catch (ConnectException | HttpConnectTimeoutException notReached) {
+            throw new Failed(new OllamaSetup.Failure.OllamaComNotReached(), notReached);
+        }
         if (response.statusCode() != 200) {
             response.body().close();
             throw new Failed(new OllamaSetup.Failure.ArchiveRefused(response.statusCode(), archive.toString()));

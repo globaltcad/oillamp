@@ -734,6 +734,10 @@ class SpeakingTheUsersLanguageSpec extends Specification {
             unknown.words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) == 'Ollama has no model called qwen9. Check its name on ollama.com/library.'
             unknown.words(new Lang(Lang.Spoken.GERMAN, Lang.Tone.PLAYFUL)) == 'Ollama kennt kein Modell namens qwen9. Prüfe den Namen auf ollama.com/library.'
             brokeOff.words(new Lang(Lang.Spoken.SPANISH, Lang.Tone.PLAYFUL)) == 'Ollama no pudo descargar qwen3:8b: connection reset'
+
+        and: 'without an internet connection, it says what to check'
+            new OllamaSetup.Says.Failed(new OllamaSetup.Failure.OllamaComNotReached()).words(new Lang(Lang.Spoken.ENGLISH, Lang.Tone.PLAYFUL)) ==
+                    "ollama.com could not be reached. Check this computer's internet connection, then try again."
     }
 
     def 'What looking up the models found is said in the language Genies speaks'() {
