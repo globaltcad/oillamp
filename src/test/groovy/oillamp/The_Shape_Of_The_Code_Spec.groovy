@@ -405,6 +405,9 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                            // it runs in the sandbox, and can be replaced. LampClient
                            // starts and joins a session, and finds out whether one runs.
                            'Lamp', 'LampLauncher', 'LampClient',
+                           // Finds the engine's own files for `Lamp`: its Java runtime and jars. It copies
+                           // them out of an AppImage, whose files are gone once its program ends.
+                           'InternalEngineFilesUtil',
                            // Opens, extends and deletes files in the agent's home for `Lamp`, as
                            // FilesystemUtil does for the engine, without following a link the agent
                            // may have put there. What is written is InternalPiSessionFileUtil's.

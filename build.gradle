@@ -182,7 +182,8 @@ tasks.withType(JavaCompile) {
 }
 
 // The default `test` task must stay fast, offline and deterministic: it runs entirely against
-// Machine.simulated(), so it works on any machine and in CI with no podman and no network.
+// Machine.simulated(), so it works on any machine and in CI with no podman and no network. The one
+// exception, Running_The_Engine_From_An_AppImage_Spec, starts real engines, with a script as podman.
 test {
     useJUnitPlatform {
         excludeTags 'spike'

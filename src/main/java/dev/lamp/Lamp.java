@@ -858,17 +858,16 @@ public final class Lamp implements AutoCloseable {
     /// with the application.
     ///
     /// @throws IOException when this Java runtime has no `java` to start the engine with, as a
-    ///                     runtime cut down for a single application may not
+    ///                     runtime cut down for a single application may not, or when the
+    ///                     application's files are gone, as after an upgrade
     static Process sameJava(List<String> arguments, sprouts.Association<String, String> environment) throws IOException {
-        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        if (!Files.isExecutable(java))
-            throw new IOException("cannot start oillamp's engine: this Java runtime has no " + java);
+        InternalEngineFilesUtil.EngineFiles files = InternalEngineFilesUtil.find();
         List<String> command = new ArrayList<>(
                 List.of(
                         "setsid",
-                        java.toString(),
+                        files.java().toString(),
                         "-cp",
-                        System.getProperty("java.class.path"),
+                        files.classpath(),
                         ENGINE
                 )
         );
