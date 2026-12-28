@@ -42,6 +42,10 @@ class Reading_A_Command_Line_Spec extends Specification {
     static final Instant NOON = Instant.parse('2026-10-01T12:00:00Z')
     static final Clock CLOCK = Clock.fixed(NOON, ZoneOffset.UTC)
 
+    // TODO: This violates encapsulation. `CliCommandParserUtil` is an internal, package-private class of
+    // the engine, which this spec can only call because Groovy ignores Java's access rules. Ideally this
+    // spec is refactored to use the public API only. That is not possible yet, because the public API has
+    // no way to ask the engine which `CliCommand` it reads from a command line without running it.
     /** What the engine reads `line` as: the command, or the failure's words. */
     static CliCommand read(List<String> line) {
         var result = CliCommandParserUtil.parse(Tuple.of(String, line), CLOCK)
