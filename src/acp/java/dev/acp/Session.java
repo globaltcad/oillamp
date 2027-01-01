@@ -22,6 +22,7 @@ final class Session {
 
     private final String id;
     private State state;
+    private Optional<dev.cli.LampId.Conversation.Full> conversation = Optional.empty();
 
     private Session(String id, State state) {
         this.id = id;
@@ -88,6 +89,31 @@ final class Session {
     }
 
     synchronized boolean isIdle() { return state instanceof State.Idle; }
+
+    /// The turn the session works on, if any.
+    synchronized Optional<Turn> workingTurn() {
+        return state instanceof State.Working working ? Optional.of(working.turn()) : Optional.empty();
+    }
+
+    /// Whether `turn` is the session's turn in progress and owns the run `run`.
+    synchronized boolean worksOn(dev.cli.LampId.Run run) {
+        return state instanceof State.Working working && working.turn().runId().filter(run::equals).isPresent();
+    }
+
+    /// The paths of the session, whichever state it is in.
+    synchronized Optional<PathMapping> paths() {
+        return switch (state) {
+            case State.Opening(Optional<State.Idle> before) -> before.map(State.Idle::paths);
+            case State.Idle idle -> Optional.of(idle.paths());
+            case State.Working working -> Optional.of(working.paths());
+        };
+    }
+
+    /// The conversation the session is known to work in, once it has one.
+    synchronized Optional<dev.cli.LampId.Conversation.Full> conversationId() { return conversation; }
+
+    /// Notes the conversation the session works in.
+    synchronized void usingConversation(dev.cli.LampId.Conversation.Full id) { conversation = Optional.of(id); }
 
     /// Stops the turn the session works on, if any.
     void stop() { turn().ifPresent(Turn::stop); }

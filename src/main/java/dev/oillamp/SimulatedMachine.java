@@ -40,6 +40,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import sprouts.Association;
 import sprouts.Tuple;
 
 /// A [Machine] described by a test, such as "Ubuntu without podman", "Fedora" or "no display".
@@ -825,12 +826,18 @@ final class SimulatedMachine implements Machine {
     }
 
     /// pi in RPC mode, if the command runs it and the machine has an agent; otherwise a program
-    /// that ends at once, as `pi` does in a sandbox that has none.
+    /// that ends at once, as `pi` does in a sandbox that has none. A background task's wrapper
+    /// really runs, in the agent's home, as [#exec] runs a command in the sandbox.
     @Override public Conversation converse(Command command) {
+        Optional<Path> home = agentHome(command);
+        if (command.argv().any(argument -> argument.contains(" oillamp-task ")) && home.isPresent())
+            return realMachine.converse(new Command(Tuple.of(String.class, "sh", "-c", String.join(" ", remoteCommand(command))),
+                    Association.between(String.class, String.class).put("HOME", home.get().toString()),
+                    home, command.timeout(), command.label(), false));
         boolean pi = command.argv().any(argument -> argument.contains("pi --mode rpc"));
         if (!pi || agent.isEmpty())
             return new SimulatedPi.Gone(pi ? "bash: line 1: pi: command not found" : "not simulated: " + command.commandLine());
-        return new SimulatedPi(agent.get(), agentHome(command), modelsOffered);
+        return new SimulatedPi(agent.get(), home, modelsOffered);
     }
 
     /// A command run in a lamp's sandbox through ssh runs here instead, in the agent's home, as
@@ -919,6 +926,14 @@ final class SimulatedMachine implements Machine {
         private String sessionId = "";
         private Optional<String> leaf = Optional.empty();
         private int entries;
+        /// Messages queued with pi's `steer` and `follow_up` commands, each with its pictures.
+        private record QueuedSteer(String message, List<String> pictures) {}
+        private final BlockingQueue<QueuedSteer> steers = new LinkedBlockingQueue<>();
+        private final BlockingQueue<QueuedSteer> followUps = new LinkedBlockingQueue<>();
+        /// The ids the next steered messages are to be saved under, in order, set by
+        /// `/oillamp-message-id`; an empty one keeps the count's id. Kept until the next
+        /// `/oillamp-begin`, as oillamp's extension keeps them.
+        private final java.util.ArrayDeque<String> pendingUserIds = new java.util.ArrayDeque<>();
 
         SimulatedPi(SimulatedAgentAtWork agent, Optional<Path> home, Optional<Tuple<String>> offered) {
             this.agent = agent;
@@ -985,6 +1000,8 @@ final class SimulatedMachine implements Machine {
                     commands.addObject().put("name", "oillamp-goto").put("source", "extension");
                     commands.addObject().put("name", "oillamp-begin").put("source", "extension");
                     commands.addObject().put("name", "oillamp-recover").put("source", "extension");
+                    commands.addObject().put("name", "oillamp-continue").put("source", "extension");
+                    commands.addObject().put("name", "oillamp-message-id").put("source", "extension");
                     say(response(id, type, true).set("data", data));
                 }
                 case "compact" -> {
@@ -1005,6 +1022,26 @@ final class SimulatedMachine implements Machine {
                     say(response(id, type, true));
                     working.ifPresent(Thread::interrupt);
                 }
+                // As pi does, also when it is not working: the message then waits in the queue
+                // for the next turn, which nothing may start.
+                case "steer", "follow_up" -> {
+                    List<String> pictures = new ArrayList<>();
+                    for (com.fasterxml.jackson.databind.JsonNode image : command.path("images"))
+                        pictures.add(image.path("mimeType").asText());
+                    QueuedSteer queued = new QueuedSteer(command.path("message").asText(), List.copyOf(pictures));
+                    (type.equals("steer") ? steers : followUps).add(queued);
+                    say(response(id, type, true).set("data", JSON.createObjectNode().put("disposition", "queued")));
+                }
+                case "clear_queue" -> {
+                    var data = JSON.createObjectNode();
+                    var steering = data.putArray("steering");
+                    for (QueuedSteer queued : steers) steering.add(queued.message());
+                    steers.clear();
+                    var followUp = data.putArray("followUp");
+                    for (QueuedSteer queued : followUps) followUp.add(queued.message());
+                    followUps.clear();
+                    say(response(id, type, true).set("data", data));
+                }
                 case "prompt" -> {
                     String prompt = command.path("message").asText();
                     if (prompt.startsWith("/oillamp-goto ")) {
@@ -1016,6 +1053,26 @@ final class SimulatedMachine implements Machine {
                         say(response(id, type, true));
                         if (file.isEmpty()) start();
                         begin(prompt.substring("/oillamp-begin ".length()).strip());
+                        return;
+                    }
+                    if (prompt.startsWith("/oillamp-message-id ")) {
+                        say(response(id, type, true));
+                        String given = prompt.substring("/oillamp-message-id ".length()).strip();
+                        pendingUserIds.add(given.equals("-") ? "" : given);
+                        return;
+                    }
+                    if (prompt.startsWith("/oillamp-continue ")) {
+                        say(response(id, type, true));
+                        var given = parsed(prompt.substring("/oillamp-continue ".length()));
+                        List<String> shown = new ArrayList<>();
+                        for (com.fasterxml.jackson.databind.JsonNode image : given.path("images")) shown.add(image.path("mimeType").asText());
+                        notify("oillamp: continuing");
+                        Begun run = running;
+                        String text = given.path("text").asText();
+                        working = Optional.of(Thread.ofVirtual().name("simulated-pi").start(() -> {
+                            deliverSteeredUser(text, List.copyOf(shown), run);
+                            work(text, provider, model, run, List.copyOf(shown));
+                        }));
                         return;
                     }
                     if (prompt.startsWith("/oillamp-recover ")) {
@@ -1068,11 +1125,13 @@ final class SimulatedMachine implements Machine {
 
         /// The tools pi has whatever the lamp, which a client's tool must not be called like.
         private static final Set<String> OWN_TOOLS = Set.of("read", "bash", "edit", "write", "grep", "find", "ls",
-                "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state", "spawn_agents");
+                "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state", "spawn_agents",
+                "background_start", "background_output", "background_stop", "background_list");
 
         /// What oillamp's extension does with `/oillamp-begin`: remembers the run's ids, context and
         /// client tools, and saves the key and the state.
         private void begin(String json) throws IOException {
+            pendingUserIds.clear();
             com.fasterxml.jackson.databind.JsonNode given = JSON.readTree(json);
             List<dev.cli.LampClientTool> tools = new ArrayList<>();
             for (com.fasterxml.jackson.databind.JsonNode tool : given.path("clientTools")) {
@@ -1290,29 +1349,68 @@ final class SimulatedMachine implements Machine {
         /// prompt came: `answeringProvider` and `answering`.
         private void work(String prompt, String answeringProvider, String answering, Begun run, List<String> pictures) {
             say(JSON.createObjectNode().put("type", "agent_start"));
-            Writing writing = new Writing(run, answeringProvider, answering, pictures);
-            String stop = "stop";
-            String text = "";
-            String error = "";
             try {
-                text = agent.work(prompt, writing);
-            } catch (InterruptedException aborted) {
-                stop = "aborted";
-                error = "Request was aborted";
-            } catch (Exception failed) {
-                stop = "error";
-                error = String.valueOf(failed.getMessage());
+                String asking = prompt;
+                List<String> shownPictures = pictures;
+                while (true) {
+                    Writing writing = new Writing(run, answeringProvider, answering, shownPictures);
+                    String stop = "stop";
+                    String text = "";
+                    String error = "";
+                    try {
+                        text = agent.work(asking, writing);
+                    } catch (InterruptedException aborted) {
+                        stop = "aborted";
+                        error = "Request was aborted";
+                    } catch (Exception failed) {
+                        stop = "error";
+                        error = String.valueOf(failed.getMessage());
+                    }
+                    // A line `⚙ tool: what it does` at the start of the answer stands for a tool the agent ran.
+                    List<String> lines = new ArrayList<>(text.lines().toList());
+                    while (!lines.isEmpty() && lines.getFirst().startsWith("⚙ ") && lines.getFirst().contains(": ")) {
+                        String call = lines.removeFirst().substring(2);
+                        writing.toolCall(call.substring(0, call.indexOf(": ")), call.substring(call.indexOf(": ") + 2));
+                    }
+                    text = String.join("\n", lines);
+                    writing.answer(text, stop, error);
+                    if (!stop.equals("stop")) break;
+                    QueuedSteer next = steers.poll();
+                    if (next == null) next = followUps.poll();
+                    if (next == null) break;
+                    deliverSteeredUser(next.message(), next.pictures(), run);
+                    asking = next.message();
+                    shownPictures = next.pictures();
+                }
+            } finally {
+                say(JSON.createObjectNode().put("type", "agent_end"));
+                say(JSON.createObjectNode().put("type", "agent_settled"));
             }
-            // A line `⚙ tool: what it does` at the start of the answer stands for a tool the agent ran.
-            List<String> lines = new ArrayList<>(text.lines().toList());
-            while (!lines.isEmpty() && lines.getFirst().startsWith("⚙ ") && lines.getFirst().contains(": ")) {
-                String call = lines.removeFirst().substring(2);
-                writing.toolCall(call.substring(0, call.indexOf(": ")), call.substring(call.indexOf(": ") + 2));
+        }
+
+        /// Writes a steering message as pi does: a user message of the run, with its id from
+        /// oillamp's extension, saved in the conversation, before the next model turn.
+        private void deliverSteeredUser(String prompt, List<String> pictures, Begun run) {
+            Optional<String> id = run.nextId("user");
+            String told = pendingUserIds.poll();
+            if (told != null && !told.isEmpty()) id = Optional.of(told);
+            com.fasterxml.jackson.databind.node.ObjectNode asked = message("user", prompt, "stop", "");
+            com.fasterxml.jackson.databind.node.ObjectNode body = (com.fasterxml.jackson.databind.node.ObjectNode) asked.path("message");
+            if (!pictures.isEmpty()) {
+                var content = body.putArray("content");
+                content.addObject().put("type", "text").put("text", prompt);
+                for (String mimeType : pictures)
+                    content.addObject().put("type", "image").put("data", "").put("mimeType", mimeType);
             }
-            text = String.join("\n", lines);
-            writing.answer(text, stop, error);
-            say(JSON.createObjectNode().put("type", "agent_end"));
-            say(JSON.createObjectNode().put("type", "agent_settled"));
+            id.ifPresent(given -> body.put("oillampId", given));
+            com.fasterxml.jackson.databind.node.ObjectNode started = JSON.createObjectNode().put("type", "message_start");
+            started.set("message", asked.path("message").deepCopy());
+            say(started);
+            write(asked);
+            com.fasterxml.jackson.databind.node.ObjectNode ended = JSON.createObjectNode().put("type", "message_end");
+            ended.set("message", asked.path("message"));
+            say(ended);
+            questionEntry = leaf;
         }
 
         /// The stand-in pi's side of a run: what the scenario's agent does, reported and saved as

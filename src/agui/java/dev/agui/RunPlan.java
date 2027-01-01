@@ -354,6 +354,24 @@ sealed interface RunPlan {
         return withWhatTheClientGives(prompt, input);
     }
 
+    /// The prompt for a message the person sends while the agent already works in `conversation`:
+    /// it joins that run in the same conversation, with the client's id when it gave one.
+    ///
+    /// @throws IllegalArgumentException when the newest message is not the person's, or says nothing
+    static LampPrompt steerPrompt(RunInput input, LampConversation conversation, Function<LampId.File, Optional<LampFile>> kept) {
+        List<RunInput.Message> messages = input.messages().toList();
+        if (messages.isEmpty()) throw new IllegalArgumentException("the run has no messages");
+        RunInput.Message newest = messages.getLast();
+        if (!(newest instanceof RunInput.Message.User user))
+            throw new IllegalArgumentException("only a user message can steer into a run that is already working");
+        RunInput.Content content = user.content(kept);
+        LampPrompt prompt = LampPrompt.in(conversation.id(), content.text(), attached(content.files()))
+                .withWhileWorking(LampPrompt.WhileWorking.STEER);
+        Optional<LampId.Message> id = asMessageId(user.id()).filter(message -> conversation.entry(message).isEmpty());
+        if (id.isPresent()) prompt = prompt.withMessageId(id.get());
+        return withWhatTheClientGives(prompt, input);
+    }
+
     /// The prompt for what the person said after a tool's result, at the end of `head`'s line.
     ///
     /// @throws IllegalArgumentException as [#prompt(Prompt, RunInput, Function)] does

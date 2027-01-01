@@ -19,6 +19,19 @@
 // starts a turn. The run's ids, context and client tools go on as they were, so the session does not
 // begin the run again. It says `oillamp: recovering`, or `oillamp: could not recover: <why>`.
 //
+//   /oillamp-message-id <id or ->
+//
+// The id the next message sent to join the run in progress (pi's `steer` and `follow_up`) is saved
+// under, as `oillampId`; `-` keeps the id the run's count gives it. Kept until the next
+// `/oillamp-begin`.
+//
+//   /oillamp-continue <json>
+//
+// Goes on with the run that just settled, with a message to the agent, `text` and `images`, which
+// came as pi settled and so was never taken in. The run's ids, context and client tools go on as
+// they were, as with `/oillamp-recover`. It says `oillamp: continuing`, or
+// `oillamp: could not continue: <why>`.
+//
 //   /oillamp-begin <json>
 //
 // Prepares the next prompt, the one the session sends right after. The JSON holds:
@@ -186,6 +199,40 @@ export default function (pi) {
 
     const failure = (failed) => (failed && failed.message ? failed.message : String(failed));
 
+    // The ids the messages sent to join a run are to be saved under, in the order they are sent;
+    // null keeps the generated id for that message. Kept until the next run begins, so that a
+    // message pi settled before taking in, which `/oillamp-continue` gives it then, keeps its id.
+    const nextUserIds = [];
+
+    pi.registerCommand("oillamp-message-id", {
+        description: "Give the next steering message the client's id (used by oillamp)",
+        handler: async (args) => {
+            const id = args.trim();
+            if (id === "-") nextUserIds.push(null);
+            else if (id !== "") nextUserIds.push(id);
+        },
+    });
+
+    pi.registerCommand("oillamp-continue", {
+        description: "Continue a run with a message to the agent that came as it settled (used by oillamp)",
+        handler: async (args, ctx) => {
+            try {
+                await ctx.waitForIdle();
+                const given = JSON.parse(args);
+                if (typeof given.text !== "string") throw new Error("no message to continue with");
+                if (!settled) throw new Error("no run to continue");
+                run = settled.run;
+                offered = settled.offered;
+                pi.setActiveTools([...new Set([...pi.getActiveTools(), ...offered])]);
+                const images = Array.isArray(given.images) ? given.images : [];
+                ctx.ui.notify("oillamp: continuing", "info");
+                pi.sendUserMessage(images.length === 0 ? given.text : [{ type: "text", text: given.text }, ...images]);
+            } catch (failed) {
+                ctx.ui.notify("oillamp: could not continue: " + failure(failed), "error");
+            }
+        },
+    });
+
     pi.registerCommand("oillamp-goto", {
         description: "Continue the conversation from an earlier entry (used by oillamp)",
         handler: async (args, ctx) => {
@@ -263,6 +310,7 @@ export default function (pi) {
                 offered = tools.map((tool) => tool.name);
                 if (begin.acceptsFiles === true) offered.push(SEND_FILE);
                 pi.setActiveTools([...new Set([...active, ...offered])]);
+                nextUserIds.length = 0;
                 run = {
                     prefix: String(begin.prefix),
                     questionId: typeof begin.questionId === "string" ? begin.questionId : null,
@@ -331,7 +379,12 @@ export default function (pi) {
         if (!run || !ROLES.has(event.message?.role)) return;
         run.count++;
         run.isQuestion = run.count === 1 && event.message.role === "user";
-        run.current = run.isQuestion && run.questionId ? run.questionId : run.prefix + "-" + run.count;
+        if (!run.isQuestion && event.message.role === "user") {
+            const given = nextUserIds.shift();
+            run.current = given ?? run.prefix + "-" + run.count;
+        } else {
+            run.current = run.isQuestion && run.questionId ? run.questionId : run.prefix + "-" + run.count;
+        }
     });
 
     pi.on("message_end", async (event) => {

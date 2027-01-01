@@ -30,6 +30,8 @@ import sprouts.Tuple;
 /// @param historyFiles the files of an imported history, given with [#withHistoryFiles]
 /// @param acceptsFiles whether the client can take files from the agent, said with
 ///                     [#acceptingFiles]
+/// @param whileWorking what happens to this message when the agent is already working in its
+///                     conversation, said with [#withWhileWorking]; `QUEUE` by default
 public record LampPrompt(
     String text,
     Placement placement,
@@ -39,8 +41,20 @@ public record LampPrompt(
     Optional<ClientTools> clientTools,
     Tuple<Attached> attachments,
     Tuple<LampAttachment> historyFiles,
-    boolean acceptsFiles
+    boolean acceptsFiles,
+    WhileWorking whileWorking
 ) {
+    /// What happens to a prompt when the agent is already working in its conversation.
+    /// [QUEUE] is the default: it waits for the run in progress to end. [STEER] joins the run in
+    /// progress and is delivered after the current tool calls, before the next model request;
+    /// [FOLLOW_UP] joins the run in progress and is delivered when the agent finishes its current
+    /// work.
+    public enum WhileWorking {
+        QUEUE,
+        STEER,
+        FOLLOW_UP
+    }
+
     /// The largest shared state [#withState] takes, in bytes of UTF-8.
     public static final int LARGEST_STATE = 1024 * 1024;
 
@@ -58,7 +72,7 @@ public record LampPrompt(
     /// A prompt without files, from a client that takes none.
     public LampPrompt(String text, Placement placement, Optional<String> state, Optional<LampId.Message> messageId,
                       Tuple<LampContext> context, Optional<ClientTools> clientTools) {
-        this(text, placement, state, messageId, context, clientTools, Tuple.of(Attached.class), Tuple.of(LampAttachment.class), false);
+        this(text, placement, state, messageId, context, clientTools, Tuple.of(Attached.class), Tuple.of(LampAttachment.class), false, WhileWorking.QUEUE);
     }
 
     /// A file that goes with a message: a [LampAttachment], which the client brings and the lamp
@@ -130,7 +144,7 @@ public record LampPrompt(
 
     private static LampPrompt at(Placement placement, String text, Attached... attachments) {
         return new LampPrompt(text, placement, Optional.empty(), Optional.empty(), Tuple.of(LampContext.class), Optional.empty(),
-                Tuple.of(Attached.class, attachments), Tuple.of(LampAttachment.class), false);
+                Tuple.of(Attached.class, attachments), Tuple.of(LampAttachment.class), false, WhileWorking.QUEUE);
     }
 
     /// In a new conversation. See [Placement.Fresh].
@@ -173,7 +187,7 @@ public record LampPrompt(
     /// @param stateJson one JSON value, as text, of at most [1 MiB][#LARGEST_STATE] in UTF-8
     /// @throws IllegalArgumentException when `stateJson` is not one JSON value, or is larger
     public LampPrompt withState(String stateJson) {
-        return new LampPrompt(text, placement, Optional.of(stateJson), messageId, context, clientTools, attachments, historyFiles, acceptsFiles);
+        return new LampPrompt(text, placement, Optional.of(stateJson), messageId, context, clientTools, attachments, historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, with `messageId` as its message's id, rather than one Lamp chooses. A client
@@ -181,7 +195,7 @@ public record LampPrompt(
     /// refuses an id the conversation has already, on any branch, imported ones among them, with
     /// `OIL-CONVERSATION-003`.
     public LampPrompt withMessageId(LampId.Message messageId) {
-        return new LampPrompt(text, placement, state, Optional.of(messageId), context, clientTools, attachments, historyFiles, acceptsFiles);
+        return new LampPrompt(text, placement, state, Optional.of(messageId), context, clientTools, attachments, historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, which starts a new conversation, with `key` for the client to find that
@@ -197,7 +211,7 @@ public record LampPrompt(
             case Placement.In _, Placement.ContinueFrom _, Placement.ForkFrom _, Placement.InsteadOf _ ->
                 throw new IllegalArgumentException("only a message that starts a conversation can give it a key");
         };
-        return new LampPrompt(text, keyed, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles);
+        return new LampPrompt(text, keyed, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, which starts a new conversation, with `tags` that say what the conversation is,
@@ -212,14 +226,14 @@ public record LampPrompt(
             case Placement.In _, Placement.ContinueFrom _, Placement.ForkFrom _, Placement.InsteadOf _ ->
                 throw new IllegalArgumentException("only a message that starts a conversation can give it tags");
         };
-        return new LampPrompt(text, tagged, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles);
+        return new LampPrompt(text, tagged, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, with `value` for the agent to know during this run, besides the message and
     /// the context given before. See [LampContext].
     public LampPrompt withContext(String description, String value) {
         return new LampPrompt(text, placement, state, messageId, context.add(new LampContext(description, value)), clientTools,
-                attachments, historyFiles, acceptsFiles);
+                attachments, historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, with `tools` that the client carries out, offered to the agent for this run
@@ -232,7 +246,7 @@ public record LampPrompt(
     ///                                  not positive
     public LampPrompt withClientTools(Duration answerWithin, LampClientTool... tools) {
         return new LampPrompt(text, placement, state, messageId, context,
-                Optional.of(new ClientTools(answerWithin, Tuple.of(LampClientTool.class, tools))), attachments, historyFiles, acceptsFiles);
+                Optional.of(new ClientTools(answerWithin, Tuple.of(LampClientTool.class, tools))), attachments, historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, with `files` attached to its message, after any attached before.
@@ -250,7 +264,7 @@ public record LampPrompt(
     /// [64 MiB][LampAttachment#LARGEST], or is not among those the lamp keeps, with `OIL-RUN-003`.
     public LampPrompt withAttachments(Attached... files) {
         return new LampPrompt(text, placement, state, messageId, context, clientTools,
-                attachments.addAll(files), historyFiles, acceptsFiles);
+                attachments.addAll(files), historyFiles, acceptsFiles, whileWorking);
     }
 
     /// This prompt, which imports a history, with the content of `files` its messages have, each
@@ -265,7 +279,7 @@ public record LampPrompt(
         if (!(placement instanceof Placement.Importing))
             throw new IllegalArgumentException("only a message that imports a history can bring the files of one");
         return new LampPrompt(text, placement, state, messageId, context, clientTools,
-                attachments, historyFiles.addAll(files), acceptsFiles);
+                attachments, historyFiles.addAll(files), acceptsFiles, whileWorking);
     }
 
     /// This prompt, from a client that can take files from the agent: during this run the agent has
@@ -275,7 +289,16 @@ public record LampPrompt(
     ///
     /// Without this the agent does not have the tool, as nobody would see the file.
     public LampPrompt acceptingFiles() {
-        return new LampPrompt(text, placement, state, messageId, context, clientTools, attachments, historyFiles, true);
+        return new LampPrompt(text, placement, state, messageId, context, clientTools, attachments, historyFiles, true, whileWorking);
+    }
+
+    /// This prompt, when the agent is already working in its conversation: [WhileWorking].
+    /// The default is [WhileWorking#QUEUE], which waits for the run in progress to end. With
+    /// [WhileWorking#STEER] or [WhileWorking#FOLLOW_UP], the message joins that run when it is in
+    /// the same conversation, and its [LampEvent.RunFinished] is the end of that run. If the agent
+    /// is not working there, it starts a run of its own as usual.
+    public LampPrompt withWhileWorking(WhileWorking how) {
+        return new LampPrompt(text, placement, state, messageId, context, clientTools, attachments, historyFiles, acceptsFiles, how);
     }
 
     /// The conversation it goes in; empty for a new one.

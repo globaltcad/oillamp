@@ -90,7 +90,7 @@ final class InternalAttachmentHandoverUtil {
         Tuple<LampPrompt.Attached> attachments = prompt.attachments().map(attached ->
                 attached instanceof LampAttachment attachment ? onDisk(attachment, directory) : attached);
         return new LampPrompt(prompt.text(), prompt.placement(), prompt.state(), prompt.messageId(), prompt.context(), prompt.clientTools(),
-                attachments, prompt.historyFiles().map(attachment -> onDisk(attachment, directory)), prompt.acceptsFiles());
+                attachments, prompt.historyFiles().map(attachment -> onDisk(attachment, directory)), prompt.acceptsFiles(), prompt.whileWorking());
     }
 
     private static LampAttachment onDisk(LampAttachment attachment, Path directory) {

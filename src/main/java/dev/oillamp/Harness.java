@@ -76,6 +76,10 @@ final class Harness implements AutoCloseable {
     private static final String RECOVER = "oillamp-recover";
     private static final String RECOVERING = "oillamp: recovering";
     private static final String COULD_NOT_RECOVER = "oillamp: could not recover: ";
+    /// The command of oillamp's extension that goes on with a run in a message to the agent, and how it says so.
+    private static final String CONTINUE = "oillamp-continue";
+    private static final String CONTINUING = "oillamp: continuing";
+    private static final String COULD_NOT_CONTINUE = "oillamp: could not continue: ";
     /// The model requests that may fail in a row before the run fails with the last error.
     private static final int MOST_FAILURES = 3;
     private static final String PROVIDER = PiSetupUtil.PROVIDER;
@@ -102,6 +106,11 @@ final class Harness implements AutoCloseable {
     private final LampEventSink report;
     /// The call of a client's tool the run in progress waits for, until it is answered.
     private volatile Optional<WaitingCall> waiting = Optional.empty();
+    /// Whether the run in progress takes messages to join it, and those that wait to be sent to
+    /// pi; see [#steer].
+    private final Object steeringLock = new Object();
+    private boolean acceptingSteers;
+    private final java.util.ArrayDeque<Steer> steers = new java.util.ArrayDeque<>();
 
     /// A call of a client's tool that the agent waits for: what the run reported, the request of
     /// oillamp's extension that waits with it, and the answer, once a client gave one.
@@ -124,6 +133,108 @@ final class Harness implements AutoCloseable {
                   Optional<dev.cli.LampTranscript> history, String text, sprouts.Tuple<dev.cli.LampFile> files, boolean acceptsFiles) {
         static final Extras NONE = new Extras(Optional.empty(), Optional.empty(), sprouts.Tuple.of(dev.cli.LampContext.class),
                 Optional.empty(), Optional.empty(), dev.cli.LampConversationTags.none(), Optional.empty(), "", sprouts.Tuple.of(dev.cli.LampFile.class), false);
+    }
+
+    /// Queues a message into the run in progress, if pi is taking messages for it now.
+    ///
+    /// Only marks it as taken: [#follow] sends it to pi on its own thread, between two events,
+    /// and only while pi is still working. A message that comes as pi settles is never sent, and
+    /// the caller hears so: it returns false then, and the prompt waits for a run of its own
+    /// instead. Sending it straight from here could have pi queue it after its last turn, where
+    /// nothing would answer it and the next conversation pi opens would take it in.
+    ///
+    /// @return whether the run took it; false when no run is in progress, or it is winding down
+    boolean steer(String text, sprouts.Tuple<dev.cli.LampFile> files, dev.cli.LampPrompt.WhileWorking how,
+                  Optional<LampId.Message> messageId) {
+        if (how == dev.cli.LampPrompt.WhileWorking.QUEUE) return false;
+        Steer steer = new Steer(text, files, how, messageId, new java.util.concurrent.CompletableFuture<>());
+        synchronized (steeringLock) {
+            if (!acceptingSteers) return false;
+            steers.add(steer);
+        }
+        try {
+            return steer.taken().get(ANSWER_TIME.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return withdrawn(steer);
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException notTaken) {
+            return withdrawn(steer);
+        }
+    }
+
+    /// Takes `steer` back, unless [#follow] took it meanwhile.
+    private boolean withdrawn(Steer steer) {
+        synchronized (steeringLock) {
+            steers.remove(steer);
+        }
+        return steer.taken().getNow(false);
+    }
+
+    /// A message for the run in progress, and whether pi got it, once [#follow] knows.
+    private record Steer(String text, sprouts.Tuple<dev.cli.LampFile> files, dev.cli.LampPrompt.WhileWorking how,
+                         Optional<LampId.Message> messageId, java.util.concurrent.CompletableFuture<Boolean> taken) {}
+
+    /// Sends pi the messages that wait to join the run, while it is still working; called by
+    /// [#follow] between two events. pi takes a steering message in after the tool calls in
+    /// progress, and a follow-up when it would otherwise stop.
+    private void sendSteers(Machine.Conversation agent, Messages messages) {
+        while (true) {
+            Steer next;
+            synchronized (steeringLock) {
+                next = steers.poll();
+            }
+            if (next == null) return;
+            try {
+                announceId(agent, next);
+                ObjectNode command = command(next.how() == dev.cli.LampPrompt.WhileWorking.FOLLOW_UP ? "follow_up" : "steer")
+                        .put("message", next.text());
+                addPictures(command, next.files());
+                send(agent, command);
+                messages.steered(next);
+                next.taken().complete(true);
+            } catch (IOException gone) {
+                next.taken().complete(false);
+            }
+        }
+    }
+
+    /// Tells oillamp's extension which id the next message to the agent is saved under.
+    private void announceId(Machine.Conversation agent, Steer steer) throws IOException {
+        send(agent, command("prompt").put("message", "/oillamp-message-id "
+                + steer.messageId().map(LampId.Message::value).orElse("-")));
+    }
+
+    /// pi settled with messages it was sent to join the run but never started: they came after its
+    /// last look at its queue. They are taken out of pi's queue, and the run goes on with them, in
+    /// the order they were sent: the first starts a turn through oillamp's extension, and the
+    /// others join that turn as before.
+    ///
+    /// @return why the run could not go on with them, or empty once it does
+    private Optional<String> goOnWith(Machine.Conversation agent, java.util.List<Steer> undelivered, Instant deadline,
+                                      BooleanSupplier cancelled) throws IOException, InterruptedException {
+        // pi keeps them queued, and would give them to the next conversation it opens.
+        answer(agent, command("clear_queue"), deadline, cancelled);
+        Steer first = undelivered.getFirst();
+        // The extension still holds the ids it was told for them, in this order.
+        ObjectNode argument = JsonUtil.object().put("text", first.text());
+        addPictures(argument, first.files());
+        Optional<String> couldNot = extensionCommand(agent, CONTINUE, argument.toString(), CONTINUING, COULD_NOT_CONTINUE, deadline, cancelled);
+        if (couldNot.isPresent()) return couldNot;
+        for (Steer steer : undelivered.subList(1, undelivered.size())) {
+            ObjectNode command = command(steer.how() == dev.cli.LampPrompt.WhileWorking.FOLLOW_UP ? "follow_up" : "steer")
+                    .put("message", steer.text());
+            addPictures(command, steer.files());
+            send(agent, command);
+        }
+        return Optional.empty();
+    }
+
+    /// Stops taking messages for the run: those not yet sent to pi wait for runs of their own.
+    private void stopAcceptingSteers() {
+        synchronized (steeringLock) {
+            acceptingSteers = false;
+            for (Steer left; (left = steers.poll()) != null; ) left.taken().complete(false);
+        }
     }
 
     /// The call of a client's tool the run in progress waits for, if any.
@@ -317,6 +428,12 @@ final class Harness implements AutoCloseable {
     private Answer follow(Machine.Conversation agent, Instant deadline, BooleanSupplier cancelled,
                           Consumer<LampAgentProgress> progress, String prefix, Extras extras) throws IOException, InterruptedException {
         Messages messages = new Messages(prefix, extras, progress);
+        synchronized (steeringLock) {
+            acceptingSteers = true;
+        }
+        // pi is busy from here on: the prompt was accepted, and only `agent_settled` says it is done.
+        boolean piWorks = true;
+        try {
         String said = "";
         String stopReason = "";
         String error = "";
@@ -328,6 +445,9 @@ final class Harness implements AutoCloseable {
             boolean cancel = cancelled.getAsBoolean();
             if (stoppedBecause.isEmpty() && (stopping || cancel || now.isAfter(deadline))) {
                 stoppedBecause = stoppedOutcome(stopping, cancel, now.isAfter(deadline));
+                stopAcceptingSteers();
+                // Otherwise pi goes on with queued steering messages after the abort.
+                send(agent, command("clear_queue"));
                 send(agent, command("abort"));
                 giveUp = now.plus(ABORT_TIME);
                 // A client tool's call that waits would keep its tool from returning.
@@ -356,6 +476,7 @@ final class Harness implements AutoCloseable {
                 close();
                 break;
             }
+            if (piWorks && stoppedBecause.isEmpty()) sendSteers(agent, messages);
             Optional<String> line = agent.receive(Duration.ofSeconds(1));
             if (line.isEmpty()) continue;
             Optional<JsonNode> record = JsonUtil.parse(line.get());
@@ -385,6 +506,24 @@ final class Harness implements AutoCloseable {
                     else declineDialog(agent, event);
                 }
                 case "agent_settled" -> {
+                    piWorks = false;
+                    java.util.List<Steer> undelivered = messages.undelivered();
+                    if (!undelivered.isEmpty() && stoppedBecause.isEmpty()
+                            && stoppedOutcome(stopping, cancelled.getAsBoolean(), machine.now().isAfter(deadline)).isEmpty()) {
+                        Optional<String> couldNot = goOnWith(agent, undelivered, deadline, cancelled);
+                        if (couldNot.isEmpty()) {
+                            piWorks = true;
+                            stopReason = "";
+                            error = "";
+                            failures = 0;
+                            continue;
+                        }
+                        report.accept(new LampEvent.Warning(ProblemCatalogUtil.runFailed("the run in progress",
+                                "a message sent to it while it ended did not reach the agent: " + couldNot.get())));
+                    }
+                    // From here on pi takes no more messages into this run: a retry below starts a
+                    // turn of its own, without the person's.
+                    stopAcceptingSteers();
                     if (stoppedBecause.isPresent())
                         return answer(stoppedBecause, stopReason, said, error);
                     Optional<LampRunOutcome> stopped = stoppedOutcome(stopping, cancelled.getAsBoolean(), machine.now().isAfter(deadline));
@@ -413,6 +552,9 @@ final class Harness implements AutoCloseable {
             }
         }
         return answer(stoppedBecause, stopReason, said, error);
+        } finally {
+            stopAcceptingSteers();
+        }
     }
 
     /// oillamp's extension calls a client's tool by asking for input with this title, followed by
@@ -527,6 +669,8 @@ final class Harness implements AutoCloseable {
         private final Extras extras;
         private final Consumer<LampAgentProgress> progress;
         private int count;
+        /// The messages sent to pi to join the run that it has not yet started, oldest first.
+        private final java.util.ArrayDeque<Steer> inFlight = new java.util.ArrayDeque<>();
         private LampId.Message current = new LampId.Message("none");
         private String currentRole = "";
         private final Map<Integer, LampId.ToolCall> callsByBlock = new java.util.HashMap<>();
@@ -538,6 +682,13 @@ final class Harness implements AutoCloseable {
             this.progress = progress;
         }
 
+        /// `steer` was sent to pi: the next message to the agent that pi starts is it, with the
+        /// client's id when it gave one.
+        void steered(Steer steer) { inFlight.add(steer); }
+
+        /// The messages sent to pi to join the run that it did not start, oldest first.
+        java.util.List<Steer> undelivered() { return java.util.List.copyOf(inFlight); }
+
         void heard(JsonNode event) {
             JsonNode message = event.path("message");
             String role = message.path("role").asText();
@@ -545,7 +696,14 @@ final class Harness implements AutoCloseable {
                 case "message_start" -> {
                     if (!Set.of("user", "assistant", "toolResult").contains(role)) return;
                     count++;
-                    current = count == 1 && role.equals("user") && extras.messageId().isPresent() ? extras.messageId().get() : new LampId.Message(prefix + "-" + count);
+                    if (count == 1 && role.equals("user") && extras.messageId().isPresent()) {
+                        current = extras.messageId().get();
+                    } else if (role.equals("user") && count > 1 && !inFlight.isEmpty()) {
+                        Optional<LampId.Message> given = inFlight.poll().messageId();
+                        current = given.orElseGet(() -> new LampId.Message(prefix + "-" + count));
+                    } else {
+                        current = new LampId.Message(prefix + "-" + count);
+                    }
                     currentRole = role;
                     callsByBlock.clear();
                     switch (role) {
@@ -783,7 +941,7 @@ final class Harness implements AutoCloseable {
         return started;
     }
 
-    private ObjectNode command(String type) {
+    private synchronized ObjectNode command(String type) {
         commands++;
         return JsonUtil.object().put("id", "oillamp-" + commands).put("type", type);
     }

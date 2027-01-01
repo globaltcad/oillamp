@@ -188,6 +188,10 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     Path subagentTools() {
         return piDir().resolve("extensions").resolve("oillamp-subagents.js");
     }
+    /// The pi extension that gives the agent its background task tools.
+    Path backgroundTools() {
+        return piDir().resolve("extensions").resolve("oillamp-background.js");
+    }
     /// The pi extension that gives the agent its host tools. Written while
     /// `host_access.may` is not `nothing`, removed while it is.
     Path hostAccessTools() {
@@ -229,6 +233,8 @@ record LampLayout(Path root, AgentId agentId, Path xdgRuntimeDir) {
     Path mcpSocket()         { return shortSockets().resolve("host").resolve("mcp.sock"); }
     /// Where the agent reads and changes the lamp's schedule, through the session.
     Path scheduleSocket()    { return shortSockets().resolve("host").resolve("schedule.sock"); }
+    /// Where the agent's background task tools ask the session, which runs the tasks.
+    Path backgroundSocket()  { return shortSockets().resolve("host").resolve("background.sock"); }
     /// The agent's way to ask the host for something, served only while `host_access.may` is not `nothing`.
     Path hostAccessSocket()  { return shortSockets().resolve("host").resolve("host-access.sock"); }
     /// Where the agent asks the user to look at its desktop, through the session.

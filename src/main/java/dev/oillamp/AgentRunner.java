@@ -29,6 +29,7 @@ import dev.cli.LampRunOutcome;
 import dev.cli.LampSaveKind;
 
 import dev.cli.LampSave;
+import dev.cli.LampTask;
 import dev.cli.LampRun;
 import dev.cli.LampAgentProgress;
 import dev.cli.LampProblem;
@@ -77,6 +78,7 @@ final class AgentRunner {
     private final SessionId session;
     private final ScheduleBook book;
     private final Harness harness;
+    private final BackgroundTasks tasks;
     /// The session's queue. Every run's activity goes through it, so that one thread (the event
     /// loop) is the only writer of the state the host-access gate reads.
     private final java.util.function.Consumer<SessionEvent> post;
@@ -84,6 +86,8 @@ final class AgentRunner {
     private final LinkedBlockingDeque<Pending> queue = new LinkedBlockingDeque<>();
     private final Semaphore look = new Semaphore(0);
     private volatile Optional<Pending> current = Optional.empty();
+    /// The conversation the run in progress is in, once pi has opened or named it.
+    private volatile Optional<LampId.Conversation.Full> currentConversation = Optional.empty();
     /// The run someone cancelled while it was in progress. Kept by name, so that a cancel that comes
     /// before the harness has started the run still stops it, and one that comes late stops no
     /// other run.
@@ -108,12 +112,23 @@ final class AgentRunner {
     /// Where the runs' model requests go, and with which key.
     private volatile ModelRoute route;
 
-    /// A run waiting its turn, and whoever waits for its end.
-    ///
-    /// @param prompt what a person or a program sent, where it goes and what goes with it; empty
-    ///               for a job's run, which starts a conversation of its own
-    private record Pending(LampRun run, Optional<ScheduledJob> job, Optional<LampPrompt> prompt,
-                           CompletableFuture<LampEvent.RunFinished> done) {}
+    /// A run waiting its turn, why it was queued, and whoever waits for its end.
+    private record Pending(LampRun run, Reason reason, CompletableFuture<LampEvent.RunFinished> done) {
+        Optional<ScheduledJob> job() { return reason instanceof Reason.JobDue due ? Optional.of(due.job()) : Optional.empty(); }
+        Optional<LampPrompt> prompt() { return reason instanceof Reason.Asked asked ? Optional.of(asked.prompt()) : Optional.empty(); }
+        /// Whether it is saved by itself, rather than with the chat: it is not someone's question.
+        boolean ownWork() { return !(reason instanceof Reason.Asked); }
+    }
+
+    /// Why a run was queued, with what only that kind of run has.
+    private sealed interface Reason {
+        /// Someone asked: what a person or a program sent, where it goes and what goes with it.
+        record Asked(LampPrompt prompt) implements Reason {}
+        /// A job came due; its run starts a conversation of its own.
+        record JobDue(ScheduledJob job) implements Reason {}
+        /// A background task ended while the agent was not working in its conversation.
+        record TaskEnded(LampTask task) implements Reason {}
+    }
 
     /// A question's run that ended, and the conversation it answered in, until its chat is saved.
     private record Answered(LampRun run, Optional<dev.cli.LampId.Conversation.Full> conversation) {}
@@ -142,6 +157,7 @@ final class AgentRunner {
         this.book = new ScheduleBook(layout);
         this.post = post;
         this.harness = new Harness(machine, layout, model, modelOnThisMachine, instructions, sink);
+        this.tasks = new BackgroundTasks(machine, layout, sink, this::taskEnded);
     }
 
     /// Starts working, once the sandbox is up. Runs asked for before this wait until now.
@@ -155,21 +171,47 @@ final class AgentRunner {
         if (config.enabled()) Thread.ofVirtual().name("oillamp-schedule").start(this::watchTheSchedule);
     }
 
-    /// A queued prompt: its run, and a future completed when the run ends.
-    record Queued(LampRun run, CompletableFuture<LampEvent.RunFinished> done) {}
+    /// A queued prompt: its run, whether it joined a run already going on, and a future completed
+    /// when the run ends.
+    record Queued(LampRun run, boolean joined, CompletableFuture<LampEvent.RunFinished> done) {}
 
     /// Queues `prompt`, its conversation named by its whole id, as a new run.
     ///
     /// @return the queued run; an error when the session is ending
+    ///
+    /// A prompt that asks to join a run in progress in its conversation, with
+    /// [LampPrompt.WhileWorking], is steered into that run instead, when it still takes messages.
     Result<Queued> queue(PromptCheckUtil.Resolved prompt) {
         if (stopping) return Result.err(ProblemCatalogUtil.runRefused("the session is ending"));
         // Now, rather than when the run's turn comes: the program that sent it may delete its files.
         Result<AttachmentUtil.Stored> copied = AttachmentUtil.stored(layout, prompt.prompt());
         if (!(copied instanceof Result.Ok<AttachmentUtil.Stored>(AttachmentUtil.Stored stored, var _))) return Result.err(copied.problems());
+        LampPrompt lampPrompt = stored.prompt();
+        if (lampPrompt.placement() instanceof LampPrompt.Placement.In && prompt.conversation().isPresent()) {
+            String said = lampPrompt.text().isBlank() ? "(a message with files and no text)" : lampPrompt.text().strip();
+            Optional<Pending> joined = steerInto(prompt.conversation().get(), AttachmentUtil.withFiles(lampPrompt.text(), stored.files()),
+                    stored.files(), lampPrompt.whileWorking(), lampPrompt.messageId(), said);
+            if (joined.isPresent()) return Result.ok(new Queued(joined.get().run(), true, joined.get().done()));
+        }
         CompletableFuture<LampEvent.RunFinished> done = new CompletableFuture<>();
-        LampRun run = new LampRun(numberRun(), Optional.empty(), prompt.prompt().text().strip(), prompt.conversation(), stored.files());
-        enqueue(new Pending(run, Optional.empty(), Optional.of(stored.prompt()), done));
-        return Result.ok(new Queued(run, done));
+        LampRun run = new LampRun(numberRun(), new LampRun.Cause.Asked(), prompt.prompt().text().strip(), prompt.conversation(), stored.files());
+        enqueue(new Pending(run, new Reason.Asked(stored.prompt()), done));
+        return Result.ok(new Queued(run, false, done));
+    }
+
+    /// Steers `text` into the run in progress, if it works in `conversation` and still takes
+    /// messages.
+    ///
+    /// @param instruction what the host-access checker takes for what the person added to the run
+    /// @return the run it joined; empty when it joined none
+    private Optional<Pending> steerInto(LampId.Conversation.Full conversation, String text, Tuple<dev.cli.LampFile> files,
+                                        LampPrompt.WhileWorking how, Optional<LampId.Message> messageId, String instruction) {
+        Optional<Pending> working = current;
+        Optional<LampId.Conversation.Full> where = currentConversation.or(() -> working.flatMap(pending -> pending.run().conversation()));
+        if (working.isEmpty() || !where.equals(Optional.of(conversation))) return Optional.empty();
+        if (!harness.steer(text, files, how, messageId)) return Optional.empty();
+        post.accept(new SessionEvent.RunSteered(working.get().run().id().value(), instruction));
+        return working;
     }
 
     /// Has every run from the next one on answered by `model`, as the service names it, and
@@ -219,7 +261,8 @@ final class AgentRunner {
     LampEvent.AgentStatus status() {
         Tuple<LampRun> waiting = Tuple.of(LampRun.class);
         for (Pending pending : queue) waiting = waiting.add(pending.run());
-        return new LampEvent.AgentStatus(current.map(pending -> new LampEvent.AgentStatus.Current(pending.run(), harness.toolCallWaiting())), waiting);
+        return new LampEvent.AgentStatus(current.map(pending -> new LampEvent.AgentStatus.Current(pending.run(), harness.toolCallWaiting())),
+                waiting, tasks.running());
     }
 
     /// Gives the agent the answer to the call `toolCallId` of a client's tool, which the run in
@@ -236,12 +279,20 @@ final class AgentRunner {
     /// What the agent is doing, for `oillamp status`.
     String describe() {
         String waiting = queue.isEmpty() ? "" : ", " + queue.size() + " more waiting";
-        return current.map(pending -> "working on " + pending.run().id() + " ("
-                        + pending.run().job().map(job -> "job " + job).orElse("asked") + ")" + waiting)
+        return current.map(pending -> "working on " + pending.run().id() + " (" + causeOf(pending.run()) + ")" + waiting)
                 .orElse(queue.isEmpty() ? "idle" : "starting" + waiting);
     }
 
     boolean busy() { return current.isPresent() || !queue.isEmpty(); }
+
+    /// Why a run was woken, in a word or two, for `status` and the history.
+    private static String causeOf(LampRun run) {
+        return switch (run.cause()) {
+            case LampRun.Cause.Asked _ -> "asked";
+            case LampRun.Cause.JobDue due -> "job " + due.job();
+            case LampRun.Cause.TaskEnded ended -> "task " + ended.task();
+        };
+    }
 
     /// The run in progress, if any. The host-access gate judges a request by this run, because
     /// the session knows which run the agent is in and the agent's own word for it is no fact.
@@ -251,6 +302,7 @@ final class AgentRunner {
     /// the run in progress is saved, for at most [#WIND_DOWN].
     void stop() {
         stopping = true;
+        tasks.stopAll();
         harness.stop();
         look.release();
         // A worker with no run waits for the next one with a timed poll, and would notice
@@ -337,7 +389,7 @@ final class AgentRunner {
                 continue;
             }
             enqueue(new Pending(new LampRun(numberRun(), Optional.of(new LampId.Job(due.id())), due.prompt(), Optional.empty()),
-                    Optional.of(due), Optional.empty(), new CompletableFuture<>()));
+                    new Reason.JobDue(due), new CompletableFuture<>()));
         }
     }
 
@@ -386,6 +438,9 @@ final class AgentRunner {
         return runs.size();
     }
 
+    /// Whether the run is one of the agent's own jobs, which `schedule.max_agent_runs_per_day`
+    /// limits. A run for a background task that ended is not: it goes on with the work of the run
+    /// that started the task.
     private static boolean isAgents(Pending pending) {
         return pending.job().filter(job -> job.author() == LampJobAuthor.AGENT).isPresent();
     }
@@ -500,6 +555,7 @@ final class AgentRunner {
             } finally {
                 next.done().complete(finished);
                 current = Optional.empty();
+                currentConversation = Optional.empty();
             }
         }
     }
@@ -507,8 +563,13 @@ final class AgentRunner {
     private LampEvent.RunFinished perform(Pending pending) {
         LampRun run = pending.run();
         // A prompt that waited may no longer fit its conversation; then it never starts.
-        Optional<LampProblem> conflict = pending.prompt().flatMap(prompt -> PromptCheckUtil.problem(layout, prompt));
-        Result<Optional<Harness.Target>> target = pending.prompt().map(prompt -> PromptCheckUtil.target(layout, prompt))
+        Optional<LampPrompt> placed = switch (pending.reason()) {
+            case Reason.Asked asked -> Optional.of(asked.prompt());
+            case Reason.TaskEnded ended -> Optional.of(LampPrompt.in(ended.task().conversation(), run.prompt()));
+            case Reason.JobDue _ -> Optional.empty();
+        };
+        Optional<LampProblem> conflict = placed.flatMap(prompt -> PromptCheckUtil.problem(layout, prompt));
+        Result<Optional<Harness.Target>> target = placed.map(prompt -> PromptCheckUtil.target(layout, prompt))
                 .orElse(Result.ok(Optional.empty()));
         if (conflict.isEmpty() && target instanceof Result.Err<Optional<Harness.Target>> wrong) conflict = Optional.of(wrong.problems().first());
         if (conflict.isPresent())
@@ -519,15 +580,16 @@ final class AgentRunner {
         // job's: there they would lose their conversation, and count as what the job changed.
         // Before the job is marked as run, so that the schedule's change is the job's. When the
         // save fails, the job's snapshots hold them, as below.
-        if (pending.job().isPresent()) saveChat();
+        if (pending.ownWork()) saveChat();
         Instant started = machine.now();
         ZoneId zone = machine.zone();
         pending.job().ifPresent(job -> startedJob(job, started, zone));
         if (isAgents(pending)) listAgentRun(run.id().value(), started);
+        currentConversation = run.conversation();
         sink.accept(new LampEvent.RunStarted(run));
         // Without the names of its files, which may be a stranger's words and not the person's: the
         // host-access checker takes this for what the person asked.
-        post.accept(new SessionEvent.RunBegan(run.id().value(), run.prompt().isBlank() ? "(a message with files and no text)" : run.prompt()));
+        post.accept(new SessionEvent.RunBegan(run.id().value(), instructionOf(pending)));
 
         History history = new History(layout, historyPolicy, sink);
         try {
@@ -535,7 +597,7 @@ final class AgentRunner {
                 .put(GitObjectUtil.RUN_TRAILER, run.id().value());
         Optional<String> base = Optional.empty();
         // A question is saved with the rest of its chat, unless each one is saved by itself.
-        boolean savedByItself = pending.job().isPresent() || autosave.savesEachQuestion();
+        boolean savedByItself = pending.ownWork() || autosave.savesEachQuestion();
         // Whether the history now holds what the questions before this run changed.
         boolean heldTheChat = false;
         if (savedByItself && autosave.beforeRun()) {
@@ -573,13 +635,17 @@ final class AgentRunner {
         String said = answer.text().strip();
         if (said.length() > ANSWER_KEPT) said = said.substring(0, ANSWER_KEPT) + "\n[…]";
         Association<String, String> after = trailers
-                .put(GitObjectUtil.AUTHOR_TRAILER, pending.job().map(job -> job.author() == LampJobAuthor.AGENT ? "agent" : "user").orElse("user"))
+                .put(GitObjectUtil.AUTHOR_TRAILER, switch (pending.reason()) {
+                    case Reason.Asked _ -> "user";
+                    case Reason.JobDue due -> due.job().author() == LampJobAuthor.AGENT ? "agent" : "user";
+                    case Reason.TaskEnded _ -> "agent";
+                })
                 .put(GitObjectUtil.OUTCOME_TRAILER, outcome);
         if (pending.job().isPresent()) after = after.put(GitObjectUtil.JOB_TRAILER, pending.job().get().id());
         if (base.isPresent()) after = after.put(GitObjectUtil.BASE_TRAILER, base.get());
         Optional<dev.cli.LampId.Conversation.Full> conversation = answer.conversation().map(dev.cli.LampId.Conversation.Full::new).or(run::conversation);
         if (conversation.isPresent()) after = after.put(GitObjectUtil.CONVERSATION_TRAILER, conversation.get().value());
-        String message = run.id() + " (" + run.job().map(job -> "job " + job).orElse("asked") + ") " + outcome
+        String message = run.id() + " (" + causeOf(run) + ") " + outcome
                 + (said.isEmpty() ? "" : "\n\n" + said);
         Optional<LampSave> snapshot = Optional.empty();
         if (!savedByItself) {
@@ -607,6 +673,22 @@ final class AgentRunner {
         } finally {
             history.releaseBase();
         }
+    }
+
+    /// What the host-access checker takes for what the person asked in `pending`. The notice of a
+    /// background task's end holds the end of its output, which the sandbox wrote, so the checker
+    /// is not shown it as the person's words.
+    private static String instructionOf(Pending pending) {
+        return switch (pending.reason()) {
+            case Reason.TaskEnded ended -> noInstructionFor(ended.task());
+            case Reason.Asked _, Reason.JobDue _ ->
+                pending.run().prompt().isBlank() ? "(a message with files and no text)" : pending.run().prompt();
+        };
+    }
+
+    private static String noInstructionFor(LampTask task) {
+        return "(no instruction of the person's: the agent's background task " + task.id()
+             + " ended; the notice holds its output, which came from the sandbox)";
     }
 
     /// What goes with a prompt besides its text. A prompt from a head that brings no state of its
@@ -643,6 +725,9 @@ final class AgentRunner {
     /// whoever has heard of a tool call can count on a host request made after it being judged
     /// with that call among the run's activity.
     private void remember(LampAgentProgress progress, LampId.Run run) {
+        if (progress instanceof LampAgentProgress.ConversationOpened opened
+                && current.map(pending -> pending.run().id().value()).equals(Optional.of(run.value())))
+            currentConversation = Optional.of(opened.conversationId());
         if (progress instanceof LampAgentProgress.ToolCallEnded closed)
             post.accept(new SessionEvent.RunToolCalled(run.value(), closed.call().name(), closed.call().summary()));
         if (progress instanceof LampAgentProgress.ReasoningText thought)
@@ -757,6 +842,97 @@ final class AgentRunner {
     }
 
     // ─── the agent's requests ──────────────────────────────────────────────────────────────
+
+    /// Answers the agent's background task tools, which ask through their socket in the sandbox.
+    /// The session holds the tasks; the tools only forward the agent's calls. Requests:
+    ///
+    /// - `start`, with `command`, `label`, `cwd` and `toolCall`, the agent's `background_start`
+    ///   call: only during a run, whose conversation the task's end goes to;
+    /// - `list`; `output`, with `task` and `lines`; `stop`, with `task`.
+    ///
+    /// The answers are written for the agent to read.
+    Control.Reply answerBackground(Control.Request request) {
+        return switch (request.op()) {
+            case "start" -> startTask(request);
+            case "list" -> Control.Reply.ok().with("text", BackgroundTaskTextUtil.listing(tasks.all()));
+            case "output" -> taskNamed(request).map(task -> {
+                try {
+                    return Control.Reply.ok().with("text", BackgroundTaskTextUtil.output(task,
+                            tasks.output(task.id(), BackgroundTasks.LARGEST_OUTPUT), linesWanted(request)));
+                } catch (IOException unreadable) {
+                    return Control.Reply.failed("the log of " + task.id() + " cannot be read: " + ProblemCatalogUtil.reason(unreadable));
+                }
+            }).orElseGet(() -> noSuchTask(request));
+            case "stop" -> taskNamed(request).flatMap(task -> tasks.stop(task.id()))
+                    .map(task -> Control.Reply.ok().with("text", task.running()
+                            ? "Stopping " + task.id() + ". You will not be told when it has ended."
+                            : task.id() + " is not running: " + BackgroundTaskTextUtil.state(task.state()) + "."))
+                    .orElseGet(() -> noSuchTask(request));
+            default -> Control.Reply.failed("unknown request: " + request.op() + ". The requests here are start, list, output and stop.");
+        };
+    }
+
+    private Control.Reply startTask(Control.Request request) {
+        String command = request.arguments().get("command").orElse("").strip();
+        if (command.isEmpty()) return Control.Reply.failed("Give a command to run in the background.");
+        if (stopping) return Control.Reply.failed("The session is ending, so no task can start.");
+        Optional<Pending> working = current;
+        Optional<LampId.Conversation.Full> conversation = currentConversation;
+        if (working.isEmpty() || conversation.isEmpty())
+            return Control.Reply.failed("A background task can only be started during a run of yours.");
+        LampId.ToolCall toolCall;
+        try {
+            toolCall = new LampId.ToolCall(request.arguments().get("toolCall").orElse(""));
+        } catch (IllegalArgumentException notAnId) {
+            return Control.Reply.failed("say which tool call starts the task");
+        }
+        LampTask task = tasks.start(command, request.arguments().get("label").orElse("").strip(),
+                request.arguments().get("cwd").orElse(""), conversation.get(), working.get().run().id(), toolCall);
+        return Control.Reply.ok().with("task", task.id().value()).with("text", "Started " + task.id()
+                + (task.label().isEmpty() ? "" : " (" + task.label() + ")") + ". It runs in the background; you will be told "
+                + "when it ends, in this conversation. Read its output with background_output(\"" + task.id()
+                + "\"), or stop it with background_stop(\"" + task.id() + "\").");
+    }
+
+    private Optional<LampTask> taskNamed(Control.Request request) {
+        try {
+            return tasks.task(new LampId.Task(request.arguments().get("task").orElse("").strip()));
+        } catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
+        }
+    }
+
+    private static Control.Reply noSuchTask(Control.Request request) {
+        return Control.Reply.failed("There is no task called '" + request.arguments().get("task").orElse("")
+                + "' in this session. background_list lists them.");
+    }
+
+    private static int linesWanted(Control.Request request) {
+        try {
+            return Math.max(1, Math.min(2000, Integer.parseInt(request.arguments().get("lines").orElse("80"))));
+        } catch (NumberFormatException notANumber) {
+            return 80;
+        }
+    }
+
+    /// A task ended. The agent hears of it in the task's conversation: in the run in progress, if
+    /// that works there and still takes messages, or else in a run of its own. Not of a task it
+    /// stopped, nor once the session ends.
+    private void taskEnded(LampTask task) {
+        if (task.state() instanceof LampTask.State.Stopped || stopping) return;
+        String tail;
+        try {
+            tail = tasks.output(task.id(), BackgroundTaskTextUtil.TAIL_IN_NOTICE);
+        } catch (IOException unreadable) {
+            tail = "";
+        }
+        String notice = BackgroundTaskTextUtil.notice(task, tail);
+        if (steerInto(task.conversation(), notice, Tuple.of(dev.cli.LampFile.class), LampPrompt.WhileWorking.STEER,
+                Optional.empty(), noInstructionFor(task)).isPresent()) return;
+        LampRun run = new LampRun(numberRun(), new LampRun.Cause.TaskEnded(task.id()), notice, Optional.of(task.conversation()),
+                Tuple.of(dev.cli.LampFile.class));
+        enqueue(new Pending(run, new Reason.TaskEnded(task), new CompletableFuture<>()));
+    }
 
     /// Answers the agent, which asks through the schedule socket in the sandbox. Every request is
     /// judged by the same rules as the user's, plus the limits on the agent's own jobs; anything

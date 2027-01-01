@@ -68,7 +68,7 @@ class The_Shape_Of_The_Code_Spec extends Specification {
      */
     static final Set<String> VALUE_API = [
             'CliCommand', 'LampId', 'LampEvent', 'LampProblem', 'LampExitStatus', 'LampSave', 'LampSaveKind',
-            'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSubagent',
+            'LampSaveOnBranches', 'LampBranch', 'LampJob', 'LampJobAuthor', 'LampStartupPhase', 'LampStep', 'LampSubagent', 'LampTask',
             'LampSessionStatus', 'LampRun', 'LampRunOutcome', 'LampAgentProgress', 'LampHostAccess',
             'LampHostAccessGuards', 'LampHostRisk', 'LampHostVerdict', 'LampPrompt', 'LampConversation',
             'LampConversationHead', 'LampConversationTags', 'LampSandbox', 'LampWallpaper', 'LampWebPort', 'LampWebPublishing', 'LampAcpConversations',
@@ -399,6 +399,10 @@ class The_Shape_Of_The_Code_Spec extends Specification {
                            // prompt says is decided by WakePromptUtil, and the rules of the
                            // schedule by Schedule, which are both pure.
                            'Harness', 'AgentRunner',
+                           // The agent's background tasks: a process in the sandbox each, and a
+                           // thread that waits for it to end. What the agent reads about them is
+                           // decided by BackgroundTaskTextUtil, which is pure.
+                           'BackgroundTasks',
                            // An application's handle on a lamp: starts the engine's process
                            // and reads its output. It decides nothing about the sandbox.
                            // LampLauncher is how it starts that process, and the commands

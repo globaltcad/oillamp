@@ -527,13 +527,13 @@ public final class Lamp implements AutoCloseable {
             Ran ran = InternalLampUtil.runToEnd(launcher, listeners, new CliCommand.Agent.Prompt.NoWait(directory,
                     new CliCommand.Agent.Prompt.Source.FromStandardInput(prompt)));
             for (LampEvent event : ran.events())
-                if (event instanceof LampEvent.RunAccepted(LampRun run)) {
-                    binding.bind(run.id());
+                if (event instanceof LampEvent.RunAccepted(LampRun run, boolean joined)) {
+                    binding.bind(run.id(), joined);
                     binding.completion().whenComplete((finished, failed) -> bindings.remove(binding));
                     // This program may have stopped reading the session's events meanwhile; then no
                     // event of the run reaches it, and waiting for its end would wait for ever.
                     if (exit.isPresent()) binding.abandon();
-                    return new Handle(run, binding);
+                    return new Handle(run, joined, binding);
                 }
             ran.orThrow();
             throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no run"));
@@ -546,14 +546,18 @@ public final class Lamp implements AutoCloseable {
     /// What [#prompt] returns.
     private final class Handle implements LampRunHandle {
         private final LampRun run;
+        private final boolean joined;
         private final InternalRunBinding binding;
 
-        Handle(LampRun run, InternalRunBinding binding) {
+        Handle(LampRun run, boolean joined, InternalRunBinding binding) {
             this.run = run;
+            this.joined = joined;
             this.binding = binding;
         }
 
         @Override public LampRun run() { return run; }
+
+        @Override public boolean joined() { return joined; }
 
         @Override public java.util.concurrent.CompletionStage<LampEvent.RunFinished> completion() {
             return binding.completion().minimalCompletionStage();

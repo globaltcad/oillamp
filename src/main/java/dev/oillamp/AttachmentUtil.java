@@ -62,7 +62,7 @@ final class AttachmentUtil {
             return Result.ok(new Stored(prompt, files));
         LampTranscript complete = new LampTranscript(history.messages().map(message -> withoutMissing(home, message, brought)));
         return Result.ok(new Stored(new LampPrompt(prompt.text(), new LampPrompt.Placement.Importing(complete, key, tags), prompt.state(),
-                prompt.messageId(), prompt.context(), prompt.clientTools(), prompt.attachments(), prompt.historyFiles(), prompt.acceptsFiles()), files));
+                prompt.messageId(), prompt.context(), prompt.clientTools(), prompt.attachments(), prompt.historyFiles(), prompt.acceptsFiles(), prompt.whileWorking()), files));
     }
 
     private static Result<LampFile> copied(Path home, LampAttachment attachment) {

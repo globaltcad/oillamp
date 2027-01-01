@@ -556,7 +556,7 @@ class Continuing_A_Thread_On_Another_Device_Spec extends Specification {
             assert toolsAreDone.await(20, TimeUnit.SECONDS)
 
         when: 'the laptop sends "And my videos" in the same thread'
-            var refused = laptop.run([threadId: 'thread-1', runId: 'run-2', messages: [
+            var refused = laptop.run([threadId: 'thread-1', runId: 'run-2', forwardedProps: [oillamp: [refuseBusy: true]], messages: [
                     [id: 'user-1', role: 'user', content: 'Sort my photos'], [id: 'user-2', role: 'user', content: 'And my videos']]])
 
         then: 'the server refuses the run with `409`, and gives the reason `busy` in the header `Oillamp-Refusal`'

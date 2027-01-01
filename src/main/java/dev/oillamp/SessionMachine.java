@@ -147,6 +147,8 @@ record SessionMachine(Settings settings) {
             // the run's log is part of the state, and the next state carries it on.
             case SessionEvent.RunBegan began -> remember(state, began.run(), log -> new HostAccess.RunLog(
                     began.run(), began.instruction(), "", Tuple.of(String.class)));
+            case SessionEvent.RunSteered steered -> remember(state, steered.run(), log ->
+                    HostAccess.withInstruction(log, steered.instruction()));
             case SessionEvent.RunToolCalled called -> remember(state, called.run(), log ->
                     HostAccess.withToolCall(log, called.tool(), called.summary()));
             case SessionEvent.RunThought thought -> remember(state, thought.run(), log ->

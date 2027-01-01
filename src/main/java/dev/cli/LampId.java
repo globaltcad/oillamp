@@ -106,6 +106,18 @@ public sealed interface LampId {
         @Override public String toString() { return value; }
     }
 
+    /// The id of a [dev.cli.LampTask], a command the agent runs in the background: `task-` and a
+    /// number, such as `task-3`, unique among the tasks of the lamp's sandbox. The number is also
+    /// in the name of the task's log, `~/.genie/tasks/task-3.log` in the agent's home.
+    record Task(String value) implements LampId {
+        /// @throws IllegalArgumentException for an id that is not `task-` and a number
+        public Task {
+            if (!value.matches("task-[1-9][0-9]{0,8}"))
+                throw new IllegalArgumentException("not an id a task can have: \"" + value + "\"; a task's id is `task-` and a number, such as task-3");
+        }
+        @Override public String toString() { return value; }
+    }
+
     /// The id of a [dev.cli.LampSave], a snapshot of the lamp: 40 hexadecimal characters, as the lamp's
     /// history names it: [Full], the whole id, as Lamp reports it, or [Partial], a beginning of
     /// one, as people type it. Where Lamp takes one, either will do; a [Partial] names the one

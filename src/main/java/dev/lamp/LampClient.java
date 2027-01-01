@@ -259,7 +259,7 @@ public final class LampClient {
 
     private static LampRun accepted(Lamp.Ran ran) throws LampFailedException {
         for (LampEvent event : ran.events())
-            if (event instanceof LampEvent.RunAccepted(LampRun run)) return run;
+            if (event instanceof LampEvent.RunAccepted(LampRun run, boolean _)) return run;
         ran.orThrow();
         throw new LampFailedException(ran.status(), InternalLampUtil.internal("the engine reported no run"));
     }

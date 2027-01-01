@@ -20,7 +20,8 @@ final class PromptCheckUtil {
 
     /// The tools the agent has whatever the lamp: pi's own, and those oillamp's extensions add.
     static final Set<String> AGENT_TOOLS = Set.of("read", "bash", "edit", "write", "grep", "find", "ls",
-            "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state");
+            "run_history", "schedule_add", "schedule_list", "schedule_remove", "replace_shared_state",
+            "background_start", "background_output", "background_stop", "background_list");
     /// The tool the agent has in a run whose client accepts files, see [LampPrompt#acceptingFiles].
     static final String SEND_FILE = "send_file";
 
@@ -74,7 +75,7 @@ final class PromptCheckUtil {
             case Placement.In(LampId.Conversation.Partial beginning) -> Lamp.conversation(layout.root(), beginning)
                     .map(found -> Result.ok(new Resolved(new LampPrompt(prompt.text(), new Placement.In(found.id()), prompt.state(),
                             prompt.messageId(), prompt.context(), prompt.clientTools(), prompt.attachments(), prompt.historyFiles(),
-                            prompt.acceptsFiles()), Optional.of(found.id()))))
+                            prompt.acceptsFiles(), prompt.whileWorking()), Optional.of(found.id()))))
                     .orElseGet(() -> Result.err(ProblemCatalogUtil.noSuchConversation(beginning.value(), layout.root())));
             case Placement.ContinueFrom from -> Result.ok(new Resolved(prompt, Optional.of(from.head().conversationId())));
             case Placement.ForkFrom from -> Result.ok(new Resolved(prompt, Optional.of(from.head().conversationId())));

@@ -23,6 +23,9 @@ final class InternalRunBinding {
     private final CompletableFuture<LampEvent.RunFinished> completion = new CompletableFuture<>();
     private final List<LampEvent> kept = new ArrayList<>();
     private Optional<LampId.Run> run = Optional.empty();
+    /// Whether the prompt joined a run already going on: the observer then hears none of its
+    /// events, which whoever follows that run hears already, and only its end completes this.
+    private boolean joined;
 
     InternalRunBinding(Consumer<LampEvent> observer) {
         this.observer = observer;
@@ -38,9 +41,11 @@ final class InternalRunBinding {
         else if (run.get().equals(of.get())) pass(event);
     }
 
-    /// The engine accepted the run as `id`: hands the observer what came of it so far.
-    synchronized void bind(LampId.Run id) {
+    /// The engine accepted the run as `id`: hands the observer what came of it so far, unless the
+    /// prompt `joined` a run already going on.
+    synchronized void bind(LampId.Run id, boolean joined) {
         run = Optional.of(id);
+        this.joined = joined;
         for (LampEvent event : kept)
             if (runOf(event).filter(id::equals).isPresent() && !completion.isDone()) pass(event);
         kept.clear();
@@ -54,6 +59,10 @@ final class InternalRunBinding {
     }
 
     private void pass(LampEvent event) {
+        if (joined) {
+            if (event instanceof LampEvent.RunFinished finished) completion.complete(finished);
+            return;
+        }
         try {
             observer.accept(event);
         } catch (RuntimeException failed) {

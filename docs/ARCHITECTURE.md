@@ -179,7 +179,7 @@ known lifetime:
 | `<lamp>/.oillamp/schedule.lock` | `ScheduleBook`; held for the moment one change takes | every other change | the lock ends with the process |
 | `<lamp>/.oillamp/history.lock` | `History`; the kernel holds the lock while one save, restore, switch, reset, or start or deletion of a branch runs | every other one of them, which waits for it | the lock ends with the process |
 | `<lamp>/.oillamp/history-read.lock` | `History`; shared by every read of the history, held alone only while a prune deletes | a prune's sweep, which waits for reads in progress | the lock ends with the process |
-| `<lamp>/agent-lamp-<id>/` | the agent; `LampPlanUtil` writes `AGENTS.md`, `.bashrc`, `.pi/agent/extensions/oillamp-conversations.js` with the schedule on, `.pi/agent/extensions/oillamp-schedule.js`, and with host access on,
+| `<lamp>/agent-lamp-<id>/` | the agent; `LampPlanUtil` writes `AGENTS.md`, `.bashrc`, `.pi/agent/extensions/oillamp-conversations.js`, `.pi/agent/extensions/oillamp-background.js`, with the schedule on `.pi/agent/extensions/oillamp-schedule.js`, and with host access on,
 `.pi/agent/extensions/oillamp-host-access.js`, and while `agent_tools.max_parallel_subagents` is above 0, `.pi/agent/extensions/oillamp-subagents.js`; once the sandbox is up, `Harness` writes the session's instructions to `.pi/agent/APPEND_SYSTEM.md` and its model into `.pi/agent/settings.json` | the agent, you | until `oillamp remove` |
 | `$XDG_RUNTIME_DIR/oillamp/<id>/sockets` (a symlink) | `LampPlanUtil.planSkeleton`, every start | every host-side socket path | in memory: gone at reboot, made again next start |
 | `$XDG_RUNTIME_DIR/oillamp/<id>/run/*.sock` | `Supervisor` (relays, control socket) | `oillamp stop/status/view/shell`, the shell window | deleted at shutdown; a killed supervisor leaves them |
@@ -219,7 +219,8 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
 │   ├── skill-repositories/      those repositories as last pulled, bare; never attached
 │   ├── image/context/           the image build files, extracted from the jar before a build
 │   ├── sockets/                 not attached itself; each directory below is, on its own
-│   │   ├── host/                you;        proxy.sock, model.sock, fwd-*.sock, schedule.sock, desktop.sock,
+│   │   ├── host/                you;        proxy.sock, model.sock, fwd-*.sock, schedule.sock,
+│   │   │                        background.sock, desktop.sock,
 │   │   │                        host-access.sock (only while host access is on);
 │   │   │                        read-only in the container
 │   │   ├── infra/               infra user; vnc.sock, ready.json, web-*.sock
@@ -249,7 +250,9 @@ session log**: what it reports exists only in the terminal it runs in, apart fro
     │   ├── APPEND_SYSTEM.md     added to pi's system prompt; with instructions, the session
     │   │                        writes them, replacing what was there
     │   └── extensions/
-    │       ├── oillamp-conversations.js   moving within a conversation; written each session
+    │       ├── oillamp-conversations.js   moving within a conversation and steering message ids;
+    │       │                              written each session
+    │       ├── oillamp-background.js      the background task tools; written each session
     │       ├── oillamp-schedule.js        the scheduling tools; written each session while the
     │       │                              schedule is on
     │       ├── oillamp-subagents.js       the spawn_agents tool; written each session while
@@ -1106,7 +1109,7 @@ the container, and the next start cleans up the rest.
 | `{"op":"model","model":…[,"key":…]}` | `{"ok":true,"model":…}`: every run from the next one on is answered by that model, as with `--model`; the run in progress keeps its own. With `key`, the model relay and the host-access checker send that key to the same service from their next request on (`AgentRunner.useKey`). `oillamp agent <dir> model [--model-key-env <name>]` and `CliCommand.Agent.Model` send it; the asking process reads the variable, so the key never is an argument |
 | `{"op":"instructions","text":…}` | `{"ok":true}`: the text replaces the session's instructions in `APPEND_SYSTEM.md`, as with `--instructions-env`, and pi holds it from the next run on; the run in progress keeps its own. `oillamp agent <dir> instructions` and `CliCommand.Agent.Instructions` send it |
 | `{"op":"schedule-changed"}` | `{"ok":true}`, and the session looks at the schedule now rather than at its next half minute |
-| `{"op":"follow"}` | `{"ok":true}`, then every event of the session as a line of JSON, until the session ends and closes the connection. The first lines catch up: `SessionOpened`, the last `SessionStateChanged`, the run in progress from its `RunStarted` (with its text pieces joined), a `RunQueued` for each run waiting, and an `AgentStatus`, which ends the catch-up. `oillamp follow` prints them |
+| `{"op":"follow"}` | `{"ok":true}`, then every event of the session as a line of JSON, until the session ends and closes the connection. The first lines catch up: `SessionOpened`, the last `SessionStateChanged`, the run in progress from its `RunStarted` (with its text pieces joined), a `RunQueued` for each run waiting, and an `AgentStatus`, which names the background tasks that still run and ends the catch-up. `oillamp follow` prints them |
 
 `status` also answers `"agent"`: `idle`, or which run the agent is working on and how many wait;
 and `"agent_status"`, the same as an `AgentStatus` event in JSON.
@@ -1183,7 +1186,16 @@ many models pi offers and the most alike. `Lamp.models` asks Eden AI for `?view=
 names pi-edenai gives pi, and reads either shape of list.
 
 `prompt` sends the question, and the harness reads events until `agent_settled`, which means pi
-will not continue by itself (`agent_end` can be followed by retries). Along the way it reports
+will not continue by itself (`agent_end` can be followed by retries). While a run is going on, a
+`LampPrompt.WithWhileWorking.STEER` or `FOLLOW_UP` message for the same conversation is sent to pi
+as its `steer` or `follow_up` command, through `Harness.steer`, and joins this run; each first tells
+`oillamp-conversations.js` with `/oillamp-message-id` which id to save it under. `follow` sends them
+itself, between two events, and only until pi settles: one that comes later is not taken, and the
+prompt is queued as a run of its own. One pi was sent but settled before taking in, because it came
+after pi's last look at its queue, is taken out of pi's queue with `clear_queue`, and the run goes on
+with it through `/oillamp-continue`, so that it never lands in the next conversation pi opens. A
+prompt that joined a run reports that run's id, and its observer hears none of the run's events;
+whoever follows the run hears them already, the message among them. Along the way it reports
 `RunProgress` events: each `text_delta` and `thinking_delta`, each tool as it starts and ends, each
 complete message, and each retry. The last assistant message is the answer; its `stopReason` says
 whether it failed. When it failed, the run does not end at once: up to three model requests in a row
@@ -1195,7 +1207,8 @@ limit from a refusal that states it, and before a later request to that model re
 with a text note so that only the newest images within the limit remain. It never assumes a limit
 the model has not stated. An extension's question
 (`extension_ui_request` for `confirm`, `select`, `input`, `editor`) is answered with "cancelled", since no one is there to answer during a run.
-When the time is up, someone cancels the run, or the session is ending, it sends `abort` and waits
+When the time is up, someone cancels the run, or the session is ending, it sends `clear_queue`
+before `abort` (so pi does not continue with steered messages), and waits
 30 s for pi to settle;
 then it ends pi, and the next run starts a new one. If pi dies, the run fails with pi's last error
 lines (`OIL-SCHEDULE-005`), and the next run starts it again.
@@ -1269,7 +1282,7 @@ events go to the process that holds the session: `oillamp at`'s terminal, or the
 `Lamp` that started it. `oillamp agent <dir> cancel [<run>]` (and `Lamp.cancel`) stops
 the run in progress, which then ends as `CANCELLED` and is saved like any run, or takes a waiting
 run off the queue before the agent sees it. `oillamp status` includes an `AgentStatus` event: the
-run in progress and the runs waiting.
+run in progress, the runs waiting and the background tasks that still run.
 
 **Conversations** are pi's session files in `~/.pi/agent/sessions/<folder>/`, one per
 conversation: a header with its id, then one entry per line, each naming the one before it. So a
@@ -1350,6 +1363,24 @@ current branch only: the agent remembers the state it is in). Replies have a
 directory each session, turns these into the tools `schedule_add`, `schedule_list`,
 `schedule_remove` and `run_history`. It checks nothing itself: the host decides. `AGENTS.md` gets
 a section on the tools, the limits and the notes.
+
+**Background tasks.** The session runs the agent's background tasks; the sandbox only asks. Every
+session writes `src/main/resources/agent/oillamp-background.js`, which gives pi the tools
+`background_start`, `background_output`, `background_stop` and `background_list`. They keep no
+state: each forwards its call over `sockets/host/background.sock` to `AgentRunner.answerBackground`,
+as the schedule tools do. `BackgroundTasks` holds the session's tasks in memory, one sealed state
+each (running, stopping, ended). It runs each in the sandbox through ssh, as it runs pi: a small
+shell wrapper starts the command in a process group of its own, writes its output to
+`~/.genie/tasks/task-<n>.log`, says `oillamp-exit <status>` when it ends, and stops the process group
+when the session asks or its connection closes, so no task outlives the session. A task starts
+only during a run, in that run's conversation. Each change is reported as
+`LampEvent.TaskChanged`, and `AgentStatus` lists the tasks that still run, for a program that joins
+later. When a task ends by itself, `AgentRunner.taskEnded` steers the notice into the run in
+progress if that works in the task's conversation, or else queues a run there whose
+`LampRun.cause` is `TaskEnded`. That run goes on with the work of the run that started the task, so
+neither `schedule.max_agent_runs_per_day` nor the schedule's switch limits it. The host-access
+checker is not shown the notice as the person's instruction: it holds the task's output, which the
+sandbox wrote. A task the agent stopped does not wake it.
 
 Everything the agent wrote that reaches your terminal, its answers and its jobs' prompts, is
 printed with escape sequences and control characters removed.

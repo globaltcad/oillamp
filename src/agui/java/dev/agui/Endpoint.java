@@ -613,7 +613,26 @@ final class Endpoint implements HttpHandler {
 
         Set<String> owed = running.map(RunFeed::owedByClient).orElse(Set.of());
         if (running.isPresent() && owed.isEmpty()) {
-            busy(exchange, origin);
+            if (input.options().refuseBusy()) {
+                busy(exchange, origin);
+                return;
+            }
+            try {
+                LampConversation threadConversation = conversation.or(() -> conversation(lamp, input.threadId()))
+                        .orElseThrow(() -> new IllegalArgumentException("the thread's conversation has not begun yet; send the message again in a moment"));
+                LampPrompt steering = RunPlan.steerPrompt(input, threadConversation, id -> kept(lamp, id));
+                RunFeed.Follower follower = running.get().steer(input.runId(), observer -> lamp.prompt(steering, observer),
+                        tellPerson(input), input.options().watchesDesktop()).orElse(null);
+                if (follower == null) {
+                    busy(exchange, origin);
+                    return;
+                }
+                stream(exchange, origin, input, running.get(), follower, here);
+            } catch (IllegalArgumentException unusable) {
+                respond(exchange, 400, String.valueOf(unusable.getMessage()), origin);
+            } catch (LampFailedException refused) {
+                respond(exchange, statusFor(refused), refused.problem().whatHappened(), origin);
+            }
             return;
         }
         switch (RunPlan.of(input, conversation, owed, id -> kept(lamp, id))) {

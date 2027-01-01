@@ -275,7 +275,7 @@ final class LampDirSetupUtil {
         if (context.dryRun())
             return LampPlanUtil.planSession(layout, "(generated client key)", "(generated host key)",
                     "(rendered per session)", "(rendered per session)", "(rendered per session)",
-                    "(rendered per session)",
+                    "(rendered per session)", "(the background task tools)",
                     config.schedule().enabled() ? Optional.of("(the scheduling tools)") : Optional.empty(),
                     config.hostAccess().enabled() ? Optional.of("(the host tools)") : Optional.empty(),
                     config.agentTools().subagents() ? Optional.of("(the subagent tool)") : Optional.empty(),
@@ -305,6 +305,7 @@ final class LampDirSetupUtil {
                 RuntimeEnvFileUtil.renderAgentEnvironment(config.environment()),
                 AgentGuideUtil.render(config, workspaceSource.isPresent()),
                 AgentGitConfigUtil.render(gitAuthor(machine, context, config.git(), layout)),
+                AgentGuideUtil.backgroundTools(),
                 config.schedule().enabled()
                         ? Optional.of(AgentGuideUtil.scheduleTools())
                         : Optional.empty(),

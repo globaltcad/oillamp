@@ -57,6 +57,7 @@ final class CliCommandParserUtil {
         boolean all = false;
         boolean delete = false;
         boolean promptFromInput = false;
+        boolean steer = false;
         // The value of each option in VALUE_OPTIONS that was given, given either as `--open=x` or
         // as the argument after it; pending is the option still waiting for its value.
         Association<String, String> values = Association.between(String.class, String.class);
@@ -106,6 +107,7 @@ final class CliCommandParserUtil {
                 case "--all"           -> all = true;
                 case "--delete"        -> delete = true;
                 case "--prompt-stdin"  -> promptFromInput = true;
+                case "--steer"         -> steer = true;
                 // The way most programs are asked, beside `oillamp help` and `oillamp version`.
                 case "--help", "-h"    -> { return Result.ok(new Parsed(new Help(), presentation)); }
                 case "--version"       -> { return Result.ok(new Parsed(new Version(), presentation)); }
@@ -486,7 +488,7 @@ final class CliCommandParserUtil {
                 Optional<String> after = values.get("--after");
                 Optional<String> insteadOf = values.get("--instead-of");
                 if (promptFromInput) {
-                    if (rest.size() > 1 || in.isPresent() || after.isPresent() || insteadOf.isPresent())
+                    if (rest.size() > 1 || in.isPresent() || after.isPresent() || insteadOf.isPresent() || steer)
                         yield Result.err(ProblemCatalogUtil.usage(
                                 "with --prompt-stdin, the whole prompt comes on standard input, and nothing else is given",
                                 usageOf(asWritten)));
@@ -501,17 +503,23 @@ final class CliCommandParserUtil {
                 if (after.isPresent() && insteadOf.isPresent())
                     yield Result.err(ProblemCatalogUtil.usage(
                             "a message goes either after the agent's or instead of a message to the agent, not both", usageOf(asWritten)));
+                if (steer && (in.isEmpty() || after.isPresent() || insteadOf.isPresent()))
+                    yield Result.err(ProblemCatalogUtil.usage(
+                            "--steer joins the run in progress in the conversation --in names; it cannot be combined with --after or --instead-of",
+                            usageOf(asWritten)));
                 Path lamp = Path.of(rest.first());
                 String message = rest.get(1);
                 boolean waitForAnswer = wait;
+                var how = steer ? dev.cli.LampPrompt.WhileWorking.STEER : dev.cli.LampPrompt.WhileWorking.QUEUE;
                 if (in.isEmpty())
-                    yield Result.ok(prompted(lamp, new CliCommand.Agent.Prompt.Source.Given(message, new CliCommand.Agent.Prompt.Placement.Fresh()), wait));
+                    yield Result.ok(prompted(lamp, new CliCommand.Agent.Prompt.Source.Given(message,
+                            new CliCommand.Agent.Prompt.Placement.Fresh(), how), wait));
                 yield conversationNamed(in.get(), asWritten).<CliCommand>map(conversation -> {
                     CliCommand.Agent.Prompt.Placement placement =
                             after.isPresent()     ? new CliCommand.Agent.Prompt.Placement.After(conversation, after.get())
                           : insteadOf.isPresent() ? new CliCommand.Agent.Prompt.Placement.InsteadOf(conversation, insteadOf.get())
                           :                         new CliCommand.Agent.Prompt.Placement.In(conversation);
-                    return prompted(lamp, new CliCommand.Agent.Prompt.Source.Given(message, placement), waitForAnswer);
+                    return prompted(lamp, new CliCommand.Agent.Prompt.Source.Given(message, placement, how), waitForAnswer);
                 });
             }
             case "agent model" -> {
@@ -600,10 +608,10 @@ final class CliCommandParserUtil {
                 // `agent <dir>` with no action: every option of an action, so that what is missing
                 // is the action, not the option.
                 .put("agent",      ValueSet.of("--cron", "--at", "--expires", "--in", "--after", "--instead-of",
-                                               "--no-wait", "--prompt-stdin", "--instructions-env", "--failed",
+                                               "--no-wait", "--prompt-stdin", "--steer", "--instructions-env", "--failed",
                                                "--run", "--model-key-env", "--embedded"))
                 .put("agent schedule", ValueSet.of("--cron", "--at", "--expires", "--embedded"))
-                .put("agent prompt",   ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--embedded"))
+                .put("agent prompt",   ValueSet.of("--in", "--after", "--instead-of", "--no-wait", "--prompt-stdin", "--steer", "--embedded"))
                 .put("agent cancel",   ValueSet.of("--embedded"))
                 .put("agent model",    ValueSet.of("--model-key-env", "--embedded"))
                 .put("agent instructions", ValueSet.of("--instructions-env", "--embedded"))
@@ -877,11 +885,13 @@ final class CliCommandParserUtil {
                     this by itself. The setting is how far the history may grow beyond its
                     first snapshot, on all branches together. The snapshots saved longest ago
                     go first; every branch's newest snapshot is kept.
-              agent <dir> prompt [--in <conversation> [--after <message> | --instead-of <message>]] [--no-wait] "<message>"
+              agent <dir> prompt [--in <conversation> [--steer] [--after <message> | --instead-of <message>]] [--no-wait] "<message>"
                     Wake the agent in a running session with a message, and print its answer.
-                    If it is busy, the message waits its turn.
+                    If it is busy, the message waits its turn, unless --steer joins the run.
                       --in            continue that conversation where it stands, instead of
                                       starting a new one; `agent <dir> conversations` lists them
+                      --steer         join the run in progress in that conversation, instead of
+                                      waiting for it to end
                       --after         continue after that message of the agent's, such as an
                                       earlier answer
                       --instead-of    send this instead of that message to the agent, leaving

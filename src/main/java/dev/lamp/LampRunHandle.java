@@ -32,6 +32,13 @@ public interface LampRunHandle {
     /// The run, with the id its events carry.
     LampRun run();
 
+    /// Whether the prompt joined a run that was already going on in its conversation, rather
+    /// than starting a run of its own: then [#run()] is the run it joined, and [#completion()] and
+    /// [#awaitEnd()] complete with that run's end. The observer given to [Lamp#prompt] hears none
+    /// of that run's events then: whoever follows the run hears them already, the message among
+    /// them, as a [dev.cli.LampAgentProgress.MessageToAgent].
+    default boolean joined() { return false; }
+
     /// Completes with the run's [LampEvent.RunFinished] after the observer received it. An
     /// observer that throws does not change the result.
     CompletionStage<LampEvent.RunFinished> completion();

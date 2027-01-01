@@ -766,6 +766,12 @@ final class Supervisor {
                 scheduleDesk = Optional.of(schedule);
             }
 
+            // The agent's background task tools ask the session, which runs the tasks.
+            Result<Control.Server> backgroundDesk = Control.Server.open(layout.backgroundSocket(), runs::answerBackground);
+            if (backgroundDesk instanceof Result.Err<Control.Server>(Tuple<LampProblem> problems)) return abandon(problems, opened);
+            Control.Server background = ((Result.Ok<Control.Server>) backgroundDesk).value();
+            opened = opened.add(background::close);
+
             Tuple<LampProblem> warnings = Tuple.of(LampProblem.class);
 
             // The way out to the host. Every request on it passes the lamp's guards, and its effect
@@ -1627,6 +1633,7 @@ final class Supervisor {
                     yield Control.Reply.refused(queued.problems().first());
                 // Answered at once, for an application that follows the run on the session's events.
                 if (request.flag("no_wait")) yield Control.Reply.ok().with("run", taken.run().id().value())
+                        .with("joined", String.valueOf(taken.joined()))
                         .with("files", AttachmentUtil.filesAsText(taken.run().files()));
                 try {
                     LampEvent.RunFinished finished = taken.done().get();

@@ -71,7 +71,10 @@ final class RunFeed {
     /// One client's connection to the feed: the events it is still to be sent, the last of its
     /// AG-UI run included.
     static final class Follower {
+        private final String runId;
         private final LinkedBlockingQueue<AgUiEvent> events = new LinkedBlockingQueue<>();
+
+        Follower(String runId) { this.runId = runId; }
 
         /// The next event, or empty when none came within `quiet`.
         Optional<AgUiEvent> next(Duration quiet) throws InterruptedException {
@@ -122,7 +125,7 @@ final class RunFeed {
     Follower start(LampRunStarter run) throws IOException, InterruptedException, LampFailedException {
         Follower follower;
         synchronized (this) {
-            follower = follow(List.of(started()));
+            follower = follow(List.of(started()), ((Phase.Working) phase).runId());
         }
         begin(run);
         return follower;
@@ -161,13 +164,18 @@ final class RunFeed {
         events.add(written.getFirst());
         stateEvent(state).ifPresent(events::add);
         events.addAll(written.subList(1, written.size()));
+        String runId = switch (phase) {
+            case Phase.Working working -> working.runId();
+            case Phase.AwaitingClient waiting -> waiting.runId();
+            case Phase.Over _ -> throw new IllegalStateException("the run is over");
+        };
         if (phase instanceof Phase.AwaitingClient waiting) {
             events.add(waiting.end());
-            Follower toldAll = new Follower();
+            Follower toldAll = new Follower(runId);
             toldAll.events.addAll(events);
             return Optional.of(toldAll);
         }
-        return Optional.of(follow(events));
+        return Optional.of(follow(events, runId));
     }
 
     /// The calls of the client's tools the agent waits for a client to answer.
@@ -190,9 +198,34 @@ final class RunFeed {
         Translation.Given given = translation.given(results);
         translation = given.after();
         messages.add(results);
-        Follower follower = follow(List.of(started()));
+        Follower follower = follow(List.of(started()), runId);
         given.answerNow().ifPresent(this::answer);
         return Optional.of(follower);
+    }
+
+    /// Joins the run in progress with a message the person sent, as the AG-UI run `runId`, and
+    /// follows it. Empty when the agent no longer works on the run, which then did not take the
+    /// message. The lamp queued it as a run of its own then, which nothing here follows, and the
+    /// client is told the thread is busy and sends it again: so that run is taken back.
+    ///
+    /// The feed follows the lamp run already; the joined prompt's observer hears none of its
+    /// events ([LampRunHandle#joined()]).
+    Optional<Follower> steer(String runId, LampRunStarter run, Runnable tellPerson, boolean watchesDesktop)
+            throws IOException, InterruptedException, LampFailedException {
+        synchronized (this) {
+            if (!(phase instanceof Phase.Working)) return Optional.empty();
+        }
+        LampRunHandle handle = run.start(_ -> { });
+        if (!handle.joined()) {
+            handle.cancel();
+            return Optional.empty();
+        }
+        synchronized (this) {
+            if (!(phase instanceof Phase.Working)) return Optional.empty();
+            this.tellPerson = tellPerson;
+            this.watchesDesktop = watchesDesktop;
+            return Optional.of(follow(List.of(new AgUiEvent.RunStarted(threadId, runId)), runId));
+        }
     }
 
     /// The agent asks the person to look at its desktop, saying it shows `what`. The followers of
@@ -320,17 +353,27 @@ final class RunFeed {
         return new AgUiEvent.RunStarted(threadId, runId);
     }
 
-    private Follower follow(List<AgUiEvent> first) {
-        Follower follower = new Follower();
+    private Follower follow(List<AgUiEvent> first, String runId) {
+        Follower follower = new Follower(runId);
         follower.events.addAll(first);
         followers.add(follower);
         return follower;
     }
 
     /// Sends every follower `events`; those that had the last event of their run are followers no
-    /// longer.
+    /// longer. When a follower joined an ongoing lamp run as its own AG-UI run, the terminal
+    /// event carries that follower's run id.
     private void send(List<AgUiEvent> events) {
-        for (Follower follower : followers) follower.events.addAll(events);
+        for (Follower follower : followers) {
+            for (AgUiEvent event : events) {
+                AgUiEvent forFollower = event;
+                if (event instanceof AgUiEvent.RunFinished finished && !finished.runId().equals(follower.runId))
+                    forFollower = new AgUiEvent.RunFinished(finished.threadId(), follower.runId, finished.pendingToolCallIds());
+                else if (event instanceof AgUiEvent.RunCancelled cancelled && !cancelled.runId().equals(follower.runId))
+                    forFollower = new AgUiEvent.RunCancelled(cancelled.threadId(), follower.runId);
+                follower.events.add(forFollower);
+            }
+        }
         if (events.stream().anyMatch(AgUiEvent::endsTheRun)) followers.clear();
     }
 

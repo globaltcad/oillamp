@@ -31,6 +31,8 @@ final class Turn {
     private final Prompt prompt;
     private Translation translation;
     private State state = new State.NotAccepted();
+    /// The lamp run this turn owns, once accepted, even after the turn was stopped.
+    private Optional<dev.cli.LampId.Run> owningRun = Optional.empty();
     /// The thread that prepares the run, while stopping the turn may interrupt it.
     private Optional<Thread> preparing = Optional.empty();
 
@@ -87,6 +89,7 @@ final class Turn {
     void accepted(LampRunHandle accepted) {
         boolean stopNow;
         synchronized (this) {
+            owningRun = Optional.of(accepted.run().id());
             stopNow = state instanceof State.StoppedBeforeAccepted;
             state = stopNow ? new State.Stopped() : new State.Running(accepted);
         }
@@ -142,6 +145,9 @@ final class Turn {
     }
 
     synchronized boolean isStopped() { return state instanceof State.StoppedBeforeAccepted || state instanceof State.Stopped; }
+
+    /// The lamp run this turn owns, once the lamp accepted it.
+    synchronized Optional<dev.cli.LampId.Run> runId() { return owningRun; }
 
     /// The id of the call of `tool` that the agent waits for the result of; empty when there is none,
     /// or several, which nothing tells apart.

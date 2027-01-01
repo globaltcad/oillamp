@@ -26,6 +26,7 @@ import dev.lamp.Lamp
 import dev.cli.LampWebPort
 import dev.cli.LampWebPublishing
 import dev.cli.LampRun
+import dev.cli.LampTask
 import dev.cli.LampRunOutcome
 import dev.cli.LampAgentProgress
 import dev.cli.LampHostAccess
@@ -111,6 +112,8 @@ class The_Event_Wire_Format_Spec extends Specification {
     static final LampWebPort LEGACY_WEB_PORT = new LampWebPort('opencode', 4096, 46457,
             URI.create('http://5vjhpyiq.localhost:46457/'), '')
 
+    static final LampTask TASK = new LampTask(new LampId.Task('task-3'), new LampId.Conversation.Full('01a0ec69-de1c'),
+            new LampId.Run('run-13'), new LampId.ToolCall('call-7'), 'npm test', 'tests', new LampTask.State.Running())
     static final LampRun RUN = new LampRun(new LampId.Run('run-12'), Optional.of(new LampId.Job('job-3')), 'Check the build', Optional.empty())
 
     /** One of every kind of event, with every optional part both present and absent somewhere. */
@@ -240,6 +243,12 @@ class The_Event_Wire_Format_Spec extends Specification {
                     new dev.cli.LampSubagent('docs', dev.cli.LampSubagent.State.FAILED, '', 0, 0L, Optional.of('429 rate limited'))))),
             new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.empty())), Tuple.of(LampRun, RUN)),
             new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun)),
+            new LampEvent.AgentStatus(Optional.empty(), Tuple.of(LampRun), Tuple.of(LampTask, TASK)),
+            new LampEvent.TaskChanged(TASK),
+            new LampEvent.TaskChanged(TASK.in(new LampTask.State.Exited(2))),
+            new LampEvent.TaskChanged(TASK.in(new LampTask.State.Lost('the connection broke'))),
+            new LampEvent.RunStarted(new LampRun(new LampId.Run('run-14'), new LampRun.Cause.TaskEnded(TASK.id()),
+                    '[oillamp] Background task task-3 finished successfully.', Optional.of(TASK.conversation()), Tuple.of(dev.cli.LampFile))),
             new LampEvent.AgentStatus(Optional.of(new LampEvent.AgentStatus.Current(RUN, Optional.of(
                     new LampAgentProgress.ClientToolWaiting(new LampId.ToolCall('call-1'), 'pick_date', Instant.parse('2026-12-06T10:15:30Z'))))), Tuple.of(LampRun)),
             new LampEvent.Conversations(Tuple.of(dev.cli.LampConversation, CONVERSATION)),

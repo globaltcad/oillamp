@@ -1601,7 +1601,8 @@ final class CommandExecutionUtil {
             }
             var accepted = ((Result.Ok<Control.Reply>) taken).value().values();
             context.sink().accept(new LampEvent.RunAccepted(new LampRun(new dev.cli.LampId.Run(accepted.get("run").orElse("run")),
-                    Optional.empty(), prompt.text(), resolved.conversation(), AttachmentUtil.filesFromText(accepted.get("files").orElse("")))));
+                    Optional.empty(), prompt.text(), resolved.conversation(), AttachmentUtil.filesFromText(accepted.get("files").orElse(""))),
+                    Boolean.parseBoolean(accepted.get("joined").orElse("false"))));
             return LampExitStatus.SUCCESS;
         }
         context.sink().accept(new LampEvent.Info("run", "prompting the agent; its answer comes once it is done, which can take a while"));
@@ -1661,16 +1662,17 @@ final class CommandExecutionUtil {
             case CliCommand.Agent.Prompt.Placement.After after -> Optional.of(after.conversation());
             case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> Optional.of(insteadOf.conversation());
         };
-        if (conversation.isEmpty()) return Result.ok(dev.cli.LampPrompt.fresh(message));
+        if (conversation.isEmpty()) return Result.ok(dev.cli.LampPrompt.fresh(message).withWhileWorking(given.whileWorking()));
         Optional<dev.cli.LampConversation> found = dev.lamp.Lamp.conversation(lamp, conversation.get());
         if (found.isEmpty()) return Result.err(ProblemCatalogUtil.noSuchConversation(conversation.get().value(), lamp));
-        return switch (given.placement()) {
+        Result<dev.cli.LampPrompt> placed = switch (given.placement()) {
             case CliCommand.Agent.Prompt.Placement.After after -> headOf(found.get(), after.message(), true, lamp)
                     .map(head -> dev.cli.LampPrompt.forkFrom(head, message));
             case CliCommand.Agent.Prompt.Placement.InsteadOf insteadOf -> headOf(found.get(), insteadOf.message(), false, lamp)
                     .map(head -> dev.cli.LampPrompt.insteadOf(head, message));
             default -> Result.ok(dev.cli.LampPrompt.in(found.get().id(), message));
         };
+        return placed.map(prompt -> prompt.withWhileWorking(given.whileWorking()));
     }
 
     /// Where `entry`, the message `--after` (when `after`) or `--instead-of` names, stands in

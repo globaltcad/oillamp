@@ -384,7 +384,8 @@ class Working_With_Any_AG_UI_Client_Spec extends Specification {
             assert prompts.poll(10, TimeUnit.SECONDS) == 'Find a cake recipe'
 
         and: 'the phone\'s run "Without nuts", which the server refused'
-            assert phone.run([threadId: 'thread-1', runId: 'run-2', messages: [cake, nuts]]).status == 409
+            assert phone.run([threadId: 'thread-1', runId: 'run-2', forwardedProps: [oillamp: [refuseBusy: true]],
+                    messages: [cake, nuts]]).status == 409
 
         when: 'the agent is done, and the phone sends "And for six people" after the answer and the refused message'
             mayFinish.countDown()

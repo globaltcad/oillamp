@@ -442,6 +442,8 @@ final class ConsoleRenderer {
             }
             // `status` prints the same as text; this is its form for applications.
             case LampEvent.AgentStatus ignored -> { }
+            case LampEvent.TaskChanged changed -> printLine(area("task") + dim("· " + changed.task().id() + " "
+                    + BackgroundTaskTextUtil.state(changed.task().state()) + ": " + shortened(changed.task().command(), 100)));
             case LampEvent.Conversations listed -> printLine(listing(listed.conversations()));
             case LampEvent.ConversationShown shown -> printLine(describe(shown.conversation()));
             // What the agent asked for on this machine, and what the checker said. It is printed
@@ -547,7 +549,11 @@ final class ConsoleRenderer {
 
     /// What woke the agent: a job, or someone asking.
     private static String describe(LampRun run) {
-        return run.job().map(job -> "job " + job).orElse("asked");
+        return switch (run.cause()) {
+            case LampRun.Cause.Asked _ -> "asked";
+            case LampRun.Cause.JobDue due -> "job " + due.job();
+            case LampRun.Cause.TaskEnded ended -> ended.task() + " ended";
+        };
     }
 
     /// One line of text someone wrote, such as a job's prompt, which the agent may have written:

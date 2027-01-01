@@ -241,6 +241,7 @@ final class LampPlanUtil {
     ///                        variables, which only the agent's shells read
     /// @param agentGuide      the guide the agent reads as `~/AGENTS.md`
     /// @param gitConfig       the agent's git identity, see [AgentGitConfigUtil]
+    /// @param backgroundTools the pi extension with the agent's background task tools
     /// @param scheduleTools   the pi extension with the agent's scheduling tools, or empty when
     ///                        the schedule is off and the agent should have none
     /// @param hostAccessTools the pi extension with the agent's host tools, or empty when host
@@ -256,6 +257,7 @@ final class LampPlanUtil {
                                     String environment,
                                     String agentGuide,
                                     String gitConfig,
+                                    String backgroundTools,
                                     Optional<String> scheduleTools,
                                     Optional<String> hostAccessTools,
                                     Optional<String> subagentTools,
@@ -284,6 +286,9 @@ final class LampPlanUtil {
         steps = steps.add(new Step.WriteIntoAgentHome(layout.agentDir(), layout.conversationTools(),
                 AgentGuideUtil.conversationTools(),
                 "a question asked after an earlier entry of a conversation cannot be placed there"));
+        // Always there: the agent needs a way to start work that outlives its turn.
+        steps = steps.add(new Step.WriteIntoAgentHome(layout.agentDir(), layout.backgroundTools(), backgroundTools,
+                "the agent cannot start background tasks in this session"));
         // Rewritten every session, like the guide, so that it always matches this oillamp. The
         // agent could change it, but it only asks the host, which decides.
         steps = steps.add(scheduleTools.<Step>map(tools -> new Step.WriteIntoAgentHome(layout.agentDir(),

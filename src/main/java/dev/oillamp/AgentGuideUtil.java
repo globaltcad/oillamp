@@ -427,6 +427,7 @@ final class AgentGuideUtil {
 
         out.append(webSection(config.web()));
 
+        out.append(backgroundSection());
         if (config.agentTools().subagents()) out.append(subagentSection(config.agentTools().maxParallelSubagents()));
         if (config.schedule().enabled()) out.append(scheduleSection(config.schedule()));
         if (config.hostAccess().enabled()) out.append(hostAccessSection(config.hostAccess()));
@@ -516,8 +517,8 @@ final class AgentGuideUtil {
               under `~/.genie/worktrees/`, made before you start them, and merge their work after.
             - Subagents share this desktop, the network and the model's rate limits with you. Keep
               the desktop for yourself; give them work in the shell.
-            - Subagents have no tools to start subagents of their own, to add jobs to the
-              schedule or to reach the user's computer, and they leave `~/.genie` to you: what
+            - Subagents have no tools to start subagents of their own, to start background tasks,
+              to add jobs to the schedule or to reach the user's computer, and they leave `~/.genie` to you: what
               they found worth keeping is in their reports.
             - Each subagent is a `pi` process of its own, which takes memory: many at once can
               reach this sandbox's memory limit.
@@ -525,7 +526,34 @@ final class AgentGuideUtil {
             """.formatted(maxParallel);
     }
 
-        /// How the agent works on a schedule, for a lamp that has one: the tools, the rules the host
+        /// How the agent runs long work in the background, and how it is told when it ends.
+    private static String backgroundSection() {
+        return """
+            ## Long-running work and background tasks
+
+            A tool call blocks your turn until it returns. To run something that takes long, such as
+            a build, a test suite, a server or a GUI application, use the background tools instead
+            of waiting inside a turn:
+
+            | Tool | What it does |
+            |---|---|
+            | `background_start` | start a shell command detached from this turn; returns its id at once |
+            | `background_output` | read the tail of its output, and whether it is running or how it ended |
+            | `background_stop` | stop it, with its process group |
+            | `background_list` | list this sandbox's background tasks |
+
+            A background task keeps running after you finish your turn, so the user can keep
+            chatting with you meanwhile. oillamp runs it, and its output goes to
+            `~/.genie/tasks/<id>.log`. When it ends, you are told in the same conversation: if
+            you are still working there, the notice joins your current turn; if you have
+            finished, oillamp wakes you in a new run with the notice and a tail of its output.
+            Check `background_output` for the rest. Tasks last until the session ends. Use the
+            foreground `bash` tool only for short commands that end on their own.
+
+            """;
+    }
+
+    /// How the agent works on a schedule, for a lamp that has one: the tools, the rules the host
     /// holds it to, and its notes, which are its only memory from one run to the next.
     private static String scheduleSection(LampTomlConfig.Schedule schedule) {
         return """
@@ -635,6 +663,10 @@ final class AgentGuideUtil {
     /// The pi extension that gives the agent its scheduling tools. They send requests to the
     /// session over a socket; see `src/main/resources/agent/oillamp-schedule.js`.
     static String scheduleTools() { return resource("oillamp-schedule.js"); }
+
+    /// The pi extension that gives the agent its background task tools; see
+    /// `src/main/resources/agent/oillamp-background.js`.
+    static String backgroundTools() { return resource("oillamp-background.js"); }
 
     /// The pi extension that registers oillamp's MCP server for the host tools; see
     /// `src/main/resources/agent/oillamp-host-access.js`. Which tools it has, the server says;

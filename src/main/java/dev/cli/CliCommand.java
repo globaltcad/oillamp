@@ -290,6 +290,7 @@ public sealed interface CliCommand {
                     case Agent.Prompt.Placement.InsteadOf insteadOf ->
                         line("--in", insteadOf.conversation().value(), "--instead-of", insteadOf.message());
                 })
+                .addAll(given.whileWorking() == LampPrompt.WhileWorking.QUEUE ? line() : line("--steer"))
                 .addAll(waiting)
                 // After `--`, so that a message that starts with a dash is not taken for an option.
                 .addAll("--", given.message());
@@ -848,7 +849,14 @@ public sealed interface CliCommand {
                 /// The message, as the command line gives it, and where `--in`, `--after` and
                 /// `--instead-of` put it. A conversation stays as it was typed, a
                 /// [LampId.Conversation.Partial], which only the lamp's files resolve.
-                public record Given(String message, Placement placement) implements Source {}
+                ///
+                /// @param whileWorking what happens when the agent already works in that
+                ///                     conversation; `--steer` asks for [LampPrompt.WhileWorking#STEER]
+                public record Given(String message, Placement placement, LampPrompt.WhileWorking whileWorking) implements Source {
+                    public Given(String message, Placement placement) {
+                        this(message, placement, LampPrompt.WhileWorking.QUEUE);
+                    }
+                }
                 /// `--prompt-stdin`: the whole prompt, as [dev.cli.LampPrompt#toJson] writes
                 /// it, comes on standard input. What a program built on oillamp sends.
                 ///

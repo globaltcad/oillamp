@@ -112,11 +112,12 @@ Outside the package, ACP needed: the command itself; `Machine.standardOutput()`;
 
 | ACP | The lamp |
 |---|---|
-| `initialize` | Answers with version 1 and what the server can do. Everything else is refused before it. |
+| `initialize` | Answers with version 1 and what the server can do, including `_meta.steering.supported`. Everything else is refused before it. |
 | `session/new` | Checks `cwd`, and notes the client's MCP servers. The conversation begins with the first prompt, with the session's id as its key and the editor's name as its tag `client`. |
 | `session/prompt` | A run, `Lamp.prompt`. The agent is told with each one that it comes over ACP, whose server it cannot see. Text, links to files, and pictures and the contents of files unless `[acp]` forbids them; no sound. |
+| `_session/steering` | A message that joins the turn in progress, `LampPrompt.withWhileWorking(STEER)`. Answers `{"outcome":"injected"}` or `{"outcome":"startedNewTurn"}`. With `_meta.steering.idleBehavior = "promptRequired"` it answers `{"outcome":"promptRequired","reason":"noRunningTurn"}` when idle. |
 | `session/cancel`, `$/cancel_request` | Stops the run. The prompt is answered `cancelled`. |
-| `session/update` | Text, reasoning (`agent_thought_chunk`), tool calls and their results. While `spawn_agents` runs, its call says how far each subagent is. |
+| `session/update` | Text, reasoning (`agent_thought_chunk`), tool calls and their results. While `spawn_agents` runs, its call says how far each subagent is. Updates of a run the editor did not start, such as the run for a background task's end (`LampRun.Cause.TaskEnded`), are sent to the session of its conversation outside a prompt turn. |
 | `session/load`, `session/resume` | Opens a conversation again, with or without sending what was said. |
 | `session/list` | The conversations the client may see, 100 at a time, without those the schedule began. With `cwd`, those of that folder. |
 | `session/set_title`, `session/delete` | Renames or deletes the conversation. One the agent works in is not deleted. |

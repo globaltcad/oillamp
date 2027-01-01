@@ -262,8 +262,8 @@ refused with `409`.
 
 Any number of clients can have a thread open; closing one of these streams never stops the run.
 
-**Two choices a run can make.** Both are in the run's `forwardedProps`, under `oillamp`, and both are
-`false` unless the client sets them, so that other AG-UI clients see no difference. (Two more are
+**Choices a run can make.** They are in the run's `forwardedProps`, under `oillamp`, and are `false`
+unless the client sets them, so that other AG-UI clients see no difference. (Two more are
 `acceptsFiles`, in "Files" below, and `notify`, in "Telling a person whose chat app is not running".)
 
 - `keepRunning`: the run goes on when the connection that started it closes. AG-UI clients stop a run
@@ -275,9 +275,14 @@ Any number of clients can have a thread open; closing one of these streams never
   second line there. A device that has not seen another device's messages sends the same history, so
   only the client can tell the two apart: it sets this for a new message at the end of the chat, and
   leaves it out when the person edits an earlier one.
+- `refuseBusy`: a new message sent while the agent works in the same thread is refused with `409`.
+  Without it, the message **steers** into the run in progress: it is delivered at the next tool
+  boundary, its HTTP request joins the running feed as a run of its own, and both streams follow the
+  same agent run to the end.
 
-**One run at a time.** While the agent works in a thread, another run in it is refused with `409`,
-also when no client is connected to the first.
+**One run at a time.** The agent still runs one lamp run per thread, also when no client is connected.
+While it works, a new message joins that run instead of starting a second one, unless the client
+sets `refuseBusy`.
 
 Limits of this design:
 

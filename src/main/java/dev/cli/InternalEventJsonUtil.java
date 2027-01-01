@@ -45,6 +45,8 @@ final class InternalEventJsonUtil {
             new MayBeMissing(LampWebPort.class, "program"),
             new MayBeMissing(LampEvent.WebPortAsked.class, "program"),
             new MayBeMissing(LampPrompt.class, "acceptsFiles"),
+            new MayBeMissing(LampPrompt.class, "whileWorking"),
+            new MayBeMissing(LampEvent.RunAccepted.class, "joined"),
             new MayBeMissing(LampPrompt.Placement.Fresh.class, "tags"),
             new MayBeMissing(LampPrompt.Placement.Importing.class, "tags"),
             new MayBeMissing(LampConversation.class, "tags")
@@ -293,7 +295,14 @@ final class InternalEventJsonUtil {
                 value == MISSING &&
                 ALLOWED_TO_BE_MISSING.any(it -> it.type == type && component.getName().equals(it.property) )
             ) {
-                value = "";
+                value = type == LampPrompt.class && component.getName().equals("whileWorking")
+                        ? LampPrompt.WhileWorking.QUEUE.name() : "";
+            }
+            // An older engine named only the job that woke a run, or none.
+            if (value == MISSING && type == LampRun.class && component.getName().equals("cause")) {
+                Object job = property(node, "job");
+                values[i] = isAbsent(job) ? new LampRun.Cause.Asked() : new LampRun.Cause.JobDue(new LampId.Job(textOf(job)));
+                continue;
             }
             values[i] = decode(value, component.getGenericType());
         }

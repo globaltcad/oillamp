@@ -25,7 +25,8 @@ import sprouts.Tuple;
 /// - the last [LampEvent.SessionStateChanged];
 /// - the run in progress, from its [LampEvent.RunStarted], with what the agent wrote so far. The
 ///   pieces of text it wrote one after another are joined, so a long answer is a few events;
-/// - the runs waiting their turn.
+/// - the runs waiting their turn;
+/// - the agent's background tasks that still run.
 ///
 /// The catch-up ends with a [LampEvent.AgentStatus], which the session reports at no other time,
 /// so a follower knows where the present ends and the news begins.
@@ -46,6 +47,7 @@ final class Followers implements LampEventSink {
     private Optional<LampEvent.SessionStateChanged> state = Optional.empty();
     private final List<LampEvent> running = new ArrayList<>();
     private final Map<dev.cli.LampId.Run, LampRun> waiting = new LinkedHashMap<>();
+    private final Map<dev.cli.LampId.Task, dev.cli.LampTask> tasks = new LinkedHashMap<>();
     /// The client tool's call the run in progress waits for a client to answer, if any.
     private Optional<LampAgentProgress.ClientToolWaiting> toolCallWaiting = Optional.empty();
     private final List<BlockingQueue<LampEvent>> following = new ArrayList<>();
@@ -75,7 +77,8 @@ final class Followers implements LampEventSink {
             for (LampRun run : waiting.values()) queue.add(new LampEvent.RunQueued(run, ahead++));
             Optional<LampEvent.AgentStatus.Current> current = running.isEmpty() ? Optional.empty()
                     : Optional.of(new LampEvent.AgentStatus.Current(((LampEvent.RunStarted) running.getFirst()).run(), toolCallWaiting));
-            queue.add(new LampEvent.AgentStatus(current, Tuple.of(LampRun.class, List.copyOf(waiting.values()))));
+            queue.add(new LampEvent.AgentStatus(current, Tuple.of(LampRun.class, List.copyOf(waiting.values())),
+                    Tuple.of(dev.cli.LampTask.class, List.copyOf(tasks.values()))));
             if (ended) queue.add(END);
             else following.add(queue);
             return new Feed(this, queue);
@@ -96,6 +99,10 @@ final class Followers implements LampEventSink {
             case LampEvent.SessionOpened session -> opened = Optional.of(session);
             case LampEvent.SessionStateChanged changed -> state = Optional.of(changed);
             case LampEvent.RunQueued queued -> waiting.put(queued.run().id(), queued.run());
+            case LampEvent.TaskChanged changed -> {
+                if (changed.task().running()) tasks.put(changed.task().id(), changed.task());
+                else tasks.remove(changed.task().id());
+            }
             case LampEvent.RunStarted started -> {
                 waiting.remove(started.run().id());
                 running.clear();

@@ -298,6 +298,32 @@ leak onto your clipboard unnoticed. *(D-23)*
 
 ---
 
+### A turn can be steered, and long work runs in background tasks
+
+The session still owns one pi and runs one run at a time, but a message sent while a run works in
+the same conversation becomes pi's `steer` (or `follow_up`) and joins that run instead of waiting.
+`LampPrompt.withWhileWorking` chooses this; the default remains `QUEUE`. A long command or GUI app
+is started with the background tools, detached with its output in `~/.genie/tasks/`, so the turn can
+end while it runs; when it ends, the session tells the agent in its conversation: in the run in
+progress there, or in a run of its own. ACP, AG-UI and Genies use steering for messages sent
+mid-turn.
+
+*Why:* pi already queues steering messages at tool boundaries and allows extensions to send
+messages; the engine only had to pass them through in the loop that already carries client tool
+answers. Background tasks make the kind of waiting that blocked chat (a long shell command or an
+open application) asynchronous. The session, not an extension in the sandbox, runs them, as it runs
+pi: it knows of each task at first hand, reports it to every client as `TaskChanged` and in
+`AgentStatus`, and decides how the agent hears of its end. The extension only forwards the agent's
+calls, as the schedule tools do. A run for a task's end is not limited like the agent's jobs: it is
+the end of work a run began, not work the agent gave itself.
+
+*Given up:* a steered message belongs to the run it joined, so its `RunFinished` is that run's end,
+not a separate one; clients opt in with `withWhileWorking`. A background task outlives its run and a
+restart of pi, but not the session: stopping the lamp stops it, and a task that was stopped does not
+wake the agent. An extension that kept tasks in files and woke the agent over the socket was tried
+first; the session never knew of its tasks, so no client could show them. *(added on 2026-12-31,
+changed on 2027-01-02)*
+
 ## Sessions
 
 ### Your shell is SSH over a Unix socket

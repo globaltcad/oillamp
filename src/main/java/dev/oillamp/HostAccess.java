@@ -200,6 +200,12 @@ final class HostAccess implements AutoCloseable {
         return RunLog.unknown(run);
     }
 
+    /// The run's log after the person steered another instruction into it.
+    static RunLog withInstruction(RunLog log, String more) {
+        return new RunLog(log.run(), log.instruction().isBlank() ? more : log.instruction() + "\n\n" + more,
+                log.reasoning(), log.recentToolCalls());
+    }
+
     /// The run's log with one more tool call, `tool: summary`; the oldest beyond
     /// [#ACTIVITY_KEPT] is dropped.
     static RunLog withToolCall(RunLog log, String tool, String summary) {

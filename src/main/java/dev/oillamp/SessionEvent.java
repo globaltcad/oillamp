@@ -62,6 +62,7 @@ sealed interface SessionEvent {
     /// A run began, or did something. The session keeps these as its memory of what the agent did,
     /// which the host-access gate reads to judge a request.
     record RunBegan(String run, String instruction) implements SessionEvent {}
+    record RunSteered(String run, String instruction) implements SessionEvent {}
     record RunToolCalled(String run, String tool, String summary) implements SessionEvent {}
     record RunThought(String run, String text) implements SessionEvent {}
 
@@ -85,6 +86,7 @@ sealed interface SessionEvent {
             case UserAnswered answered      -> "the person said " + (answered.yes() ? "yes" : "no")
                                              + " to " + answered.question().recalled();
             case RunBegan began             -> began.run() + " began";
+            case RunSteered steered         -> steered.run() + " was steered";
             case RunToolCalled called       -> called.run() + " ran " + called.tool();
             case RunThought thought         -> thought.run() + " thought something";
         };

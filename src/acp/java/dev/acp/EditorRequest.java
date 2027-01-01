@@ -26,6 +26,14 @@ sealed interface EditorRequest {
     ///                paths differ on the two sides
     record SendPrompt(String sessionId, JsonNode content) implements EditorRequest {}
 
+    /// `_session/steering`: a message to join the turn in progress, or, when idle, to start a new
+    /// turn or be refused according to `promptRequired`.
+    ///
+    /// @param content        the parts of the prompt
+    /// @param promptRequired whether to answer `promptRequired` instead of starting a new turn
+    ///                       when no turn is running (`_meta.steering.idleBehavior`)
+    record Steer(String sessionId, JsonNode content, boolean promptRequired) implements EditorRequest {}
+
     /// @param cwd  only the sessions of this directory
     /// @param from how many sessions the pages before this one had
     record ListSessions(Optional<Path> cwd, int from) implements EditorRequest {}
@@ -61,6 +69,8 @@ sealed interface EditorRequest {
             case "session/load" -> new ReopenSession(sessionId(params), SessionSetup.of(params), true);
             case "session/resume" -> new ReopenSession(sessionId(params), SessionSetup.of(params), false);
             case "session/prompt" -> new SendPrompt(sessionId(params), params.path("prompt"));
+            case "_session/steering" -> new Steer(sessionId(params), params.path("prompt"),
+                    params.path("_meta").path("steering").path("idleBehavior").asText("").equals("promptRequired"));
             case "session/list" -> new ListSessions(
                     params.path("cwd").isTextual() ? Optional.of(directory(params.path("cwd").textValue())) : Optional.empty(), cursor(params));
             case "session/set_title" -> new RenameSession(sessionId(params), title(params));

@@ -258,19 +258,36 @@ public sealed interface LampEvent {
                        Optional<LampSave> snapshot, Duration took,
                        Optional<LampId.Conversation.Full> conversation) implements LampEvent {}
 
-    /// The session queued a prompt as `run`. What `oillamp agent <dir> prompt --no-wait` and `Lamp#prompt` report.
-    record RunAccepted(LampRun run)                     implements LampEvent {}
+    /// The session took a prompt as `run`. What `oillamp agent <dir> prompt --no-wait` and `Lamp#prompt` report.
+    ///
+    /// @param joined whether the message joined a run that was already going on in its
+    ///               conversation, rather than starting a run of its own. The run it joined
+    ///               answers with its own [RunFinished].
+    record RunAccepted(LampRun run, boolean joined)     implements LampEvent {
+        /// A run that started for this prompt, as before steering existed.
+        public RunAccepted(LampRun run) { this(run, false); }
+    }
 
     /// Something the agent did during a run, as pi reports it.
     ///
     /// @param run the run's id
     record RunProgress(LampId.Run run, LampAgentProgress progress) implements LampEvent {}
 
+    /// A background task of the agent's started or ended. Names the task as it is now, so the last
+    /// one for a task is all a client needs; [AgentStatus] names those that still run.
+    record TaskChanged(LampTask task) implements LampEvent {}
+
     /// What `oillamp status` and [dev.cli.CliCommand.Status] report about the agent.
     ///
     /// @param current the run in progress; empty when the agent is idle
     /// @param waiting the runs waiting, in the order they will run
-    record AgentStatus(Optional<Current> current, Tuple<LampRun> waiting) implements LampEvent {
+    /// @param tasks   the agent's background tasks that still run, oldest first
+    record AgentStatus(Optional<Current> current, Tuple<LampRun> waiting, Tuple<LampTask> tasks) implements LampEvent {
+        /// The agent's status without background tasks.
+        public AgentStatus(Optional<Current> current, Tuple<LampRun> waiting) {
+            this(current, waiting, Tuple.of(LampTask.class));
+        }
+
         public boolean busy() { return current.isPresent() || !waiting.isEmpty(); }
 
         /// The run in progress.

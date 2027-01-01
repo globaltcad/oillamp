@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.cli.CliCommand;
+import dev.cli.LampAgentProgress;
 import dev.cli.LampAttachment;
 import dev.cli.LampClientTool;
 import dev.cli.LampConfig;
@@ -94,6 +95,10 @@ final class Requests implements Wire.Receiver, AutoCloseable {
     private final Permissions permissions;
     private final ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<String, Session> active = new ConcurrentHashMap<>();
+    /// Runs the editor did not start, such as a task's wake-up, streamed to the session of their
+    /// conversation while it is active.
+    private final Map<LampId.Run, BackgroundStream> backgroundStreams = new ConcurrentHashMap<>();
+    private record BackgroundStream(String sessionId, Translation translation) {}
     private volatile Introduction introduction = new Introduction.Awaited();
     private boolean closed;
 
@@ -105,7 +110,43 @@ final class Requests implements Wire.Receiver, AutoCloseable {
         this.permissions = new Permissions(wire, tasks, Permissions.through(lamp));
     }
 
-    private void heard(LampEvent event) { permissions.heard(event); }
+    private void heard(LampEvent event) {
+        permissions.heard(event);
+        switch (event) {
+            case LampEvent.RunProgress(var run, LampAgentProgress.ConversationOpened opened) -> {
+                for (Session session : active.values())
+                    if (session.worksOn(run)) { session.usingConversation(opened.conversationId()); break; }
+                streamBackgroundProgress(event, run);
+            }
+            case LampEvent.RunStarted started -> {
+                if (active.values().stream().anyMatch(session -> session.worksOn(started.run().id()))) break;
+                Optional<LampId.Conversation.Full> conversation = started.run().conversation();
+                if (conversation.isEmpty()) break;
+                for (Session session : active.values()) {
+                    if (session.conversationId().filter(conversation.get()::equals).isEmpty()) continue;
+                    if (session.paths().isPresent())
+                        backgroundStreams.put(started.run().id(), new BackgroundStream(session.id(), Translation.of(session.paths().get())));
+                    break;
+                }
+            }
+            case LampEvent.RunProgress progress -> streamBackgroundProgress(event, progress.run());
+            case LampEvent.RunFinished finished -> {
+                BackgroundStream stream = backgroundStreams.remove(finished.run().id());
+                if (stream != null) for (ObjectNode update : stream.translation().over()) wire.update(stream.sessionId(), update);
+            }
+            default -> { }
+        }
+    }
+
+    private void streamBackgroundProgress(LampEvent event, LampId.Run run) {
+        BackgroundStream stream = backgroundStreams.get(run);
+        if (stream == null) return;
+        if (event instanceof LampEvent.RunProgress progress) {
+            Translation.Step step = stream.translation().next(progress.progress());
+            for (ObjectNode update : step.updates()) wire.update(stream.sessionId(), update);
+            backgroundStreams.put(run, new BackgroundStream(stream.sessionId(), step.after()));
+        }
+    }
 
     @Override public void request(JsonNode id, String method, JsonNode params) {
         try {
@@ -118,6 +159,7 @@ final class Requests implements Wire.Receiver, AutoCloseable {
                 }
                 // Begun here, so that a `session/cancel` right after it finds it.
                 case EditorRequest.SendPrompt sent -> prompt(id, sent);
+                case EditorRequest.Steer steer -> work(id, () -> steer(steer));
                 case EditorRequest.NewSession begun -> work(id, () -> begin(begun.setup()));
                 // Opened and closed in the order asked, although the rest of the work runs side by side.
                 case EditorRequest.ReopenSession reopened -> {
@@ -204,6 +246,7 @@ final class Requests implements Wire.Receiver, AutoCloseable {
             Thread.currentThread().interrupt();
         }
         for (Session session : active.values()) session.close();
+        backgroundStreams.clear();
         lamp.close();
     }
 
@@ -231,6 +274,7 @@ final class Requests implements Wire.Receiver, AutoCloseable {
         for (String each : List.of("list", "delete", "title", "resume", "close")) sessions.putObject(each);
         result.putObject("agentInfo").put("name", "oillamp").put("title", "oillamp").put("version", version);
         result.putArray("authMethods");
+        result.putObject("_meta").putObject("steering").put("supported", true);
         return result;
     }
 
@@ -259,6 +303,7 @@ final class Requests implements Wire.Receiver, AutoCloseable {
             LampConversation conversation = conversation(lamp.joinIfClientsMayConnect(), id).orElseThrow(() -> Refused.noSuchSession(id));
             if (asked.replay()) for (ObjectNode update : Translation.replayed(conversation.transcript(), paths)) wire.update(id, update);
             session.opened(paths, new ClientMcpServers(asked.setup().mcpServers()));
+            session.usingConversation(conversation.id());
             opened = true;
         } finally {
             if (!opened && !session.couldNotBeOpened()) active.remove(id, session);
@@ -284,6 +329,70 @@ final class Requests implements Wire.Receiver, AutoCloseable {
         });
     }
 
+    /// `_session/steering`: joins the turn that is running, or, when there is none, refuses or
+    /// starts a new turn as `_meta.steering.idleBehavior` asks.
+    private ObjectNode steer(EditorRequest.Steer asked) throws Refused, IOException, InterruptedException, LampFailedException {
+        Session session = active.get(asked.sessionId());
+        if (session == null) throw Refused.noSuchSession(asked.sessionId());
+        RunningLamp.JoinedSession joined = lamp.joinIfClientsMayConnect();
+        Lamp running = joined.lamp();
+        Optional<Turn> working = session.workingTurn();
+        if (working.isEmpty()) {
+            if (asked.promptRequired())
+                return Wire.JSON.createObjectNode().put("outcome", "promptRequired").put("reason", "noRunningTurn");
+            Turn turn;
+            try {
+                turn = session.beginTurn((paths, servers) -> new Turn(wire, Wire.JSON.nullNode(), session.id(), paths, servers, Prompt.of(asked.content(), paths)));
+            } catch (Refused notIdle) {
+                if (asked.promptRequired())
+                    return Wire.JSON.createObjectNode().put("outcome", "promptRequired").put("reason", "noRunningTurn");
+                throw notIdle;
+            }
+            inTheBackground(() -> {
+                try {
+                    answered(session, turn);
+                } catch (Refused | LampFailedException notAnswered) {
+                    LOG.debug("A turn started by steering did not finish", notAnswered);
+                } catch (IOException | RuntimeException failed) {
+                    LOG.warn("A turn started by steering failed", failed);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    session.turnEnded();
+                }
+            });
+            return Wire.JSON.createObjectNode().put("outcome", "startedNewTurn");
+        }
+        Turn turn = working.get();
+        if (turn.isStopped()) {
+            if (asked.promptRequired())
+                return Wire.JSON.createObjectNode().put("outcome", "promptRequired").put("reason", "noRunningTurn");
+            throw new Refused(Refused.INVALID_REQUEST, "the session's turn is being stopped");
+        }
+        Prompt prompt = Prompt.of(asked.content(), turn.paths());
+        if (!prompt.pictures().isEmpty() && !joined.allowed().clientMaySendPictures())
+            throw Refused.params("this lamp takes no pictures: `client_may_send_pictures` is false under [acp] in its oillamp.toml");
+        if (prompt.hasFileContents() && !joined.allowed().clientMaySendFileContents())
+            throw Refused.params("this lamp takes links to files, and not their contents: `client_may_send_file_contents` is false under [acp] in its oillamp.toml");
+        Optional<LampConversation> conversation = conversation(joined, session.id())
+                .or(() -> session.conversationId().flatMap(id -> running.conversation(id).filter(found -> maySee(found, joined.allowed()))));
+        if (conversation.isEmpty())
+            throw new Refused(Refused.INTERNAL_ERROR, "the session's conversation is not ready to take a steering message yet");
+        LampAttachment[] attachments = prompt.pictures().addAll(prompt.files()).stream().toArray(LampAttachment[]::new);
+        LampPrompt message = LampPrompt.in(conversation.get().id(), prompt.text(), attachments)
+                .withWhileWorking(LampPrompt.WhileWorking.STEER)
+                .withContext("where this message comes from", WHERE_IT_COMES_FROM);
+        LampRunHandle handle = running.prompt(message, event -> { });
+        if (handle.joined()) return Wire.JSON.createObjectNode().put("outcome", "injected");
+        // The turn ended as the message came, and the lamp queued it as a run of its own. An editor
+        // that sends it again with `session/prompt` would have it answered twice.
+        if (asked.promptRequired()) {
+            handle.cancel();
+            return Wire.JSON.createObjectNode().put("outcome", "promptRequired").put("reason", "noRunningTurn");
+        }
+        return Wire.JSON.createObjectNode().put("outcome", "startedNewTurn");
+    }
+
     /// Has the agent answer the turn's prompt, and returns why it stopped.
     private String answered(Session session, Turn turn)
             throws Refused, IOException, InterruptedException, LampFailedException {
@@ -305,6 +414,7 @@ final class Requests implements Wire.Receiver, AutoCloseable {
         LampAttachment[] attachments = prompt.pictures().addAll(prompt.files()).stream().toArray(LampAttachment[]::new);
         Optional<LampConversation> conversation = anyConversation(running, session.id());
         if (conversation.isPresent() && !maySee(conversation.get(), joined.allowed())) throw Refused.noSuchSession(session.id());
+        conversation.ifPresent(found -> session.usingConversation(found.id()));
         if (conversation.isPresent()) {
             message = LampPrompt.in(conversation.get().id(), prompt.text(), attachments);
         } else {

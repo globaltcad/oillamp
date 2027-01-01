@@ -129,6 +129,32 @@ final class FilesystemUtil {
         return read.flatMap(bytes -> bytes);
     }
 
+    /// Reads the last `most` bytes of the file `relative` in the agent's `home`, without following a
+    /// symbolic link anywhere below `home`, as [#readBytesInAgentHome] reads a whole file: for a log
+    /// that can grow without bound.
+    ///
+    /// @return the end of the file, as text; empty when the file, or a directory on the way to it,
+    ///         is not there
+    /// @throws LinkInAgentHome when the file or a directory on the way is a link
+    /// @throws IOException     when it is not a regular file, or could not be read
+    static Optional<String> readEndInAgentHome(Path home, Path relative, int most) throws IOException {
+        Optional<Optional<String>> read = inDirectoryOf(home, relative, false, (directory, name, where) -> {
+            Optional<BasicFileAttributes> found = attributesOf(directory, name);
+            if (found.isEmpty()) return Optional.<String>empty();
+            if (found.get().isSymbolicLink()) throw new LinkInAgentHome(where);
+            if (!found.get().isRegularFile()) throw new IOException(where + " is not a regular file");
+            try (SeekableByteChannel channel = directory.newByteChannel(name,
+                         Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
+                long size = channel.size();
+                channel.position(Math.max(0, size - most));
+                ByteBuffer buffer = ByteBuffer.allocate((int) Math.min(most, size));
+                while (buffer.hasRemaining() && channel.read(buffer) > 0) { }
+                return Optional.of(new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8));
+            }
+        });
+        return read.flatMap(text -> text);
+    }
+
     /// Reads a file a client of the session gave with a prompt, from anywhere on this computer. One in
     /// the agent's `home` is read without following a link, which the agent may have put there and
     /// which could lead to any file of the user's.
