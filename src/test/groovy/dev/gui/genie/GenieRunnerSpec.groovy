@@ -1,6 +1,8 @@
 package dev.gui.genie
 
+import dev.cli.LampConversation
 import dev.cli.LampEvent
+import dev.cli.LampMessage
 import dev.cli.LampSessionStatus
 import dev.cli.LampWallpaper
 import dev.cli.LampWebPort
@@ -8,6 +10,7 @@ import dev.gui.model.Genie
 import dev.gui.model.Lang
 import dev.gui.model.Notice
 import dev.gui.model.Settings
+import dev.lamp.Lamp
 import oillamp.ScenarioHost
 import spock.lang.Narrative
 import spock.lang.Specification
@@ -172,6 +175,87 @@ class GenieRunnerSpec extends Specification {
             listeners.size() == 2
             genie.phase() == Genie.Phase.READY
             runner.isAwake()
+    }
+
+    def 'A message sent while the wake-up of a background task works in the shown conversation never forks it'() {
+        reportInfo """
+            Let's consider Jafar, whose background task ended. The background extension asks the
+            session over `background.sock` to wake the agent with the task's end, in the
+            conversation the chat shows. `GenieRunner` did not send that run, but
+            it follows it as the chat's own. While it works, the user sends a message.
+
+            That message must go to the end of the conversation: joined to the run, or after it.
+            It must never be placed after the entry the chat showed before the wake-up began. That
+            would be `LampPrompt.forkFrom` an older entry, and pi would start a second branch beside
+            the wake-up's work. The agent would then no longer see what it did in that run.
+
+            The agent holds its answer to the wake-up until the scenario lets it go, so the message
+            arrives while the run works.
+        """
+        given: 'an agent that holds its answer to a background task\'s wake-up until released'
+            var wakeStarted = new java.util.concurrent.CountDownLatch(1)
+            var releaseWake = new java.util.concurrent.CountDownLatch(1)
+            var prompts = new CopyOnWriteArrayList<String>()
+            host.machine { it.reallyRuns('ssh-keygen').agent { String prompt ->
+                prompts << prompt
+                if (prompt.startsWith('[oillamp] Background task')) {
+                    wakeStarted.countDown()
+                    releaseWake.await(30, TimeUnit.SECONDS)
+                    return 'Read the task\'s output'
+                }
+                'You said: ' + prompt
+            } }
+            runner = new GenieRunner(lamp, new LampLighterImpl(host.launcher),
+                    { UnaryOperator<Genie> change -> synchronized (this) { genie = change.apply(genie) } } as Consumer)
+
+        and: 'Jafar is awake and answered a first message, in a conversation the chat shows'
+            runner.wake('Jafar', Settings.defaults(), 'sk-key', LampWallpaper.WAVES_DARK)
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            runner.sendMessage('Start the build in the background')
+            waitUntil { prompts.size() == 1 && genie.phase() == Genie.Phase.READY && conversations().size() == 1 && conversations().first().line().size() == 2 }
+            var conversation = conversations().first()
+
+        when: 'the background task wakes the agent in that conversation'
+            var socket = host.runtime.resolve('oillamp/k3v7x2ab/sockets/host/background.sock')
+            var woken = ask(socket, [op: 'wake', conversation: conversation.id().value(), task: 'task-1',
+                    text: '[oillamp] Background task task-1 ended with exit status 0.'])
+            assert woken.ok
+            assert wakeStarted.await(30, TimeUnit.SECONDS)
+            waitUntil { genie.phase() == Genie.Phase.WORKING }
+
+        and: 'the user sends a message while that run works, and the run then ends'
+            runner.sendMessage('Is the build done?')
+            Thread.sleep(500)
+            releaseWake.countDown()
+            waitUntil { prompts.size() == 3 && genie.phase() == Genie.Phase.READY }
+            waitUntil { Lamp.conversation(lamp, conversation.id()).get().entries().size() >= 6 }
+            var after = Lamp.conversation(lamp, conversation.id()).get()
+
+        then: 'the agent heard the first message, the wake-up and then the user\'s message'
+            prompts == ['Start the build in the background', '[oillamp] Background task task-1 ended with exit status 0.', 'Is the build done?']
+
+        and: 'the conversation never forked: every message has at most one message after it'
+            after.entries().findAll { entry -> after.children(entry.id()).size() > 1 }.isEmpty()
+
+        and: 'the line it stands on holds the wake-up and its answer before the user\'s message'
+            after.line()*.message().findAll { it instanceof LampMessage.ToAgent }*.text() ==
+                    ['Start the build in the background', '[oillamp] Background task task-1 ended with exit status 0.', 'Is the build done?']
+    }
+
+    private List<LampConversation> conversations() { Lamp.conversations(lamp) }
+
+    private static Map ask(Path socket, Map request) {
+        java.nio.channels.SocketChannel.open(java.net.UnixDomainSocketAddress.of(socket)).withCloseable { channel ->
+            channel.write(java.nio.ByteBuffer.wrap((groovy.json.JsonOutput.toJson(request) + '\n').getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+            channel.shutdownOutput()
+            var answer = new ByteArrayOutputStream()
+            var buffer = java.nio.ByteBuffer.allocate(8192)
+            while (channel.read(buffer) >= 0) {
+                answer.write(buffer.array(), 0, buffer.position())
+                buffer.clear()
+            }
+            (Map) new groovy.json.JsonSlurper().parseText(answer.toString(java.nio.charset.StandardCharsets.UTF_8).readLines().first())
+        }
     }
 
     private void waitUntil(Closure<Boolean> condition) {

@@ -92,6 +92,9 @@ public final class GenieRunner {
     /// Where the next message goes: the conversation's file, relative to the genie's home, and
     /// the entry it continues after. Both empty for a new conversation.
     private volatile Conversations.Here where = Conversations.Here.UNKNOWN;
+    /// The conversation the chat is working in, once pi has opened it, so a message sent while the
+    /// first answer is still being written can join it.
+    private volatile Optional<LampId.Conversation.Full> currentConversation = Optional.empty();
     /// Other runs, such as a scheduled job's, change only the tree of conversations.
     /// Only the run in progress the chat found as it joined the lamp: the runs it sends itself
     /// it hears through their observers.
@@ -334,21 +337,50 @@ public final class GenieRunner {
         return true;
     }
 
-    /// Sends the user's message, to where the chat is. While the genie still works on another
-    /// run, it waits its turn: where the chat is, it knows only once that run has ended. Placed
-    /// before, the message would go after what the chat showed when it was sent, and so start a
-    /// branch, or a new conversation, of its own, beside the run. Finding where the chat is reads
-    /// files, so it happens on the conversation reader's thread, not the caller's.
+    /// Sends the user's message, to where the chat is. While the genie works in the conversation
+    /// the chat shows, the message joins that run ([LampPrompt.WhileWorking#STEER]), in that
+    /// conversation by its id. Otherwise, while the genie still works on another run, it waits its
+    /// turn: where the chat is, it knows only once that run has ended. Placed before, the message
+    /// would go after what the chat showed when it was sent, and so start a branch, or a new
+    /// conversation, of its own, beside the run. Finding where the chat is reads files, so it
+    /// happens on the conversation reader's thread, not the caller's.
     public void sendMessage(String text) {
         var done = new CompletableFuture<Void>();
         var earlier = trackChatTurn(done);
-        var _ = earlier.whenComplete((_, _) -> {
-            try {
-                conversationReader.execute(() -> sendQuestion(() -> questionWhereTheChatIs(text), done));
-            } catch (java.util.concurrent.RejectedExecutionException closing) {
-                done.complete(null);
-            }
-        });
+        // While the genie works in the conversation the chat shows, the message joins that run, at
+        // the agent's next tool boundary. Whether it does is decided where the prompt is made: the
+        // run may have ended meanwhile, and the message then waits its turn, as without a run.
+        boolean mayJoin = !earlier.isDone() && runInProgress.isPresent();
+        try {
+            conversationReader.execute(() -> {
+                Optional<LampPrompt> joining = mayJoin ? joiningTheRun(text) : Optional.empty();
+                if (joining.isPresent()) {
+                    sendQuestion(joining::get, done);
+                    return;
+                }
+                var _ = earlier.whenComplete((_, _) -> {
+                    try {
+                        conversationReader.execute(() -> sendQuestion(() -> questionWhereTheChatIs(text), done));
+                    } catch (java.util.concurrent.RejectedExecutionException closing) {
+                        done.complete(null);
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closing) {
+            done.complete(null);
+        }
+    }
+
+    /// A message that joins the run the genie works on in the conversation the chat shows; empty
+    /// when it works on none there now, or pi has not yet said which conversation it is in.
+    private Optional<LampPrompt> joiningTheRun(String text) {
+        Optional<LampId.Conversation.Full> working = currentConversation;
+        if (runInProgress.isEmpty() || working.isEmpty()) return Optional.empty();
+        Conversations.Here here = where;
+        boolean shownHere = here.file().isEmpty()
+                || conversationIn(here.file()).map(it -> it.id().equals(working.get())).orElse(false);
+        if (!shownHere) return Optional.empty();
+        return Optional.of(LampPrompt.in(working.get(), text).withWhileWorking(LampPrompt.WhileWorking.STEER));
     }
 
     private CompletableFuture<Void> trackChatTurn(CompletableFuture<Void> done) {
@@ -717,12 +749,14 @@ public final class GenieRunner {
         Optional<LampConversation> conversation = conversationIn(file);
         if (conversation.isEmpty()) {
             where = Conversations.Here.UNKNOWN;
+            currentConversation = Optional.empty();
             changes.accept(genie -> genie.shows("", new PiEvent.History(Tuple.of(PiEvent.History.Line.class), "")));
             return;
         }
         String at = LampApiConversionUtil.entryNamed(conversation.get(), leaf).isPresent() ? leaf
                 : conversation.get().leaf().map(LampId.Message::value).orElse("");
         where = new Conversations.Here(file, at);
+        currentConversation = Optional.of(conversation.get().id());
         PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), at);
         changes.accept(genie -> genie.shows(file, history));
     }
@@ -953,6 +987,8 @@ public final class GenieRunner {
                         changes.accept(genie -> genie.hear(new PiEvent.Settled()).withConversations(genie.conversations().withAside(Optional.empty())));
                         return;
                     }
+                    // A message that joined the run in progress hears nothing here: the chat
+                    // follows that run already.
                     var handle = lit.get().prompt(question, event -> {
                         if (lampNumber == lampsPutOut.get() && !leftRunning) heardOfThisChatsRun(event);
                     });
@@ -1021,6 +1057,17 @@ public final class GenieRunner {
                 try { chatRunFinished(finished); }
                 finally { if (done != null) done.complete(null); }
             }
+            // A run the chat did not start, such as a background task's wake-up, in the
+            // conversation the chat shows: follow it as this chat's run.
+            case LampEvent.RunStarted started when !runsOfThisChat.containsKey(started.run().id())
+                    && started.run().prompt().startsWith("[oillamp] Background task")
+                    && started.run().conversation().filter(id -> currentConversation.map(id::equals).orElse(false)).isPresent() -> {
+                var adopted = new CompletableFuture<Void>();
+                runsOfThisChat.put(started.run().id(), adopted);
+                var _ = trackChatTurn(adopted);
+                runInProgress = Optional.of(started.run().id());
+                changes.accept(genie -> genie.withPhase(Genie.Phase.WORKING).withActivity(new Genie.Activity.Thinking()));
+            }
             // Another run, such as a scheduled job's, may have added to the conversations.
             case LampEvent.RunFinished _ -> reloadConversations();
             case LampEvent.LookAtDesktop look -> changes.accept(genie -> genie.shows(look.what()));
@@ -1054,6 +1101,8 @@ public final class GenieRunner {
 
     /// What the agent did in a run of this chat, as the chat shows it.
     private void chatRunProgress(LampEvent.RunProgress progress) {
+        if (progress.progress() instanceof LampAgentProgress.ConversationOpened opened)
+            currentConversation = Optional.of(opened.conversationId());
         if (progress.progress() instanceof LampAgentProgress.MessageFromAgentEnded) runsThatAnswered.add(progress.run());
         LampApiConversionUtil.chatEventFor(progress.progress(), saidSoFar).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
     }
@@ -1074,6 +1123,7 @@ public final class GenieRunner {
         if (conversation.isPresent()) {
             String file = conversation.get().file();
             String leaf = conversation.get().leaf().map(LampId.Message::value).orElse("");
+            currentConversation = Optional.of(conversation.get().id());
             // The user may be reading another conversation; they stay there.
             if (where.file().equals(conversationOfRuns)) where = new Conversations.Here(file, leaf);
             PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), leaf);

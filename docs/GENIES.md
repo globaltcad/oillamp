@@ -202,7 +202,11 @@ a new conversation, after the entry the chat shows, or instead of a question. `s
 run's id at once. The run's events come on the lamp's event stream: `RunProgress` with each piece
 of the answer and of the model's thinking, each tool started and finished, each complete message,
 and `RunFinished`. `GenieRunner` turns those of its own runs into `PiEvent` values, and `Transcript`
-folds each into the chat. A message sent while the agent works on another run waits its turn.
+folds each into the chat. A message sent while the agent works in the conversation the chat shows
+steers into that run, as `LampPrompt.WhileWorking.STEER`: it is delivered at the next tool boundary
+and the answer continues in the same turn. A message for another conversation, or one sent before
+pi has opened a new conversation, waits its turn. A background task that ends while the genie waits
+wakes it in its conversation, and the chat follows that run too.
 
 `send` starts a short-lived engine process, so a run starts about a second after the message is
 sent. Its first events can arrive before `send` returns; `GenieRunner` recognises them by the
