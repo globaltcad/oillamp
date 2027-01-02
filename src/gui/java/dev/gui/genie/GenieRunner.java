@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -72,6 +72,10 @@ public final class GenieRunner {
 
     private static final Logger LOG = LoggerFactory.getLogger(GenieRunner.class);
 
+    @SuppressWarnings("unchecked")
+    private static final Association<LampId.Run, CompletableFuture<Void>> NO_RUNS =
+            Association.between(LampId.Run.class, (Class<CompletableFuture<Void>>) (Class<?>) CompletableFuture.class);
+
     private final Path directory;
     private final LampLighter lighter;
     private final Consumer<UnaryOperator<Genie>> changes;
@@ -98,7 +102,7 @@ public final class GenieRunner {
     /// Other runs, such as a scheduled job's, change only the tree of conversations.
     /// Only the run in progress the chat found as it joined the lamp: the runs it sends itself
     /// it hears through their observers.
-    private final Map<LampId.Run, CompletableFuture<Void>> runsOfThisChat = new ConcurrentHashMap<>();
+    private final AtomicReference<Association<LampId.Run, CompletableFuture<Void>>> runsOfThisChat = new AtomicReference<>(NO_RUNS);
     private final AtomicReference<ChatRun> chatRun = new AtomicReference<>(new ChatRun.Idle());
     /// As [#where] named it when they were asked: empty for a new one. The chat follows them
     /// only while it shows that conversation.
@@ -885,7 +889,7 @@ public final class GenieRunner {
         Optional<LampRun> answering = status.current().map(LampEvent.AgentStatus.Current::run).filter(run -> run.job().isEmpty());
         if (answering.isPresent()) {
             var done = new CompletableFuture<Void>();
-            runsOfThisChat.put(answering.get().id(), done);
+            runsOfThisChat.updateAndGet(runs -> runs.put(answering.get().id(), done));
             var _ = trackChatTurn(done);
             showAnswering(answering.get());
         } else {
@@ -1050,24 +1054,25 @@ public final class GenieRunner {
         schedule.onLampEvent(event, Instant.now());
         history.onLampEvent(event);
         hostAccess.onLampEvent(event, Instant.now());
+        Association<LampId.Run, CompletableFuture<Void>> followed = Objects.requireNonNull(runsOfThisChat.get());
         switch (event) {
             // A run this chat found answering when it joined the lamp; the runs it sends itself it
             // hears through their observers instead.
-            case LampEvent.RunStarted started when runsOfThisChat.containsKey(started.run().id()) ->
+            case LampEvent.RunStarted started when followed.containsKey(started.run().id()) ->
                 chatRunStarted(started.run().id());
-            case LampEvent.RunProgress progress when runsOfThisChat.containsKey(progress.run()) -> chatRunProgress(progress);
-            case LampEvent.RunFinished finished when runsOfThisChat.containsKey(finished.run().id()) -> {
-                var done = runsOfThisChat.remove(finished.run().id());
+            case LampEvent.RunProgress progress when followed.containsKey(progress.run()) -> chatRunProgress(progress);
+            case LampEvent.RunFinished finished when followed.containsKey(finished.run().id()) -> {
+                var done = Objects.requireNonNull(runsOfThisChat.getAndUpdate(runs -> runs.remove(finished.run().id()))).get(finished.run().id());
                 try { chatRunFinished(finished); }
-                finally { if (done != null) done.complete(null); }
+                finally { done.ifPresent(it -> it.complete(null)); }
             }
             // A run the chat did not start, such as a background task's wake-up, in the
             // conversation the chat shows: follow it as this chat's run.
-            case LampEvent.RunStarted started when !runsOfThisChat.containsKey(started.run().id())
+            case LampEvent.RunStarted started when !followed.containsKey(started.run().id())
                     && started.run().prompt().startsWith("[oillamp] Background task")
                     && started.run().conversation().filter(id -> currentConversation.map(id::equals).orElse(false)).isPresent() -> {
                 var adopted = new CompletableFuture<Void>();
-                runsOfThisChat.put(started.run().id(), adopted);
+                runsOfThisChat.updateAndGet(runs -> runs.put(started.run().id(), adopted));
                 var _ = trackChatTurn(adopted);
                 chatRunStarted(started.run().id());
                 changes.accept(genie -> genie.withPhase(Genie.Phase.WORKING).withActivity(new Genie.Activity.Thinking()));
@@ -1293,8 +1298,7 @@ public final class GenieRunner {
         chatTurns.set(CompletableFuture.completedFuture(null));
         lamp.ifPresent(ending);
         // Messages waiting for these runs must not wait for ever: they find the genie asleep.
-        var waitedFor = List.copyOf(runsOfThisChat.values());
-        runsOfThisChat.clear();
+        var waitedFor = Objects.requireNonNull(runsOfThisChat.getAndSet(NO_RUNS)).values();
         lamp = Optional.empty();
         waitedFor.forEach(done -> done.complete(null));
         lampsPutOut.incrementAndGet();
