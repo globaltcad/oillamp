@@ -378,7 +378,15 @@ public final class GenieRunner {
         record TurnEnded(CompletableFuture<Void> done) implements Input {}
         /// The lamp went out: what it said before is heard first, and `done` completes after.
         record WentOut(CompletableFuture<Void> done) implements Input {}
-        /// The runner closes: nothing is heard after this.
+        /// The user sent `text` where the chat is. It may join the run the chat follows, if one ran
+        /// as it was sent; otherwise it waits for `earlier`, the chat's turns before.
+        record SendMessage(String text, boolean mayJoin, CompletableFuture<Void> earlier, CompletableFuture<Void> done) implements Input {}
+        /// A question to hand to the lamp, made once it is handled; empty when there is none to
+        /// ask after all. `done` completes as the chat's turn ends.
+        record Ask(Supplier<Optional<LampPrompt>> question, CompletableFuture<Void> done) implements Input {}
+        /// The genie's conversations are to be read from its lamp again.
+        record ReadConversations() implements Input {}
+        /// The runner closes: nothing is heard after this, and the turns still waiting end.
         record Stop() implements Input {}
     }
 
@@ -442,8 +450,6 @@ public final class GenieRunner {
     private final HostAccessKeeper hostAccess;
 
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("genie").factory());
-    /// One reading after the other, so that an older reading never arrives after a newer one.
-    private final ExecutorService conversationReader = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("conversations").factory());
 
     /// What happened and was not handled yet; see [Input].
     private final BlockingQueue<Input> inputs = new LinkedBlockingQueue<>();
@@ -496,7 +502,14 @@ public final class GenieRunner {
             } catch (InterruptedException interrupted) {
                 return;
             }
-            if (input instanceof Input.Stop) return;
+            if (input instanceof Input.Stop) {
+                // Nothing is asked any more; the turns still waiting end.
+                for (Input left : inputs) {
+                    if (left instanceof Input.Ask ask) ask.done().complete(null);
+                    if (left instanceof Input.SendMessage send) send.done().complete(null);
+                }
+                return;
+            }
             try {
                 handle(input);
             } catch (RuntimeException failed) {
@@ -529,6 +542,20 @@ public final class GenieRunner {
                 lampWentOut();
                 out.done().complete(null);
             }
+            case Input.SendMessage send -> {
+                Optional<LampPrompt> joining = send.mayJoin() ? joiningTheRun(send.text()) : Optional.empty();
+                if (joining.isPresent()) {
+                    sendQuestion(() -> joining, send.done());
+                    return;
+                }
+                // After the entry the chat shows, in the conversation it shows, once the earlier turn ended.
+                var _ = send.earlier().whenComplete((_, _) -> inputs.add(new Input.Ask(() -> {
+                    Conversations.Here here = chat().here();
+                    return Optional.of(questionAt(here, conversationIn(here.file()), send.text()));
+                }, send.done())));
+            }
+            case Input.Ask ask -> sendQuestion(ask.question(), ask.done());
+            case Input.ReadConversations _ -> emit(new Effect.ReadConversations());
             case Input.Stop _ -> { }
         }
     }
@@ -546,7 +573,11 @@ public final class GenieRunner {
     private void run(Effect effect) {
         switch (effect) {
             case Effect.Show show -> changes.accept(show.change());
-            case Effect.ReadConversations _ -> reloadConversations();
+            case Effect.ReadConversations _ -> {
+                Tuple<Conversation> read = Tuple.of(Conversation.class, Lamp.conversations(directory).stream()
+                        .map(LampApiConversionUtil::conversation).toList());
+                changes.accept(genie -> genie.withConversations(genie.conversations().withAll(read)));
+            }
             case Effect.LookIntoOutbox _ -> checkOutbox();
             case Effect.KeepModelRunning _ -> Thread.ofVirtual().name("keep model running").start(() -> {
                 try {
@@ -765,28 +796,7 @@ public final class GenieRunner {
         // the agent's next tool boundary. Whether it does is decided where the prompt is made: the
         // run may have ended meanwhile, and the message then waits its turn, as without a run.
         boolean mayJoin = !earlier.isDone() && lamp().followed().chatRun() instanceof ChatRun.Answering;
-        try {
-            conversationReader.execute(() -> {
-                Optional<LampPrompt> joining = mayJoin ? joiningTheRun(text) : Optional.empty();
-                if (joining.isPresent()) {
-                    sendQuestion(joining::get, done);
-                    return;
-                }
-                var _ = earlier.whenComplete((_, _) -> {
-                    try {
-                        // After the entry the chat shows, in the conversation it shows, once the earlier turn ended.
-                        conversationReader.execute(() -> sendQuestion(() -> {
-                            Conversations.Here here = chat().here();
-                            return questionAt(here, conversationIn(here.file()), text);
-                        }, done));
-                    } catch (RejectedExecutionException closing) {
-                        done.complete(null);
-                    }
-                });
-            });
-        } catch (RejectedExecutionException closing) {
-            done.complete(null);
-        }
+        inputs.add(new Input.SendMessage(text, mayJoin, earlier, done));
     }
 
     /// A message that joins the run the genie works on in the conversation the chat shows; empty
@@ -1056,14 +1066,11 @@ public final class GenieRunner {
         // Later messages wait for this one. It waits for none: it names the question it replaces,
         // so it does not depend on where the chat is once an earlier run ends.
         var _ = trackChatTurn(done);
-        conversationReader.execute(() -> sendQuestion(() -> {
+        inputs.add(new Input.Ask(() -> {
             var head = conversationIn(chat().here().file()).flatMap(conversation -> LampApiConversionUtil.entryNamed(conversation, id)
                 .flatMap(question -> Lamp.conversationHead(directory, conversation.id(), question.id())));
-            if (head.isEmpty()) {
-                showProblem(new Notice.QuestionsConversationGone());
-                return null;
-            }
-            return LampPrompt.insteadOf(head.get(), text);
+            if (head.isEmpty()) showProblem(new Notice.QuestionsConversationGone());
+            return head.map(it -> LampPrompt.insteadOf(it, text));
         }, done));
     }
 
@@ -1095,12 +1102,7 @@ public final class GenieRunner {
 
     /// Reads the genie's conversations from its lamp again, awake or asleep.
     public void reloadConversations() {
-        conversationReader.execute(() -> {
-            Tuple<Conversation> all = Tuple.of(Conversation.class);
-            for (LampConversation conversation : Lamp.conversations(directory)) all = all.add(LampApiConversionUtil.conversation(conversation));
-            Tuple<Conversation> read = all;
-            changes.accept(genie -> genie.withConversations(genie.conversations().withAll(read)));
-        });
+        inputs.add(new Input.ReadConversations());
     }
 
     /// Makes the chat show `file` up to `leaf`, and the next message go there. Empty `file` for a
@@ -1298,11 +1300,12 @@ public final class GenieRunner {
 
     /// Hands a question to the lamp's session, on a thread of its own: it starts a short-lived
     /// engine process, which takes a moment.
-    private void sendQuestion(Supplier<LampPrompt> makeQuestion, CompletableFuture<Void> done) {
+    private void sendQuestion(Supplier<Optional<LampPrompt>> makeQuestion, CompletableFuture<Void> done) {
         boolean started = false;
         try {
-            LampPrompt question = makeQuestion.get();
-            if (question == null) return;
+            Optional<LampPrompt> asked = makeQuestion.get();
+            if (asked.isEmpty()) return;
+            LampPrompt question = asked.get();
             if (!(lamp() instanceof LampState.Awake awake)) {
                 showProblem(new Notice.AsleepWakeItFirst());
                 return;
