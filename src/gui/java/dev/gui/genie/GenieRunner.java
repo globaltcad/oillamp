@@ -82,15 +82,32 @@ public final class GenieRunner {
     private final ExecutorService conversationReader = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("conversations").factory());
     private final AtomicReference<LampState> lampState = new AtomicReference<>(new LampState.Asleep());
 
-    /// Where the next message goes: the conversation's file, relative to the genie's home, and
-    /// the entry it continues after. Both empty for a new conversation.
-    private volatile Conversations.Here where = Conversations.Here.UNKNOWN;
-    /// The conversation the chat is working in, once pi has opened it, so a message sent while the
-    /// first answer is still being written can join it.
-    private volatile Optional<LampId.Conversation.Full> currentConversation = Optional.empty();
-    /// As [#where] named it when they were asked: empty for a new one. The chat follows them
-    /// only while it shows that conversation.
-    private volatile String conversationOfRuns = "";
+    /// Where the chat is. It stays while the genie sleeps, as the user reads conversations then too.
+    private final AtomicReference<ChatPlace> chat = new AtomicReference<>(ChatPlace.NEW);
+
+    /// Where the chat is.
+    ///
+    /// @param here      where the next message goes: the conversation's file, relative to the
+    ///                  genie's home, and the entry it continues after; both empty for a new
+    ///                  conversation
+    /// @param workingIn the conversation the chat is working in, once pi has opened it, so a
+    ///                  message sent while the first answer is still being written can join it
+    /// @param askedIn   the file of the conversation the chat's runs were asked in, as `here`
+    ///                  named it then: empty for a new one; the chat follows them only while it
+    ///                  shows that conversation
+    private record ChatPlace(Conversations.Here here, Optional<LampId.Conversation.Full> workingIn, String askedIn) {
+        static final ChatPlace NEW = new ChatPlace(Conversations.Here.UNKNOWN, Optional.empty(), "");
+
+        ChatPlace withHere(Conversations.Here now) { return new ChatPlace(now, workingIn, askedIn); }
+        ChatPlace withWorkingIn(Optional<LampId.Conversation.Full> now) { return new ChatPlace(here, now, askedIn); }
+        ChatPlace withAskedIn(String now) { return new ChatPlace(here, workingIn, now); }
+        /// Runs are asked where the chat is now.
+        ChatPlace askedHere() { return withAskedIn(here.file()); }
+    }
+
+    private ChatPlace chat() { return Objects.requireNonNull(chat.get()); }
+
+    private void changeChat(UnaryOperator<ChatPlace> change) { chat.updateAndGet(change); }
     /// Attachment placement waits until earlier chat turns settle, including the first one whose
     /// conversation does not yet have a file. Waiting and uploading never occupy `work`.
     private final AtomicReference<CompletableFuture<Void>> chatTurns = new AtomicReference<>(CompletableFuture.completedFuture(null));
@@ -514,7 +531,7 @@ public final class GenieRunner {
                     try {
                         // After the entry the chat shows, in the conversation it shows, once the earlier turn ended.
                         conversationReader.execute(() -> sendQuestion(() -> {
-                            Conversations.Here here = where;
+                            Conversations.Here here = chat().here();
                             return questionAt(here, conversationIn(here.file()), text);
                         }, done));
                     } catch (RejectedExecutionException closing) {
@@ -530,9 +547,10 @@ public final class GenieRunner {
     /// A message that joins the run the genie works on in the conversation the chat shows; empty
     /// when it works on none there now, or pi has not yet said which conversation it is in.
     private Optional<LampPrompt> joiningTheRun(String text) {
-        Optional<LampId.Conversation.Full> working = currentConversation;
+        ChatPlace place = chat();
+        Optional<LampId.Conversation.Full> working = place.workingIn();
         if (!(state().followed().chatRun() instanceof ChatRun.Answering) || working.isEmpty()) return Optional.empty();
-        Conversations.Here here = where;
+        Conversations.Here here = place.here();
         boolean shownHere = here.file().isEmpty()
                 || conversationIn(here.file()).map(it -> it.id().equals(working.get())).orElse(false);
         if (!shownHere) return Optional.empty();
@@ -576,7 +594,7 @@ public final class GenieRunner {
                     earlier.get();
                     keepModelRunning();
                     if (uploadingAttachment.get() != this) return;
-                    var here = where;
+                    var here = chat().here();
                     var conversation = conversationIn(here.file());
                     group = conversation.map(ChatAttachments::group).orElse("key_" + key.value());
                     var uploaded = ChatAttachments.upload(lit, group, message.value(), images);
@@ -636,7 +654,7 @@ public final class GenieRunner {
                 .map(file -> "/home/agent/inbox/conversations/" + group + "/" + message.value() + "/" + file.name())
                 .collect(java.util.stream.Collectors.joining("\n"));
             question = question.withContext("Files the user attached to this message (paths in the sandbox)", paths);
-            conversationOfRuns = here.file();
+            changeChat(place -> place.withAskedIn(here.file()));
             // The prompt can report events before returning its handle. Queue the bubble before
             // any of those events, regardless of which thread announces it first.
             var accepted = new Runnable() {
@@ -699,7 +717,7 @@ public final class GenieRunner {
                 LOG.debug("Submission of attachment message {} reported an error, but the message was saved", message, failed);
                 var found = delivered.get();
                 var history = LampApiConversionUtil.history(directory, found, found.leaf().map(LampId.Message::value).orElse(""));
-                where = new Conversations.Here(found.file(), history.leaf());
+                changeChat(place -> place.withHere(new Conversations.Here(found.file(), history.leaf())));
                 changes.accept(genie -> genie.clearSentDraft(original).shows(found.file(), history));
                 reloadConversations();
             } else {
@@ -851,7 +869,7 @@ public final class GenieRunner {
         // so it does not depend on where the chat is once an earlier run ends.
         var _ = trackChatTurn(done);
         conversationReader.execute(() -> sendQuestion(() -> {
-            var head = conversationIn(where.file()).flatMap(conversation -> LampApiConversionUtil.entryNamed(conversation, id)
+            var head = conversationIn(chat().here().file()).flatMap(conversation -> LampApiConversionUtil.entryNamed(conversation, id)
                 .flatMap(question -> Lamp.conversationHead(directory, conversation.id(), question.id())));
             if (head.isEmpty()) {
                 showProblem(new Notice.QuestionsConversationGone());
@@ -870,9 +888,10 @@ public final class GenieRunner {
                 Optional<LampConversation> doomed = conversationIn(conversation);
                 if (doomed.isEmpty()) showProblem(new Notice.ConversationGone());
                 else {
-                    if (where.file().equals(conversation)) cancelAttachmentUpload();
+                    boolean shown = chat().here().file().equals(conversation);
+                    if (shown) cancelAttachmentUpload();
                     Lamp.deleteConversation(directory, doomed.get().id());
-                    if (where.file().equals(conversation)) showConversation("", "");
+                    if (shown) showConversation("", "");
                     try {
                         ChatAttachments.removeConversation(directory, doomed.get());
                     } catch (IOException failed) {
@@ -901,15 +920,13 @@ public final class GenieRunner {
     private void showConversation(String file, String leaf) {
         Optional<LampConversation> conversation = conversationIn(file);
         if (conversation.isEmpty()) {
-            where = Conversations.Here.UNKNOWN;
-            currentConversation = Optional.empty();
+            changeChat(place -> place.withHere(Conversations.Here.UNKNOWN).withWorkingIn(Optional.empty()));
             changes.accept(genie -> genie.shows("", new PiEvent.History(Tuple.of(PiEvent.History.Line.class), "")));
             return;
         }
         String at = LampApiConversionUtil.entryNamed(conversation.get(), leaf).isPresent() ? leaf
                 : conversation.get().leaf().map(LampId.Message::value).orElse("");
-        where = new Conversations.Here(file, at);
-        currentConversation = Optional.of(conversation.get().id());
+        changeChat(place -> place.withHere(new Conversations.Here(file, at)).withWorkingIn(Optional.of(conversation.get().id())));
         PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), at);
         changes.accept(genie -> genie.shows(file, history));
     }
@@ -1046,8 +1063,7 @@ public final class GenieRunner {
         Optional<LampConversation> conversation = run.conversation().flatMap(id -> Lamp.conversation(directory, id));
         String file = conversation.map(LampConversation::file).orElse("");
         String before = conversation.map(it -> entryBefore(it, run.prompt())).orElse("");
-        where = conversation.isPresent() ? new Conversations.Here(file, before) : Conversations.Here.UNKNOWN;
-        conversationOfRuns = where.file();
+        changeChat(place -> place.withHere(conversation.isPresent() ? new Conversations.Here(file, before) : Conversations.Here.UNKNOWN).askedHere());
         PiEvent.History history = conversation.map(it -> LampApiConversionUtil.history(directory, it, before))
                 .orElseGet(() -> new PiEvent.History(Tuple.of(PiEvent.History.Line.class), ""));
         changes.accept(genie -> genie.answering(file, history, run.prompt()));
@@ -1109,7 +1125,7 @@ public final class GenieRunner {
                 return;
             }
             LampLighter.Lit lit = awake.lit();
-            conversationOfRuns = where.file();
+            changeChat(ChatPlace::askedHere);
             WakeId wake = awake.wake();
             Thread.ofVirtual().name("send").start(() -> {
                 boolean following = false;
@@ -1194,7 +1210,7 @@ public final class GenieRunner {
             // conversation the chat shows: follow it as this chat's run.
             case LampEvent.RunStarted started when !followed.containsKey(started.run().id())
                     && started.run().prompt().startsWith("[oillamp] Background task")
-                    && started.run().conversation().filter(id -> currentConversation.map(id::equals).orElse(false)).isPresent() -> {
+                    && started.run().conversation().filter(id -> chat().workingIn().map(id::equals).orElse(false)).isPresent() -> {
                 var adopted = new CompletableFuture<Void>();
                 changeFollowing(following -> following.withRunOfThisChat(started.run().id(), adopted));
                 var _ = trackChatTurn(adopted);
@@ -1243,7 +1259,7 @@ public final class GenieRunner {
     /// What the agent did in a run of this chat, as the chat shows it.
     private void chatRunProgress(LampEvent.RunProgress progress) {
         if (progress.progress() instanceof LampAgentProgress.ConversationOpened opened)
-            currentConversation = Optional.of(opened.conversationId());
+            changeChat(place -> place.withWorkingIn(Optional.of(opened.conversationId())));
         // A run's observer hears it start before it hears its progress: see LampRunHandle.
         var said = switch (changeFollowing(following -> following.chatRun() instanceof ChatRun.Answering answering
                 ? following.withChatRun(new ChatRun.Answering(answering.run(), LampApiConversionUtil.saidAfter(progress.progress(), answering.saidSoFar()),
@@ -1270,9 +1286,11 @@ public final class GenieRunner {
         if (conversation.isPresent()) {
             String file = conversation.get().file();
             String leaf = conversation.get().leaf().map(LampId.Message::value).orElse("");
-            currentConversation = Optional.of(conversation.get().id());
             // The user may be reading another conversation; they stay there.
-            if (where.file().equals(conversationOfRuns)) where = new Conversations.Here(file, leaf);
+            changeChat(place -> {
+                var working = place.withWorkingIn(Optional.of(conversation.get().id()));
+                return place.here().file().equals(place.askedIn()) ? working.withHere(new Conversations.Here(file, leaf)) : working;
+            });
             PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), leaf);
             changes.accept(genie -> genie.finishedIn(file, history));
         } else {
@@ -1484,7 +1502,8 @@ public final class GenieRunner {
     private void changeHome(Function<String, History.Problem> failure, HomeChange change) {
         try {
             change.change(history.client(), history.directory());
-            showConversation(fileOrMostRecent(where.file()), where.leaf());
+            Conversations.Here here = chat().here();
+            showConversation(fileOrMostRecent(here.file()), here.leaf());
             // The outbox changed too; it is looked into again when the genie wakes.
             changes.accept(genie -> genie.withHandouts(Tuple.of(Handout.class))
                     .withHistory(genie.history().notBusy().withPicked("")));
