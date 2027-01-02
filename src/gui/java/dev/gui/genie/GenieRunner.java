@@ -15,7 +15,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -421,12 +424,12 @@ public final class GenieRunner {
                 reloadConversations();
             } catch (IOException | RuntimeException failed) {
                 var asked = askedWhileLighting();
-                putOutLamp();
+                forgetLamp(LampLighter.Lit::close);
                 // A lamp put out while it was lit did not start, as the user asked.
                 if (asked == Lighting.Asked.NOTHING) changes.accept(genie -> genie.broken(why(failed)));
                 else changes.accept(Genie::asleep);
             } catch (InterruptedException interrupted) {
-                putOutLamp();
+                forgetLamp(LampLighter.Lit::close);
                 changes.accept(Genie::asleep);
                 Thread.currentThread().interrupt();
             }
@@ -462,7 +465,7 @@ public final class GenieRunner {
 
     /// What the user asked of the lamp while it was lit, last.
     private Lighting.Asked askedWhileLighting() {
-        return lampState.get() instanceof LampState.Waking waking ? waking.asked() : Lighting.Asked.NOTHING;
+        return state() instanceof LampState.Waking waking ? waking.asked() : Lighting.Asked.NOTHING;
     }
 
     /// Asks the lamp being lit, if one is, to be put out or left running: runs `first`, then does
@@ -505,13 +508,17 @@ public final class GenieRunner {
                 }
                 var _ = earlier.whenComplete((_, _) -> {
                     try {
-                        conversationReader.execute(() -> sendQuestion(() -> questionWhereTheChatIs(text), done));
-                    } catch (java.util.concurrent.RejectedExecutionException closing) {
+                        // After the entry the chat shows, in the conversation it shows, once the earlier turn ended.
+                        conversationReader.execute(() -> sendQuestion(() -> {
+                            Conversations.Here here = where;
+                            return questionAt(here, conversationIn(here.file()), text);
+                        }, done));
+                    } catch (RejectedExecutionException closing) {
                         done.complete(null);
                     }
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException closing) {
+        } catch (RejectedExecutionException closing) {
             done.complete(null);
         }
     }
@@ -538,7 +545,7 @@ public final class GenieRunner {
         var done = new CompletableFuture<Void>();
         var earlier = trackChatTurn(done);
         work.execute(() -> {
-            if (!(lampState.get() instanceof LampState.Awake awake)) {
+            if (!(state() instanceof LampState.Awake awake)) {
                 changes.accept(genie -> genie.attachmentSendFailed(new Notice.AsleepWakeItFirst()));
                 done.complete(null);
                 return;
@@ -584,7 +591,7 @@ public final class GenieRunner {
                     handedOver = true;
                 } catch (InterruptedException cancelled) {
                     // Navigation or ending the session already released the draft.
-                } catch (IOException | RuntimeException | java.util.concurrent.ExecutionException failed) {
+                } catch (IOException | RuntimeException | ExecutionException failed) {
                     if (group != null) forgetUnsentAttachments(group, message);
                     group = null;
                     try {
@@ -592,7 +599,7 @@ public final class GenieRunner {
                             if (uploadingAttachment.compareAndSet(this, null))
                                 changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
                         });
-                    } catch (java.util.concurrent.RejectedExecutionException closing) {
+                    } catch (RejectedExecutionException closing) {
                         // Closing the app releases any upload still marked as pending.
                     }
                 } finally {
@@ -909,12 +916,6 @@ public final class GenieRunner {
         return Lamp.conversations(directory).stream().filter(c -> c.file().equals(file)).findFirst();
     }
 
-    /// The next message's place: after the entry the chat shows, in the conversation it shows.
-    private LampPrompt questionWhereTheChatIs(String text) {
-        Conversations.Here here = where;
-        return questionAt(here, conversationIn(here.file()), text);
-    }
-
     private static final LampConversationTags A_CHAT_IN_GENIES = LampConversationTags.none()
         .with(LampConversationTags.SOURCE, LampConversationTags.SOURCE_CHAT).with(LampConversationTags.CLIENT, "genies");
 
@@ -1072,7 +1073,14 @@ public final class GenieRunner {
         if (work.isShutdown()) return;
         if (askWhileLighting(Lighting.Asked.LEAVE_RUNNING, () -> { })) {
             work.shutdown();
-            awaitHandover(seconds);
+            // The lighter hands the lamp over moments after it starts it; an app that closed before
+            // then would leave a lamp that heard nothing.
+            var handover = state() instanceof LampState.Waking waking ? waking.lighting().pendingHandover() : Optional.<CompletableFuture<Void>>empty();
+            try {
+                if (handover.isPresent()) handover.get().get(seconds, TimeUnit.SECONDS);
+            } catch (TimeoutException | ExecutionException notYet) {
+                // The app closes without waiting longer.
+            }
             return;
         }
         work.execute(() -> {
@@ -1085,20 +1093,6 @@ public final class GenieRunner {
         work.awaitTermination(seconds, TimeUnit.SECONDS);
     }
 
-    /// Waits until the lighter handed over the lamp being lit, and what was asked of it was done,
-    /// or lighting ended, or `seconds` passed. The lighter hands it over moments after it starts
-    /// the lamp; an app that closed before then would leave a lamp that heard nothing.
-    private void awaitHandover(long seconds) throws InterruptedException {
-        if (!(lampState.get() instanceof LampState.Waking waking)) return;
-        var handover = waking.lighting().pendingHandover();
-        if (handover.isEmpty()) return;
-        try {
-            handover.get().get(seconds, TimeUnit.SECONDS);
-        } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException notYet) {
-            // The app closes without waiting longer.
-        }
-    }
-
     /// Hands a question to the lamp's session, on a thread of its own: it starts a short-lived
     /// engine process, which takes a moment.
     private void sendQuestion(Supplier<LampPrompt> makeQuestion, CompletableFuture<Void> done) {
@@ -1106,7 +1100,7 @@ public final class GenieRunner {
         try {
             LampPrompt question = makeQuestion.get();
             if (question == null) return;
-            if (!(lampState.get() instanceof LampState.Awake awake)) {
+            if (!(state() instanceof LampState.Awake awake)) {
                 showProblem(new Notice.AsleepWakeItFirst());
                 return;
             }
@@ -1382,7 +1376,7 @@ public final class GenieRunner {
         work.execute(() -> {
             if (state().runningLamp().isPresent())
                 changes.accept(Genie::fallingAsleep);
-            putOutLamp();
+            forgetLamp(LampLighter.Lit::close);
             changes.accept(Genie::asleep);
             reloadConversations();
         });
@@ -1405,10 +1399,6 @@ public final class GenieRunner {
 
     /// The desktop, while the lamp is lit.
     public Optional<Desktop> desktop() { return state().runningLamp().map(LampLighter.Lit::desktop); }
-
-    private void putOutLamp() {
-        forgetLamp(LampLighter.Lit::close);
-    }
 
     /// Ends the lamp with `ending`, then forgets it: nothing it reports from then on is heard,
     /// and the schedule, the history and the host access learn that it is out. For a lamp put
@@ -1449,7 +1439,7 @@ public final class GenieRunner {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.GoingBack()).noNote().noProblem()));
             if (state().runningLamp().isPresent()) {
-                putOutLamp();
+                forgetLamp(LampLighter.Lit::close);
                 changes.accept(Genie::asleep);
             }
             changeHome(History.Problem.CouldNotGoBack::new, (client, lamp) -> client.run(new CliCommand.History.Restore(lamp, new LampId.Save.Full(moment.id()))));
