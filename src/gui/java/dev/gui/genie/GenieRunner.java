@@ -413,7 +413,7 @@ public final class GenieRunner {
                     lightingEnded();
                 }
                 // Asked for before the lamp ran, and done to it now that it does.
-                switch (askedWhileLighting()) {
+                switch (state() instanceof LampState.Waking waking ? waking.asked() : Lighting.Asked.NOTHING) {
                     case PUT_OUT -> {
                         forgetLamp(Optional.of(lit), LampLighter.Lit::close);
                         changes.accept(Genie::asleep);
@@ -432,7 +432,7 @@ public final class GenieRunner {
                 changes.accept(genie -> genie.withHandouts(files).awake());
                 reloadConversations();
             } catch (IOException | RuntimeException failed) {
-                var asked = askedWhileLighting();
+                var asked = state() instanceof LampState.Waking waking ? waking.asked() : Lighting.Asked.NOTHING;
                 forgetLamp(LampLighter.Lit::close);
                 // A lamp put out while it was lit did not start, as the user asked.
                 if (asked == Lighting.Asked.NOTHING) changes.accept(genie -> genie.broken(why(failed)));
@@ -467,11 +467,6 @@ public final class GenieRunner {
     private void lightingEnded() {
         var before = changeWaking(waking -> waking.withLighting(new Lighting.Off()));
         if (before instanceof LampState.Waking waking) waking.lighting().pendingHandover().ifPresent(done -> done.complete(null));
-    }
-
-    /// What the user asked of the lamp while it was lit, last.
-    private Lighting.Asked askedWhileLighting() {
-        return state() instanceof LampState.Waking waking ? waking.asked() : Lighting.Asked.NOTHING;
     }
 
     /// Asks the lamp being lit, if one is, to be put out or left running: runs `first`, then does
