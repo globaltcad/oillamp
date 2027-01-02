@@ -41,6 +41,7 @@ import dev.cli.LampSaveOnBranches;
 import dev.cli.LampWebPort;
 import dev.cli.LampWebPublishing;
 
+import sprouts.Association;
 import sprouts.Tuple;
 
 /// Turns what the Lamp API reports into the values the chat and the tree are drawn from.
@@ -105,17 +106,15 @@ final class LampApiConversionUtil {
 
     /// Empty for [LampAgentProgress.ConversationOpened], which the runner handles itself, and for
     /// the progress the chat does not show. `said` holds the text of each message of the agent's
-    /// until it ends, which its [LampAgentProgress.MessageFromAgentEnded] reports as a whole.
-    static Optional<PiEvent> chatEventFor(LampAgentProgress progress, Map<LampId.Message, StringBuilder> said) {
+    /// until it ends, which its [LampAgentProgress.MessageFromAgentEnded] reports as a whole; it is
+    /// what [#saidAfter] made of the progress before this one.
+    static Optional<PiEvent> chatEventFor(LampAgentProgress progress, Association<LampId.Message, Tuple<String>> said) {
         return switch (progress) {
-            case LampAgentProgress.MessageFromAgentText text -> {
-                said.computeIfAbsent(text.messageId(), _ -> new StringBuilder()).append(text.delta());
-                yield Optional.of(new PiEvent.Said(text.delta()));
-            }
+            case LampAgentProgress.MessageFromAgentText text -> Optional.of(new PiEvent.Said(text.delta()));
             case LampAgentProgress.ReasoningText reasoning -> Optional.of(new PiEvent.Thinking(reasoning.delta()));
             case LampAgentProgress.MessageFromAgentEnded ended -> {
-                StringBuilder text = said.remove(ended.messageId());
-                yield Optional.of(new PiEvent.Answered(ended.failure().isPresent() || text == null ? "" : text.toString(),
+                Optional<Tuple<String>> text = said.get(ended.messageId());
+                yield Optional.of(new PiEvent.Answered(ended.failure().isPresent() || text.isEmpty() ? "" : String.join("", text.get()),
                         ended.failure().orElse(""), 0, ended.model().orElse("")));
             }
             case LampAgentProgress.ToolCallEnded ended -> Optional.of(new PiEvent.ToolStarted(ended.call().id().value(),
@@ -131,6 +130,22 @@ final class LampApiConversionUtil {
                  LampAgentProgress.MessageFromAgentStarted _, LampAgentProgress.ToolCallStarted _,
                  LampAgentProgress.ToolCallArguments _, LampAgentProgress.ClientToolWaiting _,
                  LampAgentProgress.StateChanged _ -> Optional.empty();
+        };
+    }
+
+    /// Nothing said yet in any message of the agent's, for [#saidAfter] and [#chatEventFor].
+    @SuppressWarnings("unchecked")
+    static final Association<LampId.Message, Tuple<String>> NOTHING_SAID =
+            Association.between(LampId.Message.class, (Class<Tuple<String>>) (Class<?>) Tuple.class);
+
+    /// What the agent said so far in each of its messages being written, once it reported
+    /// `progress`: a message's text grows with each piece of it, and is forgotten as it ends.
+    static Association<LampId.Message, Tuple<String>> saidAfter(LampAgentProgress progress, Association<LampId.Message, Tuple<String>> said) {
+        return switch (progress) {
+            case LampAgentProgress.MessageFromAgentText text ->
+                said.put(text.messageId(), said.get(text.messageId()).orElse(Tuple.of(String.class)).add(text.delta()));
+            case LampAgentProgress.MessageFromAgentEnded ended -> said.remove(ended.messageId());
+            default -> said;
         };
     }
 

@@ -53,6 +53,7 @@ import dev.cli.LampRun;
 import dev.cli.LampRunOutcome;
 import dev.cli.LampWallpaper;
 
+import sprouts.Association;
 import sprouts.Tuple;
 
 /// Keeps one genie alive: lights its lamp, asks its agent through the lamp's session, and passes
@@ -102,7 +103,7 @@ public final class GenieRunner {
     /// Even a failed answer counts.
     private final Set<LampId.Run> runsThatAnswered = ConcurrentHashMap.newKeySet();
     /// What the agent said so far in each of its messages being written in this chat's run.
-    private final Map<LampId.Message, StringBuilder> saidSoFar = new ConcurrentHashMap<>();
+    private final AtomicReference<Association<LampId.Message, Tuple<String>>> saidSoFar = new AtomicReference<>(LampApiConversionUtil.NOTHING_SAID);
     /// The one the stop button stops.
     private volatile Optional<LampId.Run> runInProgress = Optional.empty();
     /// As [#where] named it when they were asked: empty for a new one. The chat follows them
@@ -517,7 +518,7 @@ public final class GenieRunner {
                                 : new Notice.ChatAttachmentSendFailed(finished.answer());
                             changes.accept(genie -> genie.unsentAttachments(message.value(), notice));
                             runInProgress = Optional.empty();
-                            saidSoFar.clear();
+                            saidSoFar.set(LampApiConversionUtil.NOTHING_SAID);
                             runsThatAnswered.remove(finished.run().id());
                             reloadConversations();
                             return;
@@ -1104,7 +1105,8 @@ public final class GenieRunner {
         if (progress.progress() instanceof LampAgentProgress.ConversationOpened opened)
             currentConversation = Optional.of(opened.conversationId());
         if (progress.progress() instanceof LampAgentProgress.MessageFromAgentEnded) runsThatAnswered.add(progress.run());
-        LampApiConversionUtil.chatEventFor(progress.progress(), saidSoFar).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
+        var said = saidSoFar.getAndUpdate(before -> LampApiConversionUtil.saidAfter(progress.progress(), before));
+        LampApiConversionUtil.chatEventFor(progress.progress(), said).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
     }
 
     /// A run of this chat ended: the chat learns where the conversation now stands, and pi's ids
@@ -1112,7 +1114,7 @@ public final class GenieRunner {
     private void chatRunFinished(LampEvent.RunFinished finished) {
         LampId.Run run = finished.run().id();
         runInProgress = Optional.empty();
-        saidSoFar.clear();
+        saidSoFar.set(LampApiConversionUtil.NOTHING_SAID);
         boolean answered = runsThatAnswered.remove(run);
         if (!answered && finished.outcome() != LampRunOutcome.FINISHED && !finished.answer().isBlank())
             showProblem(new Notice.Said(finished.answer()));

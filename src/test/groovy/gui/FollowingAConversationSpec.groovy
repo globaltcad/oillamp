@@ -125,7 +125,7 @@ class FollowingAConversationSpec extends Specification {
                     new LampSubagent('tests', LampSubagent.State.RUNNING, 'bash', 1, 100, Optional.empty()),
                     new LampSubagent('docs', LampSubagent.State.RUNNING, '', 0, 0, Optional.empty()),
                     new LampSubagent('lint', LampSubagent.State.WAITING, '', 0, 0, Optional.empty())))
-            var event = LampApiConversionUtil.chatEventFor(change, [:]).orElseThrow()
+            var event = LampApiConversionUtil.chatEventFor(change, LampApiConversionUtil.NOTHING_SAID).orElseThrow()
             var heard = working.hear(event)
 
         then: 'the app hears it as `PiEvent.Subagents` for the call'
