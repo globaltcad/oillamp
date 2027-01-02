@@ -237,10 +237,6 @@ public final class GenieRunner {
         return wakeOf(Objects.requireNonNull(lampState.get())).filter(wake::equals).isPresent();
     }
 
-    private void markLeftRunning() {
-        lampState.updateAndGet(state -> new LampState.LeftRunning(wakeOf(state).orElseGet(WakeId::next)));
-    }
-
     /// The lamp while it runs: awake, or falling asleep.
     private Optional<LampLighter.Lit> lamp() {
         return switch (Objects.requireNonNull(lampState.get())) {
@@ -977,17 +973,12 @@ public final class GenieRunner {
             reloadConversations();
         } catch (IOException | RuntimeException failed) {
             catchUp.set(new CatchUp.Over());
-            letGo();
+            // Let go of, never put out: its session goes on, whoever started it.
+            forgetLamp(LampLighter.Lit::leaveRunning);
             changes.accept(genie -> genie.broken(new Genie.Broke.JoinFailed(why(failed))));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
-    }
-
-    /// Stops following the lamp, and leaves its session running. What it reports after that is
-    /// not this genie's to hear.
-    private void letGo() {
-        forgetLamp(LampLighter.Lit::leaveRunning);
     }
 
     /// The state and its sentence of the last [LampEvent.SessionStateChanged] logged.
@@ -1082,7 +1073,7 @@ public final class GenieRunner {
         }
         work.execute(() -> {
             var lit = lamp();
-            markLeftRunning();
+            lampState.updateAndGet(state -> new LampState.LeftRunning(wakeOf(state).orElseGet(WakeId::next)));
             cancelAttachmentUpload();
             lit.ifPresent(LampLighter.Lit::leaveRunning);
         });
