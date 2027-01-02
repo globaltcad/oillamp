@@ -264,7 +264,12 @@ public final class GenieRunner {
         };
     }
 
-    private boolean leftRunning() { return isLeftRunning(Objects.requireNonNull(lampState.get())); }
+    /// Whether what the lamp of `wake` reports is still for the chat: the runner follows that lamp,
+    /// and did not leave it running for the app that joins it next.
+    private boolean chatHears(WakeId wake) {
+        LampState state = Objects.requireNonNull(lampState.get());
+        return wakeOf(state).filter(wake::equals).isPresent() && !isLeftRunning(state);
+    }
 
     private static boolean isLeftRunning(LampState state) {
         return state instanceof LampState.LeftRunning
@@ -667,9 +672,9 @@ public final class GenieRunner {
             };
             submitting = true;
             var handle = lit.prompt(question, event -> {
-                if (isFollowing(wake) && !leftRunning()) accepted.hear(event);
+                if (chatHears(wake)) accepted.hear(event);
             });
-            if (isFollowing(wake) && !leftRunning()) accepted.run();
+            if (chatHears(wake)) accepted.run();
             handle.completion().whenComplete((_, _) -> done.complete(null));
             following = true;
         } catch (LampFailedException | IllegalStateException | IllegalArgumentException rejected) {
@@ -1122,7 +1127,7 @@ public final class GenieRunner {
                     // A message that joined the run in progress hears nothing here: the chat
                     // follows that run already.
                     var handle = lit.prompt(question, event -> {
-                        if (isFollowing(wake) && !leftRunning()) heardOfThisChatsRun(event);
+                        if (chatHears(wake)) heardOfThisChatsRun(event);
                     });
                     handle.completion().whenComplete((_, _) -> done.complete(null));
                     following = true;
@@ -1154,7 +1159,7 @@ public final class GenieRunner {
 
     /// Every event of the lamp's session, on the thread that reads them.
     private void onLampEvent(LampEvent event) {
-        if (leftRunning()) return;
+        if (isLeftRunning(Objects.requireNonNull(lampState.get()))) return;
         if (catchUp.get() instanceof CatchUp.Holding holding) {
             if (event instanceof LampEvent.AgentStatus status) {
                 catchUp.set(new CatchUp.Over());
