@@ -433,12 +433,12 @@ public final class GenieRunner {
                 reloadConversations();
             } catch (IOException | RuntimeException failed) {
                 var asked = state() instanceof LampState.Waking waking ? waking.asked() : Lighting.Asked.NOTHING;
-                forgetLamp(LampLighter.Lit::close);
+                forgetLamp(state().runningLamp(), LampLighter.Lit::close);
                 // A lamp put out while it was lit did not start, as the user asked.
                 if (asked == Lighting.Asked.NOTHING) changes.accept(genie -> genie.broken(why(failed)));
                 else changes.accept(Genie::asleep);
             } catch (InterruptedException interrupted) {
-                forgetLamp(LampLighter.Lit::close);
+                forgetLamp(state().runningLamp(), LampLighter.Lit::close);
                 changes.accept(Genie::asleep);
                 Thread.currentThread().interrupt();
             }
@@ -979,7 +979,7 @@ public final class GenieRunner {
         } catch (IOException | RuntimeException failed) {
             catchUp.set(new CatchUp.Over());
             // Let go of, never put out: its session goes on, whoever started it.
-            forgetLamp(LampLighter.Lit::leaveRunning);
+            forgetLamp(state().runningLamp(), LampLighter.Lit::leaveRunning);
             changes.accept(genie -> genie.broken(new Genie.Broke.JoinFailed(why(failed))));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -1210,7 +1210,7 @@ public final class GenieRunner {
             // wait for that very thread. It is forgotten as one put out is, so that what it still
             // reports, late, cannot reach the genie once it woke again.
             case LampEvent.SessionStateChanged changed when changed.status().state().equals("stopped") && !state().sleeping() -> {
-                forgetLamp(_ -> { });
+                forgetLamp(state().runningLamp(), _ -> { });
                 changes.accept(genie -> genie.broken(new Genie.Broke.SandboxStopped(changed.status().detail())));
             }
             default -> { }
@@ -1376,7 +1376,7 @@ public final class GenieRunner {
         work.execute(() -> {
             if (state().runningLamp().isPresent())
                 changes.accept(Genie::fallingAsleep);
-            forgetLamp(LampLighter.Lit::close);
+            forgetLamp(state().runningLamp(), LampLighter.Lit::close);
             changes.accept(Genie::asleep);
             reloadConversations();
         });
@@ -1407,11 +1407,8 @@ public final class GenieRunner {
     /// The genie is sleeping before the lamp is told to end: its session reports how it ends,
     /// stopped at last, while `ending` waits, and that is heard as falling asleep, not as the
     /// sandbox stopping under the genie.
-    private void forgetLamp(Consumer<LampLighter.Lit> ending) {
-        forgetLamp(state().runningLamp(), ending);
-    }
-
-    /// [#forgetLamp(Consumer)] for `lamp`, which may not yet be the state's, as it just ran.
+    ///
+    /// @param lamp the state's running lamp, or one that just ran and is not the state's yet
     private void forgetLamp(Optional<LampLighter.Lit> lamp, Consumer<LampLighter.Lit> ending) {
         schedule.wentOut();
         var litWith = state().litWithIfKnown();
@@ -1438,7 +1435,7 @@ public final class GenieRunner {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.GoingBack()).noNote().noProblem()));
             if (state().runningLamp().isPresent()) {
-                forgetLamp(LampLighter.Lit::close);
+                forgetLamp(state().runningLamp(), LampLighter.Lit::close);
                 changes.accept(Genie::asleep);
             }
             changeHome(History.Problem.CouldNotGoBack::new, (client, lamp) -> client.run(new CliCommand.History.Restore(lamp, new LampId.Save.Full(moment.id()))));
