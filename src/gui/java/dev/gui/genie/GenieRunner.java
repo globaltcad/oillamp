@@ -9,10 +9,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutionException;
@@ -56,6 +54,7 @@ import dev.cli.LampWallpaper;
 
 import sprouts.Association;
 import sprouts.Tuple;
+import sprouts.ValueSet;
 
 /// Keeps one genie alive: lights its lamp, asks its agent through the lamp's session, and passes
 /// files.
@@ -116,7 +115,7 @@ public final class GenieRunner {
     private final ModelService modelService;
     /// The threads that wait for the model service before they hand over a question. The stop
     /// button ends the waiting, and so does putting the lamp out.
-    private final Set<Thread> waitingForTheModel = ConcurrentHashMap.newKeySet();
+    private final AtomicReference<ValueSet<Thread>> waitingForTheModel = new AtomicReference<>(ValueSet.of(Thread.class));
     private final ScheduleKeeper schedule;
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
@@ -281,7 +280,7 @@ public final class GenieRunner {
         }
 
         default boolean leftRunning() {
-            return this instanceof LeftRunning || this instanceof Waking waking && waking.asked() == Lighting.Asked.LEAVE_RUNNING;
+            return this instanceof LeftRunning || (this instanceof Waking waking && waking.asked() == Lighting.Asked.LEAVE_RUNNING);
         }
     }
 
@@ -764,19 +763,19 @@ public final class GenieRunner {
     /// @return whether the question that waits for it may still be asked
     private boolean modelRunsBeforeStop() {
         Thread waiting = Thread.currentThread();
-        waitingForTheModel.add(waiting);
+        waitingForTheModel.updateAndGet(threads -> threads.add(waiting));
         try {
             keepModelRunning();
         } catch (InterruptedException stopped) {
-            waitingForTheModel.remove(waiting);
+            waitingForTheModel.updateAndGet(threads -> threads.remove(waiting));
             return false;
         }
         // Whoever takes the thread out first decides, so it is never interrupted later on.
-        return waitingForTheModel.remove(waiting);
+        return Objects.requireNonNull(waitingForTheModel.getAndUpdate(threads -> threads.remove(waiting))).contains(waiting);
     }
 
     private void stopWaitingForTheModel() {
-        for (Thread waiting : waitingForTheModel) if (waitingForTheModel.remove(waiting)) waiting.interrupt();
+        Objects.requireNonNull(waitingForTheModel.getAndUpdate(ValueSet::clear)).forEach(Thread::interrupt);
     }
 
     /// Stops `run`, such as a job's. What the genie did until then stays, and is saved.
