@@ -71,18 +71,20 @@ import sprouts.ValueSet;
 /// the caller's thread: see [Lighting].
 public final class GenieRunner {
 
-    private static final Logger LOG = LoggerFactory.getLogger(GenieRunner.class);
+    // ─── types ─────────────────────────────────────────────────────────────────────────────
 
-    private final Path directory;
-    private final LampLighter lighter;
-    private final Consumer<UnaryOperator<Genie>> changes;
-    private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("genie").factory());
-    /// One reading after the other, so that an older reading never arrives after a newer one.
-    private final ExecutorService conversationReader = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("conversations").factory());
-    private final AtomicReference<LampState> lampState = new AtomicReference<>(new LampState.Asleep());
-
-    /// Where the chat is. It stays while the genie sleeps, as the user reads conversations then too.
-    private final AtomicReference<ChatPlace> chat = new AtomicReference<>(ChatPlace.NEW);
+    /// What a genie's model runs in, such as Ollama on this computer.
+    @FunctionalInterface
+    public interface ModelService {
+        /// Starts it if Genies can and it does not run, and waits until it answers. It returns as
+        /// well when it could not be started: the genie's question then fails in the chat, where
+        /// the user sees it. Called from any thread but Swing's.
+        ///
+        /// @param litWith the address of the model service the genie's lamp was lit with, which it
+        ///                uses until it is put out, whatever the settings say by then; nothing for
+        ///                a lamp that was joined, whose service is not known
+        void keepRunning(Optional<String> litWith) throws InterruptedException;
+    }
 
     /// Where the chat is.
     ///
@@ -104,15 +106,6 @@ public final class GenieRunner {
         ChatPlace askedHere() { return withAskedIn(here.file()); }
     }
 
-    private ChatPlace chat() { return Objects.requireNonNull(chat.get()); }
-
-    private void changeChat(UnaryOperator<ChatPlace> change) { chat.updateAndGet(change); }
-
-    /// Attachment placement waits until earlier chat turns settle, including the first one whose
-    /// conversation does not yet have a file. Waiting and uploading never occupy `work`.
-    private final AtomicReference<CompletableFuture<Void>> chatTurns = new AtomicReference<>(CompletableFuture.completedFuture(null));
-    private final AtomicReference<Upload> upload = new AtomicReference<>(new Upload.None());
-
     /// The upload of a message's attachments, which belongs to the chat that asked for it.
     private sealed interface Upload {
         record None() implements Upload {}
@@ -125,22 +118,6 @@ public final class GenieRunner {
         }
     }
 
-    /// Ends the upload of `message`'s attachments, if it is still the chat's.
-    ///
-    /// @return whether it was
-    private boolean uploadEnded(LampId.Message message) {
-        return Objects.requireNonNull(upload.getAndUpdate(now -> now.isOf(message) ? new Upload.None() : now)).isOf(message);
-    }
-    /// See the constructor.
-    private final ModelService modelService;
-    /// The threads that wait for the model service before they hand over a question. The stop
-    /// button ends the waiting, and so does putting the lamp out.
-    private final AtomicReference<ValueSet<Thread>> waitingForTheModel = new AtomicReference<>(ValueSet.of(Thread.class));
-    private final ScheduleKeeper schedule;
-    private final HistoryKeeper history;
-    private final HostAccessKeeper hostAccess;
-    /// Whether someone made the lamp elsewhere, with `oillamp at`, not Genies. See the constructor.
-    private final boolean fromElsewhere;
     /// How far the lighter got with the lamp a waking lights, which takes minutes the first time,
     /// as its sandbox image is built: the user may put the genie to sleep meanwhile, or close
     /// Genies. Waking waits on the runner's own thread until the lamp runs, so what they ask is
@@ -304,6 +281,168 @@ public final class GenieRunner {
         }
     }
 
+    /// The catch-up of a lamp being joined, which ends with the agent's status.
+    private sealed interface CatchUp {
+        record Over() implements CatchUp {}
+        /// `held` are the lamp's events so far, heard once the chat is set up, so that the run in
+        /// progress is replayed into it; `rejoinAt` is where the chat goes when the genie is not
+        /// answering a question of the user's.
+        record Holding(Conversations.Here rejoinAt, Tuple<LampEvent> held) implements CatchUp {}
+    }
+
+    /// The run that answers this chat, if one does.
+    private sealed interface ChatRun {
+        record Idle() implements ChatRun {}
+        /// `run` is the one the stop button stops; `saidSoFar` holds what the agent said so far in
+        /// each of its messages being written; `answered` whether one of them ended, even failed.
+        record Answering(LampId.Run run, Association<LampId.Message, Tuple<String>> saidSoFar, boolean answered) implements ChatRun {}
+    }
+
+    private final class AttachmentSend {
+        final Thread worker;
+        final LampId.ConversationKey key = new LampId.ConversationKey(UUID.randomUUID().toString());
+        final LampId.Message message = new LampId.Message(UUID.randomUUID().toString());
+
+        AttachmentSend(LampLighter.Lit lit, WakeId wake, CompletableFuture<Void> earlier, CompletableFuture<Void> done,
+                       String original, String text, Tuple<ChatAttachment.Draft> images) {
+            worker = Thread.ofVirtual().name("upload chat attachments").unstarted(() -> {
+                String group = null;
+                boolean handedOver = false;
+                try {
+                    earlier.get();
+                    keepModelRunning();
+                    if (!Objects.requireNonNull(upload.get()).isOf(message)) return;
+                    var here = chat().here();
+                    var conversation = conversationIn(here.file());
+                    group = conversation.map(ChatAttachments::group).orElse("key_" + key.value());
+                    var uploaded = ChatAttachments.upload(lit, group, message.value(), images);
+                    String bucket = group;
+                    work.execute(() -> {
+                        if (uploadEnded(message)) {
+                            if (!state().sleeping() && state().wakeId().filter(wake::equals).isPresent()) {
+                                sendUploaded(lit, wake, here, conversation, key, message, bucket, original, text, uploaded, done);
+                                return;
+                            }
+                            changes.accept(Genie::releaseAttachmentDraft);
+                        }
+                        forgetUnsentAttachments(bucket, message);
+                        done.complete(null);
+                    });
+                    handedOver = true;
+                } catch (InterruptedException cancelled) {
+                    // Navigation or ending the session already released the draft.
+                } catch (IOException | RuntimeException | ExecutionException failed) {
+                    if (group != null) forgetUnsentAttachments(group, message);
+                    group = null;
+                    try {
+                        work.execute(() -> {
+                            if (uploadEnded(message))
+                                changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
+                        });
+                    } catch (RejectedExecutionException closing) {
+                        // Closing the app releases any upload still marked as pending.
+                    }
+                } finally {
+                    if (!handedOver) {
+                        if (group != null) forgetUnsentAttachments(group, message);
+                        done.complete(null);
+                    }
+                }
+            });
+        }
+    }
+
+    /// What a lamp was lit with: the model service, the key and the model. The key stays in
+    /// memory, as it does in the lamp's engine, and is never shown.
+    private record LitWith(String service, String key, String model) {
+        @Override public String toString() { return "LitWith[service=" + service + ", model=" + model + "]"; }
+    }
+
+    /// A change to the genie's home, with its lamp out, through the history's keeper.
+    @FunctionalInterface
+    private interface HomeChange {
+        void change(LampClient client, Path lamp) throws IOException, InterruptedException, LampFailedException;
+    }
+
+    private interface Transfer { void run(LampLighter.Lit lit) throws IOException, InterruptedException; }
+
+    // ─── state ─────────────────────────────────────────────────────────────────────────────
+
+    private static final Logger LOG = LoggerFactory.getLogger(GenieRunner.class);
+    private static final LampConversationTags A_CHAT_IN_GENIES = LampConversationTags.none()
+        .with(LampConversationTags.SOURCE, LampConversationTags.SOURCE_CHAT).with(LampConversationTags.CLIENT, "genies");
+
+    private final Path directory;
+    /// Whether someone made the lamp elsewhere, with `oillamp at`, not Genies. See the constructor.
+    private final boolean fromElsewhere;
+    private final LampLighter lighter;
+    private final Consumer<UnaryOperator<Genie>> changes;
+    /// See the constructor.
+    private final ModelService modelService;
+    private final ScheduleKeeper schedule;
+    private final HistoryKeeper history;
+    private final HostAccessKeeper hostAccess;
+
+    private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("genie").factory());
+    /// One reading after the other, so that an older reading never arrives after a newer one.
+    private final ExecutorService conversationReader = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("conversations").factory());
+
+    private final AtomicReference<LampState> lampState = new AtomicReference<>(new LampState.Asleep());
+    /// Where the chat is. It stays while the genie sleeps, as the user reads conversations then too.
+    private final AtomicReference<ChatPlace> chat = new AtomicReference<>(ChatPlace.NEW);
+    /// Attachment placement waits until earlier chat turns settle, including the first one whose
+    /// conversation does not yet have a file. Waiting and uploading never occupy `work`.
+    private final AtomicReference<CompletableFuture<Void>> chatTurns = new AtomicReference<>(CompletableFuture.completedFuture(null));
+    private final AtomicReference<Upload> upload = new AtomicReference<>(new Upload.None());
+    /// The threads that wait for the model service before they hand over a question. The stop
+    /// button ends the waiting, and so does putting the lamp out.
+    private final AtomicReference<ValueSet<Thread>> waitingForTheModel = new AtomicReference<>(ValueSet.of(Thread.class));
+    /// The state and its sentence of the last [LampEvent.SessionStateChanged] logged.
+    private volatile String sessionStateSaid = "";
+
+    public GenieRunner(Path directory, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes) {
+        this(directory, false, lighter, changes, _ -> { });
+    }
+
+    /// @param fromElsewhere whether someone made the lamp elsewhere, with `oillamp at`: Genies
+    ///                      joins it when it is lit, and lights it as it is when it is not
+    /// @param modelService  what the genie's model runs in
+    public GenieRunner(Path directory, boolean fromElsewhere, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes, ModelService modelService) {
+        this.directory = directory;
+        this.fromElsewhere = fromElsewhere;
+        this.lighter = lighter;
+        this.changes = changes;
+        this.modelService = modelService;
+        this.schedule = new ScheduleKeeper(directory, lighter.client(), changes);
+        this.history = new HistoryKeeper(directory, lighter.client(), changes);
+        this.hostAccess = new HostAccessKeeper(directory, lighter.client(), lighter.mcpTokens(), changes);
+    }
+
+    /// The genie's schedule, which can be read and changed awake or asleep.
+    public ScheduleKeeper schedule() { return schedule; }
+
+    /// The genie's history, which can be read and saved to awake or asleep.
+    public HistoryKeeper history() { return history; }
+
+    /// The genie's host access, which can be read awake or asleep, and changed asleep.
+    public HostAccessKeeper hostAccess() { return hostAccess; }
+
+    /// The genie's lamp directory.
+    public Path directory() { return directory; }
+
+    // ─── reading and changing the state ────────────────────────────────────────────────────
+
+    private ChatPlace chat() { return Objects.requireNonNull(chat.get()); }
+
+    private void changeChat(UnaryOperator<ChatPlace> change) { chat.updateAndGet(change); }
+
+    /// Ends the upload of `message`'s attachments, if it is still the chat's.
+    ///
+    /// @return whether it was
+    private boolean uploadEnded(LampId.Message message) {
+        return Objects.requireNonNull(upload.getAndUpdate(now -> now.isOf(message) ? new Upload.None() : now)).isOf(message);
+    }
+
     private LampState state() { return Objects.requireNonNull(lampState.get()); }
 
     /// Changes the state with `change`, and gives the state before.
@@ -339,65 +478,7 @@ public final class GenieRunner {
         });
     }
 
-    /// The catch-up of a lamp being joined, which ends with the agent's status.
-    private sealed interface CatchUp {
-        record Over() implements CatchUp {}
-        /// `held` are the lamp's events so far, heard once the chat is set up, so that the run in
-        /// progress is replayed into it; `rejoinAt` is where the chat goes when the genie is not
-        /// answering a question of the user's.
-        record Holding(Conversations.Here rejoinAt, Tuple<LampEvent> held) implements CatchUp {}
-    }
-
-    /// The run that answers this chat, if one does.
-    private sealed interface ChatRun {
-        record Idle() implements ChatRun {}
-        /// `run` is the one the stop button stops; `saidSoFar` holds what the agent said so far in
-        /// each of its messages being written; `answered` whether one of them ended, even failed.
-        record Answering(LampId.Run run, Association<LampId.Message, Tuple<String>> saidSoFar, boolean answered) implements ChatRun {}
-    }
-
-    /// What a genie's model runs in, such as Ollama on this computer.
-    @FunctionalInterface
-    public interface ModelService {
-        /// Starts it if Genies can and it does not run, and waits until it answers. It returns as
-        /// well when it could not be started: the genie's question then fails in the chat, where
-        /// the user sees it. Called from any thread but Swing's.
-        ///
-        /// @param litWith the address of the model service the genie's lamp was lit with, which it
-        ///                uses until it is put out, whatever the settings say by then; nothing for
-        ///                a lamp that was joined, whose service is not known
-        void keepRunning(Optional<String> litWith) throws InterruptedException;
-    }
-
-    public GenieRunner(Path directory, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes) {
-        this(directory, false, lighter, changes, _ -> { });
-    }
-
-    /// @param fromElsewhere whether someone made the lamp elsewhere, with `oillamp at`: Genies
-    ///                      joins it when it is lit, and lights it as it is when it is not
-    /// @param modelService  what the genie's model runs in
-    public GenieRunner(Path directory, boolean fromElsewhere, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes, ModelService modelService) {
-        this.directory = directory;
-        this.fromElsewhere = fromElsewhere;
-        this.lighter = lighter;
-        this.changes = changes;
-        this.modelService = modelService;
-        this.schedule = new ScheduleKeeper(directory, lighter.client(), changes);
-        this.history = new HistoryKeeper(directory, lighter.client(), changes);
-        this.hostAccess = new HostAccessKeeper(directory, lighter.client(), lighter.mcpTokens(), changes);
-    }
-
-    /// The genie's schedule, which can be read and changed awake or asleep.
-    public ScheduleKeeper schedule() { return schedule; }
-
-    /// The genie's history, which can be read and saved to awake or asleep.
-    public HistoryKeeper history() { return history; }
-
-    /// The genie's host access, which can be read awake or asleep, and changed asleep.
-    public HostAccessKeeper hostAccess() { return hostAccess; }
-
-    /// The genie's lamp directory.
-    public Path directory() { return directory; }
+    // ─── waking ────────────────────────────────────────────────────────────────────────────
 
     /// Lights the lamp, and shows the genie's most recent conversation.
     ///
@@ -595,60 +676,6 @@ public final class GenieRunner {
             upload.set(new Upload.Uploading(send.message, send.worker, done));
             send.worker.start();
         });
-    }
-
-    private final class AttachmentSend {
-        final Thread worker;
-        final LampId.ConversationKey key = new LampId.ConversationKey(UUID.randomUUID().toString());
-        final LampId.Message message = new LampId.Message(UUID.randomUUID().toString());
-
-        AttachmentSend(LampLighter.Lit lit, WakeId wake, CompletableFuture<Void> earlier, CompletableFuture<Void> done,
-                       String original, String text, Tuple<ChatAttachment.Draft> images) {
-            worker = Thread.ofVirtual().name("upload chat attachments").unstarted(() -> {
-                String group = null;
-                boolean handedOver = false;
-                try {
-                    earlier.get();
-                    keepModelRunning();
-                    if (!Objects.requireNonNull(upload.get()).isOf(message)) return;
-                    var here = chat().here();
-                    var conversation = conversationIn(here.file());
-                    group = conversation.map(ChatAttachments::group).orElse("key_" + key.value());
-                    var uploaded = ChatAttachments.upload(lit, group, message.value(), images);
-                    String bucket = group;
-                    work.execute(() -> {
-                        if (uploadEnded(message)) {
-                            if (!state().sleeping() && state().wakeId().filter(wake::equals).isPresent()) {
-                                sendUploaded(lit, wake, here, conversation, key, message, bucket, original, text, uploaded, done);
-                                return;
-                            }
-                            changes.accept(Genie::releaseAttachmentDraft);
-                        }
-                        forgetUnsentAttachments(bucket, message);
-                        done.complete(null);
-                    });
-                    handedOver = true;
-                } catch (InterruptedException cancelled) {
-                    // Navigation or ending the session already released the draft.
-                } catch (IOException | RuntimeException | ExecutionException failed) {
-                    if (group != null) forgetUnsentAttachments(group, message);
-                    group = null;
-                    try {
-                        work.execute(() -> {
-                            if (uploadEnded(message))
-                                changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
-                        });
-                    } catch (RejectedExecutionException closing) {
-                        // Closing the app releases any upload still marked as pending.
-                    }
-                } finally {
-                    if (!handedOver) {
-                        if (group != null) forgetUnsentAttachments(group, message);
-                        done.complete(null);
-                    }
-                }
-            });
-        }
     }
 
     private void cancelAttachmentUpload() {
@@ -953,9 +980,6 @@ public final class GenieRunner {
         return Lamp.conversations(directory).stream().filter(c -> c.file().equals(file)).findFirst();
     }
 
-    private static final LampConversationTags A_CHAT_IN_GENIES = LampConversationTags.none()
-        .with(LampConversationTags.SOURCE, LampConversationTags.SOURCE_CHAT).with(LampConversationTags.CLIENT, "genies");
-
     private LampPrompt questionAt(Conversations.Here here, Optional<LampConversation> conversation, String text) {
         // Tells AG-UI clients, such as a phone's chat app, that the person chats here, so they list it with their own chats.
         if (conversation.isEmpty()) return LampPrompt.fresh(text).withConversationTags(A_CHAT_IN_GENIES);
@@ -1022,9 +1046,6 @@ public final class GenieRunner {
             Thread.currentThread().interrupt();
         }
     }
-
-    /// The state and its sentence of the last [LampEvent.SessionStateChanged] logged.
-    private volatile String sessionStateSaid = "";
 
     /// `event` in the [AppLog], as a line from this genie's lamp: its warnings and failures as
     /// such, its notes as information, and everything else as detail.
@@ -1327,12 +1348,6 @@ public final class GenieRunner {
                 .isPresent();
     }
 
-    /// What a lamp was lit with: the model service, the key and the model. The key stays in
-    /// memory, as it does in the lamp's engine, and is never shown.
-    private record LitWith(String service, String key, String model) {
-        @Override public String toString() { return "LitWith[service=" + service + ", model=" + model + "]"; }
-    }
-
     /// Has the genie answer with the model `settings` name from its next message on, without
     /// putting its lamp out: whatever runs on its desktop goes on. A job that runs next uses it
     /// too, and so does a conversation the genie starts.
@@ -1463,7 +1478,7 @@ public final class GenieRunner {
         hostAccess.wentOut();
     }
 
-    // ─── going back in time, and other branches ───────────────────────────────────────────
+    // ─── going back in time, and other branches ────────────────────────────────────────────
 
     /// Brings the genie's home back to how it was at `moment`, conversations included. oillamp
     /// refuses while the sandbox runs, so a lit lamp is put out first, and the genie is left
@@ -1501,12 +1516,6 @@ public final class GenieRunner {
                     .noNote().noProblem().withPlan(Optional.empty())));
             changeHome(History.Problem.CouldNotReset::new, (client, lamp) -> client.run(new CliCommand.History.Reset.Yes(lamp, new LampId.Save.Full(moment))));
         });
-    }
-
-    /// A change to the genie's home, with its lamp out, through the history's keeper.
-    @FunctionalInterface
-    private interface HomeChange {
-        void change(LampClient client, Path lamp) throws IOException, InterruptedException, LampFailedException;
     }
 
     /// Makes `change` to the genie's asleep home, then reads what came of it: the home, its lamp's
@@ -1606,8 +1615,6 @@ public final class GenieRunner {
             changes.accept(genie -> genie.gave(name));
         });
     }
-
-    private interface Transfer { void run(LampLighter.Lit lit) throws IOException, InterruptedException; }
 
     private void transfer(Optional<Notice> done, Transfer transfer) {
         Optional<LampLighter.Lit> lit = state().runningLamp();
