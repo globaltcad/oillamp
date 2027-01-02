@@ -285,8 +285,9 @@ public final class GenieRunner {
         record Over() implements CatchUp {}
         /// `held` are the lamp's events so far, heard once the chat is set up, so that the run in
         /// progress is replayed into it; `rejoinAt` is where the chat goes when the genie is not
-        /// answering a question of the user's.
-        record Holding(Conversations.Here rejoinAt, Tuple<LampEvent> held) implements CatchUp {}
+        /// answering a question of the user's, and the chat is still at `placeBefore`, where it
+        /// was as the lamp was joined.
+        record Holding(Conversations.Here rejoinAt, Tuple<LampEvent> held, ChatPlace placeBefore) implements CatchUp {}
     }
 
     /// The run that answers this chat, if one does.
@@ -390,6 +391,9 @@ public final class GenieRunner {
         record Command(Runnable job) implements Input {}
         /// The command that ran ended.
         record CommandEnded() implements Input {}
+        /// The user goes to another place in the conversations: `job` runs at once, whatever
+        /// command runs, even while the genie wakes.
+        record Navigate(Runnable job) implements Input {}
         /// No command is taken any more: `allEnded` completes once those taken have ended.
         record Close(CompletableFuture<Void> allEnded) implements Input {}
         /// The runner closes: nothing is heard after this, and the turns still waiting end.
@@ -591,6 +595,7 @@ public final class GenieRunner {
                 }
             }
             case Input.CommandEnded _ -> startNextCommand();
+            case Input.Navigate navigate -> navigate.job().run();
             case Input.Close close -> {
                 changeCommands(it -> it.withClosing(close.allEnded()));
                 if (!state.get().commands().running()) startNextCommand();
@@ -667,6 +672,11 @@ public final class GenieRunner {
     private void command(Runnable job) {
         if (state.get().commands().closing().isPresent() || closed) throw new RejectedExecutionException("the genie's runner closed");
         inputs.add(new Input.Command(job));
+    }
+
+    /// Has `job` go to another place in the conversations; see [Input.Navigate].
+    private void navigate(Runnable job) {
+        if (!closed) inputs.add(new Input.Navigate(job));
     }
 
     /// Takes no command any more.
@@ -767,6 +777,7 @@ public final class GenieRunner {
                 return;
             }
             var wake = WakeId.next();
+            ChatPlace placeBefore = chat();
             changeLamp(_ -> new LampState.Waking(Following.NOTHING, wake, Lighting.Asked.NOTHING, new Lighting.Off()));
             changes.accept(Genie::waking);
             var handover = new CompletableFuture<Void>();
@@ -803,7 +814,8 @@ public final class GenieRunner {
                 }
                 changes.accept(genie -> genie.lampSays(new Genie.Activity.WakingTheGenie()));
                 GenieFileTransferUtil.makeDirectories(lit);
-                showConversation(fileOrMostRecent(conversation), leaf);
+                // The user may have gone to another conversation while the lamp was lit; they stay there.
+                if (chat().equals(placeBefore)) showConversation(fileOrMostRecent(conversation), leaf);
                 var files = GenieFileTransferUtil.list(lit);
                 changes.accept(genie -> genie.withHandouts(files).awake());
                 reloadConversations();
@@ -1111,12 +1123,13 @@ public final class GenieRunner {
     // ─── its conversations ─────────────────────────────────────────────────────────────────
 
     /// Shows a conversation, from its start to the entry `leaf`. The next message continues from
-    /// there. Works while the genie sleeps, and while it answers in another conversation.
+    /// there. Works while the genie sleeps, while it wakes, and while it answers in another
+    /// conversation; a genie that wakes then stays where the user went.
     ///
     /// @param conversation its file relative to the genie's home
     /// @param leaf         the entry to continue after, or empty for where the conversation stands
     public void goToConversation(String conversation, String leaf) {
-        command(() -> {
+        navigate(() -> {
             cancelAttachmentUpload();
             showConversation(conversation, leaf);
         });
@@ -1124,7 +1137,7 @@ public final class GenieRunner {
 
     /// Shows the conversation pi knows by `id`, where it stands, such as the one a job's run had.
     public void openConversation(String id) {
-        command(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> {
+        navigate(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> {
             cancelAttachmentUpload();
             showConversation(conversation.file(), "");
         }, () -> showProblem(new Notice.ConversationGone())));
@@ -1132,7 +1145,7 @@ public final class GenieRunner {
 
     /// Starts a new conversation: the chat empties, and the next message begins it. The others stay.
     public void startAfresh() {
-        command(() -> {
+        navigate(() -> {
             cancelAttachmentUpload();
             showConversation("", "");
         });
@@ -1246,7 +1259,7 @@ public final class GenieRunner {
     /// seeming asleep, which Wake would take at its word.
     private void join(String conversation, String leaf) {
         var wake = WakeId.next();
-        var catchingUp = new CatchUp.Holding(new Conversations.Here(conversation, leaf), Tuple.of(LampEvent.class));
+        var catchingUp = new CatchUp.Holding(new Conversations.Here(conversation, leaf), Tuple.of(LampEvent.class), chat());
         changeLamp(_ -> new LampState.Waking(Following.NOTHING.withCatchUp(catchingUp), wake, Lighting.Asked.NOTHING, new Lighting.Off()));
         changes.accept(genie -> genie.waking().withActivity(fromElsewhere ? new Genie.Activity.JoiningLitElsewhere()
                                                                           : new Genie.Activity.JoiningLeftRunning()));
@@ -1304,7 +1317,7 @@ public final class GenieRunner {
             changeFollowing(following -> following.withRunOfThisChat(answering.get().id(), done));
             var _ = trackChatTurn(done);
             showAnswering(answering.get());
-        } else {
+        } else if (chat().equals(holding.placeBefore())) {
             showConversation(fileOrMostRecent(holding.rejoinAt().file()), holding.rejoinAt().leaf());
         }
         holding.held().forEach(this::onLampEvent);
@@ -1438,7 +1451,7 @@ public final class GenieRunner {
                 changeFollowing(following -> following.withCatchUp(new CatchUp.Over()));
                 caughtUp(status, holding);
             } else {
-                changeFollowing(following -> following.withCatchUp(new CatchUp.Holding(holding.rejoinAt(), holding.held().add(event))));
+                changeFollowing(following -> following.withCatchUp(new CatchUp.Holding(holding.rejoinAt(), holding.held().add(event), holding.placeBefore())));
             }
             return;
         }

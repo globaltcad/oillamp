@@ -388,14 +388,14 @@ public final class GeniesBackend implements Genies {
         if (genie.isEmpty()) return;
         state.update(From.VIEW, it -> it.select(id));
         switch (genie.get().phase()) {
-            // Conversations are read from the lamp, so a sleeping genie's can be read too, and a
-            // working genie's answer is kept aside while the user reads another.
-            case READY, WORKING, ASLEEP, BROKEN -> {
+            // Conversations are read from the lamp, so a sleeping or waking genie's can be read too,
+            // and a working genie's answer is kept aside while the user reads another.
+            case READY, WORKING, ASLEEP, BROKEN, WAKING -> {
                 state.update(From.VIEW, it -> it.update(id, g -> g.withConversations(g.conversations().withOverview(false))));
                 runner(id).goToConversation(conversation, leaf);
             }
-            // The tree does not move while the genie wakes or falls asleep.
-            case WAKING, FALLING_ASLEEP -> { }
+            // The tree does not move while the genie falls asleep.
+            case FALLING_ASLEEP -> { }
         }
     }
 

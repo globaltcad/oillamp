@@ -877,6 +877,48 @@ class KeepingAGenieAliveSpec extends Specification {
             app.desktopOf(jafar).isEmpty()
     }
 
+    def 'While a genie wakes, the user can go to another conversation at once, and stays there once it is awake'() {
+        reportInfo """
+            Lighting a lamp can take a while, as the sandbox image is built. The conversations are
+            files in the lamp, so the chat can show them meanwhile: going to another conversation
+            while Jafar wakes shows it at once, not once the lamp runs. Once Jafar is awake, the
+            chat stays in the conversation the user went to, rather than going back to the one it
+            showed as Jafar began to wake.
+        """
+        given: 'two conversations, "hello" and "from a terminal", and Jafar asleep with the chat in "from a terminal"'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
+            var hello = Lamp.conversations(lamp).find { it.title() == 'hello' }
+            var terminal = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.ASLEEP }
+            SwingUtilities.invokeAndWait { app.goTo(jafar, terminal.file(), '') }
+            waitUntil { said() == ['from a terminal', 'You said: from a terminal'] }
+
+        and: 'Jafar waking again, its lamp building a sandbox image that takes twenty seconds'
+            host.machine { it.imageBuildTakes(Duration.ofSeconds(20)) }
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.activity() instanceof Genie.Activity.MakingTheSandbox }
+
+        when: 'the user goes to the "hello" conversation'
+            SwingUtilities.invokeAndWait { app.goTo(jafar, hello.file(), '') }
+
+        then: 'the chat shows "hello" while Jafar still wakes'
+            waitUntil { said() == ['hello', 'You said: hello'] }
+            genie.phase() == Genie.Phase.WAKING
+
+        when: 'the lamp is lit'
+            waitUntil(60_000) { genie.phase() == Genie.Phase.READY }
+
+        then: 'the chat still shows "hello", not "from a terminal", where it was as Jafar began to wake'
+            genie.conversations().here().file() == hello.file()
+            said() == ['hello', 'You said: hello']
+    }
+
     def 'Putting a genie to sleep while it wakes stops its lamp starting, at once'() {
         reportInfo """
             Let's consider Jafar, woken for the first time, so that its lamp builds the sandbox
@@ -1256,7 +1298,11 @@ class KeepingAGenieAliveSpec extends Specification {
     }
 
     private void waitUntil(Closure<Boolean> condition) {
-        var deadline = System.currentTimeMillis() + 30_000
+        waitUntil(30_000, condition)
+    }
+
+    private void waitUntil(long millis, Closure<Boolean> condition) {
+        var deadline = System.currentTimeMillis() + millis
         while (System.currentTimeMillis() < deadline) {
             if (condition()) return
             Thread.sleep(20)
