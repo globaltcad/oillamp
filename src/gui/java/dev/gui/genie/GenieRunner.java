@@ -107,10 +107,30 @@ public final class GenieRunner {
     private ChatPlace chat() { return Objects.requireNonNull(chat.get()); }
 
     private void changeChat(UnaryOperator<ChatPlace> change) { chat.updateAndGet(change); }
+
     /// Attachment placement waits until earlier chat turns settle, including the first one whose
     /// conversation does not yet have a file. Waiting and uploading never occupy `work`.
     private final AtomicReference<CompletableFuture<Void>> chatTurns = new AtomicReference<>(CompletableFuture.completedFuture(null));
-    private final AtomicReference<AttachmentSend> uploadingAttachment = new AtomicReference<>();
+    private final AtomicReference<Upload> upload = new AtomicReference<>(new Upload.None());
+
+    /// The upload of a message's attachments, which belongs to the chat that asked for it.
+    private sealed interface Upload {
+        record None() implements Upload {}
+        /// `message` is the id the message will have, which tells this upload from any other;
+        /// `worker` uploads, and `done` completes as the chat's turn ends.
+        record Uploading(LampId.Message message, Thread worker, CompletableFuture<Void> done) implements Upload {}
+
+        default boolean isOf(LampId.Message message) {
+            return this instanceof Uploading uploading && uploading.message().equals(message);
+        }
+    }
+
+    /// Ends the upload of `message`'s attachments, if it is still the chat's.
+    ///
+    /// @return whether it was
+    private boolean uploadEnded(LampId.Message message) {
+        return Objects.requireNonNull(upload.getAndUpdate(now -> now.isOf(message) ? new Upload.None() : now)).isOf(message);
+    }
     /// See the constructor.
     private final ModelService modelService;
     /// The threads that wait for the model service before they hand over a question. The stop
@@ -572,34 +592,32 @@ public final class GenieRunner {
                 return;
             }
             var send = new AttachmentSend(awake.lit(), awake.wake(), earlier, done, original, text, images);
-            uploadingAttachment.set(send);
+            upload.set(new Upload.Uploading(send.message, send.worker, done));
             send.worker.start();
         });
     }
 
     private final class AttachmentSend {
         final Thread worker;
-        final CompletableFuture<Void> done;
         final LampId.ConversationKey key = new LampId.ConversationKey(UUID.randomUUID().toString());
         final LampId.Message message = new LampId.Message(UUID.randomUUID().toString());
 
         AttachmentSend(LampLighter.Lit lit, WakeId wake, CompletableFuture<Void> earlier, CompletableFuture<Void> done,
                        String original, String text, Tuple<ChatAttachment.Draft> images) {
-            this.done = done;
             worker = Thread.ofVirtual().name("upload chat attachments").unstarted(() -> {
                 String group = null;
                 boolean handedOver = false;
                 try {
                     earlier.get();
                     keepModelRunning();
-                    if (uploadingAttachment.get() != this) return;
+                    if (!Objects.requireNonNull(upload.get()).isOf(message)) return;
                     var here = chat().here();
                     var conversation = conversationIn(here.file());
                     group = conversation.map(ChatAttachments::group).orElse("key_" + key.value());
                     var uploaded = ChatAttachments.upload(lit, group, message.value(), images);
                     String bucket = group;
                     work.execute(() -> {
-                        if (uploadingAttachment.compareAndSet(this, null)) {
+                        if (uploadEnded(message)) {
                             if (!state().sleeping() && state().wakeId().filter(wake::equals).isPresent()) {
                                 sendUploaded(lit, wake, here, conversation, key, message, bucket, original, text, uploaded, done);
                                 return;
@@ -617,7 +635,7 @@ public final class GenieRunner {
                     group = null;
                     try {
                         work.execute(() -> {
-                            if (uploadingAttachment.compareAndSet(this, null))
+                            if (uploadEnded(message))
                                 changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
                         });
                     } catch (RejectedExecutionException closing) {
@@ -634,10 +652,9 @@ public final class GenieRunner {
     }
 
     private void cancelAttachmentUpload() {
-        var send = uploadingAttachment.getAndSet(null);
-        if (send == null) return;
-        send.worker.interrupt();
-        send.done.complete(null);
+        if (!(upload.getAndSet(new Upload.None()) instanceof Upload.Uploading send)) return;
+        send.worker().interrupt();
+        send.done().complete(null);
         changes.accept(Genie::releaseAttachmentDraft);
     }
 
