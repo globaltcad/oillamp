@@ -108,25 +108,45 @@ public final class GenieRunner {
     /// Waking waits on the runner's own thread until the lamp runs, so these act on the lamp
     /// from the caller's thread, through what the lighter handed over, and waking then hears
     /// what was asked. Guarded by [#lightingChanges], which is notified of every change.
-    private Lighting lighting = Lighting.NONE;
+    private Lighting lighting = new Lighting.Off(Lighting.Asked.NOTHING);
     private final Object lightingChanges = new Object();
 
-    /// See [#lighting].
-    ///
-    /// @param now        whether a lamp is being lit now
-    /// @param lamp       the lamp being lit, once the lighter handed it over
-    /// @param handedOver whether the lighter handed the lamp over, and what was asked of it by
-    ///                   then was done
-    private record Lighting(boolean now, Asked asked, Optional<LampLighter.Starting> lamp, boolean handedOver) {
+    /// See [#lighting]. Each state knows what was asked of the lamp being lit, last.
+    private sealed interface Lighting {
         /// What was asked of the lamp being lit, before it ran.
         enum Asked { NOTHING, PUT_OUT, LEAVE_RUNNING }
 
-        static final Lighting NONE = new Lighting(false, Asked.NOTHING, Optional.empty(), false);
+        Asked asked();
 
-        Lighting withNow(boolean now) { return new Lighting(now, asked, lamp, handedOver); }
-        Lighting withAsked(Asked asked) { return new Lighting(now, asked, lamp, handedOver); }
-        Lighting withLamp(Optional<LampLighter.Starting> lamp) { return new Lighting(now, asked, lamp, handedOver); }
-        Lighting withHandedOver(boolean handedOver) { return new Lighting(now, asked, lamp, handedOver); }
+        /// No lamp is being lit; `asked` is what was asked of the last one, which waking reads
+        /// once it ran.
+        record Off(Asked asked) implements Lighting {}
+        /// The lighter has not yet handed over the lamp it lights.
+        record WaitingForTheLamp(Asked asked) implements Lighting {}
+        /// The lighter handed over `lamp`, as nothing was asked of it by then, and is not yet done:
+        /// what is asked of it from now on is done to it at once.
+        record HandingOver(Asked asked, LampLighter.Starting lamp) implements Lighting {}
+        /// The lighter handed over the lamp, and what was asked of it by then was done. `lamp` is
+        /// empty when something was asked before it was handed over, as that is done to it already.
+        record HandedOver(Asked asked, Optional<LampLighter.Starting> lamp) implements Lighting {}
+
+        default Lighting withAsked(Asked now) {
+            return switch (this) {
+                case Off _ -> new Off(now);
+                case WaitingForTheLamp _ -> new WaitingForTheLamp(now);
+                case HandingOver handing -> new HandingOver(now, handing.lamp());
+                case HandedOver handed -> new HandedOver(now, handed.lamp());
+            };
+        }
+
+        /// The lamp being lit, once the lighter handed it over, for what is asked of it.
+        default Optional<LampLighter.Starting> lampToAsk() {
+            return switch (this) {
+                case HandingOver handing -> Optional.of(handing.lamp());
+                case HandedOver handed -> handed.lamp();
+                case Off _, WaitingForTheLamp _ -> Optional.empty();
+            };
+        }
     }
 
     /// One waking of the genie: the lamp it lit or joined, from then until that lamp is
@@ -355,7 +375,7 @@ public final class GenieRunner {
             lampState.set(new LampState.Waking(Following.NOTHING, wake));
             changes.accept(Genie::waking);
             synchronized (lightingChanges) {
-                lighting = lighting.withNow(true).withAsked(Lighting.Asked.NOTHING).withHandedOver(false);
+                lighting = new Lighting.WaitingForTheLamp(Lighting.Asked.NOTHING);
             }
             try {
                 LampLighter.Lit lit;
@@ -412,7 +432,8 @@ public final class GenieRunner {
         Lighting.Asked asked;
         synchronized (lightingChanges) {
             asked = lighting.asked();
-            if (asked == Lighting.Asked.NOTHING) lighting = lighting.withLamp(Optional.of(starting));
+            if (asked == Lighting.Asked.NOTHING && lighting instanceof Lighting.WaitingForTheLamp waiting)
+                lighting = new Lighting.HandingOver(waiting.asked(), starting);
         }
         switch (asked) {
             case PUT_OUT -> starting.putOut();
@@ -420,14 +441,19 @@ public final class GenieRunner {
             case NOTHING -> { }
         }
         synchronized (lightingChanges) {
-            lighting = lighting.withHandedOver(true);
+            lighting = switch (lighting) {
+                case Lighting.HandingOver handing -> new Lighting.HandedOver(handing.asked(), Optional.of(handing.lamp()));
+                case Lighting.WaitingForTheLamp waiting -> new Lighting.HandedOver(waiting.asked(), Optional.empty());
+                case Lighting.Off off -> off;
+                case Lighting.HandedOver handed -> handed;
+            };
             lightingChanges.notifyAll();
         }
     }
 
     private void lightingEnded() {
         synchronized (lightingChanges) {
-            lighting = lighting.withNow(false).withLamp(Optional.empty());
+            lighting = new Lighting.Off(lighting.asked());
             lightingChanges.notifyAll();
         }
     }
@@ -448,9 +474,9 @@ public final class GenieRunner {
     private boolean askWhileLighting(Lighting.Asked asked, Runnable first) {
         Optional<LampLighter.Starting> starting;
         synchronized (lightingChanges) {
-            if (!lighting.now()) return false;
+            if (lighting instanceof Lighting.Off) return false;
             lighting = lighting.withAsked(asked);
-            starting = lighting.lamp();
+            starting = lighting.lampToAsk();
         }
         first.run();
         if (asked == Lighting.Asked.LEAVE_RUNNING) starting.ifPresent(LampLighter.Starting::leaveRunning);
@@ -1072,7 +1098,7 @@ public final class GenieRunner {
     private void awaitHandover(long seconds) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         synchronized (lightingChanges) {
-            while (lighting.now() && !lighting.handedOver()) {
+            while (lighting instanceof Lighting.WaitingForTheLamp || lighting instanceof Lighting.HandingOver) {
                 long left = deadline - System.nanoTime();
                 if (left <= 0) return;
                 TimeUnit.NANOSECONDS.timedWait(lightingChanges, left);
