@@ -382,6 +382,18 @@ public final class GenieRunner {
         record Stop() implements Input {}
     }
 
+    /// What handling an [Input] wants done, once it is handled, in the order it asked.
+    private sealed interface Effect {
+        /// Applies `change` to the genie the window shows.
+        record Show(UnaryOperator<Genie> change) implements Effect {}
+        /// Reads the genie's conversations from its lamp again.
+        record ReadConversations() implements Effect {}
+        /// Looks into the outbox, and announces what is new.
+        record LookIntoOutbox() implements Effect {}
+        /// Has the genie's model answer, as the agent asks it again in a moment.
+        record KeepModelRunning() implements Effect {}
+    }
+
     /// Everything about the genie that changes, as one value: the runner's state, which is only
     /// ever replaced as a whole, under [#state]'s lock.
     ///
@@ -436,6 +448,8 @@ public final class GenieRunner {
     /// What happened and was not handled yet; see [Input].
     private final BlockingQueue<Input> inputs = new LinkedBlockingQueue<>();
     private final Thread inputThread;
+    /// What handling the current input asked for so far; only touched on [#inputThread].
+    private Tuple<Effect> emitted = Tuple.of(Effect.class);
 
     /// Changed only by functions of the state before, each run once under its lock. Waiting and
     /// uploading never occupy `work`.
@@ -492,6 +506,17 @@ public final class GenieRunner {
     }
 
     private void handle(Input input) {
+        emitted = Tuple.of(Effect.class);
+        try {
+            handleNow(input);
+        } finally {
+            Tuple<Effect> effects = emitted;
+            emitted = Tuple.of(Effect.class);
+            effects.forEach(this::run);
+        }
+    }
+
+    private void handleNow(Input input) {
         switch (input) {
             case Input.LampSaid said when isStillHeard(said.wake()) -> {
                 logged(said.event());
@@ -501,12 +526,41 @@ public final class GenieRunner {
             case Input.LampSaid _, Input.ChatRunSaid _ -> { }
             case Input.TurnEnded ended -> ended.done().complete(null);
             case Input.WentOut out -> {
-                history.wentOut();
-                hostAccess.wentOut();
+                lampWentOut();
                 out.done().complete(null);
             }
             case Input.Stop _ -> { }
         }
+    }
+
+    /// Asks for `effect`, done once the input being handled is.
+    private void emit(Effect effect) {
+        if (Thread.currentThread() != inputThread) throw new IllegalStateException("effects are emitted only while an input is handled");
+        emitted = emitted.add(effect);
+    }
+
+    private void emitShow(UnaryOperator<Genie> change) { emit(new Effect.Show(change)); }
+
+    private void emitProblem(Notice problem) { emitShow(genie -> genie.withTranscript(genie.transcript().problem(problem))); }
+
+    private void run(Effect effect) {
+        switch (effect) {
+            case Effect.Show show -> changes.accept(show.change());
+            case Effect.ReadConversations _ -> reloadConversations();
+            case Effect.LookIntoOutbox _ -> checkOutbox();
+            case Effect.KeepModelRunning _ -> Thread.ofVirtual().name("keep model running").start(() -> {
+                try {
+                    keepModelRunning();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
+    }
+
+    private void lampWentOut() {
+        history.wentOut();
+        hostAccess.wentOut();
     }
 
     /// Stops handling inputs once what `work` was given is done, as that may forget the lamp, which
@@ -1311,13 +1365,7 @@ public final class GenieRunner {
         }
         // Whichever run it is, the agent asks its model again in a moment, and then finds it.
         if (event instanceof LampEvent.RunProgress progress && progress.progress() instanceof LampAgentProgress.Retrying)
-            Thread.ofVirtual().name("keep model running").start(() -> {
-                try {
-                    keepModelRunning();
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            });
+            emit(new Effect.KeepModelRunning());
         schedule.onLampEvent(event, Instant.now());
         history.onLampEvent(event);
         hostAccess.onLampEvent(event, Instant.now());
@@ -1342,23 +1390,23 @@ public final class GenieRunner {
                 changeFollowing(following -> following.withRunOfThisChat(started.run().id(), adopted));
                 var _ = trackChatTurn(adopted);
                 chatRunStarted(started.run().id());
-                changes.accept(genie -> genie.withPhase(Genie.Phase.WORKING).withActivity(new Genie.Activity.Thinking()));
+                emitShow(genie -> genie.withPhase(Genie.Phase.WORKING).withActivity(new Genie.Activity.Thinking()));
             }
             // Another run, such as a scheduled job's, may have added to the conversations.
-            case LampEvent.RunFinished _ -> reloadConversations();
-            case LampEvent.LookAtDesktop look -> changes.accept(genie -> genie.shows(look.what()));
+            case LampEvent.RunFinished _ -> emit(new Effect.ReadConversations());
+            case LampEvent.LookAtDesktop look -> emitShow(genie -> genie.shows(look.what()));
             // How the session ends, as oillamp tells it while the lamp is put out.
             case LampEvent.Info info when lamp().sleeping() ->
-                changes.accept(genie -> genie.lampSays(new Genie.Activity.LampSays(info.text())));
+                emitShow(genie -> genie.lampSays(new Genie.Activity.LampSays(info.text())));
             case LampEvent.StepStarted step when lamp().sleeping() ->
-                changes.accept(genie -> genie.lampSays(new Genie.Activity.LampSays(step.step().describe())));
+                emitShow(genie -> genie.lampSays(new Genie.Activity.LampSays(step.step().describe())));
             // Its session ended by itself, and the engine's process ends with it: nothing is left
             // to put out, and closing the lamp here, on the thread that reads its events, would
             // wait for that very thread. It is forgotten as one put out is, so that what it still
             // reports, late, cannot reach the genie once it woke again.
             case LampEvent.SessionStateChanged changed when changed.status().state().equals("stopped") && !lamp().sleeping() -> {
                 forgetLamp(lamp().runningLamp(), _ -> { });
-                changes.accept(genie -> genie.broken(new Genie.Broke.SandboxStopped(changed.status().detail())));
+                emitShow(genie -> genie.broken(new Genie.Broke.SandboxStopped(changed.status().detail())));
             }
             default -> { }
         }
@@ -1395,7 +1443,7 @@ public final class GenieRunner {
             case ChatRun.Answering answering -> answering.saidSoFar();
             case ChatRun.Idle _ -> LampApiConversionUtil.NOTHING_SAID;
         };
-        LampApiConversionUtil.chatEventFor(progress.progress(), said).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
+        LampApiConversionUtil.chatEventFor(progress.progress(), said).ifPresent(heard -> emitShow(genie -> genie.hear(heard)));
     }
 
     /// A run of this chat ended: the chat learns where the conversation now stands, and pi's ids
@@ -1405,11 +1453,11 @@ public final class GenieRunner {
         boolean answered = changeFollowing(following -> following.withChatRun(new ChatRun.Idle())).chatRun() instanceof ChatRun.Answering answering
                 && answering.run().equals(run) && answering.answered();
         if (!answered && finished.outcome() != LampRunOutcome.FINISHED && !finished.answer().isBlank())
-            showProblem(new Notice.Said(finished.answer()));
+            emitProblem(new Notice.Said(finished.answer()));
         Optional<LampConversation> conversation = finished.conversation().flatMap(id -> Lamp.conversation(directory, id));
         if (!answered && finished.outcome() != LampRunOutcome.FINISHED && !holdsAsLastQuestion(conversation, finished.run().prompt()))
-            showProblem(new Notice.NotDelivered());
-        changes.accept(genie -> genie.hear(new PiEvent.Settled()));
+            emitProblem(new Notice.NotDelivered());
+        emitShow(genie -> genie.hear(new PiEvent.Settled()));
         if (conversation.isPresent()) {
             String file = conversation.get().file();
             String leaf = conversation.get().leaf().map(LampId.Message::value).orElse("");
@@ -1419,12 +1467,12 @@ public final class GenieRunner {
                 return place.here().file().equals(place.askedIn()) ? working.withHere(new Conversations.Here(file, leaf)) : working;
             });
             PiEvent.History history = LampApiConversionUtil.history(directory, conversation.get(), leaf);
-            changes.accept(genie -> genie.finishedIn(file, history));
+            emitShow(genie -> genie.finishedIn(file, history));
         } else {
-            changes.accept(genie -> genie.withConversations(genie.conversations().withAside(Optional.empty())));
+            emitShow(genie -> genie.withConversations(genie.conversations().withAside(Optional.empty())));
         }
-        checkOutbox();
-        reloadConversations();
+        emit(new Effect.LookIntoOutbox());
+        emit(new Effect.ReadConversations());
     }
 
     /// Whether `prompt` is the last message to the agent in `conversation`, as it is once pi was
@@ -1567,7 +1615,7 @@ public final class GenieRunner {
         before.followed().runsOfThisChat().values().forEach(done -> done.complete(null));
         var out = new Input.WentOut(new CompletableFuture<>());
         // On the input thread, as the lamp's session ends by itself, what it said before is heard already.
-        if (Thread.currentThread() == inputThread) handle(out);
+        if (Thread.currentThread() == inputThread) lampWentOut();
         else {
             inputs.add(out);
             out.done().join();
