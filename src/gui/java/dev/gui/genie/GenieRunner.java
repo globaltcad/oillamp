@@ -1482,10 +1482,10 @@ public final class GenieRunner {
                 try { chatRunFinished(finished); }
                 finally { done.ifPresent(it -> it.complete(null)); }
             }
-            // A run the chat did not start, such as a background task's wake-up, in the
+            // A run the chat did not start, for the end of a background task, in the
             // conversation the chat shows: follow it as this chat's run.
             case LampEvent.RunStarted started when !followed.containsKey(started.run().id())
-                    && started.run().prompt().startsWith("[oillamp] Background task")
+                    && started.run().cause() instanceof LampRun.Cause.TaskEnded
                     && started.run().conversation().filter(id -> chat().workingIn().map(id::equals).orElse(false)).isPresent() -> {
                 var adopted = new CompletableFuture<Void>();
                 changeFollowing(following -> following.withRunOfThisChat(started.run().id(), adopted));

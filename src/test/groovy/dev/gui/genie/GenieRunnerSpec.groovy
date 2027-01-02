@@ -179,10 +179,11 @@ class GenieRunnerSpec extends Specification {
 
     def 'A message sent while the wake-up of a background task works in the shown conversation never forks it'() {
         reportInfo """
-            Let's consider Jafar, whose background task ended. The background extension asks the
-            session over `background.sock` to wake the agent with the task's end, in the
-            conversation the chat shows. `GenieRunner` did not send that run, but
-            it follows it as the chat's own. While it works, the user sends a message.
+            Let's consider Jafar, whose background task ended while he was idle. The session then
+            wakes the agent with the task's end, in the conversation the task was started in,
+            which the chat shows: a run whose `LampRun.cause` is `TaskEnded`. `GenieRunner` did
+            not send that run, but it follows it as the chat's own. While it works, the user
+            sends a message.
 
             That message must go to the end of the conversation: joined to the run, or after it.
             It must never be placed after the entry the chat showed before the wake-up began. That
@@ -196,8 +197,12 @@ class GenieRunnerSpec extends Specification {
             var wakeStarted = new java.util.concurrent.CountDownLatch(1)
             var releaseWake = new java.util.concurrent.CountDownLatch(1)
             var prompts = new CopyOnWriteArrayList<String>()
+            var socket = host.runtime.resolve('oillamp/k3v7x2ab/sockets/host/background.sock')
             host.machine { it.reallyRuns('ssh-keygen').agent { String prompt ->
                 prompts << prompt
+                if (prompt == 'Start the build in the background')
+                    assert ask(socket, [op: 'start', command: 'while [ ! -f ~/task-gate ]; do sleep 0.1; done',
+                            label: '', cwd: '', toolCall: 'call-1']).ok
                 if (prompt.startsWith('[oillamp] Background task')) {
                     wakeStarted.countDown()
                     releaseWake.await(30, TimeUnit.SECONDS)
@@ -215,11 +220,8 @@ class GenieRunnerSpec extends Specification {
             waitUntil { prompts.size() == 1 && genie.phase() == Genie.Phase.READY && conversations().size() == 1 && conversations().first().line().size() == 2 }
             var conversation = conversations().first()
 
-        when: 'the background task wakes the agent in that conversation'
-            var socket = host.runtime.resolve('oillamp/k3v7x2ab/sockets/host/background.sock')
-            var woken = ask(socket, [op: 'wake', conversation: conversation.id().value(), task: 'task-1',
-                    text: '[oillamp] Background task task-1 ended with exit status 0.'])
-            assert woken.ok
+        when: 'the background task ends, and wakes the agent in that conversation'
+            java.nio.file.Files.writeString(Lamp.agentHome(lamp).orElseThrow().resolve('task-gate'), '')
             assert wakeStarted.await(30, TimeUnit.SECONDS)
             waitUntil { genie.phase() == Genie.Phase.WORKING }
 
@@ -232,17 +234,22 @@ class GenieRunnerSpec extends Specification {
             var after = Lamp.conversation(lamp, conversation.id()).get()
 
         then: 'the agent heard the first message, the wake-up and then the user\'s message'
-            prompts == ['Start the build in the background', '[oillamp] Background task task-1 ended with exit status 0.', 'Is the build done?']
+            prompts == ['Start the build in the background', WAKE, 'Is the build done?']
 
         and: 'the conversation never forked: every message has at most one message after it'
             after.entries().findAll { entry -> after.children(entry.id()).size() > 1 }.isEmpty()
 
         and: 'the line it stands on holds the wake-up and its answer before the user\'s message'
             after.line()*.message().findAll { it instanceof LampMessage.ToAgent }*.text() ==
-                    ['Start the build in the background', '[oillamp] Background task task-1 ended with exit status 0.', 'Is the build done?']
+                    ['Start the build in the background', WAKE, 'Is the build done?']
     }
 
     private List<LampConversation> conversations() { Lamp.conversations(lamp) }
+
+    /** The session's notice of the end of the task the scenario's agent starts. */
+    static final String WAKE = '[oillamp] Background task task-1 finished successfully.\n' +
+            'Command: while [ ! -f ~/task-gate ]; do sleep 0.1; done\n\n' +
+            'Use background_output("task-1") to read more, or background_list to see all tasks.'
 
     private static Map ask(Path socket, Map request) {
         java.nio.channels.SocketChannel.open(java.net.UnixDomainSocketAddress.of(socket)).withCloseable { channel ->

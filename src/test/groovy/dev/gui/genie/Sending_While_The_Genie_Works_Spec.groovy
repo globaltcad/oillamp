@@ -23,6 +23,7 @@ import spock.lang.Timeout
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
@@ -45,7 +46,11 @@ wrapped so that every prompt Genies hands the lamp is noted as it was sent.
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
 class Sending_While_The_Genie_Works_Spec extends Specification {
 
-    static final String TASK_WAKE = '[oillamp] Background task task-1 ended with exit status 0.'
+    /** The command of the agent's background task: it ends once the scenario opens its gate. */
+    static final String TASK_COMMAND = 'while [ ! -f ~/task-gate ]; do sleep 0.1; done'
+    /** The session's notice of the task's end, which wakes the agent or joins its run. */
+    static final String TASK_WAKE = '[oillamp] Background task task-1 finished successfully.\nCommand: ' + TASK_COMMAND +
+            '\n\nUse background_output("task-1") to read more, or background_list to see all tasks.'
 
     @TempDir Path tmp
     ScenarioHost host
@@ -59,6 +64,8 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
     /** Prompts whose answer waits until released, by prompt, and whether each began. */
     final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>()
     final Map<String, CountDownLatch> began = new ConcurrentHashMap<>()
+    /** The question in whose run the agent starts its background task. */
+    String startsTheTask = 'start the build'
     /** Every run the lamp's session reported finished, with its outcome. */
     final List<LampEvent.RunFinished> finished = new CopyOnWriteArrayList<>()
 
@@ -67,6 +74,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
         lamp = host.lampPath('jafar')
         host.machine { it.reallyRuns('ssh-keygen').windowsStayOpenFor(Duration.ofSeconds(100)).agent { String prompt ->
             prompts << prompt
+            if (prompt == startsTheTask) assert askTheSession([op: 'start', command: TASK_COMMAND, label: '', cwd: '', toolCall: 'call-1']).ok
             began.computeIfAbsent(prompt, { new CountDownLatch(1) }).countDown()
             var hold = holds.get(prompt)
             if (hold != null) hold.await(60, TimeUnit.SECONDS)
@@ -138,7 +146,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             holding(TASK_WAKE)
 
         when: 'the background task wakes the agent there, and the user sends a message meanwhile'
-            assert wake(conversation, 'task-1', TASK_WAKE).ok
+            theTaskEnds()
             waitFor(TASK_WAKE)
             waitUntil { genie.phase() == Genie.Phase.WORKING }
             runner.sendMessage('is the build done?')
@@ -236,8 +244,8 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             var second = askedAndAnswered('another topic')
             holding(TASK_WAKE)
 
-        when: 'the background task wakes the agent in the first conversation'
-            assert wake(first, 'task-1', TASK_WAKE).ok
+        when: 'the background task started in the first conversation ends'
+            theTaskEnds()
             waitFor(TASK_WAKE)
             Thread.sleep(300)
 
@@ -274,7 +282,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             awake()
             var conversation = askedAndAnswered('start the build')
             holding(TASK_WAKE)
-            assert wake(conversation, 'task-1', TASK_WAKE).ok
+            theTaskEnds()
             waitFor(TASK_WAKE)
             waitUntil { genie.phase() == Genie.Phase.WORKING }
 
@@ -298,7 +306,8 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             This pins what Genies does now. Whether a chat the user moved on purpose should stay
             where they put it is still to be decided.
         """
-        given: 'a conversation of two questions, and the chat at the first answer'
+        given: 'a conversation of two questions, the first of which started a background task, and the chat at the first answer'
+            startsTheTask = 'hello'
             awake()
             var conversation = askedAndAnswered('hello')
             askedAndAnswered('and again')
@@ -306,8 +315,8 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             runner.goToConversation(conversation.file(), firstAnswer.id().value())
             waitUntil { genie.conversations().here().leaf() == firstAnswer.id().value() }
 
-        when: 'a background task wakes the agent in that conversation, and the wake-up ends'
-            assert wake(conversation, 'task-1', TASK_WAKE).ok
+        when: 'the background task ends, and its wake-up in that conversation ends'
+            theTaskEnds()
             waitUntil { finished.size() == 3 && genie.phase() == Genie.Phase.READY }
 
         then: 'the chat stands where the conversation now ends'
@@ -371,10 +380,16 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
         now.entries().every { now.children(it.id()).size() <= 1 }
     }
 
-    private Map wake(LampConversation conversation, String task, String text) {
+    /** Opens the gate the agent's background task waits for, so that its command ends. */
+    private void theTaskEnds() {
+        Files.writeString(Lamp.agentHome(lamp).orElseThrow().resolve('task-gate'), '')
+    }
+
+    /** Asks the session what the agent's background task tools ask it. */
+    private Map askTheSession(Map request) {
         var socket = host.runtime.resolve('oillamp/k3v7x2ab/sockets/host/background.sock')
         SocketChannel.open(UnixDomainSocketAddress.of(socket)).withCloseable { channel ->
-            channel.write(ByteBuffer.wrap((JsonOutput.toJson([op: 'wake', conversation: conversation.id().value(), task: task, text: text]) + '\n')
+            channel.write(ByteBuffer.wrap((JsonOutput.toJson(request) + '\n')
                     .getBytes(StandardCharsets.UTF_8)))
             channel.shutdownOutput()
             var answer = new ByteArrayOutputStream()
