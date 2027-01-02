@@ -52,7 +52,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
     Path lamp
     Genie genie = Genie.named('Jafar')
     GenieRunner runner
-    /** Every prompt the runner handed the lamp, as it was sent. */
+    /** Every prompt the lamp took from the runner, in the order it took them. */
     final List<LampPrompt> sent = new CopyOnWriteArrayList<>()
     /** Every prompt the stand-in pi was given, in order: questions and steering messages alike. */
     final List<String> prompts = new CopyOnWriteArrayList<>()
@@ -108,7 +108,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             runner.sendMessage('and one more thing')
             waitUntil { sent.size() == 3 }
             release('take your time')
-            waitUntil { prompts.size() == 3 && genie.phase() == Genie.Phase.READY }
+            waitUntil { prompts.size() == 3 && genie.phase() == Genie.Phase.READY && finished.size() == 2 }
 
         then: 'Genies sent it into that conversation, to join the run'
             sent*.text() == ['hello', 'take your time', 'and one more thing']
@@ -177,7 +177,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             runner.sendMessage('three')
             waitUntil { sent.size() == 5 }
             release('take your time')
-            waitUntil { prompts.size() == 5 && genie.phase() == Genie.Phase.READY }
+            waitUntil { prompts.size() == 5 && genie.phase() == Genie.Phase.READY && finished.size() == 2 }
 
         then:
             sent*.text() == ['hello', 'take your time', 'one', 'two', 'three']
@@ -208,7 +208,7 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             runner.sendMessage('and one more thing')
             waitUntil { sent.size() == 3 }
             release('take your time')
-            waitUntil { prompts.size() == 3 && genie.phase() == Genie.Phase.READY }
+            waitUntil { prompts.size() == 3 && genie.phase() == Genie.Phase.READY && finished.size() == 2 }
             var after = Lamp.conversation(lamp, conversation.id()).get()
 
         then: 'the question went instead of the old one, and the message joined its run'
@@ -393,8 +393,11 @@ class Sending_While_The_Genie_Works_Spec extends Specification {
             Process exec(String... command) { lit.exec(command) }
             dev.gui.desktop.Desktop desktop() { lit.desktop() }
             LampRunHandle prompt(LampPrompt question, Consumer<LampEvent> observer) {
+                // Noted once the lamp took it: a steering message noted before then could still find
+                // the run ended, once the scenario lets the run go on.
+                var handle = lit.prompt(question, observer)
                 sent << question
-                lit.prompt(question, observer)
+                handle
             }
             void cancel(dev.cli.LampId.Run run) { lit.cancel(run) }
             void useModel(String model, Optional<String> key) { lit.useModel(model, key) }
