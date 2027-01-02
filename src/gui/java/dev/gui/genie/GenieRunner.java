@@ -9,10 +9,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -365,6 +367,21 @@ public final class GenieRunner {
 
     private interface Transfer { void run(LampLighter.Lit lit) throws IOException, InterruptedException; }
 
+    /// What happens to the runner, handled one after the other, in the order it happened, on the
+    /// thread of [#inputs].
+    private sealed interface Input {
+        /// `event` of the session of the lamp of `wake`.
+        record LampSaid(WakeId wake, LampEvent event) implements Input {}
+        /// `event` of a run the chat sent to the lamp of `wake`, for `hearing`, the run's observer.
+        record ChatRunSaid(WakeId wake, LampEvent event, Consumer<LampEvent> hearing) implements Input {}
+        /// A turn of the chat ended: `done` completes once what its run said before was heard.
+        record TurnEnded(CompletableFuture<Void> done) implements Input {}
+        /// The lamp went out: what it said before is heard first, and `done` completes after.
+        record WentOut(CompletableFuture<Void> done) implements Input {}
+        /// The runner closes: nothing is heard after this.
+        record Stop() implements Input {}
+    }
+
     /// Everything about the genie that changes, as one value: the runner's state, which is only
     /// ever replaced as a whole, under [#state]'s lock.
     ///
@@ -416,6 +433,10 @@ public final class GenieRunner {
     /// One reading after the other, so that an older reading never arrives after a newer one.
     private final ExecutorService conversationReader = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("conversations").factory());
 
+    /// What happened and was not handled yet; see [Input].
+    private final BlockingQueue<Input> inputs = new LinkedBlockingQueue<>();
+    private final Thread inputThread;
+
     /// Changed only by functions of the state before, each run once under its lock. Waiting and
     /// uploading never occupy `work`.
     private final Guarded<RunnerState> state = Guarded.of(RunnerState.class, RunnerState.initial());
@@ -436,6 +457,7 @@ public final class GenieRunner {
         this.schedule = new ScheduleKeeper(directory, lighter.client(), changes);
         this.history = new HistoryKeeper(directory, lighter.client(), changes);
         this.hostAccess = new HostAccessKeeper(directory, lighter.client(), lighter.mcpTokens(), changes);
+        this.inputThread = Thread.ofVirtual().name("genie inputs").start(this::handleInputs);
     }
 
     /// The genie's schedule, which can be read and changed awake or asleep.
@@ -449,6 +471,55 @@ public final class GenieRunner {
 
     /// The genie's lamp directory.
     public Path directory() { return directory; }
+
+    // ─── handling what happens ─────────────────────────────────────────────────────────────
+
+    private void handleInputs() {
+        while (true) {
+            Input input;
+            try {
+                input = inputs.take();
+            } catch (InterruptedException interrupted) {
+                return;
+            }
+            if (input instanceof Input.Stop) return;
+            try {
+                handle(input);
+            } catch (RuntimeException failed) {
+                LOG.warn("Could not handle {}", input, failed);
+            }
+        }
+    }
+
+    private void handle(Input input) {
+        switch (input) {
+            case Input.LampSaid said when isStillHeard(said.wake()) -> {
+                logged(said.event());
+                onLampEvent(said.event());
+            }
+            case Input.ChatRunSaid said when isStillHeard(said.wake()) -> said.hearing().accept(said.event());
+            case Input.LampSaid _, Input.ChatRunSaid _ -> { }
+            case Input.TurnEnded ended -> ended.done().complete(null);
+            case Input.WentOut out -> {
+                history.wentOut();
+                hostAccess.wentOut();
+                out.done().complete(null);
+            }
+            case Input.Stop _ -> { }
+        }
+    }
+
+    /// Stops handling inputs once what `work` was given is done, as that may forget the lamp, which
+    /// waits for the input thread.
+    private void stopHandlingInputsAfterWork() {
+        work.execute(() -> inputs.add(new Input.Stop()));
+    }
+
+    /// Whether what the lamp of `wake` said, which it said while the runner followed it, is still
+    /// heard: not once the genie woke again, with another lamp.
+    private boolean isStillHeard(WakeId wake) {
+        return lamp().wakeId().map(wake::equals).orElse(true);
+    }
 
     // ─── reading and changing the state ────────────────────────────────────────────────────
 
@@ -763,10 +834,10 @@ public final class GenieRunner {
             };
             submitting = true;
             var handle = lit.prompt(question, event -> {
-                if (chatHears(wake)) accepted.hear(event);
+                if (chatHears(wake)) inputs.add(new Input.ChatRunSaid(wake, event, accepted::hear));
             });
             if (chatHears(wake)) accepted.run();
-            handle.completion().whenComplete((_, _) -> done.complete(null));
+            handle.completion().whenComplete((_, _) -> inputs.add(new Input.TurnEnded(done)));
             following = true;
         } catch (LampFailedException | IllegalStateException | IllegalArgumentException rejected) {
             forgetUnsentAttachments(group, message);
@@ -1148,6 +1219,7 @@ public final class GenieRunner {
     public void leaveRunningAndWait(long seconds) throws InterruptedException {
         if (work.isShutdown()) return;
         if (askWhileLighting(Lighting.Asked.LEAVE_RUNNING, () -> { })) {
+            stopHandlingInputsAfterWork();
             work.shutdown();
             // The lighter hands the lamp over moments after it starts it; an app that closed before
             // then would leave a lamp that heard nothing.
@@ -1165,6 +1237,7 @@ public final class GenieRunner {
             cancelAttachmentUpload();
             lit.ifPresent(LampLighter.Lit::leaveRunning);
         });
+        stopHandlingInputsAfterWork();
         work.shutdown();
         work.awaitTermination(seconds, TimeUnit.SECONDS);
     }
@@ -1196,9 +1269,9 @@ public final class GenieRunner {
                     // A message that joined the run in progress hears nothing here: the chat
                     // follows that run already.
                     var handle = lit.prompt(question, event -> {
-                        if (chatHears(wake)) heardOfThisChatsRun(event);
+                        if (chatHears(wake)) inputs.add(new Input.ChatRunSaid(wake, event, this::heardOfThisChatsRun));
                     });
-                    handle.completion().whenComplete((_, _) -> done.complete(null));
+                    handle.completion().whenComplete((_, _) -> inputs.add(new Input.TurnEnded(done)));
                     following = true;
                 } catch (IOException | LampFailedException failed) {
                     changes.accept(genie -> genie.hear(new PiEvent.Refused("prompt", reasonOf(failed))));
@@ -1220,13 +1293,11 @@ public final class GenieRunner {
     /// out by itself.
     private Consumer<LampEvent> heardFromThisLamp(WakeId wake) {
         return event -> {
-            if (lamp().wakeId().filter(wake::equals).isEmpty()) return;
-            logged(event);
-            onLampEvent(event);
+            if (lamp().wakeId().filter(wake::equals).isPresent()) inputs.add(new Input.LampSaid(wake, event));
         };
     }
 
-    /// Every event of the lamp's session, on the thread that reads them.
+    /// Every event of the lamp's session, in the order the lamp reported them.
     private void onLampEvent(LampEvent event) {
         if (lamp().leftRunning()) return;
         if (lamp().followed().catchUp() instanceof CatchUp.Holding holding) {
@@ -1459,6 +1530,7 @@ public final class GenieRunner {
     public void sleepAndWait(long seconds) throws InterruptedException {
         if (work.isShutdown()) return;
         sleep();
+        stopHandlingInputsAfterWork();
         work.shutdown();
         work.awaitTermination(seconds, TimeUnit.SECONDS);
     }
@@ -1493,8 +1565,13 @@ public final class GenieRunner {
         var before = changeLamp(state -> state instanceof LampState.LeftRunning ? new LampState.LeftRunning(WakeId.next()) : new LampState.Asleep());
         // Messages waiting for these runs must not wait for ever: they find the genie asleep.
         before.followed().runsOfThisChat().values().forEach(done -> done.complete(null));
-        history.wentOut();
-        hostAccess.wentOut();
+        var out = new Input.WentOut(new CompletableFuture<>());
+        // On the input thread, as the lamp's session ends by itself, what it said before is heard already.
+        if (Thread.currentThread() == inputThread) handle(out);
+        else {
+            inputs.add(out);
+            out.done().join();
+        }
     }
 
     // ─── going back in time, and other branches ────────────────────────────────────────────
