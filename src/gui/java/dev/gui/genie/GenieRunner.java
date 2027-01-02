@@ -102,10 +102,7 @@ public final class GenieRunner {
     private final Map<LampId.Run, CompletableFuture<Void>> runsOfThisChat = new ConcurrentHashMap<>();
     /// Even a failed answer counts.
     private final Set<LampId.Run> runsThatAnswered = ConcurrentHashMap.newKeySet();
-    /// What the agent said so far in each of its messages being written in this chat's run.
-    private final AtomicReference<Association<LampId.Message, Tuple<String>>> saidSoFar = new AtomicReference<>(LampApiConversionUtil.NOTHING_SAID);
-    /// The one the stop button stops.
-    private volatile Optional<LampId.Run> runInProgress = Optional.empty();
+    private final AtomicReference<ChatRun> chatRun = new AtomicReference<>(new ChatRun.Idle());
     /// As [#where] named it when they were asked: empty for a new one. The chat follows them
     /// only while it shows that conversation.
     private volatile String conversationOfRuns = "";
@@ -150,6 +147,14 @@ public final class GenieRunner {
         private Optional<LampLighter.Starting> lamp = Optional.empty();
         /// Whether the lighter handed the lamp over, and what was asked of it by then was done.
         private boolean handedOver;
+    }
+
+    /// The run that answers this chat, if one does.
+    private sealed interface ChatRun {
+        record Idle() implements ChatRun {}
+        /// `run` is the one the stop button stops; `saidSoFar` holds what the agent said so far in
+        /// each of its messages being written.
+        record Answering(LampId.Run run, Association<LampId.Message, Tuple<String>> saidSoFar) implements ChatRun {}
     }
 
     /// What a genie's model runs in, such as Ollama on this computer.
@@ -351,7 +356,7 @@ public final class GenieRunner {
         // While the genie works in the conversation the chat shows, the message joins that run, at
         // the agent's next tool boundary. Whether it does is decided where the prompt is made: the
         // run may have ended meanwhile, and the message then waits its turn, as without a run.
-        boolean mayJoin = !earlier.isDone() && runInProgress.isPresent();
+        boolean mayJoin = !earlier.isDone() && chatRun.get() instanceof ChatRun.Answering;
         try {
             conversationReader.execute(() -> {
                 Optional<LampPrompt> joining = mayJoin ? joiningTheRun(text) : Optional.empty();
@@ -376,7 +381,7 @@ public final class GenieRunner {
     /// when it works on none there now, or pi has not yet said which conversation it is in.
     private Optional<LampPrompt> joiningTheRun(String text) {
         Optional<LampId.Conversation.Full> working = currentConversation;
-        if (runInProgress.isEmpty() || working.isEmpty()) return Optional.empty();
+        if (!(chatRun.get() instanceof ChatRun.Answering) || working.isEmpty()) return Optional.empty();
         Conversations.Here here = where;
         boolean shownHere = here.file().isEmpty()
                 || conversationIn(here.file()).map(it -> it.id().equals(working.get())).orElse(false);
@@ -517,8 +522,7 @@ public final class GenieRunner {
                             Notice notice = finished.answer().isBlank() ? new Notice.NotDelivered()
                                 : new Notice.ChatAttachmentSendFailed(finished.answer());
                             changes.accept(genie -> genie.unsentAttachments(message.value(), notice));
-                            runInProgress = Optional.empty();
-                            saidSoFar.set(LampApiConversionUtil.NOTHING_SAID);
+                            chatRun.set(new ChatRun.Idle());
                             runsThatAnswered.remove(finished.run().id());
                             reloadConversations();
                             return;
@@ -578,7 +582,7 @@ public final class GenieRunner {
     /// A question that still waits for the model service is not asked any more.
     public void stopAnswering() {
         stopWaitingForTheModel();
-        runInProgress.ifPresent(this::stopRun);
+        if (chatRun.get() instanceof ChatRun.Answering answering) stopRun(answering.run());
     }
 
     /// Has the genie's model answer, as [ModelService#keepRunning] does. A lamp from elsewhere that
@@ -1051,7 +1055,7 @@ public final class GenieRunner {
             // A run this chat found answering when it joined the lamp; the runs it sends itself it
             // hears through their observers instead.
             case LampEvent.RunStarted started when runsOfThisChat.containsKey(started.run().id()) ->
-                runInProgress = Optional.of(started.run().id());
+                chatRunStarted(started.run().id());
             case LampEvent.RunProgress progress when runsOfThisChat.containsKey(progress.run()) -> chatRunProgress(progress);
             case LampEvent.RunFinished finished when runsOfThisChat.containsKey(finished.run().id()) -> {
                 var done = runsOfThisChat.remove(finished.run().id());
@@ -1066,7 +1070,7 @@ public final class GenieRunner {
                 var adopted = new CompletableFuture<Void>();
                 runsOfThisChat.put(started.run().id(), adopted);
                 var _ = trackChatTurn(adopted);
-                runInProgress = Optional.of(started.run().id());
+                chatRunStarted(started.run().id());
                 changes.accept(genie -> genie.withPhase(Genie.Phase.WORKING).withActivity(new Genie.Activity.Thinking()));
             }
             // Another run, such as a scheduled job's, may have added to the conversations.
@@ -1093,11 +1097,18 @@ public final class GenieRunner {
     /// on, so the chat never has to tell its run from another one by the question's text.
     private void heardOfThisChatsRun(LampEvent event) {
         switch (event) {
-            case LampEvent.RunStarted started -> runInProgress = Optional.of(started.run().id());
+            case LampEvent.RunStarted started -> chatRunStarted(started.run().id());
             case LampEvent.RunProgress progress -> chatRunProgress(progress);
             case LampEvent.RunFinished finished -> chatRunFinished(finished);
             default -> { }
         }
+    }
+
+    /// A run of this chat started; what the agent says from now on is that run's. A run heard
+    /// starting again, as a lamp being joined replays it, keeps what it said so far.
+    private void chatRunStarted(LampId.Run run) {
+        chatRun.updateAndGet(before -> before instanceof ChatRun.Answering answering && answering.run().equals(run) ? before
+                : new ChatRun.Answering(run, LampApiConversionUtil.NOTHING_SAID));
     }
 
     /// What the agent did in a run of this chat, as the chat shows it.
@@ -1105,7 +1116,13 @@ public final class GenieRunner {
         if (progress.progress() instanceof LampAgentProgress.ConversationOpened opened)
             currentConversation = Optional.of(opened.conversationId());
         if (progress.progress() instanceof LampAgentProgress.MessageFromAgentEnded) runsThatAnswered.add(progress.run());
-        var said = saidSoFar.getAndUpdate(before -> LampApiConversionUtil.saidAfter(progress.progress(), before));
+        // A run's observer hears it start before it hears its progress: see LampRunHandle.
+        var said = switch (chatRun.getAndUpdate(before -> before instanceof ChatRun.Answering answering
+                ? new ChatRun.Answering(answering.run(), LampApiConversionUtil.saidAfter(progress.progress(), answering.saidSoFar()))
+                : before)) {
+            case ChatRun.Answering answering -> answering.saidSoFar();
+            case ChatRun.Idle _ -> LampApiConversionUtil.NOTHING_SAID;
+        };
         LampApiConversionUtil.chatEventFor(progress.progress(), said).ifPresent(heard -> changes.accept(genie -> genie.hear(heard)));
     }
 
@@ -1113,8 +1130,7 @@ public final class GenieRunner {
     /// for what was said, and the genie is ready.
     private void chatRunFinished(LampEvent.RunFinished finished) {
         LampId.Run run = finished.run().id();
-        runInProgress = Optional.empty();
-        saidSoFar.set(LampApiConversionUtil.NOTHING_SAID);
+        chatRun.set(new ChatRun.Idle());
         boolean answered = runsThatAnswered.remove(run);
         if (!answered && finished.outcome() != LampRunOutcome.FINISHED && !finished.answer().isBlank())
             showProblem(new Notice.Said(finished.answer()));
