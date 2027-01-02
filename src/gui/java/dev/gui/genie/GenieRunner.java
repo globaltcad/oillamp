@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -116,11 +115,7 @@ public final class GenieRunner {
     private final ScheduleKeeper schedule;
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
-    /// The events of a lamp being joined, until the catch-up ends with the agent's status, so
-    /// that the chat is set up before the run in progress is replayed into it. Empty otherwise.
-    private volatile Optional<List<LampEvent>> heldWhileCatchingUp = Optional.empty();
-    /// Where the chat goes on joining, when the genie is not answering a question of the user's.
-    private volatile Conversations.Here rejoinAt = Conversations.Here.UNKNOWN;
+    private final AtomicReference<CatchUp> catchUp = new AtomicReference<>(new CatchUp.Over());
     /// Whether the lamp was left running as the app closes. What it reports after that is for
     /// the app that joins it next.
     private volatile boolean leftRunning;
@@ -145,6 +140,15 @@ public final class GenieRunner {
         private Optional<LampLighter.Starting> lamp = Optional.empty();
         /// Whether the lighter handed the lamp over, and what was asked of it by then was done.
         private boolean handedOver;
+    }
+
+    /// The catch-up of a lamp being joined, which ends with the agent's status.
+    private sealed interface CatchUp {
+        record Over() implements CatchUp {}
+        /// `held` are the lamp's events so far, heard once the chat is set up, so that the run in
+        /// progress is replayed into it; `rejoinAt` is where the chat goes when the genie is not
+        /// answering a question of the user's.
+        record Holding(Conversations.Here rejoinAt, Tuple<LampEvent> held) implements CatchUp {}
     }
 
     /// The run that answers this chat, if one does.
@@ -818,14 +822,13 @@ public final class GenieRunner {
     /// seeming asleep, which Wake would take at its word.
     private void join(String conversation, String leaf) {
         sleeping = false;
-        rejoinAt = new Conversations.Here(conversation, leaf);
-        heldWhileCatchingUp = Optional.of(new ArrayList<>());
+        catchUp.set(new CatchUp.Holding(new Conversations.Here(conversation, leaf), Tuple.of(LampEvent.class)));
         changes.accept(genie -> genie.waking().withActivity(fromElsewhere ? new Genie.Activity.JoiningLitElsewhere()
                                                                           : new Genie.Activity.JoiningLeftRunning()));
         try {
             Optional<LampLighter.Lit> lit = lighter.join(directory, heardFromThisLamp());
             if (lit.isEmpty()) {
-                heldWhileCatchingUp = Optional.empty();
+                catchUp.set(new CatchUp.Over());
                 if (fromElsewhere && lighter.isLit(directory))
                     changes.accept(genie -> genie.broken(new Genie.Broke.CouldNotJoin()));
                 else changes.accept(Genie::asleep);
@@ -836,7 +839,7 @@ public final class GenieRunner {
             changes.accept(genie -> genie.withHandouts(files).awake());
             reloadConversations();
         } catch (IOException | RuntimeException failed) {
-            heldWhileCatchingUp = Optional.empty();
+            catchUp.set(new CatchUp.Over());
             letGo();
             changes.accept(genie -> genie.broken(new Genie.Broke.JoinFailed(why(failed))));
         } catch (InterruptedException interrupted) {
@@ -878,7 +881,7 @@ public final class GenieRunner {
     /// The catch-up of a lamp being joined has ended. A question of the user's that the genie
     /// answers becomes this chat's run again, and the chat shows it; then what was held back is
     /// heard, in order.
-    private void caughtUp(LampEvent.AgentStatus status, List<LampEvent> held) {
+    private void caughtUp(LampEvent.AgentStatus status, CatchUp.Holding holding) {
         Optional<LampRun> answering = status.current().map(LampEvent.AgentStatus.Current::run).filter(run -> run.job().isEmpty());
         if (answering.isPresent()) {
             var done = new CompletableFuture<Void>();
@@ -886,9 +889,9 @@ public final class GenieRunner {
             var _ = trackChatTurn(done);
             showAnswering(answering.get());
         } else {
-            showConversation(fileOrMostRecent(rejoinAt.file()), rejoinAt.leaf());
+            showConversation(fileOrMostRecent(holding.rejoinAt().file()), holding.rejoinAt().leaf());
         }
-        held.forEach(this::onLampEvent);
+        holding.held().forEach(this::onLampEvent);
     }
 
     /// `file`, if the genie still has that conversation; otherwise the user's most recent one.
@@ -1026,13 +1029,12 @@ public final class GenieRunner {
     /// Every event of the lamp's session, on the thread that reads them.
     private void onLampEvent(LampEvent event) {
         if (leftRunning) return;
-        Optional<List<LampEvent>> held = heldWhileCatchingUp;
-        if (held.isPresent()) {
+        if (catchUp.get() instanceof CatchUp.Holding holding) {
             if (event instanceof LampEvent.AgentStatus status) {
-                heldWhileCatchingUp = Optional.empty();
-                caughtUp(status, held.get());
+                catchUp.set(new CatchUp.Over());
+                caughtUp(status, holding);
             } else {
-                held.get().add(event);
+                catchUp.set(new CatchUp.Holding(holding.rejoinAt(), holding.held().add(event)));
             }
             return;
         }
