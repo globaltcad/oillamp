@@ -590,6 +590,80 @@ class KeepingAGenieAliveSpec extends Specification {
             waitUntil { said() == ['hello', 'You said: hello', 'take your time', 'You said: take your time'] }
     }
 
+    def 'While the genie answers elsewhere, nothing sent from the conversation the user reads reaches it'() {
+        reportInfo """
+            The genie answers in one conversation, and the user reads another meanwhile. Send
+            does nothing there: the draft stays in the composer, and no message goes to the
+            genie, neither into the run it works on, nor after it. Once the run has ended, the
+            same draft is sent where the user reads, and goes on in that conversation.
+        """
+        given: 'two conversations, the genie taking its time in the first, the user reading the other'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            assert host.oillamp.run('agent', lamp.toString(), 'prompt', 'from a terminal').succeeded()
+            var mine = Lamp.conversations(lamp).find { it.title() == 'hello' }
+            var other = Lamp.conversations(lamp).find { it.title() == 'from a terminal' }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { prompts.contains('take your time') }
+            SwingUtilities.invokeAndWait { app.goTo(jafar, other.file(), '') }
+            waitUntil { said() == ['from a terminal', 'You said: from a terminal'] }
+
+        when: 'the user writes there and presses Send'
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('over here') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            Thread.sleep(500)
+
+        then: 'nothing is sent, and the draft stays'
+            prompts == ['hello', 'from a terminal', 'take your time']
+            genie.draft() == 'over here'
+            said() == ['from a terminal', 'You said: from a terminal']
+
+        when: 'the run ends, and the user presses Send again'
+            release.countDown()
+            waitUntil { genie.phase() == Genie.Phase.READY && genie.conversations().aside().isEmpty() }
+            SwingUtilities.invokeAndWait { app.send() }
+
+        then: 'the message goes on in the conversation the user reads, and the genie\'s work stays in its own'
+            waitUntil { genie.phase() == Genie.Phase.READY && said().last() == 'You said: over here' }
+            prompts == ['hello', 'from a terminal', 'take your time', 'over here']
+            Lamp.conversation(lamp, other.id()).get().line()*.message()*.text() ==
+                    ['from a terminal', 'You said: from a terminal', 'over here', 'You said: over here']
+            Lamp.conversation(lamp, mine.id()).get().line()*.message()*.text() ==
+                    ['hello', 'You said: hello', 'take your time', 'You said: take your time']
+    }
+
+    def 'Putting a genie to sleep while it answers ends the run, and keeps what it said so far'() {
+        reportInfo """
+            The genie works on a question, and the user puts it to sleep. Its lamp goes out, which
+            ends the run: the genie is asleep, not broken, and no answer arrives later. The
+            question stays in the conversation, as pi saved it.
+        """
+        given:
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { prompts == ['take your time'] && genie.phase() == Genie.Phase.WORKING }
+
+        when:
+            SwingUtilities.invokeAndWait { app.sleep(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.ASLEEP }
+            release.countDown()
+            Thread.sleep(500)
+
+        then: 'the genie sleeps, and its lamp is out'
+            genie.phase() == Genie.Phase.ASLEEP
+            !LampClient.isRunning(lamp)
+
+        and: 'no answer arrived, and the chat still shows the question'
+            said() == ['take your time']
+            !phases.contains(Genie.Phase.BROKEN)
+    }
+
     def 'A new conversation the genie answers in has a row to come back to'() {
         reportInfo """
             pi writes a new conversation to disk only once there is an answer in it, so while
@@ -1071,6 +1145,57 @@ class KeepingAGenieAliveSpec extends Specification {
 
         then: 'the answer is in the chat, and the genie waits for the user'
             waitUntil { genie.phase() == Genie.Phase.READY && said() == ['take your time', 'You said: take your time'] }
+    }
+
+    def 'A message sent while a genie found answering still answers waits for that answer, then goes on after it'() {
+        reportInfo """
+            Genies opens again, and finds the genie it left running still answering a question.
+            It shows that conversation as it stood before the question, with the genie at work.
+            The user sends another message meanwhile. It does not go after the entry the chat
+            showed before the question, which would fork the conversation: it waits for the
+            answer, and then goes on after it, in the same conversation.
+        """
+        given: 'a genie that answered once, then was left running while it takes its time over the next question'
+            SwingUtilities.invokeAndWait { app.wake(jafar) }
+            waitUntil { genie.phase() == Genie.Phase.READY }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('hello') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { genie.phase() == Genie.Phase.READY && said().contains('You said: hello') }
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('take your time') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            waitUntil { prompts.contains('take your time') }
+            var closedDown = new CountDownLatch(1)
+            SwingUtilities.invokeAndWait { app.quit(true, Optional.empty(), { closedDown.countDown() }) }
+            assert closedDown.await(1, TimeUnit.MINUTES)
+
+        and: 'the app opens again, and finds it answering'
+            genie = Genie.named('Jafar')
+            app = Genies.open(host.home.resolve('genies'), Tuple.of(Genie, app.state().get().find(jafar).orElseThrow()), Settings.defaults(), host.launcher,
+                              { name -> name == Settings.KEY_VARIABLE ? Optional.of('sk-key') : Optional.<String>empty() })
+            Viewable.cast(app.state()).onChange(From.ALL, { it ->
+                synchronized (this) { genie = it.currentValue().orElseNull().find(jafar).orElse(genie) }
+            })
+            SwingUtilities.invokeAndWait { app.state().update { it.select(jafar) } }
+            waitUntil { genie.phase() == Genie.Phase.WORKING && said() == ['hello', 'You said: hello', 'take your time'] }
+
+        when: 'the user sends a message while it still answers, and the answer then comes'
+            SwingUtilities.invokeAndWait { app.state().update { it.update(jafar) { genie -> genie.withDraft('and one more thing') } } }
+            SwingUtilities.invokeAndWait { app.send() }
+            Thread.sleep(500)
+            release.countDown()
+
+        then: 'both are answered, one after the other'
+            waitUntil { prompts == ['hello', 'take your time', 'and one more thing'] && genie.phase() == Genie.Phase.READY }
+
+        and: 'in one conversation, without a branch'
+            waitUntil { Lamp.conversations(lamp).first().line().size() == 6 }
+            var conversations = Lamp.conversations(lamp)
+            conversations.size() == 1
+            conversations.first().line()*.message()*.text() == [
+                    'hello', 'You said: hello', 'take your time', 'You said: take your time',
+                    'and one more thing', 'You said: and one more thing'
+                ]
+            conversations.first().entries().every { conversations.first().children(it.id()).size() <= 1 }
     }
 
     def 'A genie whose lamp is out stays asleep when the app opens'() {
