@@ -11,8 +11,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -318,7 +316,7 @@ public final class GenieRunner {
                     group = conversation.map(ChatAttachments::group).orElse("key_" + key.value());
                     var uploaded = ChatAttachments.upload(lit, group, message.value(), images);
                     String bucket = group;
-                    work.execute(() -> {
+                    command(() -> {
                         if (uploadEnded(message)) {
                             if (!lamp().sleeping() && lamp().wakeId().filter(wake::equals).isPresent()) {
                                 sendUploaded(lit, wake, here, conversation, key, message, bucket, original, text, uploaded, done);
@@ -336,7 +334,7 @@ public final class GenieRunner {
                     if (group != null) forgetUnsentAttachments(group, message);
                     group = null;
                     try {
-                        work.execute(() -> {
+                        command(() -> {
                             if (uploadEnded(message))
                                 changes.accept(genie -> genie.attachmentSendFailed(new Notice.ChatAttachmentSendFailed(reasonOf(failed))));
                         });
@@ -386,6 +384,14 @@ public final class GenieRunner {
         record Ask(Supplier<Optional<LampPrompt>> question, CompletableFuture<Void> done) implements Input {}
         /// The genie's conversations are to be read from its lamp again.
         record ReadConversations() implements Input {}
+        /// A command of the user's, such as waking the genie or going to a conversation: it runs
+        /// once the commands before it ended, one after the other, as `job` may wait a long time,
+        /// as lighting a lamp does.
+        record Command(Runnable job) implements Input {}
+        /// The command that ran ended.
+        record CommandEnded() implements Input {}
+        /// No command is taken any more: `allEnded` completes once those taken have ended.
+        record Close(CompletableFuture<Void> allEnded) implements Input {}
         /// The runner closes: nothing is heard after this, and the turns still waiting end.
         record Stop() implements Input {}
     }
@@ -400,6 +406,8 @@ public final class GenieRunner {
         record LookIntoOutbox() implements Effect {}
         /// Has the genie's model answer, as the agent asks it again in a moment.
         record KeepModelRunning() implements Effect {}
+        /// Runs `job`, one of the user's commands, on a thread of its own.
+        record RunCommand(Runnable job) implements Effect {}
     }
 
     /// Everything about the genie that changes, as one value: the runner's state, which is only
@@ -417,19 +425,35 @@ public final class GenieRunner {
     ///                           the lamp out
     /// @param sessionStateSaid   the state and its sentence of the last
     ///                           [LampEvent.SessionStateChanged] logged
+    /// @param commands           the user's commands: the one that runs, and those that wait for it
     private record RunnerState(LampState lamp, ChatPlace chat, CompletableFuture<Void> chatTurns, Upload upload,
-                               ValueSet<Thread> waitingForTheModel, String sessionStateSaid) {
+                               ValueSet<Thread> waitingForTheModel, String sessionStateSaid, Commands commands) {
         static RunnerState initial() {
             return new RunnerState(new LampState.Asleep(), ChatPlace.NEW, CompletableFuture.completedFuture(null),
-                    new Upload.None(), ValueSet.of(Thread.class), "");
+                    new Upload.None(), ValueSet.of(Thread.class), "", Commands.NONE);
         }
 
-        RunnerState withLamp(LampState now) { return new RunnerState(now, chat, chatTurns, upload, waitingForTheModel, sessionStateSaid); }
-        RunnerState withChat(ChatPlace now) { return new RunnerState(lamp, now, chatTurns, upload, waitingForTheModel, sessionStateSaid); }
-        RunnerState withChatTurns(CompletableFuture<Void> now) { return new RunnerState(lamp, chat, now, upload, waitingForTheModel, sessionStateSaid); }
-        RunnerState withUpload(Upload now) { return new RunnerState(lamp, chat, chatTurns, now, waitingForTheModel, sessionStateSaid); }
-        RunnerState withWaitingForTheModel(ValueSet<Thread> now) { return new RunnerState(lamp, chat, chatTurns, upload, now, sessionStateSaid); }
-        RunnerState withSessionStateSaid(String now) { return new RunnerState(lamp, chat, chatTurns, upload, waitingForTheModel, now); }
+        RunnerState withLamp(LampState now) { return new RunnerState(now, chat, chatTurns, upload, waitingForTheModel, sessionStateSaid, commands); }
+        RunnerState withChat(ChatPlace now) { return new RunnerState(lamp, now, chatTurns, upload, waitingForTheModel, sessionStateSaid, commands); }
+        RunnerState withChatTurns(CompletableFuture<Void> now) { return new RunnerState(lamp, chat, now, upload, waitingForTheModel, sessionStateSaid, commands); }
+        RunnerState withUpload(Upload now) { return new RunnerState(lamp, chat, chatTurns, now, waitingForTheModel, sessionStateSaid, commands); }
+        RunnerState withWaitingForTheModel(ValueSet<Thread> now) { return new RunnerState(lamp, chat, chatTurns, upload, now, sessionStateSaid, commands); }
+        RunnerState withSessionStateSaid(String now) { return new RunnerState(lamp, chat, chatTurns, upload, waitingForTheModel, now, commands); }
+        RunnerState withCommands(Commands now) { return new RunnerState(lamp, chat, chatTurns, upload, waitingForTheModel, sessionStateSaid, now); }
+    }
+
+    /// The user's commands, which run one after the other.
+    ///
+    /// @param running whether one runs now
+    /// @param waiting those that wait for it, in the order they came
+    /// @param closing what completes once every command taken ended, once the runner closes;
+    ///                empty while it takes commands
+    private record Commands(boolean running, Tuple<Input.Command> waiting, Optional<CompletableFuture<Void>> closing) {
+        static final Commands NONE = new Commands(false, Tuple.of(Input.Command.class), Optional.empty());
+
+        Commands withRunning(boolean now) { return new Commands(now, waiting, closing); }
+        Commands withWaiting(Tuple<Input.Command> now) { return new Commands(running, now, closing); }
+        Commands withClosing(CompletableFuture<Void> allEnded) { return new Commands(running, waiting, Optional.of(allEnded)); }
     }
 
     // ─── state ─────────────────────────────────────────────────────────────────────────────
@@ -449,16 +473,17 @@ public final class GenieRunner {
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
 
-    private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("genie").factory());
 
     /// What happened and was not handled yet; see [Input].
     private final BlockingQueue<Input> inputs = new LinkedBlockingQueue<>();
     private final Thread inputThread;
+    /// Whether [#close] was called: no command is taken after that.
+    private volatile boolean closed;
     /// What handling the current input asked for so far; only touched on [#inputThread].
     private Tuple<Effect> emitted = Tuple.of(Effect.class);
 
     /// Changed only by functions of the state before, each run once under its lock. Waiting and
-    /// uploading never occupy `work`.
+    /// uploading never hold up a command.
     private final Guarded<RunnerState> state = Guarded.of(RunnerState.class, RunnerState.initial());
 
     public GenieRunner(Path directory, LampLighter lighter, Consumer<UnaryOperator<Genie>> changes) {
@@ -556,6 +581,20 @@ public final class GenieRunner {
             }
             case Input.Ask ask -> sendQuestion(ask.question(), ask.done());
             case Input.ReadConversations _ -> emit(new Effect.ReadConversations());
+            case Input.Command command -> {
+                Commands commands = state.get().commands();
+                if (commands.closing().isPresent()) return;
+                if (commands.running()) changeCommands(it -> it.withWaiting(it.waiting().add(command)));
+                else {
+                    changeCommands(it -> it.withRunning(true));
+                    emit(new Effect.RunCommand(command.job()));
+                }
+            }
+            case Input.CommandEnded _ -> startNextCommand();
+            case Input.Close close -> {
+                changeCommands(it -> it.withClosing(close.allEnded()));
+                if (!state.get().commands().running()) startNextCommand();
+            }
             case Input.Stop _ -> { }
         }
     }
@@ -579,6 +618,15 @@ public final class GenieRunner {
                 changes.accept(genie -> genie.withConversations(genie.conversations().withAll(read)));
             }
             case Effect.LookIntoOutbox _ -> checkOutbox();
+            case Effect.RunCommand command -> Thread.ofVirtual().name("genie").start(() -> {
+                try {
+                    command.job().run();
+                } catch (RuntimeException failed) {
+                    LOG.warn("A command failed", failed);
+                } finally {
+                    inputs.add(new Input.CommandEnded());
+                }
+            });
             case Effect.KeepModelRunning _ -> Thread.ofVirtual().name("keep model running").start(() -> {
                 try {
                     keepModelRunning();
@@ -594,10 +642,41 @@ public final class GenieRunner {
         hostAccess.wentOut();
     }
 
-    /// Stops handling inputs once what `work` was given is done, as that may forget the lamp, which
-    /// waits for the input thread.
-    private void stopHandlingInputsAfterWork() {
-        work.execute(() -> inputs.add(new Input.Stop()));
+    private void changeCommands(UnaryOperator<Commands> change) { state.update(now -> now.withCommands(change.apply(now.commands()))); }
+
+    /// Runs the command that waited longest, if one does. Once the runner closes and none is left,
+    /// every command taken ended: nothing is handled any more.
+    private void startNextCommand() {
+        Commands commands = state.get().commands();
+        if (!commands.waiting().isEmpty()) {
+            Input.Command next = commands.waiting().first();
+            changeCommands(it -> it.withRunning(true).withWaiting(it.waiting().removeFirst()));
+            emit(new Effect.RunCommand(next.job()));
+            return;
+        }
+        changeCommands(it -> it.withRunning(false));
+        if (commands.closing().isPresent()) {
+            commands.closing().get().complete(null);
+            inputs.add(new Input.Stop());
+        }
+    }
+
+    /// Takes `job` as a command of the user's; see [Input.Command].
+    ///
+    /// @throws RejectedExecutionException once the runner closed
+    private void command(Runnable job) {
+        if (state.get().commands().closing().isPresent() || closed) throw new RejectedExecutionException("the genie's runner closed");
+        inputs.add(new Input.Command(job));
+    }
+
+    /// Takes no command any more.
+    ///
+    /// @return what completes once every command taken ended
+    private CompletableFuture<Void> close() {
+        closed = true;
+        var allEnded = new CompletableFuture<Void>();
+        inputs.add(new Input.Close(allEnded));
+        return allEnded;
     }
 
     /// Whether what the lamp of `wake` said, which it said while the runner followed it, is still
@@ -678,7 +757,7 @@ public final class GenieRunner {
         final String conversation,
         final String leaf
     ) {
-        work.execute(() -> {
+        command(() -> {
             if (lamp().runningLamp().isPresent()) return;
             // Lit already, by someone else, or by a Genies that left it running, it is joined:
             // lighting it again would find it taken.
@@ -821,7 +900,7 @@ public final class GenieRunner {
     public void sendWithAttachments(String original, String text, Tuple<ChatAttachment.Draft> images) {
         var done = new CompletableFuture<Void>();
         var earlier = trackChatTurn(done);
-        work.execute(() -> {
+        command(() -> {
             if (!(lamp() instanceof LampState.Awake awake)) {
                 changes.accept(genie -> genie.attachmentSendFailed(new Notice.AsleepWakeItFirst()));
                 done.complete(null);
@@ -1037,7 +1116,7 @@ public final class GenieRunner {
     /// @param conversation its file relative to the genie's home
     /// @param leaf         the entry to continue after, or empty for where the conversation stands
     public void goToConversation(String conversation, String leaf) {
-        work.execute(() -> {
+        command(() -> {
             cancelAttachmentUpload();
             showConversation(conversation, leaf);
         });
@@ -1045,7 +1124,7 @@ public final class GenieRunner {
 
     /// Shows the conversation pi knows by `id`, where it stands, such as the one a job's run had.
     public void openConversation(String id) {
-        work.execute(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> {
+        command(() -> Lamp.conversation(directory, new LampId.Conversation.Full(id)).ifPresentOrElse(conversation -> {
             cancelAttachmentUpload();
             showConversation(conversation.file(), "");
         }, () -> showProblem(new Notice.ConversationGone())));
@@ -1053,7 +1132,7 @@ public final class GenieRunner {
 
     /// Starts a new conversation: the chat empties, and the next message begins it. The others stay.
     public void startAfresh() {
-        work.execute(() -> {
+        command(() -> {
             cancelAttachmentUpload();
             showConversation("", "");
         });
@@ -1078,7 +1157,7 @@ public final class GenieRunner {
     ///
     /// @param conversation its file relative to the genie's home
     public void forgetConversation(String conversation) {
-        work.execute(() -> {
+        command(() -> {
             try {
                 Optional<LampConversation> doomed = conversationIn(conversation);
                 if (doomed.isEmpty()) showProblem(new Notice.ConversationGone());
@@ -1154,7 +1233,7 @@ public final class GenieRunner {
     ///                     its most recent one
     /// @param leaf         the entry to continue after, or empty for where the conversation stands
     public void rejoin(String name, Lang lang, String conversation, String leaf) {
-        work.execute(() -> {
+        command(() -> {
             if (lamp().runningLamp().isPresent() || !lighter.isLit(directory)) return;
             join(conversation, leaf);
             tell(name, lang);
@@ -1273,10 +1352,9 @@ public final class GenieRunner {
     /// asleep, and joins its lamp once it runs, when it looks for lamps, every minute, or when
     /// the user wakes the genie. Woken before then, the genie says that its lamp is busy.
     public void leaveRunningAndWait(long seconds) throws InterruptedException {
-        if (work.isShutdown()) return;
+        if (closed) return;
         if (askWhileLighting(Lighting.Asked.LEAVE_RUNNING, () -> { })) {
-            stopHandlingInputsAfterWork();
-            work.shutdown();
+            var _ = close();
             // The lighter hands the lamp over moments after it starts it; an app that closed before
             // then would leave a lamp that heard nothing.
             var handover = lamp() instanceof LampState.Waking waking ? waking.lighting().pendingHandover() : Optional.<CompletableFuture<Void>>empty();
@@ -1287,15 +1365,13 @@ public final class GenieRunner {
             }
             return;
         }
-        work.execute(() -> {
+        command(() -> {
             var lit = lamp().runningLamp();
             changeLamp(state -> new LampState.LeftRunning(state.wakeId().orElseGet(WakeId::next)));
             cancelAttachmentUpload();
             lit.ifPresent(LampLighter.Lit::leaveRunning);
         });
-        stopHandlingInputsAfterWork();
-        work.shutdown();
-        work.awaitTermination(seconds, TimeUnit.SECONDS);
+        awaitEnd(close(), seconds);
     }
 
     /// Hands a question to the lamp's session, on a thread of its own: it starts a short-lived
@@ -1504,7 +1580,7 @@ public final class GenieRunner {
     ///
     /// @param key the key `settings` give, or empty when they give none
     public void useModel(Settings settings, String key) {
-        work.execute(() -> {
+        command(() -> {
             String wanted = settings.model().strip();
             Optional<LampLighter.Lit> lit = lamp().runningLamp();
             Optional<LitWith> was = lamp().litWithIfKnown();
@@ -1534,7 +1610,7 @@ public final class GenieRunner {
     /// language and tone, are given to the lamp again. A sleeping genie is told when it next
     /// wakes. A lamp from elsewhere keeps the instructions its own configuration gives it.
     public void useLanguage(String name, Lang lang) {
-        work.execute(() -> tell(name, lang));
+        command(() -> tell(name, lang));
     }
 
     /// [#useLanguage], on the worker's thread.
@@ -1567,7 +1643,7 @@ public final class GenieRunner {
         // Falling asleep before the lamp is told, so that what it reports as it stops starting
         // is heard as such.
         askWhileLighting(Lighting.Asked.PUT_OUT, () -> changes.accept(Genie::fallingAsleep));
-        work.execute(() -> {
+        command(() -> {
             if (lamp().runningLamp().isPresent())
                 changes.accept(Genie::fallingAsleep);
             forgetLamp(lamp().runningLamp(), LampLighter.Lit::close);
@@ -1579,11 +1655,17 @@ public final class GenieRunner {
     /// Sleeps and waits until the lamp is out, as when the app closes. Once is enough: after
     /// that, and after [#leaveRunningAndWait], it does nothing.
     public void sleepAndWait(long seconds) throws InterruptedException {
-        if (work.isShutdown()) return;
+        if (closed) return;
         sleep();
-        stopHandlingInputsAfterWork();
-        work.shutdown();
-        work.awaitTermination(seconds, TimeUnit.SECONDS);
+        awaitEnd(close(), seconds);
+    }
+
+    private static void awaitEnd(CompletableFuture<Void> allEnded, long seconds) throws InterruptedException {
+        try {
+            allEnded.get(seconds, TimeUnit.SECONDS);
+        } catch (TimeoutException | ExecutionException notYet) {
+            // The app closes without waiting longer.
+        }
     }
 
     public boolean isAwake() { return lamp().runningLamp().isPresent(); }
@@ -1632,7 +1714,7 @@ public final class GenieRunner {
     /// asleep. oillamp saves the home before it goes back, so this can be undone. The chat stays
     /// in its conversation if that is still there, and goes to the most recent one otherwise.
     public void goBackTo(History.Moment moment) {
-        work.execute(() -> {
+        command(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.GoingBack()).noNote().noProblem()));
             if (lamp().runningLamp().isPresent()) {
                 forgetLamp(lamp().runningLamp(), LampLighter.Lit::close);
@@ -1647,7 +1729,7 @@ public final class GenieRunner {
     /// first. Only while the genie sleeps, which the app makes sure of; a lamp lit meanwhile is
     /// refused by oillamp, and the page says why.
     public void switchTo(String branch) {
-        work.execute(() -> {
+        command(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.MovingTo(branch))
                     .noNote().noProblem().withPlan(Optional.empty())));
             changeHome(reason -> new History.Problem.CouldNotMoveTo(branch, reason), (client, lamp) -> client.run(new CliCommand.History.Switch(lamp, new LampId.Branch(branch))));
@@ -1658,7 +1740,7 @@ public final class GenieRunner {
     /// after it leave the branch, and changes no moment holds are thrown away. Nothing is saved
     /// first, so this cannot be undone. Only while the genie sleeps, as [#switchTo].
     public void reset(String moment) {
-        work.execute(() -> {
+        command(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.Resetting())
                     .noNote().noProblem().withPlan(Optional.empty())));
             changeHome(History.Problem.CouldNotReset::new, (client, lamp) -> client.run(new CliCommand.History.Reset.Yes(lamp, new LampId.Save.Full(moment))));
