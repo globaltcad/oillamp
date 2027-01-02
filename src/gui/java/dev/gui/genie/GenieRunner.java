@@ -82,11 +82,10 @@ public final class GenieRunner {
     private final ExecutorService work = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("genie").factory());
     /// One reading after the other, so that an older reading never arrives after a newer one.
     private final ExecutorService conversationReader = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("conversations").factory());
-    private volatile Optional<LampLighter.Lit> lamp = Optional.empty();
+    private final AtomicReference<LampState> lampState = new AtomicReference<>(new LampState.Asleep());
     /// What the lit lamp was lit with; empty while it is out, and for a lamp that was joined,
     /// whose service and key Genies cannot know.
     private volatile Optional<LitWith> litWith = Optional.empty();
-    private volatile boolean sleeping;
     /// How many lamps were put out, let go of, or went out by themselves. Each lamp's events are
     /// heard with the number it was lit or joined under, and only while no lamp went out since:
     /// a lamp's last events, such as its session stopping, can arrive after it went out and the
@@ -120,9 +119,6 @@ public final class GenieRunner {
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
     private final AtomicReference<CatchUp> catchUp = new AtomicReference<>(new CatchUp.Over());
-    /// Whether the lamp was left running as the app closes. What it reports after that is for
-    /// the app that joins it next.
-    private volatile boolean leftRunning;
     /// Whether someone made the lamp elsewhere, with `oillamp at`, not Genies. See the constructor.
     private final boolean fromElsewhere;
     /// What becomes of a lamp while it is being lit, which takes minutes the first time, as its
@@ -144,6 +140,49 @@ public final class GenieRunner {
         private Optional<LampLighter.Starting> lamp = Optional.empty();
         /// Whether the lighter handed the lamp over, and what was asked of it by then was done.
         private boolean handedOver;
+    }
+
+    /// What the genie's lamp is doing.
+    private sealed interface LampState {
+        record Asleep() implements LampState {}
+        /// Being lit or joined; it does not run yet.
+        record Waking() implements LampState {}
+        record Awake(LampLighter.Lit lit) implements LampState {}
+        /// Being put out, or let go of: what the lamp reports meanwhile is how it ends. Empty for a
+        /// lamp put out while it is being lit, before it ran.
+        record FallingAsleep(Optional<LampLighter.Lit> lit) implements LampState {}
+        /// Left running as the app closes. What it reports after that is for the app that joins
+        /// it next.
+        record LeftRunning() implements LampState {}
+    }
+
+    /// The lamp while it runs: awake, or falling asleep.
+    private Optional<LampLighter.Lit> lamp() {
+        return switch (Objects.requireNonNull(lampState.get())) {
+            case LampState.Awake awake -> Optional.of(awake.lit());
+            case LampState.FallingAsleep falling -> falling.lit();
+            case LampState.Asleep _, LampState.Waking _, LampState.LeftRunning _ -> Optional.empty();
+        };
+    }
+
+    /// Whether the genie is falling asleep, asleep, or left its lamp running.
+    private boolean sleeping() {
+        return switch (Objects.requireNonNull(lampState.get())) {
+            case LampState.Asleep _, LampState.FallingAsleep _, LampState.LeftRunning _ -> true;
+            case LampState.Waking _, LampState.Awake _ -> false;
+        };
+    }
+
+    private boolean leftRunning() { return lampState.get() instanceof LampState.LeftRunning; }
+
+    /// The lamp that was being lit or joined runs now. One whose session stopped meanwhile is
+    /// falling asleep with it.
+    private void lampRuns(LampLighter.Lit lit) {
+        lampState.updateAndGet(state -> switch (state) {
+            case LampState.Waking _ -> new LampState.Awake(lit);
+            case LampState.LeftRunning _ -> state;
+            case LampState.Asleep _, LampState.Awake _, LampState.FallingAsleep _ -> new LampState.FallingAsleep(Optional.of(lit));
+        });
     }
 
     /// The catch-up of a lamp being joined, which ends with the agent's status.
@@ -229,7 +268,7 @@ public final class GenieRunner {
         final String leaf
     ) {
         work.execute(() -> {
-            if (lamp.isPresent()) return;
+            if (lamp().isPresent()) return;
             // Lit already, by someone else, or by a Genies that left it running, it is joined:
             // lighting it again would find it taken.
             if (lighter.isLit(directory)) {
@@ -237,7 +276,7 @@ public final class GenieRunner {
                 tell(name, lang);
                 return;
             }
-            sleeping = false;
+            lampState.set(new LampState.Waking());
             changes.accept(Genie::waking);
             synchronized (lighting) {
                 lighting.now = true;
@@ -261,20 +300,18 @@ public final class GenieRunner {
                 } finally {
                     lightingEnded();
                 }
-                lamp = Optional.of(lit);
                 // Asked for before the lamp ran, and done to it now that it does.
                 switch (askedWhileLighting()) {
                     case PUT_OUT -> {
-                        putOutLamp();
+                        forgetLamp(Optional.of(lit), LampLighter.Lit::close);
                         changes.accept(Genie::asleep);
                         return;
                     }
                     case LEAVE_RUNNING -> {
-                        leftRunning = true;
-                        letGo();
+                        forgetLamp(Optional.of(lit), LampLighter.Lit::leaveRunning);
                         return;
                     }
-                    case NOTHING -> { }
+                    case NOTHING -> lampRuns(lit);
                 }
                 litWith = Optional.of(new LitWith(settings.service().strip(), key, settings.model().strip()));
                 changes.accept(genie -> genie.lampSays(new Genie.Activity.WakingTheGenie()));
@@ -405,13 +442,12 @@ public final class GenieRunner {
         var done = new CompletableFuture<Void>();
         var earlier = trackChatTurn(done);
         work.execute(() -> {
-            var lit = lamp;
-            if (lit.isEmpty() || sleeping) {
+            if (!(lampState.get() instanceof LampState.Awake awake)) {
                 changes.accept(genie -> genie.attachmentSendFailed(new Notice.AsleepWakeItFirst()));
                 done.complete(null);
                 return;
             }
-            var send = new AttachmentSend(lit.get(), lampsPutOut.get(), earlier, done, original, text, images);
+            var send = new AttachmentSend(awake.lit(), lampsPutOut.get(), earlier, done, original, text, images);
             uploadingAttachment.set(send);
             send.worker.start();
         });
@@ -440,7 +476,7 @@ public final class GenieRunner {
                     String bucket = group;
                     work.execute(() -> {
                         if (uploadingAttachment.compareAndSet(this, null)) {
-                            if (!sleeping && lampNumber == lampsPutOut.get()) {
+                            if (!sleeping() && lampNumber == lampsPutOut.get()) {
                                 sendUploaded(lit, lampNumber, here, conversation, key, message, bucket, original, text, uploaded, done);
                                 return;
                             }
@@ -539,9 +575,9 @@ public final class GenieRunner {
             };
             submitting = true;
             var handle = lit.prompt(question, event -> {
-                if (lampNumber == lampsPutOut.get() && !leftRunning) accepted.hear(event);
+                if (lampNumber == lampsPutOut.get() && !leftRunning()) accepted.hear(event);
             });
-            if (lampNumber == lampsPutOut.get() && !leftRunning) accepted.run();
+            if (lampNumber == lampsPutOut.get() && !leftRunning()) accepted.run();
             handle.completion().whenComplete((_, _) -> done.complete(null));
             following = true;
         } catch (LampFailedException | IllegalStateException | IllegalArgumentException rejected) {
@@ -624,7 +660,7 @@ public final class GenieRunner {
     }
 
     private void stopRun(LampId.Run run) {
-        Optional<LampLighter.Lit> lit = lamp;
+        Optional<LampLighter.Lit> lit = lamp();
         if (lit.isEmpty()) return;
         Thread.ofVirtual().name("stop").start(() -> {
             try {
@@ -640,7 +676,7 @@ public final class GenieRunner {
     /// The user allows or refuses a request the genie's lamp asked them about, named by the id the
     /// lamp gave the question.
     public void decidePermission(String question, boolean allowed) {
-        Optional<LampLighter.Lit> lit = lamp;
+        Optional<LampLighter.Lit> lit = lamp();
         changes.accept(genie -> genie.withNotifications(genie.notifications().decided(question, allowed)));
         if (lit.isEmpty()) return;
         Thread.ofVirtual().name("permission").start(() -> {
@@ -657,7 +693,7 @@ public final class GenieRunner {
     /// Has the genie's lamp open `window` onto its sandbox, on the user's desktop. Where it did
     /// not, `whenNot` hears why, as oillamp said it, from a thread of this runner's.
     public void open(LampWindow window, Consumer<String> whenNot) {
-        Optional<LampLighter.Lit> lit = lamp;
+        Optional<LampLighter.Lit> lit = lamp();
         if (lit.isEmpty()) return;
         Thread.ofVirtual().name("open " + window).start(() -> {
             try {
@@ -814,7 +850,7 @@ public final class GenieRunner {
     /// @param leaf         the entry to continue after, or empty for where the conversation stands
     public void rejoin(String name, Lang lang, String conversation, String leaf) {
         work.execute(() -> {
-            if (lamp.isPresent() || !lighter.isLit(directory)) return;
+            if (lamp().isPresent() || !lighter.isLit(directory)) return;
             join(conversation, leaf);
             tell(name, lang);
         });
@@ -825,7 +861,7 @@ public final class GenieRunner {
     /// started it. One from elsewhere then says that it is lit, but not joined, rather than
     /// seeming asleep, which Wake would take at its word.
     private void join(String conversation, String leaf) {
-        sleeping = false;
+        lampState.set(new LampState.Waking());
         catchUp.set(new CatchUp.Holding(new Conversations.Here(conversation, leaf), Tuple.of(LampEvent.class)));
         changes.accept(genie -> genie.waking().withActivity(fromElsewhere ? new Genie.Activity.JoiningLitElsewhere()
                                                                           : new Genie.Activity.JoiningLeftRunning()));
@@ -838,7 +874,7 @@ public final class GenieRunner {
                 else changes.accept(Genie::asleep);
                 return;
             }
-            lamp = lit;
+            lampRuns(lit.get());
             var files = GenieFileTransferUtil.list(lit.get());
             changes.accept(genie -> genie.withHandouts(files).awake());
             reloadConversations();
@@ -942,17 +978,16 @@ public final class GenieRunner {
     /// the user wakes the genie. Woken before then, the genie says that its lamp is busy.
     public void leaveRunningAndWait(long seconds) throws InterruptedException {
         if (work.isShutdown()) return;
-        if (askWhileLighting(Lighting.Asked.LEAVE_RUNNING, () -> leftRunning = true)) {
+        if (askWhileLighting(Lighting.Asked.LEAVE_RUNNING, () -> lampState.set(new LampState.LeftRunning()))) {
             work.shutdown();
             awaitHandover(seconds);
             return;
         }
         work.execute(() -> {
-            sleeping = true;
-            leftRunning = true;
+            var lit = lamp();
+            lampState.set(new LampState.LeftRunning());
             cancelAttachmentUpload();
-            lamp.ifPresent(LampLighter.Lit::leaveRunning);
-            lamp = Optional.empty();
+            lit.ifPresent(LampLighter.Lit::leaveRunning);
         });
         work.shutdown();
         work.awaitTermination(seconds, TimeUnit.SECONDS);
@@ -979,11 +1014,11 @@ public final class GenieRunner {
         try {
             LampPrompt question = makeQuestion.get();
             if (question == null) return;
-            Optional<LampLighter.Lit> lit = lamp;
-            if (lit.isEmpty() || sleeping) {
+            if (!(lampState.get() instanceof LampState.Awake awake)) {
                 showProblem(new Notice.AsleepWakeItFirst());
                 return;
             }
+            LampLighter.Lit lit = awake.lit();
             conversationOfRuns = where.file();
             long lampNumber = lampsPutOut.get();
             Thread.ofVirtual().name("send").start(() -> {
@@ -998,8 +1033,8 @@ public final class GenieRunner {
                     }
                     // A message that joined the run in progress hears nothing here: the chat
                     // follows that run already.
-                    var handle = lit.get().prompt(question, event -> {
-                        if (lampNumber == lampsPutOut.get() && !leftRunning) heardOfThisChatsRun(event);
+                    var handle = lit.prompt(question, event -> {
+                        if (lampNumber == lampsPutOut.get() && !leftRunning()) heardOfThisChatsRun(event);
                     });
                     handle.completion().whenComplete((_, _) -> done.complete(null));
                     following = true;
@@ -1032,7 +1067,7 @@ public final class GenieRunner {
 
     /// Every event of the lamp's session, on the thread that reads them.
     private void onLampEvent(LampEvent event) {
-        if (leftRunning) return;
+        if (leftRunning()) return;
         if (catchUp.get() instanceof CatchUp.Holding holding) {
             if (event instanceof LampEvent.AgentStatus status) {
                 catchUp.set(new CatchUp.Over());
@@ -1081,15 +1116,15 @@ public final class GenieRunner {
             case LampEvent.RunFinished _ -> reloadConversations();
             case LampEvent.LookAtDesktop look -> changes.accept(genie -> genie.shows(look.what()));
             // How the session ends, as oillamp tells it while the lamp is put out.
-            case LampEvent.Info info when sleeping ->
+            case LampEvent.Info info when sleeping() ->
                 changes.accept(genie -> genie.lampSays(new Genie.Activity.LampSays(info.text())));
-            case LampEvent.StepStarted step when sleeping ->
+            case LampEvent.StepStarted step when sleeping() ->
                 changes.accept(genie -> genie.lampSays(new Genie.Activity.LampSays(step.step().describe())));
             // Its session ended by itself, and the engine's process ends with it: nothing is left
             // to put out, and closing the lamp here, on the thread that reads its events, would
             // wait for that very thread. It is forgotten as one put out is, so that what it still
             // reports, late, cannot reach the genie once it woke again.
-            case LampEvent.SessionStateChanged changed when changed.status().state().equals("stopped") && !sleeping -> {
+            case LampEvent.SessionStateChanged changed when changed.status().state().equals("stopped") && !sleeping() -> {
                 forgetLamp(_ -> { });
                 changes.accept(genie -> genie.broken(new Genie.Broke.SandboxStopped(changed.status().detail())));
             }
@@ -1191,7 +1226,7 @@ public final class GenieRunner {
     public void useModel(Settings settings, String key) {
         work.execute(() -> {
             String wanted = settings.model().strip();
-            Optional<LampLighter.Lit> lit = lamp;
+            Optional<LampLighter.Lit> lit = lamp();
             Optional<LitWith> was = litWith;
             // A lamp from elsewhere answers with the model its own configuration names.
             if (fromElsewhere || lit.isEmpty() || was.isEmpty() || wanted.isEmpty()) return;
@@ -1221,7 +1256,7 @@ public final class GenieRunner {
 
     /// [#useLanguage], on the worker's thread.
     private void tell(String name, Lang lang) {
-        Optional<LampLighter.Lit> lit = lamp;
+        Optional<LampLighter.Lit> lit = lamp();
         if (fromElsewhere || lit.isEmpty()) return;
         try {
             lit.get().useInstructions(GenieInstructionsUtil.about(name, lang));
@@ -1249,11 +1284,11 @@ public final class GenieRunner {
         // Falling asleep before the lamp is told, so that what it reports as it stops starting
         // is heard as such.
         askWhileLighting(Lighting.Asked.PUT_OUT, () -> {
-            sleeping = true;
+            lampState.updateAndGet(state -> state instanceof LampState.Waking ? new LampState.FallingAsleep(Optional.empty()) : state);
             changes.accept(Genie::fallingAsleep);
         });
         work.execute(() -> {
-            if (lamp.isPresent())
+            if (lamp().isPresent())
                 changes.accept(Genie::fallingAsleep);
             putOutLamp();
             changes.accept(Genie::asleep);
@@ -1270,14 +1305,14 @@ public final class GenieRunner {
         work.awaitTermination(seconds, TimeUnit.SECONDS);
     }
 
-    public boolean isAwake() { return lamp.isPresent(); }
+    public boolean isAwake() { return lamp().isPresent(); }
 
     /// The address of the model service the genie's lamp was lit with, which it uses until it is
     /// put out; nothing while it is not lit, and for a lamp that was joined, whose service is not known.
     public Optional<String> litWithService() { return litWith.map(LitWith::service); }
 
     /// The desktop, while the lamp is lit.
-    public Optional<Desktop> desktop() { return lamp.map(LampLighter.Lit::desktop); }
+    public Optional<Desktop> desktop() { return lamp().map(LampLighter.Lit::desktop); }
 
     private void putOutLamp() {
         forgetLamp(LampLighter.Lit::close);
@@ -1291,15 +1326,20 @@ public final class GenieRunner {
     /// stopped at last, while `ending` waits, and that is heard as falling asleep, not as the
     /// sandbox stopping under the genie.
     private void forgetLamp(Consumer<LampLighter.Lit> ending) {
+        forgetLamp(lamp(), ending);
+    }
+
+    /// [#forgetLamp(Consumer)] for `lamp`, which may not yet be the state's, as it just ran.
+    private void forgetLamp(Optional<LampLighter.Lit> lamp, Consumer<LampLighter.Lit> ending) {
         schedule.wentOut();
-        sleeping = true;
+        lampState.updateAndGet(state -> state instanceof LampState.LeftRunning ? state : new LampState.FallingAsleep(lamp));
         cancelAttachmentUpload();
         stopWaitingForTheModel();
         chatTurns.set(CompletableFuture.completedFuture(null));
         lamp.ifPresent(ending);
         // Messages waiting for these runs must not wait for ever: they find the genie asleep.
         var waitedFor = Objects.requireNonNull(runsOfThisChat.getAndSet(NO_RUNS)).values();
-        lamp = Optional.empty();
+        lampState.updateAndGet(state -> state instanceof LampState.LeftRunning ? state : new LampState.Asleep());
         waitedFor.forEach(done -> done.complete(null));
         lampsPutOut.incrementAndGet();
         litWith = Optional.empty();
@@ -1316,7 +1356,7 @@ public final class GenieRunner {
     public void goBackTo(History.Moment moment) {
         work.execute(() -> {
             changes.accept(genie -> genie.withHistory(genie.history().withBusy(new History.Busy.GoingBack()).noNote().noProblem()));
-            if (lamp.isPresent()) {
+            if (lamp().isPresent()) {
                 putOutLamp();
                 changes.accept(Genie::asleep);
             }
@@ -1383,7 +1423,7 @@ public final class GenieRunner {
 
     /// Looks into the outbox, and announces what is new.
     public void checkOutbox() {
-        lamp.ifPresent(lit -> Thread.ofVirtual().name("outbox").start(() -> {
+        lamp().ifPresent(lit -> Thread.ofVirtual().name("outbox").start(() -> {
             try {
                 var files = GenieFileTransferUtil.list(lit);
                 changes.accept(genie -> genie.outbox(files));
@@ -1403,7 +1443,7 @@ public final class GenieRunner {
     /// files, for the user to drag where they want it. Both go when Genies does.
     public CompletableFuture<Path> fetchOutboxFile(String name) {
         CompletableFuture<Path> fetched = new CompletableFuture<>();
-        Optional<LampLighter.Lit> lit = lamp;
+        Optional<LampLighter.Lit> lit = lamp();
         if (lit.isEmpty()) {
             showProblem(new Notice.AsleepWakeItFirst());
             fetched.completeExceptionally(new IOException("the sandbox is not running"));
@@ -1453,7 +1493,7 @@ public final class GenieRunner {
     private interface Transfer { void run(LampLighter.Lit lit) throws IOException, InterruptedException; }
 
     private void transfer(Optional<Notice> done, Transfer transfer) {
-        Optional<LampLighter.Lit> lit = lamp;
+        Optional<LampLighter.Lit> lit = lamp();
         if (lit.isEmpty()) {
             showProblem(new Notice.AsleepWakeItFirst());
             return;
