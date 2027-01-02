@@ -103,7 +103,6 @@ public final class GenieRunner {
     private final ScheduleKeeper schedule;
     private final HistoryKeeper history;
     private final HostAccessKeeper hostAccess;
-    private final AtomicReference<CatchUp> catchUp = new AtomicReference<>(new CatchUp.Over());
     /// Whether someone made the lamp elsewhere, with `oillamp at`, not Genies. See the constructor.
     private final boolean fromElsewhere;
     /// How far the lighter got with the lamp a waking lights, which takes minutes the first time,
@@ -160,23 +159,28 @@ public final class GenieRunner {
     /// progress the chat found as it joined the lamp, and a background task's wake-up in the
     /// conversation it shows, each with what completes as it ends. The runs it sends itself it
     /// hears through their observers; other runs, such as a scheduled job's, change only the tree
-    /// of conversations. `chatRun` is the run that answers the chat now, if one does.
-    private record Following(Association<LampId.Run, CompletableFuture<Void>> runsOfThisChat, ChatRun chatRun) {
+    /// of conversations. `chatRun` is the run that answers the chat now, if one does. `catchUp` is
+    /// the catch-up of a lamp being joined, which can end after the lamp runs.
+    private record Following(Association<LampId.Run, CompletableFuture<Void>> runsOfThisChat, ChatRun chatRun, CatchUp catchUp) {
         @SuppressWarnings("unchecked")
         static final Following NOTHING = new Following(
                 Association.between(LampId.Run.class, (Class<CompletableFuture<Void>>) (Class<?>) CompletableFuture.class),
-                new ChatRun.Idle());
+                new ChatRun.Idle(), new CatchUp.Over());
 
         Following withRunOfThisChat(LampId.Run run, CompletableFuture<Void> done) {
-            return new Following(runsOfThisChat.put(run, done), chatRun);
+            return new Following(runsOfThisChat.put(run, done), chatRun, catchUp);
         }
 
         Following withoutRunOfThisChat(LampId.Run run) {
-            return new Following(runsOfThisChat.remove(run), chatRun);
+            return new Following(runsOfThisChat.remove(run), chatRun, catchUp);
         }
 
         Following withChatRun(ChatRun now) {
-            return new Following(runsOfThisChat, now);
+            return new Following(runsOfThisChat, now, catchUp);
+        }
+
+        Following withCatchUp(CatchUp now) {
+            return new Following(runsOfThisChat, chatRun, now);
         }
     }
 
@@ -959,14 +963,14 @@ public final class GenieRunner {
     /// seeming asleep, which Wake would take at its word.
     private void join(String conversation, String leaf) {
         var wake = WakeId.next();
-        lampState.set(new LampState.Waking(Following.NOTHING, wake, Lighting.Asked.NOTHING, new Lighting.Off()));
-        catchUp.set(new CatchUp.Holding(new Conversations.Here(conversation, leaf), Tuple.of(LampEvent.class)));
+        var catchingUp = new CatchUp.Holding(new Conversations.Here(conversation, leaf), Tuple.of(LampEvent.class));
+        lampState.set(new LampState.Waking(Following.NOTHING.withCatchUp(catchingUp), wake, Lighting.Asked.NOTHING, new Lighting.Off()));
         changes.accept(genie -> genie.waking().withActivity(fromElsewhere ? new Genie.Activity.JoiningLitElsewhere()
                                                                           : new Genie.Activity.JoiningLeftRunning()));
         try {
             Optional<LampLighter.Lit> lit = lighter.join(directory, heardFromThisLamp(wake));
             if (lit.isEmpty()) {
-                catchUp.set(new CatchUp.Over());
+                changeFollowing(following -> following.withCatchUp(new CatchUp.Over()));
                 if (fromElsewhere && lighter.isLit(directory))
                     changes.accept(genie -> genie.broken(new Genie.Broke.CouldNotJoin()));
                 else changes.accept(Genie::asleep);
@@ -977,7 +981,7 @@ public final class GenieRunner {
             changes.accept(genie -> genie.withHandouts(files).awake());
             reloadConversations();
         } catch (IOException | RuntimeException failed) {
-            catchUp.set(new CatchUp.Over());
+            changeFollowing(following -> following.withCatchUp(new CatchUp.Over()));
             // Let go of, never put out: its session goes on, whoever started it.
             forgetLamp(state().runningLamp(), LampLighter.Lit::leaveRunning);
             changes.accept(genie -> genie.broken(new Genie.Broke.JoinFailed(why(failed))));
@@ -1153,12 +1157,12 @@ public final class GenieRunner {
     /// Every event of the lamp's session, on the thread that reads them.
     private void onLampEvent(LampEvent event) {
         if (state().leftRunning()) return;
-        if (catchUp.get() instanceof CatchUp.Holding holding) {
+        if (state().followed().catchUp() instanceof CatchUp.Holding holding) {
             if (event instanceof LampEvent.AgentStatus status) {
-                catchUp.set(new CatchUp.Over());
+                changeFollowing(following -> following.withCatchUp(new CatchUp.Over()));
                 caughtUp(status, holding);
             } else {
-                catchUp.set(new CatchUp.Holding(holding.rejoinAt(), holding.held().add(event)));
+                changeFollowing(following -> following.withCatchUp(new CatchUp.Holding(holding.rejoinAt(), holding.held().add(event))));
             }
             return;
         }
